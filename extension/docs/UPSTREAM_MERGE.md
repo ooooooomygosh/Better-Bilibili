@@ -1,5 +1,17 @@
 # 上游核对与回移记录
 
+## 2.8.0 核对 · 2026-12-03
+
+| 项目 | 固定版本 | 在本扩展的落点 |
+| --- | --- | --- |
+| [Bilibili-thread-ripper](https://github.com/MrTangLuyao/Bilibili-thread-ripper/releases/tag/2026.12.1.1) | `2026.12.1.1` · `8e7e7e6244e24076f4b50d8a699f7e8444010acb` | 起播与恢复、清晰度、兼容模式缓存和 P2P 调度、语言路径与 AV 链接、直播回放、独立统计面板。继续使用 MV3 存储桥、观看策略和慢网回退。 |
+| [BilibiliSponsorBlock](https://github.com/hanydd/BilibiliSponsorBlock/releases/tag/0.18.0) | `0.18.0` · `97899fd40b65edfaf29cb48e734550c5eb04fb54` | 移植独立的提示缩小与淡化选项。查询与跳过继续使用本扩展的本地分类设置和公开片段 API。 |
+| [bilibili-cleaner](https://github.com/festoney8/bilibili-cleaner/releases/tag/v4.5.17) | `v4.5.17` · `e143172294d2ee3434add2d711845cef53ff53a3` | 参考新版回顶部按钮选择器。 |
+| [biliplus](https://github.com/0xlau/biliplus/tree/0bd6c26a68e829709ef24b0aaea591257990634c) | `0bd6c26a68e829709ef24b0aaea591257990634c` | 默认分支与上次核对相同。保留首页样式参考。 |
+| [SponsorBlock](https://github.com/ajayyy/SponsorBlock/releases/tag/6.1.7) | `6.1.7` | BilibiliSponsorBlock 的设计来源。实际片段服务来自 BilibiliSponsorBlock。 |
+
+开发工具使用 Playwright `1.65.3` 和 Node.js 26 LTS。固定 GitHub Actions 版本为 checkout `v7.0.1`、setup-node `v7.2.0`、upload-artifact `v7.0.2`、action-gh-release `v3.0.5`。
+
 ## 2.7.0 核对：2026-10-23
 
 | 项目 | 本次固定提交 | 处理 |

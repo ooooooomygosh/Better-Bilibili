@@ -34,11 +34,13 @@
   ].map(([name, label, color, def]) => Object.freeze({name, label, color, def}));
   const BY_NAME = Object.fromEntries(CATEGORIES.map(c => [c.name, c]));
   const OPTIONS = ['auto', 'manual', 'show', 'off'];
+  const TOAST_SCOPES = ['never', 'handled', 'all'];
   const OPTION_LABEL = {auto: '自动跳过', manual: '手动跳过', show: '仅显示', off: '关闭'};
   const key = name => `sbCat_${name}`;
 
   const defaults = Object.freeze({
     sbEnabled: true, sbShowBar: true, sbMute: true, sbToastSeconds: 4, sbMinDuration: 0,
+    sbToastCompact: 'never', sbToastFade: 'never',
     ...Object.fromEntries(CATEGORIES.map(c => [key(c.name), c.def]))
   });
 
@@ -48,7 +50,7 @@
       const x = raw[k];
       if (typeof v === 'boolean') o[k] = typeof x === 'boolean' ? x : v;
       else if (typeof v === 'number') { const n = Number(x); o[k] = Number.isFinite(n) && n >= 0 && n <= 60 ? n : v; }
-      else o[k] = OPTIONS.includes(x) ? x : v;
+      else o[k] = (k.startsWith('sbCat_') ? OPTIONS : TOAST_SCOPES).includes(x) ? x : v;
     }
     return o;
   }
@@ -64,8 +66,13 @@
 
   const BV = /\b(BV1[0-9A-Za-z]{9})\b/;
   function parseBvid(url) {
-    try { const u = new URL(url); const m = u.pathname.match(BV) || (u.searchParams.get('bvid') || '').match(BV); return m ? m[1] : null; }
-    catch (_) { return null; }
+    try {
+      const u = new URL(url);
+      const match = u.pathname.match(BV) || (u.searchParams.get('bvid') || '').match(BV);
+      if (match) return match[1];
+      const aid = u.pathname.match(/\/video\/av(\d+)(?:\/|$)/i)?.[1];
+      return aid && root.__BTR_BILIBILI_SITE__?.avToBv(aid) || null;
+    } catch (_) { return null; }
   }
   function parsePage(url) { try { const p = Number(new URL(url).searchParams.get('p')); return Number.isInteger(p) && p > 0 ? p : 1; } catch (_) { return 1; } }
 
@@ -76,13 +83,13 @@
     const actions = new Set(['skip', 'poi']);
     if (s.sbMute) actions.add('mute');
     return entry.segments
-      .filter(x => x && Array.isArray(x.segment) && x.segment.length === 2 && BY_NAME[x.category])
+      .filter(x => x && Array.isArray(x.segment) && x.segment.length === 2 && Object.hasOwn(BY_NAME, x.category) && typeof x.UUID === 'string' && x.UUID)
       .filter(x => x.cid == null || (cid != null && String(x.cid) === String(cid)))
       .filter(x => actions.has(x.actionType || 'skip') && optionFor(s, x.category) !== 'off')
       .filter(x => x.actionType === 'poi' || (x.segment[1] - x.segment[0]) >= (s.sbMinDuration || 0))
       .map(x => ({UUID: x.UUID, category: x.category, actionType: x.actionType || 'skip', start: Number(x.segment[0]), end: Number(x.segment[1]),
         locked: !!x.locked, votes: x.votes | 0, option: optionFor(s, x.category)}))
-      .filter(x => Number.isFinite(x.start) && Number.isFinite(x.end) && x.end >= x.start)
+      .filter(x => Number.isFinite(x.start) && Number.isFinite(x.end) && x.start >= 0 && x.end >= x.start)
       .sort((a, b) => a.start - b.start);
   }
 
@@ -128,26 +135,45 @@
       segments: [{segment: [start, poi ? start : end], category, actionType: poi ? 'poi' : category === 'jumpscare' ? 'mute' : 'skip'}]};
   }
 
-  /** fetch() against SERVERS in order. Moves on after a network/CORS error (the request never reached a server) and,
-   * for GET only, after a 5xx; any other response is returned as is. Each attempt gives up after `timeout` ms. */
-  async function request(path, init = {}, {fetchImpl = root.fetch, timeout = 8000} = {}) {
-    const get = !init.method || init.method === 'GET';
-    let last;
-    for (const base of SERVERS) {
-      try {
-        const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(timeout) : undefined;
-        const r = await fetchImpl(base + path, {credentials: 'omit', ...init, signal});
-        if (get && r.status >= 500 && base !== SERVERS[SERVERS.length - 1]) { last = r; continue; }
-        return r;
-      } catch (e) { last = e; }
+  function timedSignal(parent, timeout) {
+    const deadline = AbortSignal.timeout(timeout);
+    if (!parent) return deadline;
+    if (AbortSignal.any) return AbortSignal.any([parent, deadline]);
+    const controller = new AbortController();
+    const abort = ({target}) => {
+      parent.removeEventListener('abort', abort);
+      deadline.removeEventListener('abort', abort);
+      controller.abort(target.reason);
+    };
+    if (parent.aborted) controller.abort(parent.reason);
+    else {
+      parent.addEventListener('abort', abort, {once: true});
+      deadline.addEventListener('abort', abort, {once: true});
     }
-    if (last instanceof Error) throw last;
-    return last;
+    return controller.signal;
+  }
+
+  let submissionServer = SERVERS[0];
+  /** Lookups can fail over. A submission gets one attempt on the last responsive server. */
+  async function request(path, init = {}, {fetchImpl = root.fetch, timeout = 8000} = {}) {
+    const get = (init.method || 'GET').toUpperCase() === 'GET';
+    const servers = get ? SERVERS : [submissionServer];
+    let lastError;
+    for (const base of servers) {
+      init.signal?.throwIfAborted();
+      try {
+        const response = await fetchImpl(base + path, {...init, credentials: 'omit', signal: timedSignal(init.signal, timeout)});
+        if (get && (response.ok || response.status === 404)) submissionServer = base;
+        if (response.status < 500 || base === servers.at(-1)) return response;
+        response.body?.cancel().catch(() => {});
+      } catch (error) { lastError = error; }
+    }
+    throw lastError;
   }
 
   const fmt = t => { t = Math.max(0, Math.round(t)); const m = Math.floor(t / 60), s = t % 60; return `${m}:${String(s).padStart(2, '0')}`; };
 
-  const api = Object.freeze({SERVER, SERVERS, request, CATEGORIES, BY_NAME, OPTIONS, OPTION_LABEL, key, defaults, settings, optionFor, sha256, hashPrefix,
+  const api = Object.freeze({SERVER, SERVERS, request, timedSignal, CATEGORIES, BY_NAME, OPTIONS, OPTION_LABEL, key, defaults, settings, optionFor, sha256, hashPrefix,
     parseBvid, parsePage, pickSegments, decide, skipTarget, newUserId, submission, fmt});
   root.__BTR_SB_CORE__ = api;
   if (typeof module === 'object' && module.exports) module.exports = api;

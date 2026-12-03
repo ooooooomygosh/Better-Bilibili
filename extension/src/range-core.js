@@ -62,6 +62,96 @@
     return output;
   }
 
+  // The bytes the compatibility mode delivered, kept in memory (native-range-transport.js).
+  // Bilibili's player empties its whole buffer when it seeks to a place it has not buffered,
+  // what lies after the old position included, and then asks for the same bytes again.
+  //
+  // Each file (the key) keeps byte ranges that never overlap: new bytes only fill the gaps,
+  // so 1-4 and then 2-5 are held once. A request is answered only when the ranges hold every
+  // byte of it; otherwise it is downloaded as before. Past the limit, the ranges used least
+  // recently go first. Bytes go in and come out as copies: the caller keeps its own buffer.
+  function createRangeCache(limitBytes) {
+    let limit = Math.max(0, Number(limitBytes) || 0);
+    const files = new Map();
+    let size = 0, clock = 0;
+    function drop(key) {
+      const file = files.get(key);
+      if (!file) return;
+      for (const piece of file.pieces) size -= piece.bytes.byteLength;
+      files.delete(key);
+    }
+    function evict() {
+      while (size > limit) {
+        let oldest = null, owner = null;
+        for (const [key, file] of files) {
+          for (const piece of file.pieces) if (!oldest || piece.used < oldest.used) { oldest = piece; owner = key; }
+        }
+        if (!oldest) return;
+        const file = files.get(owner);
+        file.pieces.splice(file.pieces.indexOf(oldest), 1);
+        size -= oldest.bytes.byteLength;
+        if (!file.pieces.length) files.delete(owner);
+      }
+    }
+    return {
+      // The bytes from start to end (both included) and the file's length, or null.
+      get(key, start, end) {
+        const file = files.get(key);
+        if (!file || !(end >= start) || end >= file.total || end - start + 1 > limit) return null;
+        const used = [];
+        let at = start;
+        for (const piece of file.pieces) {
+          if (piece.end < at) continue;
+          if (piece.start > at) return null;
+          const to = Math.min(piece.end, end);
+          used.push(piece);
+          at = to + 1;
+          if (at > end) break;
+        }
+        if (at <= end) return null;
+        const output = new Uint8Array(end - start + 1);
+        clock += 1;
+        for (const piece of used) {
+          const from = Math.max(start, piece.start), to = Math.min(end, piece.end);
+          output.set(piece.bytes.subarray(from - piece.start, to - piece.start + 1), from - start);
+          piece.used = clock;
+        }
+        return { bytes: output, total: file.total };
+      },
+      put(key, start, bytes, total) {
+        const end = start + bytes.byteLength - 1;
+        if (!bytes.byteLength || bytes.byteLength > limit || !Number.isSafeInteger(total) || end >= total) return;
+        let file = files.get(key);
+        // Another length is another file: what was kept of the old one is no use.
+        if (file && file.total !== total) { drop(key); file = null; }
+        if (!file) { file = { total, pieces: [] }; files.set(key, file); }
+        clock += 1;
+        const gaps = [];
+        let at = start;
+        for (const piece of file.pieces) {
+          if (piece.end < at) continue;
+          if (piece.start > end) break;
+          if (piece.start > at) gaps.push([at, piece.start - 1]);
+          at = Math.max(at, piece.end + 1);
+          if (at > end) break;
+        }
+        if (at <= end) gaps.push([at, end]);
+        for (const [from, to] of gaps) {
+          file.pieces.push({ start: from, end: to, bytes: bytes.slice(from - start, to - start + 1), used: clock });
+          size += to - from + 1;
+        }
+        file.pieces.sort((a, b) => a.start - b.start);
+        evict();
+      },
+      setLimit(bytes) {
+        limit = Math.max(0, Number(bytes) || 0);
+        evict();
+      },
+      clear() { files.clear(); size = 0; },
+      get size() { return size; }
+    };
+  }
+
   function isBilibiliMediaUrl(value) {
     try {
       const url = new URL(value, root.location?.href);
@@ -105,8 +195,7 @@
         .map(normalizeCdnHost)
         .filter((host, index, all) => host && all.indexOf(host) === index)
         .slice(0, 32),
-      // The round button in the page corner that opens the settings panel, and where the
-      // viewer dragged it: which side, and how far down as a share of the window height.
+      // The round button in the page corner that opens the settings panel.
       floatingButton: source.floatingButton !== false,
       // Where the viewer dragged it, as shares of the window (0 = flush left, 1 = flush
       // right); null when it was never moved.
@@ -114,23 +203,43 @@
       floatingButtonTop: source.floatingButtonTop != null && Number(source.floatingButtonTop) >= 0 && Number(source.floatingButtonTop) <= 1 ? Number(source.floatingButtonTop) : null,
       debugNotices: source.debugNotices === true,
       errorNotices: source.errorNotices === true,
-      debugCategories: Object.fromEntries(["takeover", "playback", "download", "buffer", "settings", "other"].map(key => [key, source.debugCategories?.[key] !== false])),
+      debugCategories: Object.fromEntries(["takeover", "playback", "download", "buffer", "settings", "other"]
+        .map(key => [key, source.debugCategories?.[key] !== false])),
       concurrency: allowed.includes(requested) ? requested : 8,
       // 自动线程数: the downloader picks the thread count itself, between 8 and 64, and
-      // `concurrency` above is only what the viewer set by hand. Off unless asked for.
+      // `concurrency` above is only what the viewer set by hand. Off when the value is
+      // missing here; the userscript's stored settings (bridge.js) default it to on.
       autoConcurrency: source.autoConcurrency === true,
       minChunkBytes: 64 * 1024,
       firstByteTimeoutMs: 5500,
       stallTimeoutMs: 4000,
       attemptTimeoutMs: 15000,
       hedgeDelayMs: 900,
-      bufferAheadSeconds: 45
+      // 全接管预缓冲时长: how far ahead the full takeover buffers, one of a few choices.
+      bufferAheadSeconds: [30, 45, 90, 180].includes(Number(source.bufferAheadSeconds)) ? Number(source.bufferAheadSeconds) : 45,
+      // 二级缓冲: what the browser's buffer has no room for waits in memory (native-mse-player.js).
+      // Experimental, off unless switched on.
+      secondaryBuffer: source.secondaryBuffer === true,
+      // 音频加速: switched off, only the video is sped up. The full takeover then fetches the
+      // audio as one piece over one connection; the compatibility mode leaves it to Bilibili.
+      audioAcceleration: source.audioAcceleration !== false,
+      // 自动清晰度的最高档: the best quality 自动 may choose in the full takeover; 0 for no limit.
+      autoQualityMax: [32, 64, 80, 116, 120].includes(Number(source.autoQualityMax)) ? Number(source.autoQualityMax) : 0
     };
     return root.__BTR_FLOW_POLICY__?.apply(settings) || settings;
   }
 
+  // A speed in bytes a second, as the panels write it: KB/s, MB/s from one megabyte up.
+  function formatSpeed(bps) {
+    const value = Math.max(0, Number(bps) || 0);
+    if (value >= 1048576) return `${(value / 1048576).toFixed(value >= 10 * 1048576 ? 0 : 1)} MB/s`;
+    return `${Math.round(value / 1024)} KB/s`;
+  }
+
   root.__BILI_RANGE_CORE__ = Object.freeze({
     concatChunks,
+    createRangeCache,
+    formatSpeed,
     isBilibiliMediaUrl,
     normalizeCdnHost,
     normalizeSettings,

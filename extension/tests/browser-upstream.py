@@ -2,7 +2,7 @@
 All browser requests are served from fixtures; no Bilibili account or CDN is used.
 """
 import json, os, pathlib
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, TimeoutError
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 results = []
@@ -20,16 +20,23 @@ with sync_playwright() as p:
             route.fulfill(status=404, body='fixture missing'); return
         route.fulfill(path=str(file), content_type='text/javascript' if file.suffix == '.js' else 'text/html')
     context.route('**/*', serve)
-    for name in ['native-core-lock', 'bangumi-navigation', 'playback-diagnostics', 'buffer-window']:
+    cases = [
+        ('native-core-lock', ''), ('bangumi-navigation', ''), ('bangumi-navigation', '?lang=zh-Hans'),
+        ('playback-diagnostics', ''), ('buffer-window', ''), ('compat-cache', ''), ('compat-p2p', ''), ('auto-quality', '')
+    ]
+    for name, query in cases:
         page = context.new_page(); errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
-        page.goto(f'http://127.0.0.1:8765/dev/{name}-test.html')
-        page.wait_for_function("id=>document.getElementById(id)?.dataset.pass==='true'", arg=f'{name}-result', timeout=30000)
+        page.goto(f'http://127.0.0.1:8765/dev/{name}-test.html{query}')
+        try:
+            page.wait_for_function("id=>document.getElementById(id)?.dataset.pass==='true'", arg=f'{name}-result', timeout=30000)
+        except TimeoutError as error:
+            raise AssertionError((name + query, page.locator(f'#{name}-result').inner_text(), errors)) from error
         result = json.loads(page.locator(f'#{name}-result').inner_text())
         assert result['pass'], result
         assert not errors, errors
-        results.append({'test': name, 'passed': True, 'result': result})
-        print('PASS', name, flush=True); page.close()
+        results.append({'test': name + query, 'passed': True, 'result': result})
+        print('PASS', name + query, flush=True); page.close()
     browser.close()
 (ROOT / 'tests/browser-upstream-results.json').write_text(json.dumps({'environment': 'Chromium renderer, local fixtures; upstream MIT tests against fork sources', 'results': results}, ensure_ascii=False, indent=2))
 print('TOTAL', len(results))

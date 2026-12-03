@@ -20,11 +20,10 @@
   if (!sb || !ui || window.top !== window || globalThis.__BTR_SB__) return;
   globalThis.__BTR_SB__ = true;
   const VERSION = chrome.runtime.getManifest().version;
-  const isVideoPage = () => /^\/(?:video|list)\//.test(location.pathname);
-
-  let s = sb.settings({}), href = '', bvid = null, cid = null, raw = null, segs = [], done = new Set();
-  let video = null, timer = 0, mutedBy = null, poiShown = false, toastSeg = null, draft = null, loadId = 0;
-  let host = null, shadow = null, rootEl = null, toastEl = null, bar = null;
+  let s = sb.settings({}), route = '', bvid = null, cid = null, raw = null, segs = [], done = new Set();
+  let video = null, timer = 0, mutedBy = null, poiShown = false, toastSeg = null, draft = null;
+  let loading = null, cached = null, toastTimer = 0, initialized = false;
+  let host = null, rootEl = null, toastEl = null, bar = null, stopTheme = null;
 
   const CSS = `
 :host{all:initial}
@@ -44,6 +43,8 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:2px}
 .x{background:transparent;color:var(--btr-text3);padding:4px 6px}
 .timer{position:absolute;left:0;bottom:0;height:2px;background:var(--btr-brand);border-radius:2px;transform-origin:left}
 .toast{position:relative;overflow:hidden}
+.toast.compact{padding:5px 8px;gap:6px}.toast.compact small{display:none}
+.toast.faded:not(:hover):not(:focus-within){opacity:.65}
 .card{pointer-events:auto;width:300px;padding:12px 14px;border-radius:14px;background:var(--btr-bg-float);box-shadow:var(--btr-shadow);border:1px solid var(--btr-line);
   backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .card h4{font-size:13px;margin-bottom:6px}.card p{color:var(--btr-text2);font-size:12px}
@@ -58,17 +59,29 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:2px}
     const box = playerBox(); if (!box) return false;
     if (host?.isConnected && host.parentElement === box) return true;
     host?.remove();
+    stopTheme?.();
     host = document.createElement('div'); host.id = 'btr-sb'; host.dataset.btrFlowOwned = '';
-    shadow = host.attachShadow({mode: 'open'});
+    const shadow = host.attachShadow({mode: 'open'});
     const st = document.createElement('style'); st.textContent = CSS; shadow.append(st);
     rootEl = document.createElement('div'); rootEl.className = 'root'; shadow.append(rootEl);
     if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
     box.append(host);
-    ui.onTheme(dark => rootEl.classList.toggle('dark', dark));
+    stopTheme = ui.onTheme(dark => rootEl.classList.toggle('dark', dark));
     return true;
   }
   const h = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-  function hideToast() { const t = toastEl; toastEl = null; toastSeg = null; if (t) ui.fadeOut(t, ui.MOTION.fast); }
+  function hideToast() {
+    clearTimeout(toastTimer);
+    const t = toastEl;
+    toastEl = toastSeg = null;
+    if (t) { t.inert = true; ui.fadeOut(t, ui.MOTION.fast); }
+  }
+  function styleToast() {
+    if (!toastEl) return;
+    const applies = scope => scope === 'all' || (scope === 'handled' && toastEl.dataset.kind === 'undo');
+    toastEl.classList.toggle('compact', applies(s.sbToastCompact));
+    toastEl.classList.toggle('faded', applies(s.sbToastFade));
+  }
   function toast(seg, title, sub, actions, seconds) {
     if (!ensureHost()) return;
     hideToast();
@@ -82,12 +95,19 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:2px}
       const bar = h('i', 'timer'); bar.style.width = '100%'; t.append(bar);
       const anim = ui.animate(bar, [{transform: 'scaleX(1)'}, {transform: 'scaleX(0)'}], {duration: seconds * 1000, easing: 'linear', fill: 'forwards'});
       // Hovering holds the toast (and its timer bar); leaving gives it the full time again.
-      let tt = setTimeout(() => { if (toastEl === t) hideToast(); }, seconds * 1000);
-      t.addEventListener('pointerenter', () => { clearTimeout(tt); anim?.pause(); });
-      t.addEventListener('pointerleave', () => { clearTimeout(tt); if (anim) { anim.currentTime = 0; anim.play(); } tt = setTimeout(() => { if (toastEl === t) hideToast(); }, seconds * 1000); });
+      const expire = () => { if (toastEl === t) hideToast(); };
+      toastTimer = setTimeout(expire, seconds * 1000);
+      t.addEventListener('pointerenter', () => { if (toastEl === t) { clearTimeout(toastTimer); anim?.pause(); } });
+      t.addEventListener('pointerleave', () => {
+        if (toastEl !== t) return;
+        clearTimeout(toastTimer);
+        if (anim) { anim.currentTime = 0; anim.play(); }
+        toastTimer = setTimeout(expire, seconds * 1000);
+      });
     }
     rootEl.append(t); toastEl = t; toastSeg = seg;
-    ui.animate(t, [{opacity: 0, transform: 'translateY(6px) scale(.98)'}, {opacity: 1, transform: 'none'}], {duration: ui.MOTION.mid});
+    styleToast();
+    ui.animate(t, [{transform: 'translateY(6px) scale(.98)'}, {transform: 'none'}], {duration: ui.MOTION.mid});
   }
   const label = seg => sb.BY_NAME[seg.category]?.label || seg.category;
   const range = seg => `${sb.fmt(seg.start)} – ${sb.fmt(seg.end)}`;
@@ -148,24 +168,42 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:2px}
   }
 
   /* ---------- data ---------- */
-  async function getCid(id) {
-    const p = sb.parsePage(location.href);
+  async function getPages(id, signal) {
     try {
-      const r = await fetch(`https://api.bilibili.com/x/player/pagelist?bvid=${id}`, {credentials: 'omit'});
+      const r = await fetch(`https://api.bilibili.com/x/player/pagelist?bvid=${id}`, {credentials: 'omit', signal: sb.timedSignal(signal, 8000)});
       if (!r.ok) return null;
-      const j = await r.json(); if (j?.code !== 0 || !Array.isArray(j.data)) return null;
-      const page = j.data[p - 1];
-      return page?.cid ?? null;
+      const j = await r.json();
+      return j?.code === 0 && Array.isArray(j.data) ? j.data : null;
     } catch (_) { return null; }
   }
-  async function load() {
-    const id = sb.parseBvid(location.href), my = ++loadId;
-    releaseMute(); bvid = id; cid = null; raw = null; segs = []; done = new Set(); poiShown = false; hideToast(); drawBar(); draft = null;
-    if (!id || !s.sbEnabled) return;
-    const [c, data] = await Promise.all([getCid(id), sb.hashPrefix(id).then(px => sb.request(`/api/skipSegments/${px}`))
-      .then(r => r.status === 200 ? r.json() : []).catch(() => [])]);
-    if (my !== loadId) return;
-    cid = c; raw = data; refilter();
+  function clearDraft() {
+    draft = null;
+    rootEl?.querySelector('.card')?.remove();
+  }
+  async function load(id, part) {
+    loading?.abort();
+    loading = null;
+    releaseMute();
+    bvid = id; cid = null; raw = null; segs = []; done = new Set(); poiShown = false;
+    hideToast();
+    clearDraft();
+    document.documentElement.dataset.btrSbSegments = '0';
+    drawBar();
+    if (!id) return;
+    const controller = new AbortController(), {signal} = controller;
+    loading = controller;
+    if (cached?.id !== id || Date.now() >= cached.until) {
+      const [pages, segments] = await Promise.all([
+        getPages(id, signal),
+        sb.hashPrefix(id).then(px => sb.request(`/api/skipSegments/${px}`, {signal}))
+          .then(r => r.status === 200 ? r.json() : r.status === 404 ? [] : null).catch(() => null)
+      ]);
+      if (signal.aborted) return;
+      cached = {id, pages, segments, until: Date.now() + (pages && segments ? 120000 : 0)};
+    }
+    cid = cached.pages?.[part - 1]?.cid ?? null;
+    raw = cached.segments;
+    refilter();
   }
   // A mute segment muted the video; give the sound back whenever the segment list is rebuilt or cleared.
   function releaseMute() { if (mutedBy && mutedBy !== 'already' && video) video.muted = false; mutedBy = null; }
@@ -186,21 +224,33 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:2px}
       for (const b of cats.children) b.setAttribute('aria-pressed', String(b.dataset.c === draft.category)); };
     for (const k of sb.CATEGORIES) { const b = h('button'); b.dataset.c = k.name; const d = h('i', 'dot'); d.style.background = k.color; b.append(d, k.label); b.onclick = () => { draft.category = k.name; paint(); }; cats.append(b); }
     const cancel = h('button', '', '取消'), send = h('button', 'primary', '提交');
-    cancel.onclick = () => { draft = null; ui.fadeOut(c, ui.MOTION.fast); };
+    cancel.onclick = () => { draft = null; c.inert = true; ui.fadeOut(c, ui.MOTION.fast); };
     send.onclick = async () => {
-      if (!draft.category) { info.textContent = '先选一个分类'; info.className = 'err'; return; }
-      if (cid == null) { cid = await getCid(bvid); if (cid == null) { info.textContent = '没拿到这个视频的分 P 信息，刷新页面后再试'; info.className = 'err'; return; } }
-      if (draft.category !== 'poi_highlight' && (draft.end == null || draft.end - draft.start < .5)) { info.textContent = '片段太短，或还没标记结束'; info.className = 'err'; return; }
+      const current = draft, id = bvid, active = loading, part = sb.parsePage(location.href);
+      if (!current?.category) { info.textContent = '先选一个分类'; info.className = 'err'; return; }
+      if (current.category !== 'poi_highlight' && (current.end == null || current.end - current.start < .5)) {
+        info.textContent = '片段太短，或还没标记结束'; info.className = 'err'; return;
+      }
       send.disabled = true; info.textContent = '正在提交…';
+      const {start, end, category} = current, duration = video?.duration;
+      const stillCurrent = () => active === loading && current === draft && active && !active.signal.aborted;
       try {
+        const targetCid = cid ?? (await getPages(id, active?.signal))?.[part - 1]?.cid;
+        if (!stillCurrent()) return;
+        if (targetCid == null) throw new Error('没拿到这个视频的分 P 信息，请重试');
         let {sbUserID} = await chrome.storage.local.get('sbUserID');
         if (!sbUserID) { sbUserID = sb.newUserId(); await chrome.storage.local.set({sbUserID}); }
-        const body = sb.submission({bvid, cid, userID: sbUserID, duration: video.duration, start: draft.start, end: draft.end, category: draft.category, version: VERSION});
+        if (!stillCurrent()) return;
+        const body = sb.submission({bvid: id, cid: targetCid, userID: sbUserID, duration, start, end, category, version: VERSION});
         const r = await sb.request('/api/skipSegments', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
         if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 80)}`);
-        info.textContent = '已提交，谢谢！'; draft = null; setTimeout(() => ui.fadeOut(c, ui.MOTION.mid), 1200);
-        raw = null; load();
-      } catch (e) { info.textContent = `提交失败：${e.message}`; info.className = 'err'; send.disabled = false; }
+        if (!stillCurrent()) return;
+        cached = null;
+        load(id, part);
+        ui.toast({text: '空降片段已提交', kind: 'ok', timeout: 2500});
+      } catch (e) {
+        if (stillCurrent()) { info.textContent = `提交失败：${e.message}`; info.className = 'err'; send.disabled = false; }
+      }
     };
     acts.append(cancel, send); c.append(title, info, cats, acts); rootEl.append(c); paint();
     ui.animate(c, [{opacity: 0, transform: 'translateY(6px)'}, {opacity: 1, transform: 'none'}], {duration: ui.MOTION.mid});
@@ -221,25 +271,58 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:2px}
   /* ---------- wiring ---------- */
   function attach(v) {
     if (v === video) return;
-    if (video) { video.removeEventListener('seeked', tick); video.removeEventListener('durationchange', drawBar); }
-    releaseMute(); video = v;
+    if (video) {
+      video.removeEventListener('seeked', tick);
+      video.removeEventListener('durationchange', drawBar);
+      video.removeEventListener('loadedmetadata', drawBar);
+    }
+    releaseMute();
+    hideToast();
+    clearDraft();
+    host?.remove();
+    stopTheme?.();
+    stopTheme = null;
+    host = rootEl = null;
+    video = v;
     if (!v) return;
     v.addEventListener('seeked', tick); v.addEventListener('durationchange', drawBar); v.addEventListener('loadedmetadata', drawBar);
     drawBar();
   }
   function poll() {
-    if (!isVideoPage()) { if (bvid) { releaseMute(); bvid = null; segs = []; drawBar(); hideToast(); } return; }
-    const v = document.querySelector('.bpx-player-video-wrap video, .bpx-player-video-area video, video');
-    if (v !== video) attach(v);
-    if (location.href !== href) { const prev = sb.parseBvid(href), pp = sb.parsePage(href); href = location.href; if (sb.parseBvid(href) !== prev || sb.parsePage(href) !== pp) load(); }
+    if (!video?.isConnected) {
+      attach(document.querySelector('.bpx-player-video-wrap video, .bpx-player-video-area video, .bpx-player-container video')
+        || document.querySelector('video'));
+    }
     if (bar && !bar.isConnected) drawBar(); else if (!bar && segs.length && s.sbShowBar) drawBar();
     if (video && !video.paused) tick();
   }
-  chrome.storage.sync.get(sb.defaults).then(v => { s = sb.settings(v); poll(); if (!timer) timer = setInterval(poll, 120); });
+  function syncRoute() {
+    if (!initialized) return;
+    const path = globalThis.__BTR_BILIBILI_SITE__?.withoutLanguage(location.pathname) || location.pathname;
+    const id = s.sbEnabled && /^\/(?:video|list|medialist)\//.test(path) ? sb.parseBvid(location.href) : null;
+    const part = sb.parsePage(location.href);
+    const next = id ? `${id}:${part}` : '';
+    if (next === route) return;
+    route = next;
+    load(id, part);
+    if (id) {
+      poll();
+      if (!timer) timer = setInterval(poll, 120);
+    } else {
+      clearInterval(timer);
+      timer = 0;
+      attach(null);
+    }
+  }
+  if (window.navigation) navigation.addEventListener('currententrychange', syncRoute);
+  else window.addEventListener('popstate', syncRoute);
+  chrome.storage.sync.get(sb.defaults).then(v => { s = sb.settings(v); initialized = true; syncRoute(); }).catch(() => {});
   chrome.storage.onChanged.addListener((ch, area) => {
     if (area !== 'sync' || !Object.keys(ch).some(k => k in sb.defaults)) return;
-    const wasOn = s.sbEnabled;
-    chrome.storage.sync.get(sb.defaults).then(v => { s = sb.settings(v); if (s.sbEnabled && !wasOn) load(); else refilter(); });
+    const previous = route;
+    s = sb.settings({...s, ...Object.fromEntries(Object.keys(sb.defaults).filter(key => ch[key]).map(key => [key, ch[key].newValue]))});
+    syncRoute();
+    if (route && route === previous) { refilter(); styleToast(); }
   });
   document.addEventListener('keydown', onKey, true);
 })();

@@ -15,7 +15,7 @@
   let filterRaw = {...filt.defaults}, filters = filt.compile(filterRaw), filtered = [], tagCache = new Map();
   let grid = null, bar = null, shadow = null, view = null, refs = {}, nativeRefresh = null, nativeTarget = null;
   let gridObserver = null, mountObserver = null, resizeObserver = null, themeObserver = null;
-  let settleTimer, deadlineTimer, saveTimer, mountTimer, routeTimer, paintTimer;
+  let settleTimer, deadlineTimer, saveTimer, mountTimer, paintTimer;
   let busy = false, transaction = null, generation = 0, issuingNative = false;
   let candidateKey = '', status = '', statusError = false, liveScroll = 0;
   let clearEpoch = 0, saveGeneration = 0, saveChain = Promise.resolve();
@@ -664,9 +664,16 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&view){show(snapshots.length-1);refs.back?.focus();}
   });
-  window.addEventListener('popstate',()=>{lastPath=location.pathname;syncRoute();});
-  // A low-frequency path comparison avoids patching the site's History API in an isolated world.
-  routeTimer=setInterval(()=>{if(lastPath!==location.pathname){lastPath=location.pathname;liveReady=false;fallback=false;watchdogArmed=false;clearTimeout(watchdog);root().removeAttribute('data-btr-home-fallback');syncRoute();}},1000);
+  function routeChanged() {
+    if (lastPath === location.pathname) return;
+    lastPath = location.pathname;
+    liveReady = fallback = watchdogArmed = false;
+    clearTimeout(watchdog);
+    root()?.removeAttribute('data-btr-home-fallback');
+    syncRoute();
+  }
+  if (window.navigation) navigation.addEventListener('currententrychange', routeChanged);
+  else window.addEventListener('popstate', routeChanged);
   window.addEventListener('pagehide',()=>{
     clearTimeout(saveTimer);
     if(settings.homeHistory&&snapshots.length){const value={at:Date.now(),epoch:clearEpoch,snapshots:core.history(snapshots)};chrome.storage.local.set({[storageKey]:value}).catch(()=>{});}

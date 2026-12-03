@@ -78,7 +78,11 @@
       </section>
 
       <section class="notice-controls" aria-label="提示设置">
-        <div class="notice-row"><label for="episode-enabled">剧集加速<small>仅兼容模式，保留版权保护。</small></label><label class="switch"><input id="episode-enabled" type="checkbox" aria-label="剧集加速"><span></span></label></div><div class="auto-row"><label for="live-enabled">直播加速（实验性）</label><label class="switch"><input id="live-enabled" type="checkbox" aria-label="直播加速（实验性）"><span></span></label></div>
+        <div class="notice-row"><label for="episode-enabled">剧集加速<small>仅兼容模式，保留版权保护。</small></label><label class="switch"><input id="episode-enabled" type="checkbox" aria-label="剧集加速"><span></span></label></div>
+        <div class="notice-row"><label for="live-enabled">直播与回放加速<small>实验功能</small></label><label class="switch"><input id="live-enabled" type="checkbox" aria-label="直播与回放加速"><span></span></label></div>
+        <div class="notice-row"><label for="audio-acceleration">音频加速</label><label class="switch"><input id="audio-acceleration" type="checkbox"><span></span></label></div>
+        <div class="notice-row"><label for="auto-quality-max">自动清晰度上限<small>全接管时生效</small></label><select id="auto-quality-max"><option value="0">跟随网络</option><option value="32">480P</option><option value="64">720P</option><option value="80">1080P</option><option value="116">1080P 60 帧</option><option value="120">4K</option></select></div>
+        <div class="notice-row"><label for="buffer-ahead">预缓冲时长<small>全接管时生效</small></label><select id="buffer-ahead"><option value="30">30 秒</option><option value="45">45 秒</option><option value="90">90 秒</option><option value="180">180 秒</option></select></div>
         <div class="notice-row"><label for="error-notices">显示错误</label><label class="switch"><input id="error-notices" type="checkbox" aria-label="显示错误"><span></span></label></div>
         <div class="notice-row"><label for="debug-notices">Debug 模式</label><label class="switch"><input id="debug-notices" type="checkbox" aria-label="Debug 模式"><span></span></label></div>
         <div class="notice-row"><label for="floating-button">悬浮按钮</label><label class="switch"><input id="floating-button" type="checkbox" aria-label="悬浮按钮"><span></span></label></div>
@@ -180,6 +184,8 @@
     .notice-controls { margin-top: 12px; padding: 14px 16px; border: 1px solid #30343d; border-radius: 8px; background: #20232a; }
     .notice-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #c9ced9; font-size: 13px; }
     .notice-row .switch { flex: none; }
+    .notice-row select { font: inherit; color: #e6edf7; background: #222a38; border: 1px solid #485368; border-radius: 6px; padding: 4px 6px; }
+    .notice-row select:disabled { opacity: .55; }
     .notice-row + .notice-row { margin-top: 14px; }
     .debug-filters { min-width: 0; margin: 16px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid #343943; }
     .debug-filters[hidden] { display: none; }
@@ -218,7 +224,7 @@
     const safely = (f) => { try { return f(); } catch (_) { return "不可读取"; } };
     const parse = (s) => { try { return JSON.parse(s); } catch (_) { return String(s); } };
     const sections = [
-      ["环境", {BiliThrottle:"2.7.0",upstream:"2026.10.19.2",package:"BiliThrottle / MV3 extension",browser:navigator.userAgent,page:location.origin+location.pathname,at:new Date().toISOString()}],
+      ["环境", {BiliThrottle:"2.8.0",upstream:"2026.12.1.1",package:"BiliThrottle / MV3 extension",browser:navigator.userAgent,page:location.origin+location.pathname,at:new Date().toISOString()}],
       ["设置",latestSettings || "未加载"]
     ];
     if (root.__biliThreadRipperDebug?.report) sections.push(["视频接管",safely(()=>parse(root.__biliThreadRipperDebug.report()))]);
@@ -274,6 +280,9 @@
     const debugNotices = $("debug-notices");
     const liveEnabled = $("live-enabled");
     const episodeEnabled = $("episode-enabled");
+    const audioAcceleration = $("audio-acceleration");
+    const autoQualityMax = $("auto-quality-max");
+    const bufferAhead = $("buffer-ahead");
     const floatingButton = $("floating-button");
     const debugFilters = $("debug-filters");
     const debugCategoryInputs = [...shadow.querySelectorAll("[data-debug-category]")];
@@ -355,17 +364,25 @@
       renderHosts();
       liveEnabled.checked = settings.liveEnabled === true;
       episodeEnabled.checked = settings.episodeEnabled !== false;
+      audioAcceleration.checked = settings.audioAcceleration;
+      autoQualityMax.value = String(settings.autoQualityMax);
+      autoQualityMax.disabled = settings.takeover === "compat";
+      bufferAhead.value = String(settings.bufferAheadSeconds);
+      bufferAhead.disabled = settings.takeover === "compat";
       floatingButton.checked = settings.floatingButton !== false;
       errorNotices.checked = settings.errorNotices;
       debugNotices.checked = settings.debugNotices;
       debugFilters.hidden = !settings.debugNotices;
-      for (const input of debugCategoryInputs) input.checked = settings.debugCategories[input.dataset.debugCategory] !== false;
+      for (const input of debugCategoryInputs) input.checked = settings.debugCategories?.[input.dataset.debugCategory] !== false;
     }
 
     const saveDebugCategories = () => save({ debugCategories: Object.fromEntries(debugCategoryInputs.map((input) => [input.dataset.debugCategory, input.checked])) });
     enabled.addEventListener("change", () => save({ enabled: enabled.checked }));
     episodeEnabled.addEventListener("change", () => save({ episodeEnabled: episodeEnabled.checked }));
     liveEnabled.addEventListener("change", () => save({ liveEnabled: liveEnabled.checked }));
+    audioAcceleration.addEventListener("change", () => save({ audioAcceleration: audioAcceleration.checked }));
+    autoQualityMax.addEventListener("change", () => save({ autoQualityMax: Number(autoQualityMax.value) }));
+    bufferAhead.addEventListener("change", () => save({ bufferAheadSeconds: Number(bufferAhead.value) }));
     floatingButton.addEventListener("change", () => save({ floatingButton: floatingButton.checked }));
     concurrency.addEventListener("input", () => {
       const threads = THREAD_OPTIONS[Number(concurrency.value)];

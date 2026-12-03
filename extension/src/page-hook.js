@@ -5,8 +5,6 @@
   const INSTALL_FLAG = "__biliThreadRipper0901Installed";
   const BILIBILI_API_ORIGIN = "https://api.bilibili.com";
   const THREAD_OPTIONS = Object.freeze([4, 8, 16, 32, 64, 128]);
-  const STATE_LABELS = Object.freeze({ waiting: "正在等视频信息", loading: "正在准备播放", ready: "视频已经准备好了", buffering: "正在补充缓冲", ended: "视频播放完了", error: "播放器出错了", "native-fallback": "已经改回 B 站原来的连接", disabled: "加速已关闭" });
-  const KIND_LABELS = Object.freeze({ video: "画面", audio: "声音", meta: "视频信息" });
   const SETTINGS_ID = "__bilibili_thread_ripper_native_settings__";
   const SETTINGS_STYLE_ID = "__bilibili_thread_ripper_native_settings_style__";
   if (root[INSTALL_FLAG]) return;
@@ -27,25 +25,77 @@
   let settingsLoaded = false;
   let player = null;
   let playerRoute = "";
-  // A CDN node that twice sends nothing is skipped until the page moves to another video.
+
+  // What happened to the takeover on this page: each player keeps its own timeline, which is
+  // gone once it is replaced, and that is exactly when a report is needed (a video that went
+  // black and came back at another position). Positions, states and failures only, in
+  // English: the diagnostic copy prints them as they are (diagnostic-report.js translates the
+  // error messages).
+  // level is debug, info, warn or error. One kind of event cannot crowd out the others: each
+  // keeps its newest 30, and a full list gives up its oldest debug and info entries first. A
+  // repeat within two seconds only counts up.
+  const pageEvents = [];
+  const PAGE_EVENT_LIMIT = 200;
+  const PAGE_EVENTS_PER_KIND = 30;
+  function remember(what, detail = "", level = "info") {
+    const video = player?.video || document.querySelector("#bilibili-player video, .bpx-player-container video");
+    const at = Math.round(performance.now());
+    detail = withoutQuery(detail).slice(0, 200);
+    const last = pageEvents.at(-1);
+    if (last && last.what === what && last.detail === detail && at - last.at < 2000) {
+      last.count = (last.count || 1) + 1;
+      return;
+    }
+    pageEvents.push({ at, time: Math.round((Number(video?.currentTime) || 0) * 10) / 10, what, detail, level });
+    const sameKind = pageEvents.filter((event) => event.what === what);
+    if (sameKind.length > PAGE_EVENTS_PER_KIND) pageEvents.splice(pageEvents.indexOf(sameKind[0]), 1);
+    if (pageEvents.length > PAGE_EVENT_LIMIT) {
+      const index = ["debug", "info"].map((minor) => pageEvents.findIndex((event) => event.level === minor)).find((found) => found >= 0);
+      pageEvents.splice(index ?? 0, 1);
+    }
+  }
+  // An error as the text it was thrown with, less any address's query.
+  function errorText(error) {
+    return withoutQuery(error?.message || error?.name || error || "").slice(0, 180);
+  }
+  // An address keeps its host and path: its query holds the signature and the expiry.
+  function withoutQuery(text) {
+    return String(text ?? "").replace(/((?:https?:)?\/\/[^\s"'?#]+)[?#][^\s"']*/gi, "$1");
+  }
+
+  // A CDN node that twice sends nothing, and a download address the nodes keep refusing, is
+  // skipped until the page moves to another video.
   // Restarting the takeover for the same video keeps the list.
   let cdnBanRoute = "";
+  // The bans of this video, for the diagnostic copy; they go with the list when it resets.
+  let bans = [];
   const cdnBans = root.__BILI_CDN_RESOLVER_FACTORY__?.createBanList({
-    onBan(host, _count, _error, kind) {
-      if (kind === "address") notices?.log("已停用一个下载地址", "B 站给的一个下载地址一直被服务器拒绝，这个视频接下来改用其他地址。", "info", "", cdnBanRoute, "download");
-      else notices?.log("已停用这个 CDN 节点", `${host} 两次没有返回任何数据，这个视频接下来不再使用它。`, "error", "", cdnBanRoute, "download");
+    onBan(host, count, error, kind) {
+      const address = kind === "address";
+      bans.push({ at: Math.round(performance.now()), kind: address ? "address" : "node", host: String(host || ""), count: Number(count) || 0, error: errorText(error) });
+      if (bans.length > 40) bans.shift();
+      // The ban is decided while the failed range is still being reported: its event comes
+      // after that range's, which is the one that caused it.
+      const record = (what, detail) => queueMicrotask(() => remember(what, detail, "warn"));
+      if (address) record("address banned", "refused by the nodes");
+      else record("node banned", `${host}, ${Number(count) || 0} failures with no data`);
     }
   }) || null;
   let playerContainer = null;
   let playerLifecycle = 0;
   let qualityPlayer = null;
   let syncedQuality = 0;
+  let syncedAutoQuality = 0;
   let codecPlayer = null;
   let syncedCodec = "";
-  let infoPanel = null;
-  let infoPanelObserver = null;
-  const lastHostByKind = { video: "", audio: "" };
-  const recentBytes = [];
+  // Every byte downloaded, by the node it came from, for BTR 统计信息 (stats-panel.js).
+  const receivedByHost = new Map();
+  // Every video byte downloaded, for the speed 自动 chooses by (measureAutoSpeed).
+  let videoBytesIn = 0;
+  // The video bytes of requests that are over, and those of them in pieces that were
+  // completed and used (a second copy that loses its race is cancelled).
+  let videoBytesEnded = 0;
+  let videoBytesUsed = 0;
   let failedRoute = "";
   let startingRoute = "";
   let routeGeneration = 0;
@@ -59,7 +109,8 @@
   let takeoverFailureRoute = "";
   let takeoverFailureCount = 0;
   let takeoverFailureStartedAt = 0;
-  let takeoverErrorSequence = 1;
+  // The next try of a playlist request that failed, per route (see startPlayer).
+  let playinfoRetry = { route: "", at: 0, count: 0 };
   let autoRetakeTimer = null;
   let autoRetakeRoute = "";
   let autoRetakeCount = 0;
@@ -73,18 +124,33 @@
   const slowRoutes = new Set();
   let transferSequence = 1;
   const transfers = new Map();
+  // Every download since the page loaded, for the diagnostic copy: per kind, why the cancelled
+  // ones were cancelled (the message they were cancelled with), and per node.
+  const downloads = {
+    byKind: Object.fromEntries(["video", "audio", "meta"].map((kind) => [kind, { started: 0, ok: 0, failed: 0, cancelled: 0, bytes: 0 }])),
+    cancelReasons: {},
+    hosts: {},
+    lastBytesAt: null
+  };
+  function downloadHost(host) {
+    const key = host || "unknown";
+    if (!downloads.hosts[key] && Object.keys(downloads.hosts).length >= 64) return null;
+    downloads.hosts[key] ||= { ok: 0, failed: 0, cancelled: 0, bytes: 0, lastError: "", lastErrorAt: null };
+    return downloads.hosts[key];
+  }
   // 自动线程数 lives in the downloader; its steps are reported here.
   const autoThreads = root.__BILI_IDM_DOWNLOADER_FACTORY__?.autoConcurrency || null;
   autoThreads?.subscribe(({ threads, previous, reason }) => {
     if (!settings.autoConcurrency) return;
     stats.autoThreads = threads;
-    notices?.log(threads > previous ? "线程数加到 " + threads : "线程数退回 " + threads, `${previous} → ${threads}：${reason}。`, "info", "", undefined, "download");
+    remember("threads changed", `${previous} -> ${threads} (${reason})`);
     schedulePublish();
   });
 
+  const FULL_ARCHITECTURE = "bilibili-native-ui-progressive-mse-0.8-core";
   const stats = {
-    version: "2.7.0",
-    architecture: "bilibili-native-ui-progressive-mse-0.8-core",
+    version: "2.8.0",
+    architecture: FULL_ARCHITECTURE,
     mode: settings.mode,
     playerState: "waiting",
     quality: "",
@@ -105,18 +171,20 @@
     takeoverError: null
   };
 
-  // What happened to the takeover on this page: each player keeps its own timeline, which is
-  // gone once it is replaced, and that is exactly when a report is needed (a video that went
-  // black and came back at another position). Positions and states only.
-  const pageEvents = [];
-  function remember(what, detail = "") {
-    const video = player?.video || document.querySelector("#bilibili-player video, .bpx-player-container video");
-    pageEvents.push({ at: Math.round(performance.now()), time: Math.round((Number(video?.currentTime) || 0) * 10) / 10, what, detail: String(detail).slice(0, 120) });
-    if (pageEvents.length > 60) pageEvents.shift();
-  }
+  // The tab going to the background and coming back, which Bilibili's player reacts to (#66):
+  // one entry when it comes back, while BTR plays a video.
+  let hiddenAt = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") { hiddenAt = performance.now(); return; }
+    if (hiddenAt && player) remember("page was in the background", `${((performance.now() - hiddenAt) / 1000).toFixed(1)} s`);
+    hiddenAt = 0;
+  });
+  // The timeline of the player stopped last: when Bilibili's player put its own source in
+  // place, the report only had the one that took over again (#65).
+  let previousTimeline = null;
 
-  // A media clock alone cannot show a stale picture (#45). Keep the most recently
-  // presented frame's timestamp only while Debug is enabled; no canvas/readback involved.
+  // A media clock alone cannot show a stale picture (#45). Keep the most recently presented
+  // frame's timestamp for the diagnostic copy; no canvas/readback involved.
   let frameWatch = null;
   function stopFrameWatch() {
     const previous = frameWatch;
@@ -141,17 +209,35 @@
     watch.id = video.requestVideoFrameCallback(sample);
   }
 
+  // The element as the browser has it, for the diagnostic copy. BTR's full takeover answers
+  // video.paused for the page (native-mse-player.js), so the real state is read from the
+  // prototype; the buffered ranges are the ones the page sees.
+  const realPaused = Object.getOwnPropertyDescriptor(root.HTMLMediaElement?.prototype || {}, "paused")?.get;
+  function elementState(video) {
+    const read = (value, fallback = null) => { try { return value(); } catch (_error) { return fallback; } };
+    const tenths = (value) => Math.round((Number(value) || 0) * 10) / 10;
+    return {
+      elementPaused: read(() => (realPaused ? realPaused.call(video) : video.paused)),
+      networkState: read(() => video.networkState),
+      mediaError: read(() => (video.error ? { code: Number(video.error.code) || 0, message: String(video.error.message || "") } : null)),
+      buffered: read(() => {
+        const ranges = video.buffered;
+        return Array.from({ length: Math.min(8, Number(ranges?.length) || 0) }, (_item, index) => [tenths(ranges.start(index)), tenths(ranges.end(index))]);
+      }, [])
+    };
+  }
+
   function clearTakeoverFailure() {
     takeoverFailureRoute = "";
     takeoverFailureCount = 0;
     takeoverFailureStartedAt = 0;
+    playinfoRetry = { route: "", at: 0, count: 0 };
     stats.takeoverError = null;
   }
 
   function recordTakeoverFailure(route, stage, error, fatal = false) {
     const message = String(error?.message || error || "未知接管错误").slice(0, 180);
-    const stageLabel = { playinfo: "读取视频信息", mse: "播放视频", create: "启动播放器", "playinfo-update": "更新播放信息", quality: "切换清晰度" }[stage] || "接管视频";
-    notices?.log("没能接管这个视频", `${stageLabel}时出了问题。\n${message}`, "error", "", route, "takeover");
+    remember("takeover failed", `${["playinfo", "mse", "create", "playinfo-update", "quality"].includes(stage) ? stage : "takeover"}: ${errorText(error) || "unknown error"}`, "error");
     const now = Date.now();
     if (takeoverFailureRoute !== route) {
       takeoverFailureRoute = route;
@@ -166,12 +252,8 @@
     const permanentClientError = status >= 400 && status < 500 && ![408, 425, 429].includes(status);
     const shouldExpose = fatal || permanentClientError || takeoverFailureCount >= 2 || now - takeoverFailureStartedAt >= 8000;
     if (shouldExpose || stats.takeoverError?.route === route) {
-      const previous = stats.takeoverError;
       stats.playerState = "error";
       stats.takeoverError = {
-        id: previous?.route === route && previous?.stage === stage && previous?.message === message
-          ? previous.id
-          : takeoverErrorSequence++,
         at: now,
         route,
         stage: String(stage || "unknown").slice(0, 32),
@@ -200,7 +282,7 @@
     autoRetakeTimer = setTimeout(() => {
       autoRetakeTimer = null;
       if (!settings.enabled || player || failedRoute !== route || routeIdentity()?.key !== route) return;
-      notices?.log("正在自动重新接管", `刚才的下载出了问题，现在重新接管这个视频（第 ${attempt} 次）。`, "info", "", route, "takeover");
+      remember("retake", `attempt ${attempt}`, "warn");
       failedRoute = "";
       restartPlayer(true);
     }, 4000 * (2 ** (attempt - 1)));
@@ -267,14 +349,42 @@
     publishTimer = setTimeout(publish, 120);
   }
 
+  // A transfer that ended, or brought data, in the counters of the diagnostic copy.
+  function countTransfer(item, event) {
+    const now = Math.round(performance.now());
+    if (event.phase === "progress") {
+      if (Number(event.bytes) > 0) downloads.lastBytesAt = now;
+      return;
+    }
+    const kind = downloads.byKind[item.kind] || downloads.byKind.video;
+    const host = downloadHost(item.host);
+    if (event.phase === "done") {
+      kind.ok += 1;
+      kind.bytes += item.loaded;
+      if (host) { host.ok += 1; host.bytes += item.loaded; }
+    } else if (event.phase === "cancel") {
+      kind.cancelled += 1;
+      if (host) host.cancelled += 1;
+      const reasons = downloads.cancelReasons;
+      let reason = errorText(event.error) || "unknown";
+      if (!(reason in reasons) && Object.keys(reasons).length >= 20) reason = "other";
+      reasons[reason] = (reasons[reason] || 0) + 1;
+    } else if (event.phase === "error") {
+      kind.failed += 1;
+      const message = errorText(event.error);
+      if (host) { host.failed += 1; host.lastError = message; host.lastErrorAt = now; }
+      remember("range failed", `${item.kind} ${item.host || "unknown"} after ${Math.round(item.loaded / 1024)} KiB: ${message}`, "warn");
+    }
+  }
+
   function onTransfer(event) {
     if (event?.phase === "start") {
       const id = transferSequence++;
       const now = Date.now();
       let host = "";
       try { host = new URL(event.url).hostname; } catch (_error) {}
-      if (settings.debugNotices && settings.debugCategories?.download !== false) notices?.log("开始下载一小段数据", `第 ${id} 条线程正在下载${KIND_LABELS[event.kind] || "画面"}。\n下载节点：${host}`, "info", `range-start-${event.kind}`, undefined, "download");
       const kind = ["video", "audio", "meta"].includes(event.kind) ? event.kind : "video";
+      downloads.byKind[kind].started += 1;
       transfers.set(id, {
         id,
         kind,
@@ -291,8 +401,6 @@
         expiresAt: Infinity
       });
       stats.lastHost = host;
-      if (host) lastHostByKind[event.kind === "audio" ? "audio" : "video"] = host;
-      trackBusy(kind, now);
       // One segment starts and ends dozens of transfers within the same moment. Publishing
       // each of them at once copied the whole thread list to the extension every time.
       schedulePublish();
@@ -301,16 +409,11 @@
     const item = transfers.get(Number(event?.id));
     if (!item || item.state !== "active") return event?.id;
     const now = Date.now();
-    if ((settings.debugNotices && settings.debugCategories?.download !== false) || (settings.errorNotices === true && event.phase === "error")) {
-      const transferLabel = { progress: "正在接收视频数据", done: "这一小段下载好了", cancel: "这次下载已取消", error: "这一小段没能下载下来" }[event.phase] || "下载状态发生变化";
-      const detail = `第 ${item.id} 条线程已收到 ${Math.round((item.loaded + (Number(event.bytes) || 0)) / 1024)} KiB ${KIND_LABELS[item.kind] || "视频"}数据。\n下载节点：${item.host}${event.error ? `\n原因：${event.error.message || event.error}` : ""}`;
-      notices?.log(transferLabel, detail, event.phase === "error" ? "error" : event.phase === "done" ? "success" : "info", `range-${event.phase}-${item.kind}`, undefined, "download");
-    }
+    countTransfer(item, event);
     if (event.phase === "progress") {
       const bytes = Math.max(0, Number(event.bytes) || 0);
-      recentBytes.push({ at: now, bytes });
-      while (recentBytes.length && now - recentBytes[0].at > 1000) recentBytes.shift();
-      speedMeters[item.kind]?.samples.push({ at: now, bytes });
+      receivedByHost.set(item.host, (receivedByHost.get(item.host) || 0) + bytes);
+      if (item.kind === "video") videoBytesIn += bytes;
       item.loaded += bytes;
       item.sampleBytes += bytes;
       item.lastByteAt = now;
@@ -324,16 +427,16 @@
       }
       schedulePublish();
     } else {
+      if (item.kind === "video") videoBytesEnded += item.loaded;
       if (event.phase === "cancel") {
         transfers.delete(item.id);
-        trackBusy(item.kind, now);
         schedulePublish();
         return event.id;
       }
       item.state = event.phase === "done" ? "done" : "error";
+      if (event.phase === "done" && item.kind === "video") videoBytesUsed += item.loaded;
       item.finalBps = event.phase === "done" ? item.loaded * 1000 / Math.max(1, now - item.startedAt) : 0;
       item.expiresAt = now + 3500;
-      trackBusy(item.kind, now);
       schedulePublish();
     }
     return event.id;
@@ -383,13 +486,18 @@
   }
 
   function urlPathId() {
-    const match = /\/video\/(BV[0-9A-Za-z]+|av\d+)/i.exec(location.pathname);
-    if (match) return match[1];
+    // The international site puts the language first (/zh-Hans/bangumi/play/…, see
+    // bilibili-site.js); without it the address is the same page.
+    const path = root.__BTR_BILIBILI_SITE__?.withoutLanguage(location.pathname) ?? location.pathname;
+    const match = /\/video\/(BV[0-9A-Za-z]+|av\d+)/i.exec(path);
+    // An av address is the same video as its BV address (another script may turn one into
+    // the other while it plays), so it is read as the BV number.
+    if (match) return /^av/i.test(match[1]) ? root.__BTR_BILIBILI_SITE__?.avToBv(match[1].slice(2)) || match[1] : match[1];
 
-    const episode = /^\/bangumi\/play\/(ep\d+|ss\d+)/i.exec(location.pathname);
+    const episode = /^\/bangumi\/play\/(ep\d+|ss\d+)/i.exec(path);
     if (episode) return episode[1];
 
-    if (/^\/list\//i.test(location.pathname)) {
+    if (/^\/list\//i.test(path)) {
       const bvid = new URLSearchParams(location.search).get("bvid") || "";
       if (/^BV[0-9A-Za-z]+$/i.test(bvid)) return bvid;
     }
@@ -413,7 +521,8 @@
     const podVideoKey = podBvid ? podBvid.toLowerCase() : "";
     // During an ordinary SPA navigation the previous collection DOM may stay
     // mounted for a moment. Only let a collection item override the URL when
-    // it is the item captured from the current click transaction.
+    // it is the item captured from the current click transaction, or the one
+    // the last collection switch took over (trustedPodVideoKey).
     const usePodBvid = Boolean(podBvid && (
       podVideoKey === pathVideoKey
       || (pendingPodSwitch?.targetVideoKey && podVideoKey === pendingPodSwitch.targetVideoKey)
@@ -430,7 +539,10 @@
     return { aid, bvid, part, key: nodeRouteKey(videoKey, part, node), videoKey, cid: node };
   }
 
-  // Upstream #34: branch CIDs are separate playback routes even when the URL stays put.
+  // An interactive video (互动视频) plays its branches as separate CIDs under the same BVID
+  // and address; the player itself knows which branch is on. The first branch keeps the
+  // ordinary route key, so the takeover does not start over when the player reports it.
+  // The first branch's CID, or 0 when this is not an interactive video.
   function interactiveFirstCid(videoKey, part) {
     try {
       const state = root.__INITIAL_STATE__;
@@ -438,6 +550,8 @@
       return Number(state.videoData.pages?.[part - 1]?.cid || state.videoData.cid) || 0;
     } catch (_error) { return 0; }
   }
+
+  // The CID of the branch playing now when it is not the first one, otherwise 0.
   function interactiveNode(videoKey, part) {
     const first = interactiveFirstCid(videoKey, part);
     if (!first) return 0;
@@ -483,8 +597,8 @@
   }
 
   function unsupportedEpisode(playinfo) {
-    if (playinfo?.data?.is_drm) return "这一集有数字版权保护，交给 B 站自己的播放器。";
-    if (playinfo?.data?.is_preview) return "这一集只能试看，交给 B 站自己的播放器。";
+    if (playinfo?.data?.is_drm) return "DRM protected";
+    if (playinfo?.data?.is_preview) return "preview only";
     return "";
   }
 
@@ -545,8 +659,8 @@
         return root.__playinfo__;
       }
     } catch (_error) {}
-    const scripts = Array.from(document.scripts || []).reverse();
     if (identity?.key !== bootRouteKey) return null;
+    const scripts = Array.from(document.scripts || []).reverse();
     for (const script of scripts) {
       const text = script.textContent || "";
       if (!text.includes("__playinfo__") || !text.includes("__INITIAL_STATE__")) continue;
@@ -558,12 +672,12 @@
     return null;
   }
 
+  // Bilibili's own player names the video by its BV number (and its av number). A request
+  // with only the av number comes from another script, such as Bilibili Evolved's download
+  // panel asking for another quality or dub, and says nothing about what is playing.
   function requestedVideoKey(url) {
     try {
-      const parsed = new URL(String(url), location.href);
-      const bvid = String(parsed.searchParams.get("bvid") || "");
-      const aid = Number(parsed.searchParams.get("avid") || parsed.searchParams.get("aid")) || 0;
-      return bvid ? bvid.toLowerCase() : aid ? `av${aid}` : "";
+      return String(new URL(String(url), location.href).searchParams.get("bvid") || "").toLowerCase();
     } catch (_error) {
       return "";
     }
@@ -741,7 +855,7 @@
     state.at = now;
     state.controller = controller;
     const stale = () => state !== deadlineRefresh || lifecycle !== playerLifecycle || player !== current || playerRoute !== route || routeIdentity()?.key !== route;
-    notices?.log("下载地址快要过期了", "正在向 B 站请求新的下载地址，播放不受影响。", "info", "", route, "download");
+    remember("playinfo refresh");
     try {
       const playinfo = await fetchRoutePlayinfo(identity, controller.signal, true);
       if (stale()) return;
@@ -752,7 +866,7 @@
     } catch (error) {
       if (stale()) return;
       state.failures += 1;
-      notices?.log("没能提前换新下载地址", `${String(error?.message || error).slice(0, 120)}\n播放继续使用现在的地址，稍后再试。`, "info", "", route, "download");
+      remember("playinfo refresh failed", errorText(error), "warn");
     } finally {
       clearTimeout(timer);
       if (state.controller === controller) state.controller = null;
@@ -760,7 +874,7 @@
   }
 
   // refresh: new addresses for the video that is already playing. Its CID is known by then,
-  // so the video information is not asked for again, and the takeover notices stay quiet.
+  // so the video information is not asked for again, and it is not recorded as "playinfo fetched".
   async function fetchRoutePlayinfo(identity, signal, refresh = false) {
     if (identity.epId) return fetchEpisodePlayinfo(identity, signal, refresh);
     // A branch of an interactive video carries its own CID; the video information only
@@ -769,7 +883,6 @@
     let canonicalBvid = String(identity.bvid || "");
     let canonicalAid = Number(identity.aid) || 0;
     if (!cid) {
-      if (!refresh) notices?.log("正在读取视频信息", "确认你要看的视频和分 P。", "info", "", identity.key, "takeover");
       const query = identity.bvid
         ? `bvid=${encodeURIComponent(identity.bvid)}`
         : `aid=${encodeURIComponent(identity.aid)}`;
@@ -798,7 +911,7 @@
     if (Number(playinfo?.code) !== 0 || !isDashPlayinfo(playinfo)) throw new Error(playinfo?.message || "新视频没有 DASH 播放清单");
     if (signal?.aborted) throw signal.reason || new DOMException("播放清单请求已取消", "AbortError");
     cachePlayinfo(identity, playinfo, cid);
-    if (!refresh) notices?.log("已经拿到视频下载地址", "接下来开始准备多线程下载。", "success", "", identity.key, "takeover");
+    if (!refresh) remember("playinfo fetched", "", "debug");
     return playinfo;
   }
 
@@ -815,7 +928,7 @@
     if (unsupportedEpisode(playinfo)) return playinfo;
     if (!isDashPlayinfo(playinfo)) throw new Error("这一集没有 DASH 播放清单");
     cachePlayinfo(identity, playinfo);
-    if (!refresh) notices?.log("已经拿到视频下载地址", "接下来开始准备多线程下载。", "success", "", identity.key, "takeover");
+    if (!refresh) remember("playinfo fetched", "", "debug");
     return playinfo;
   }
 
@@ -980,10 +1093,45 @@
     return hint.handedBack ? afterFailure && Date.now() - hint.at < 45000 : Date.now() - hint.at < 15000;
   }
 
+  // Stopping the full takeover without handing the video back takes our MediaSource off the
+  // element, which then reads zero. A full takeover of the same video right after (重新接管,
+  // a switch to the compatibility mode where Bilibili's core is missing) started it over
+  // from there. It goes on
+  // where the viewer was instead, on the same element, playing or paused as before. The same
+  // when Bilibili's player put a new source for the same video in place: that source reads
+  // zero and paused too, and taking it over from there played a paused video from its start
+  // (#54). Not on another video.
+  let retakePosition = null;
+  function takeRetakePosition(route, video) {
+    const kept = retakePosition;
+    retakePosition = null;
+    if (!kept || kept.route !== route || kept.video !== video) return undefined;
+    // A native reload may fail while offline. Keep our position until it restores one;
+    // a loaded native video (including a replay at zero) owns its position again.
+    if (kept.handedBack && (video.currentTime > 0 || video.readyState >= 2)) return undefined;
+    return kept.time;
+  }
+
   // The player's own "自动开播" switch. Unknown counts as on, as before.
   function nativeAutoplay() {
     try { return JSON.parse(root.localStorage.getItem("bpx_player_profile") || "{}")?.media?.autoplay !== false; }
     catch (_error) { return true; }
+  }
+
+  // Bilibili's player takes the video back through its own source switch, at the viewer's
+  // position, playing or paused. Putting its old source back instead only came back through
+  // its error recovery: at once the first time on a page, then after eleven seconds and more
+  // (its retry interval grows with every retry), and from the fifth time on it gives up and
+  // shows its error screen.
+  function switchNativeSource(video, time, play) {
+    try {
+      const core = root.player?.__core?.();
+      if (typeof core?.switchSource !== "function" || !core.state?.mpd || core.getCorePlayer?.()?.getVideoElement?.() !== video) return false;
+      Promise.resolve(core.switchSource(core.state.mpd, undefined, undefined, { playAt: time, autoPlay: play })).catch(() => {});
+      return true;
+    } catch (_error) {
+      return false;
+    }
   }
 
   function stopPlayer(resumeNative = true) {
@@ -991,16 +1139,24 @@
     stopFrameWatch();
     const current = player;
     if (current) remember(resumeNative ? "handed back to Bilibili" : "player stopped", stats.playerState);
+    if (current) previousTimeline = { route: playerRoute, timeline: (current.getDebug?.()?.timeline || []).slice(-60) };
     // While a session loads or has failed the element is paused whatever the viewer wants;
     // the player knows the intent.
     if (current) resumeHint = { playing: Boolean(current.wantsToPlay ? current.wantsToPlay() : current.video && !current.video.paused), at: Date.now(), handedBack: resumeNative };
-    notices?.detach(resumeNative ? "已停止加速，交回 B 站原来的连接" : "已停止接管上一个视频");
+    // The compatibility mode leaves the element as it is.
+    if (current) retakePosition = current.nativeTransport ? null : {
+      route: playerRoute,
+      video: current.video,
+      handedBack: resumeNative,
+      time: current.playbackPosition ? current.playbackPosition() : Number(current.video?.currentTime) || 0
+    };
+    notices?.detach();
     playerLifecycle += 1;
     cancelDeadlineRefresh();
     player = null;
     playerRoute = "";
     playerContainer = null;
-    current?.destroy({ resumeNative });
+    current?.destroy({ resumeNative, handBack: switchNativeSource });
     // Bilibili's core may download again: for its next source, or for the video it plays.
     unlockNativeBuffers();
     // The suppressed native schedulers must run again once Bilibili owns playback.
@@ -1025,7 +1181,6 @@
       : pendingPodSwitch?.resume ?? (nativeVideo ? !nativeVideo.paused : true);
     pendingPodSwitch = {
       fromRoute: identity?.key || playerRoute || pendingPodSwitch?.fromRoute || "",
-      itemKey,
       targetVideoKey,
       resume,
       readyAt: Date.now() + 650,
@@ -1067,7 +1222,8 @@
   function handleNativeSourceChange(route, lifecycle) {
     setTimeout(() => {
       if (lifecycle !== playerLifecycle || !player || playerRoute !== route) return;
-      remember("Bilibili replaced the video source");
+      const position = Number(player.playbackPosition?.()) || 0;
+      remember("Bilibili replaced the video source", `viewer at ${position.toFixed(1)}, ${player.wantsToPlay?.() ? "playing" : "paused"}`);
       routeGeneration += 1;
       routeRequestController?.abort();
       routeRequestController = null;
@@ -1090,20 +1246,315 @@
     catch (_error) { return 0; }
   }
 
+  // In 自动 the menu shows the quality Bilibili's player picked itself (its realQ), and that
+  // is what BTR plays: the playinfo only names the one the player asked for, often 720P, which
+  // it soon leaves for 1080P (#69). 0 when a quality is chosen by hand or none is known yet.
+  function nativeAutoQuality() {
+    try {
+      const quality = root.player?.getQuality?.();
+      if (Number(quality?.newQ) > 0) return 0;
+      const real = Math.trunc(Number(quality?.realQ));
+      return real > 0 ? real : 0;
+    } catch (_error) { return 0; }
+  }
+
   function syncNativeQuality() {
     // In the compatibility mode Bilibili's own player owns quality and codec.
     if (player?.nativeTransport) return;
     const wanted = nativeQuality();
-    if (!player?.setQuality || (qualityPlayer === player && syncedQuality === wanted)) return;
+    if (!player?.setQuality) return;
     const current = player, route = playerRoute, lifecycle = playerLifecycle;
-    qualityPlayer = current;
-    syncedQuality = wanted;
-    notices?.log("跟随播放器切换清晰度", wanted ? `正在换成播放器选的清晰度（${wanted}）。` : "播放器改回了自动，使用这个视频默认的清晰度。", "info", "", route, "playback");
-    current.setQuality(wanted).then(() => {
+    const settle = (work) => work.then(() => {
       if (lifecycle === playerLifecycle && player === current) resolveNativeQualitySwitch();
     }).catch((error) => {
       if (lifecycle === playerLifecycle && player === current) recordTakeoverFailure(route, "quality", error, true);
     });
+    // What 自动 shows in the menu is what plays, with no exception. Bilibili's player keeps
+    // its pick where it is while BTR plays (the pick only moves when that player downloads),
+    // so right after a quality picked by hand the pick is that quality: the menu then reads
+    // "1080P 60帧 自动" and 1080P 60帧 goes on playing. Leaving it for the pick 自动 had
+    // before, or for the video's default quality, played less than the menu showed (#69).
+    const auto = wanted ? 0 : nativeAutoQuality();
+    if (qualityPlayer !== current || syncedQuality !== wanted) {
+      // A pick that cannot be read just now: the quality being left for 自动 is still it.
+      const left = qualityPlayer === current ? syncedQuality : 0;
+      qualityPlayer = current;
+      syncedQuality = wanted;
+      // Back in 自动 after a quality picked by hand: BTR may choose at once (driveAutoQuality).
+      if (left && !wanted) { autoDrive.picked = false; autoDrive.changedAt = 0; }
+      const target = wanted ? 0 : auto || left || syncedAutoQuality;
+      if (target) syncedAutoQuality = target;
+      remember("quality follow", `menu ${wanted || "auto"}, playing ${wanted || target || "default"}`);
+      // The quality for 自动 first, so that going back to 自动 restarts at most once.
+      settle((async () => {
+        if (target) await current.setAutoQuality?.(target);
+        await current.setQuality(wanted);
+      })());
+      return;
+    }
+    // While BTR plays, Bilibili's own player downloads nothing, so its pick only changes now
+    // and then: once it is known after a very early takeover, or after it is reloaded.
+    if (!auto || auto === syncedAutoQuality || typeof current.setAutoQuality !== "function") return;
+    syncedAutoQuality = auto;
+    remember("auto quality follow", String(auto));
+    settle(current.setAutoQuality(auto));
+  }
+
+  // 自动 in the full takeover (#69). Bilibili's player starts 自动 at a quality taken from the
+  // viewer's history and then moves it by the speed of its own downloads. While BTR plays,
+  // that player downloads nothing, so its pick never moved again and the whole video stayed
+  // at the first quality.
+  //
+  // BTR therefore makes the choice itself, from the speed of its own downloads, inside the
+  // range Bilibili allows 自动 on this account and device (its core keeps both ends), and
+  // sets it on Bilibili's core: the menu shows it at once ("4K 超高清 自动"), and
+  // syncNativeQuality plays it like any other pick of 自动.
+  //
+  // A change of quality restarts BTR's playback at the same position, a pause of a few
+  // seconds, so the choice is made early and seldom:
+  //   - The first one of a video as soon as a speed is known, up or down: with the speed kept
+  //     from the last videos that is while the video is still loading.
+  //   - Up later when the connection carries a higher quality with room to spare.
+  //   - Down when video has been downloading without a break for some seconds, still brings
+  //     less than the quality needs, and little is left ahead: the pause of the restart then
+  //     replaces the stall that was coming.
+  //   - Down one quality when little is left ahead and it has not grown for ten seconds of
+  //     downloading without a break, or when the video ran out of data twice within two
+  //     minutes and the speed does not say the connection is fine.
+  //
+  // Only the bytes that end up in the video count. A piece that takes long gets a second
+  // copy on another server, and the one that loses the race is thrown away: on a connection
+  // with little bandwidth that was nearly half of everything downloaded (measured), and a
+  // speed that counted it tried a quality the connection could not keep up.
+  //
+  // A quality's stated bandwidth is an average over the whole video, and a busy stretch
+  // needs far more (measured: 8 Mbit/s where 2.9 was stated). The index of the video being
+  // played says what the next half minute really needs, and the other qualities are taken
+  // to need more in the same proportion; a calm stretch is not counted as needing less.
+  //
+  // Two speeds are told apart, both measured against a throttled connection. While the
+  // buffer is full the downloads come in short bursts, and what a second of them brings is
+  // only a lower bound of what the connection can do: it may raise the quality, never lower
+  // it. While little is buffered and video downloads all the time, the speed is what the
+  // connection can do, and it alone lowers the quality and the speed kept for the next
+  // videos. (Choosing from one speed for both climbed in two or three steps on a fast
+  // connection, and on a slow one tried 4K from a speed kept on a faster day, over and over.)
+  //
+  // A quality that was too much is not tried again until the speed is clearly beyond the one
+  // it failed at; a limit that only ran out with time went up and came down again every few
+  // minutes on a connection that carries the quality almost, but not quite.
+  const AUTO_SPEED_HEADROOM = 1.5;
+  // Below this share of the playing quality's bitrate the connection cannot keep it up.
+  const AUTO_SUSTAIN = 1.1;
+  const AUTO_SETTLE_MS = 10000;
+  const AUTO_STALL_WINDOW_MS = 120000;
+  // A burst overrides a speed measured while downloading flat out only when it is this many
+  // times beyond it: a second of downloads is not what a connection keeps up.
+  const AUTO_BURST_BEYOND = 2;
+  const AUTO_REFUSED_MS = 5000;
+  const AUTO_PEAK_WINDOW_MS = 30000;
+  // Seconds of video downloading without a break, with less than AUTO_STARVED_SECONDS
+  // buffered, before the speed counts as what the connection can do.
+  const AUTO_SATURATED_TICKS = 4;
+  const AUTO_STARVED_SECONDS = 15;
+  const AUTO_LOW_BUFFER_SECONDS = 10;
+  // Seconds of downloading without a break after which a buffer that has not grown shows
+  // that the quality is too much.
+  const AUTO_DRAINED_TICKS = 10;
+  // Bilibili's core gives a switch twenty seconds to appear and then goes back to the quality
+  // it rendered last, which under the takeover is a stale one (360P, seen live). BTR is the
+  // one playing, and decides itself when a quality is too much.
+  const AUTO_SWITCH_TIMEOUT_SECONDS = 600;
+  const AUTO_SPEED_KEY = "BTR_AutoQualitySpeed";
+  const AUTO_SPEED_VALID_MS = 7 * 24 * 3600 * 1000;
+  const AUTO_SPEED_REFRESH_MS = 24 * 3600 * 1000;
+  function freshAutoDrive(route) {
+    // proven: the last speed measured while downloading flat out. tooMuch: the quality
+    // that had to be left, and the speed it was left at.
+    // usedIn, usedOf: the bytes used and the bytes of finished requests lately, fading over
+    // half a minute.
+    return { route, picked: false, proven: 0, tooMuch: null, stalls: [], session: 0, rebuffers: 0, changedAt: 0, refusedUntil: 0, samples: [], saturated: 0,
+      usedIn: 0, usedOf: 0, seenEnded: videoBytesEnded, seenUsed: videoBytesUsed };
+  }
+  let autoDrive = freshAutoDrive("");
+
+  // { kbps, at }: the video download speed known from the last videos, in this site's
+  // localStorage, so that the next video and the other tabs start from it. Zeros when none.
+  function keptAutoSpeed(now) {
+    try {
+      const [kbps, at] = String(root.localStorage.getItem(AUTO_SPEED_KEY) || "").split(":").map(Number);
+      if (kbps > 0 && at > 0 && now - at < AUTO_SPEED_VALID_MS) return { kbps, at };
+    } catch (_error) {}
+    return { kbps: 0, at: 0 };
+  }
+  function keepAutoSpeed(kbps, now) {
+    try { root.localStorage.setItem(AUTO_SPEED_KEY, `${Math.max(1, Math.round(kbps))}:${now}`); } catch (_error) {}
+  }
+
+  // The two speeds in kbit/s, from the video bytes counted at every tick (a second apart).
+  // peak: the best second of the last half minute. sustained: the average while video has
+  // been downloading without a break and little is buffered, 0 otherwise.
+  function measureAutoSpeed(drive, now, starved) {
+    const busy = [...transfers.values()].some((item) => item.kind === "video" && item.state === "active");
+    drive.saturated = busy && starved ? drive.saturated + 1 : 0;
+    drive.samples.push({ at: now, bytes: videoBytesIn, ahead: Number(stats.bufferedAhead) || 0 });
+    while (drive.samples.length > 2 && now - drive.samples[0].at > AUTO_PEAK_WINDOW_MS) drive.samples.shift();
+    let peak = 0;
+    for (let index = 1; index < drive.samples.length; index += 1) {
+      const ms = drive.samples[index].at - drive.samples[index - 1].at;
+      // A tick that came late (a tab in the background) says nothing about one second.
+      if (ms >= 500 && ms <= 2500) peak = Math.max(peak, (drive.samples[index].bytes - drive.samples[index - 1].bytes) * 8 / ms);
+    }
+    let sustained = 0;
+    if (drive.saturated >= AUTO_SATURATED_TICKS) {
+      // Without the first of those seconds: it holds the wait for the first bytes.
+      const from = drive.samples[Math.max(0, drive.samples.length - Math.min(drive.saturated, 10))];
+      if (now > from.at) sustained = (videoBytesIn - from.bytes) * 8 / (now - from.at);
+      // What the connection does now, whatever it did half a minute ago.
+      drive.samples = drive.samples.slice(-Math.min(drive.saturated, 10));
+    }
+    // The share of the downloaded bytes that was used, once enough has come in to tell.
+    drive.usedOf = drive.usedOf * 0.97 + videoBytesEnded - drive.seenEnded;
+    drive.usedIn = drive.usedIn * 0.97 + videoBytesUsed - drive.seenUsed;
+    drive.seenEnded = videoBytesEnded;
+    drive.seenUsed = videoBytesUsed;
+    const used = drive.usedOf > 2000000 ? Math.max(0.5, Math.min(1, drive.usedIn / drive.usedOf)) : 1;
+    return { peak: Math.round(peak * used), sustained: Math.round(sustained * used), used };
+  }
+
+  // What Bilibili's core allows 自动: its qualities in its own order, lowest first, cut to
+  // the lowest and the top it was given. null when 自动 is off or the core does not say.
+  function nativeAutoRange() {
+    try {
+      const core = root.player?.__core?.();
+      const state = core?.state;
+      if (!state?.isAutoSwitch?.video || typeof core.setQualityFor !== "function") return null;
+      // Between two videos the core still holds the last one's range while the new stream
+      // is not there yet.
+      if (state.initialized !== true || state.appendingSourceState) return null;
+      const list = (core.getQualityList?.("video") || []).map((item) => Math.trunc(Number(item?.id)) || 0);
+      const top = state.autoSwitchTopQualityMap?.video, lowest = state.autoSwitchLowestQualityMap?.video;
+      if (!Number.isInteger(top) || top < 0 || top >= list.length) return null;
+      return { core, list, qualities: list.slice(Number.isInteger(lowest) && lowest > 0 && lowest <= top ? lowest : 0, top + 1).filter(Boolean) };
+    } catch (_error) { return null; }
+  }
+
+  // The best of these qualities (lowest first) that the speed carries with room to spare;
+  // the lowest of them when it carries none.
+  function fitAutoQuality(qualities, kbpsOf, speedKbps) {
+    let best = 0;
+    for (let index = 1; index < qualities.length; index += 1) {
+      if (kbpsOf(qualities[index]) * AUTO_SPEED_HEADROOM <= speedKbps) best = index;
+    }
+    return qualities[best] || 0;
+  }
+
+  // Sets the quality 自动 shows on Bilibili's core, with a timeout BTR never reaches.
+  // The core refuses the quality it believes is on screen ("equal current quality"), and
+  // under the takeover that is the one it rendered itself, long ago: it is first told which
+  // quality BTR has been playing, the one its menu shows.
+  function setNativeAutoQuality(range, quality, shown, refused) {
+    try {
+      const { core, list } = range;
+      const index = list.indexOf(quality), shownIndex = list.indexOf(shown);
+      if (index < 0) return false;
+      if (core.state?.currentQualityIndex?.video === index && shownIndex >= 0 && shownIndex !== index
+        && typeof core.fire === "function" && typeof core.getQualityChangedData === "function") {
+        const rendered = { type: "qualityChangeRendered", mediaType: "video", oldQuality: index, newQuality: shownIndex, isMediaSegment: true, requestType: "MediaSegment" };
+        core.fire("qualityChangeRendered", core.getQualityChangedData(rendered));
+      }
+      Promise.resolve(core.setQualityFor("video", quality, AUTO_SWITCH_TIMEOUT_SECONDS)).catch(refused);
+      return true;
+    } catch (error) { refused(error); return false; }
+  }
+
+  function driveAutoQuality() {
+    if (!player || player.nativeTransport || typeof player.playableQualities !== "function") return;
+    if (autoDrive.route !== playerRoute) autoDrive = freshAutoDrive(playerRoute);
+    // A quality picked by hand: nothing to choose, and going back to 自动 chooses at once.
+    if (nativeQuality()) { autoDrive.picked = false; autoDrive.stalls = []; autoDrive.saturated = 0; return; }
+    const range = nativeAutoRange();
+    if (!range) return;
+    const now = Date.now();
+    const debug = player.getDebug?.() || {};
+    const playable = new Map(player.playableQualities().map((item) => [Number(item.id), Number(item.bandwidth) || 0]));
+    // What the stretch ahead needs, against what the quality being played states.
+    const stated = (playable.get(Number(debug.qualityId)) || 0) / 1000;
+    const busier = stated > 0 && debug.videoKbpsAhead > stated ? Math.min(4, debug.videoKbpsAhead / stated) : 1;
+    const kbpsOf = (quality) => (playable.get(quality) || 0) / 1000 * busier;
+    // 自动清晰度的最高档 (高级设置): nothing above it is chosen; where a video has nothing at
+    // or below it, its lowest quality is.
+    const offered = range.qualities.filter((quality) => playable.has(quality));
+    const limit = Number(settings.autoQualityMax) || 0;
+    const within = limit ? offered.filter((quality) => quality <= limit) : offered;
+    const allowed = within.length ? within : offered.slice(0, 1);
+    if (!allowed.length) return;
+    const shown = nativeAutoQuality();
+    const current = allowed.indexOf(shown);
+    const ahead = Number(stats.bufferedAhead) || 0;
+    // A new quality or a new start is measured from its own first seconds.
+    const session = Number(debug.sessionStarts) || 0, rebuffers = Number(debug.underflowRebuffers) || 0;
+    if (session !== autoDrive.session) { autoDrive.session = session; autoDrive.saturated = 0; }
+    else if (rebuffers > autoDrive.rebuffers) autoDrive.stalls.push(now);
+    autoDrive.rebuffers = rebuffers;
+    autoDrive.stalls = autoDrive.stalls.filter((at) => now - at < AUTO_STALL_WINDOW_MS);
+
+    const starved = ahead < AUTO_STARVED_SECONDS;
+    const speed = measureAutoSpeed(autoDrive, now, starved);
+    const kept = keptAutoSpeed(now);
+    // The speed to choose by. A burst only counts once the buffer is well filled: before
+    // that it is the first few segments, which say little.
+    let known = kept.kbps;
+    if (speed.sustained) known = autoDrive.proven = speed.sustained;
+    else if (!starved && speed.peak > known && !(speed.peak < autoDrive.proven * AUTO_BURST_BEYOND)) known = speed.peak;
+    if (known && (Math.abs(known - kept.kbps) > kept.kbps * 0.1 || now - kept.at > AUTO_SPEED_REFRESH_MS)) keepAutoSpeed(known, now);
+
+    const failed = autoDrive.tooMuch && known < autoDrive.tooMuch.kbps * AUTO_SPEED_HEADROOM ? allowed.indexOf(autoDrive.tooMuch.quality) : -1;
+    const reachable = failed > 0 ? allowed.slice(0, failed) : allowed;
+    const fit = known ? fitAutoQuality(reachable, kbpsOf, known) : 0;
+    let target = 0, lowered = false, why = "";
+    if (current < 0 || !autoDrive.picked) {
+      // The first choice of a video (or of a return to 自动), and a pick of the core's that
+      // 自动 may not use here.
+      target = fit;
+      why = current < 0 ? "outside the range" : "first choice";
+    } else if (speed.sustained && current > 0 && speed.sustained < kbpsOf(shown) * AUTO_SUSTAIN
+      && (stats.playerState !== "ready" || ahead < AUTO_LOW_BUFFER_SECONDS)) {
+      target = fitAutoQuality(allowed.slice(0, current), kbpsOf, speed.sustained);
+      lowered = true;
+      why = "cannot keep up";
+    } else if (current > 0 && stats.playerState === "ready" && ahead < AUTO_LOW_BUFFER_SECONDS && autoDrive.saturated >= AUTO_DRAINED_TICKS
+      && ahead <= autoDrive.samples.at(-AUTO_DRAINED_TICKS)?.ahead) {
+      target = fitAutoQuality(allowed.slice(0, current), kbpsOf, known);
+      lowered = true;
+      why = "the buffer does not grow";
+    } else if (autoDrive.stalls.length >= 2) {
+      autoDrive.stalls = [];
+      if (current > 0 && speed.peak < kbpsOf(shown) * AUTO_SPEED_HEADROOM) {
+        target = allowed[current - 1];
+        lowered = true;
+        why = "ran out of data twice";
+      }
+    } else if (fit && reachable.indexOf(fit) > current && stats.playerState === "ready"
+      && now - autoDrive.changedAt >= AUTO_SETTLE_MS && document.visibilityState !== "hidden") {
+      // Not in a tab nobody is looking at: the pause would only be heard.
+      target = fit;
+      why = "room to spare";
+    }
+    if (known) autoDrive.picked = true;
+    if (!target || target === shown || now < autoDrive.refusedUntil) return;
+    autoDrive.changedAt = now;
+    if (lowered) autoDrive.tooMuch = { quality: shown, kbps: Math.max(1, known || speed.peak) };
+    remember(lowered ? "auto quality lowered" : "auto quality picked",
+      `${target}, ${known ? `${(known / 1000).toFixed(1)} Mbit/s${speed.sustained ? " sustained" : ""}` : "no speed"}${speed.used < 0.95 ? ` (${Math.round(speed.used * 100)}% of the bytes used)` : ""}, ${why}, allowed ${allowed[0]} to ${allowed.at(-1)}`);
+    const drive = autoDrive;
+    const refused = (error) => {
+      drive.refusedUntil = Date.now() + AUTO_REFUSED_MS;
+      remember("auto quality refused", String(error?.msg || error?.message || error || "").slice(0, 80), "warn");
+    };
+    if (!setNativeAutoQuality(range, target, shown, refused)) return;
+    // The core's pick moved with that call; play it now instead of at the next tick.
+    syncNativeQuality();
   }
 
   // While BTR plays the video, Bilibili's core never receives its "new quality rendered"
@@ -1125,17 +1576,51 @@
   function resolveNativeQualitySwitch() {
     if (!player || player.nativeTransport) return;
     try {
-      const pending = root.player?.__core?.()?.qnSwitchingInfo?.video;
+      const wrapper = root.player?.__core?.();
+      const pending = wrapper?.qnSwitchingInfo?.video;
       if (!pending?.switching || typeof pending.resolve !== "function" || resolvedSwitchToken === pending) return;
       armFastResolve(pending);
       if (stats.playerState !== "ready") return;
-      const target = nativeQuality();
+      // In 自动 a switch can be pending as well: the pick BTR made itself (driveAutoQuality),
+      // which the menu already shows. It is confirmed once that quality plays; confirmed for
+      // the quality still playing, the core's timeout stayed armed and set the menu back.
+      const target = nativeQuality() || nativeAutoQuality();
       const playingId = Number(player.getDebug?.()?.qualityId) || 0;
       if (target && playingId !== target) return;
       resolvedSwitchToken = pending;
-      pending.resolve({ type: "qualityChangeRendered", mediaType: "video", oldQuality: pending.oQn, newQuality: target || playingId, isMediaSegment: true, requestType: "MediaSegment" });
-      notices?.log("清晰度切换完成", "新清晰度已经在播放，已通知 B 站播放器。", "success", "", playerRoute, "playback");
+      if (!confirmRenderedQuality(wrapper, pending, target || playingId)) {
+        pending.resolve({ type: "qualityChangeRendered", mediaType: "video", oldQuality: pending.oQn, newQuality: target || playingId, isMediaSegment: true, requestType: "MediaSegment" });
+      }
+      remember("quality switched");
     } catch (_error) {}
+  }
+
+  // resolve() alone settles the request but leaves the core believing the old quality is
+  // still on screen: its currentQualityIndex only moves when the core sees
+  // qualityChangeRendered, and the switch's twenty-second timeout stays armed. Switching
+  // back to the previous quality (杜比视界 → 4K → 杜比视界) was then refused as "Set quality
+  // equal current quality" (20004) and shown at once as 切换失败, and the leftover timeout
+  // later set the core back to the old rendition. Where the core offers them, the rendered
+  // notification is delivered the way its own pipeline delivers it, as the compatibility
+  // mode already does: fired on the wrapper, which records the new index, and passed to the
+  // switch's listener, which clears the timeout and resolves the request. The listener
+  // compares indexes (pending.qn), not quality ids, and refuses a rendition other than the
+  // one requested, so it is used only when that index is the quality being played.
+  function confirmRenderedQuality(wrapper, pending, qualityId) {
+    const index = pending.qn;
+    if (!qualityId || !Number.isInteger(index) || typeof pending.listener !== "function"
+      || typeof wrapper.fire !== "function" || typeof wrapper.getQualityChangedData !== "function") return false;
+    const previous = wrapper.state?.currentQualityIndex?.video;
+    const rendered = { type: "qualityChangeRendered", mediaType: "video", oldQuality: Number.isInteger(previous) ? previous : index,
+      newQuality: index, isMediaSegment: true, requestType: "MediaSegment" };
+    const data = wrapper.getQualityChangedData(rendered);
+    if (Number(data?.newQualityNumber) !== qualityId || (Number(pending.oQn) !== qualityId && pending.oQn !== index)) return false;
+    // A core that throws here still gets resolve(), as before.
+    try {
+      wrapper.fire("qualityChangeRendered", data);
+      pending.listener(rendered);
+      return true;
+    } catch (_error) { return false; }
   }
 
   function armFastResolve(pending) {
@@ -1156,12 +1641,58 @@
     }, 150);
   }
 
+  // Bilibili's player has a background mode: 20 seconds after the tab is hidden it drops its
+  // video buffer and plays the sound alone, and when the tab comes back it builds a new video
+  // element with its own source and swaps it in. With the full takeover that swap is a new
+  // source like any other, taken over again from scratch: the sound stopped for about two
+  // seconds whenever the viewer came back to the tab (#66). The buffer it drops is not the one
+  // BTR plays from, so the mode saved nothing then. The player reads whether the mode is on
+  // from its stored config once, when it starts; on a video page BTR takes over in full it
+  // reads "off". An episode plays in Bilibili's own player (the compatibility mode), and before
+  // BTR's settings are in nothing is known yet: those keep the mode. A takeover mode changed
+  // later on the page reaches it with the next reload. The stored config itself is left as it
+  // is. (installCodecFailureGuard in native-mse-player.js patches Storage too, its setItem.)
+  const KV_CONFIG_KEY = "bilibili_player_kv_config";
+  let kvOutcome = "";
+  function withoutBackgroundAudio(text) {
+    let config = null;
+    try { config = JSON.parse(text || "{}"); } catch (_error) { return text; }
+    if (!config || typeof config !== "object" || Array.isArray(config)) return text;
+    const plain = (value) => value && typeof value === "object" && !Array.isArray(value);
+    // Missing parts are added; parts in a shape the player does not read are left alone.
+    if (config.dash_config != null && !plain(config.dash_config)) return text;
+    const dash = config.dash_config || {};
+    if (dash.audio_only_config != null && !plain(dash.audio_only_config)) return text;
+    const audioOnly = dash.audio_only_config || {};
+    return JSON.stringify({ ...config, dash_config: { ...dash, audio_only_config: { ...audioOnly, enabled: false } } });
+  }
+  try {
+    const storage = root.Storage?.prototype;
+    const getItem = storage?.getItem;
+    if (typeof getItem === "function") {
+      storage.getItem = function (key) {
+        const value = getItem.apply(this, arguments);
+        if (key !== KV_CONFIG_KEY) return value;
+        try { if (this !== root.localStorage) return value; } catch (_error) { return value; }
+        const pathId = urlPathId();
+        if (!pathId || /^(ep|ss)/i.test(pathId) || !settings.enabled || settings.takeover === "compat") return value;
+        const changed = settingsLoaded ? withoutBackgroundAudio(value) : value;
+        // Once per outcome: the player reads it at every start.
+        const outcome = !settingsLoaded ? "Bilibili's background mode left on, settings not loaded yet" : changed !== value ? "Bilibili's background mode read as off" : "Bilibili's background mode config left as it is";
+        if (outcome !== kvOutcome) remember(outcome);
+        kvOutcome = outcome;
+        return changed;
+      };
+    }
+  } catch (_error) {}
+
   // While BTR plays the video, Bilibili's dash core keeps its schedule controllers running:
   // seeking and quality switches wake them, they download the same segments in parallel with
   // ours (an 8K stream doubles the bandwidth bill), and their appends then crash forever on
   // the long-detached SourceBuffers — the endless "reading 'updating' of null" TypeErrors.
-  // While the takeover is active the controllers are stopped, and stopped again on every
-  // native wake-up; handing the video back to Bilibili starts them again.
+  // While the takeover is active the controllers are stopped: when it starts, every second,
+  // and every 150 ms during a quality switch. Handing the video back to Bilibili starts them
+  // again.
   function nativeStreamProcessors() {
     try { return root.player?.__core?.()?.getCorePlayer?.()?.getActiveStream?.()?.getProcessors?.() || []; }
     catch (_error) { return []; }
@@ -1170,14 +1701,14 @@
   const stoppedSchedulers = new WeakSet();
 
   // Stopping the controllers once a second still let them download: every seek or play woke
-  // them before the next stop, each time for several megabytes at 4K under their own ten
-  // seconds. Those downloads failed often enough for the core to show 错误码 6006 and reload
-  // the video (#49), and in a background tab the stop came only once a minute. Bilibili's
-  // dash core asks one question before it downloads anything: its schedule controller
-  // refuses to start, and stops scheduling, once the buffer controller says buffering is
-  // completed. While BTR plays the video, every native buffer controller says so, and the
-  // core asks its nodes for nothing; the original answer comes back with the video. A core
-  // without this method keeps the stop above.
+  // them before the next stop, each time for several megabytes at 4K toward their own
+  // ten-second buffer. Those downloads failed often enough for the core to show 错误码 6006
+  // and reload the video (#49), and in a background tab the stop came only once a minute.
+  // Bilibili's dash core asks one question before it downloads anything: its schedule
+  // controller refuses to start, and stops scheduling, once the buffer controller says
+  // buffering is completed. While BTR plays the video, every native buffer controller says
+  // so, and the core asks its nodes for nothing; the original answer comes back with the
+  // video. A core without this method still gets the stop in suppressNativeSchedulers below.
   const lockedBuffers = new Map();
   function lockNativeBuffers() {
     for (const processor of nativeStreamProcessors()) {
@@ -1189,7 +1720,7 @@
         // Its own wake-ups are refused from now on, so it is started again with the video.
         const scheduler = processor.getScheduleController?.();
         if (scheduler) stoppedSchedulers.add(scheduler);
-        remember("native buffer locked", String(processor.getType?.() || ""));
+        remember("native buffer locked", String(processor.getType?.() || ""), "debug");
       } catch (_error) {}
     }
   }
@@ -1209,7 +1740,7 @@
         if (scheduler?.isStarted?.() && typeof scheduler.stop === "function") {
           scheduler.stop();
           stoppedSchedulers.add(scheduler);
-          remember("native scheduler stopped", String(processor.getType?.() || ""));
+          remember("native scheduler stopped", String(processor.getType?.() || ""), "debug");
         }
       } catch (_error) {}
     }
@@ -1248,7 +1779,7 @@
     const current = player, route = playerRoute, lifecycle = playerLifecycle;
     codecPlayer = current;
     syncedCodec = wanted;
-    notices?.log("跟随播放器切换编码", wanted ? `正在换成播放策略里选的 ${wanted.toUpperCase()}。` : "播放策略改回了默认，按 AV1、HEVC、AVC 的顺序选。", "info", "", route, "playback");
+    remember("codec follow", wanted || "default");
     current.setCodec(wanted).catch((error) => {
       if (lifecycle === playerLifecycle && player === current) recordTakeoverFailure(route, "quality", error, true);
     });
@@ -1267,103 +1798,19 @@
     setTimeout(sync, 300);
   }
 
-  // Video Speed and Audio Speed in the native panel are how fast the latest data came in
-  // while it was being downloaded, and they keep that value between segments. Here it is
-  // all threads of a kind together over the last few seconds; the pauses between segments
-  // do not count, and the value stays until new data arrives.
-  const SPEED_WINDOW_MS = 3000;
-  const speedMeters = { video: { busySince: 0, spans: [], samples: [], shown: 0 }, audio: { busySince: 0, spans: [], samples: [], shown: 0 } };
-
-  // Measured while data comes in and once more when the downloads stop; the value then stays
-  // as it was instead of fading while the window slides past the last data.
-  function updateSpeed(meter, now) {
-    const from = now - SPEED_WINDOW_MS;
-    meter.spans = meter.spans.filter(([, end]) => end > from);
-    meter.samples = meter.samples.filter((sample) => sample.at > from);
-    const busyMs = meter.spans.reduce((sum, [start, end]) => sum + end - Math.max(start, from), 0)
-      + (meter.busySince ? now - Math.max(meter.busySince, from) : 0);
-    const bytes = meter.samples.reduce((sum, sample) => sum + sample.bytes, 0);
-    // Bytes per millisecond times 8 is kilobits per second.
-    if (bytes > 0 && busyMs >= 250) meter.shown = Math.round(bytes * 8 / busyMs);
-  }
-
-  function trackBusy(kind, now) {
-    const meter = speedMeters[kind];
-    if (!meter) return;
-    const busy = [...transfers.values()].some((item) => item.kind === kind && item.state === "active");
-    if (busy && !meter.busySince) meter.busySince = now;
-    else if (!busy && meter.busySince) {
-      meter.spans.push([meter.busySince, now]);
-      meter.busySince = 0;
-      updateSpeed(meter, now);
-    }
-  }
-
-  function measuredSpeed(kind, now) {
-    const meter = speedMeters[kind];
-    if (meter.busySince) updateSpeed(meter, now);
-    return meter.shown;
-  }
-
-  // Bilibili's "视频统计信息" panel reads its own player core, which downloads nothing while
-  // BTR plays the video, so its hosts, speeds and segment counts would be stale. The same
-  // rows show what BTR plays and downloads instead.
-  function nativeInfoValues() {
-    const info = player?.getDebug?.();
-    // In the compatibility mode the native core knows the codec, resolution and segments;
-    // only the download rows belong to BTR.
-    if (player?.nativeTransport) {
-      if (!player.transportActive) return null;
-      const now = Date.now();
-      while (recentBytes.length && now - recentBytes[0].at > 1000) recentBytes.shift();
-      return {
-        "Player Type": "BTR Native (兼容模式)",
-        "Video Host": lastHostByKind.video || undefined,
-        "Audio Host": lastHostByKind.audio || undefined,
-        "Video Speed": `${measuredSpeed("video", now)} Kbps`,
-        "Audio Speed": `${measuredSpeed("audio", now)} Kbps`,
-        "Network Activity": `${Math.round(recentBytes.reduce((sum, item) => sum + item.bytes, 0) / 1024)} KB`
-      };
-    }
-    if (!info?.videoType || playerContainer?.dataset.btrMseActive !== "true") return null;
-    const now = Date.now();
-    while (recentBytes.length && now - recentBytes[0].at > 1000) recentBytes.shift();
-    const track = info.tracks?.find((item) => item.kind === "video");
-    const frames = player.video?.getVideoPlaybackQuality?.();
+  // BTR 统计信息 (stats-panel.js) shows what BTR is doing with the video. This is what it
+  // reads, once a second while it is open; nothing while BTR is switched off.
+  root.__BILI_STATS_PANEL__?.install(() => {
+    if (!settings.enabled) return null;
+    updateTransferStats();
+    let frames = null;
+    try { frames = player?.video?.getVideoPlaybackQuality?.() || null; } catch (_error) {}
     return {
-      "Mime Type": `${info.videoType}, ${info.audioType}`,
-      "Player Type": "BTR Native",
-      "Resolution": info.width && info.height ? `${info.width} x ${info.height}@${Number((Number(info.frameRate) || 0).toFixed(3))}` : undefined,
-      "Video DataRate": `${Math.round(info.videoBandwidth / 1000)} Kbps [${String(info.codec).toUpperCase()}]`,
-      "Audio DataRate": `${Math.round(info.audioBandwidth / 1000)} Kbps`,
-      "Segments": track ? `${track.nextIndex} / ${track.segments}${info.lastSeekMs ? `，跳转恢复 ${(info.lastSeekMs / 1000).toFixed(1)} 秒，之后卡顿 ${info.stallsAfterSeek} 次` : ""}` : undefined,
-      "Dropped Frames": frames ? `${frames.droppedVideoFrames} / ${frames.totalVideoFrames}` : undefined,
-      "Video Host": lastHostByKind.video || undefined,
-      "Audio Host": lastHostByKind.audio || undefined,
-      "Video Speed": `${measuredSpeed("video", now)} Kbps`,
-      "Audio Speed": `${measuredSpeed("audio", now)} Kbps`,
-      "Network Activity": `${Math.round(recentBytes.reduce((sum, item) => sum + item.bytes, 0) / 1024)} KB`
+      takeover: !player ? "" : player.nativeTransport ? "compat" : "full",
+      playing: Boolean(player && (player.nativeTransport ? player.transportActive : playerContainer?.dataset.btrMseActive === "true")),
+      route: playerRoute, stats, settings, received: receivedByHost, debug: player?.getDebug?.() || {}, frames
     };
-  }
-
-  function updateNativeInfoPanel() {
-    const panel = playerContainer?.querySelector(".bpx-player-info-panel") || null;
-    if (panel !== infoPanel) {
-      infoPanelObserver?.disconnect();
-      infoPanel = panel;
-      infoPanelObserver = panel ? new MutationObserver(updateNativeInfoPanel) : null;
-      infoPanelObserver?.observe(panel, { childList: true, subtree: true, characterData: true });
-    }
-    const values = panel && nativeInfoValues();
-    if (!values) return;
-    for (const line of panel.querySelectorAll(".info-line")) {
-      const title = String(line.querySelector(".info-title")?.textContent || "").replace(/:\s*$/, "").trim();
-      const data = line.querySelector(".info-data");
-      if (data && values[title] !== undefined && data.textContent !== values[title]) data.textContent = values[title];
-    }
-    // Our own writes are not new native updates.
-    infoPanelObserver?.takeRecords();
-  }
+  });
 
   async function startPlayer() {
     clearTimeout(restartTimer);
@@ -1425,7 +1872,7 @@
     // Bilibili rather than taken over in full.
     if (identity.epId && !rangeTransport?.supports(container)) {
       failedRoute = route;
-      notices?.log("没有接管这一集", "剧集只用兼容模式加速，但现在接不上 B 站的播放器，这一集交给 B 站自己播放。", "info", "", route, "takeover");
+      remember("episode not taken over", "episodes use the compat mode, which cannot reach Bilibili's player here");
       if (player) stopPlayer(true);
       stats.playerState = "native-fallback";
       publish();
@@ -1433,8 +1880,12 @@
     }
     const generation = routeGeneration;
     let playinfo = currentPlayinfo(identity);
-    notices?.log("准备接管这个视频", playinfo ? "已经有下载地址，可以继续准备播放。" : "还没有下载地址，正在向 B 站请求。", "info", "", route, "takeover");
     if (!playinfo) {
+      // A request that keeps failing (an episode Bilibili will not serve here, its risk
+      // control) is asked again after a growing pause, up to a minute. The loop that calls
+      // startPlayer every second would otherwise ask once a second for as long as the page
+      // stays open.
+      if (playinfoRetry.route === route && Date.now() < playinfoRetry.at) return;
       startingRoute = route;
       routeRequestController?.abort();
       const controller = new AbortController();
@@ -1443,10 +1894,14 @@
       schedulePublish();
       try {
         playinfo = await fetchRoutePlayinfo(identity, controller.signal);
+        playinfoRetry = { route: "", at: 0, count: 0 };
       } catch (error) {
         if (error?.name !== "AbortError" && generation === routeGeneration && routeIdentity()?.key === route) {
           recordTakeoverFailure(route, "playinfo", error);
-          restartTimer = setTimeout(startPlayer, stats.takeoverError?.route === route ? 2500 : 700);
+          const count = playinfoRetry.route === route ? playinfoRetry.count + 1 : 1;
+          const delay = Math.min(60000, 700 * (2 ** (count - 1)));
+          playinfoRetry = { route, at: Date.now() + delay, count };
+          restartTimer = setTimeout(startPlayer, delay);
         }
         return;
       } finally {
@@ -1458,7 +1913,7 @@
     const unsupported = identity.epId ? unsupportedEpisode(playinfo) : "";
     if (unsupported) {
       failedRoute = route;
-      notices?.log("没有接管这一集", unsupported, "info", "", route, "takeover");
+      remember("episode not taken over", unsupported);
       if (player) stopPlayer(true);
       stats.playerState = "native-fallback";
       publish();
@@ -1473,13 +1928,14 @@
     const lifecycle = ++playerLifecycle;
     if (cdnBanRoute !== route) {
       cdnBans?.reset();
+      bans = [];
       cdnBanRoute = route;
     }
     const preferredQuality = nativeQuality();
     const preferredCodec = nativeCodec();
     const preferredAudio = nativeAudio();
-    const resumeAfterStop = takeResumeHint(autoRetakeRoute === route && autoRetakeCount > 0);
-    for (const meter of Object.values(speedMeters)) meter.shown = 0;
+    const retakeTime = takeRetakePosition(route, container.querySelector("video"));
+    const resumeAfterStop = takeResumeHint(retakeTime !== undefined || (autoRetakeRoute === route && autoRetakeCount > 0));
     try {
       // The compatibility mode needs Bilibili's own playback core; without it an ordinary
       // video is taken over as usual (an episode never gets this far without it).
@@ -1488,27 +1944,27 @@
         container,
         identity,
         preferredQuality,
+        autoQuality: preferredQuality ? 0 : nativeAutoQuality(),
         preferredCodec,
         preferredAudio,
         // A collection item is a different video. Its native <video> element
         // can still expose the previous item's currentTime until new metadata
         // arrives, so carrying that value across would clamp short videos to
         // their final frame and make the switch look frozen.
-        initialTime: isPodSwitch ? 0 : undefined,
-        initialResume: isPodSwitch ? pendingPodSwitch.resume : resumeAfterStop ? true : undefined,
+        initialTime: isPodSwitch ? 0 : retakeTime,
+        // The emptied element reads zero, which counts as a video that has not started yet:
+        // a paused one would then start by itself.
+        initialResume: isPodSwitch ? pendingPodSwitch.resume : resumeAfterStop ? true : retakeTime !== undefined ? false : undefined,
         autoplay: nativeAutoplay(),
         getSettings: () => settings,
+        isNativeUiReady: () => Boolean(container.querySelector(".bpx-player-ctrl-btn")),
         nativeFetch,
         poster: String(root.__INITIAL_STATE__?.videoData?.pic || ""),
         onTransfer,
         cdnBans,
-        onLog(title, detail, level = "info", category = "other") {
-          if (lifecycle !== playerLifecycle) return;
-          notices?.log(title, detail, level, "", route, category);
-        },
         onNativeSourceChange() {
           if (lifecycle !== playerLifecycle) return;
-          notices?.detach("B 站正在切换视频，准备重新接管");
+          notices?.detach();
           handleNativeSourceChange(route, lifecycle);
         },
         onSegment(event) {
@@ -1526,13 +1982,13 @@
         },
         onState(next) {
           if (lifecycle !== playerLifecycle) return;
-          if (next.playerState !== stats.playerState || next.quality !== stats.quality) notices?.log(STATE_LABELS[next.playerState] || "播放状态发生变化", `当前清晰度是 ${next.quality || "默认清晰度"}，已经缓冲 ${(Number(next.bufferedAhead) || 0).toFixed(1)} 秒。`, next.playerState === "error" ? "error" : ["ready", "ended"].includes(next.playerState) ? "success" : "info", "", route, "playback");
           stats.mode = next.mode || settings.mode;
           stats.playerState = next.playerState || stats.playerState;
           if (next.playerState === "ready" && (takeoverFailureRoute === route || stats.takeoverError?.route === route)) {
             clearTakeoverFailure();
             stats.lastError = "";
           }
+          // The compatibility mode names a quality it does not know "native" (Bilibili's own).
           stats.quality = next.quality || stats.quality;
           stats.bufferedAhead = Number(next.bufferedAhead) || 0;
           if (typeof next.lastError === "string") stats.lastError = next.lastError.slice(0, 180);
@@ -1549,7 +2005,7 @@
         },
         onFatal(error) {
           if (lifecycle !== playerLifecycle) return;
-          remember("playback failed", error?.message || error);
+          remember("playback failed", error?.message || error, "error");
           failedRoute = route;
           // Failing on the network before a single segment arrived: a retake would only repeat it.
           if (!startupSegments && /fetch|network|timeout|超时|没有可用/i.test(String(error?.message || error))) slowRoutes.add(route);
@@ -1571,13 +2027,14 @@
       }
       player = nextPlayer;
       armStartupWatch(route, lifecycle, nextPlayer);
-      remember("took over", `${route}${nextPlayer.nativeTransport ? " (兼容模式)" : ""}`);
-      stats.architecture = nextPlayer.nativeTransport ? "native-player-range-transport" : "bilibili-native-ui-progressive-mse-0.8-core";
+      remember("took over", `${route}${nextPlayer.nativeTransport ? " (compat)" : ""}`);
+      stats.architecture = nextPlayer.nativeTransport ? "native-player-range-transport" : FULL_ARCHITECTURE;
       playerRoute = route;
       playerContainer = container;
       suppressNativeSchedulers();
       qualityPlayer = nextPlayer;
       syncedQuality = preferredQuality;
+      syncedAutoQuality = preferredQuality ? 0 : Number(nextPlayer.getDebug?.()?.autoQuality) || 0;
       codecPlayer = nextPlayer;
       syncedCodec = preferredCodec;
       notices?.attach(nextPlayer.video, route, lifecycle, () => lifecycle === playerLifecycle && player === nextPlayer && playerRoute === routeIdentity()?.key && playerContainer?.isConnected && !["error", "native-fallback", "disabled"].includes(stats.playerState));
@@ -1617,6 +2074,7 @@
       syncFrameWatch();
       const serversChanged = settings.mode === "custom" && previous.customHosts.join(",") !== settings.customHosts.join(",");
       if (!hadLoadedSettings || previous.enabled !== settings.enabled || previous.takeover !== settings.takeover || previous.mode !== settings.mode || previous.concurrency !== settings.concurrency || previous.autoConcurrency !== settings.autoConcurrency || serversChanged) {
+        remember("settings applied", `${settings.takeover === "compat" ? "compat" : "full"}, ${settings.mode === "overseas" ? "overseas" : settings.mode === "custom" ? `custom ${settings.customHosts?.length || 0}` : "mainland"}, threads ${settings.autoConcurrency ? "auto" : settings.concurrency}`);
         const cdn = settings.mode === "auto" ? "自动 CDN" : settings.mode === "overseas" ? "海外 CDN"
           : settings.mode !== "custom" ? "大陆 CDN"
             : settings.customHosts.length ? `自定义的 ${settings.customHosts.length} 个服务器` : "大陆 CDN（自定义里还没选服务器）";
@@ -1634,12 +2092,20 @@
         stopPlayer(true);
       }
       else if (!previous.enabled || previous.takeover !== settings.takeover || episodeSwitched) {
+        // The compatibility mode speeds up Bilibili's own player, so when it can take that
+        // player over now, the full takeover hands the video back to it first. Stopped without
+        // that, it left the element empty: the video went black at zero until the page was
+        // reloaded. Without Bilibili's core the video is taken over in full again, from where
+        // it was.
+        if (settings.takeover === "compat" && player && !player.nativeTransport
+          && root.__BILI_NATIVE_RANGE_PLAYER_FACTORY__?.supports(playerContainer)) stopPlayer(true);
         restartPlayer(true);
       }
       else {
-        // The download lists read the CDN mode and servers for every request, so a new choice
-        // applies to the next downloads. Restarting the player used to send the video back to
-        // its start.
+        // Everything else applies in place: the download lists read the CDN mode and servers
+        // for every request, the downloads the thread count for every range, and the full
+        // takeover its buffer settings whenever it tops the buffer up (applySettings does that
+        // at once). Restarting the player used to send the video back to its start.
         if (hadLoadedSettings && (previous.mode !== settings.mode || serversChanged) && playerRoute) preconnectCdnNodes(playerRoute);
         player?.applySettings?.(settings);
         startPlayer();
@@ -1695,12 +2161,12 @@
     if (settingsLoaded && settings.enabled && (!player || playerRoute !== identity?.key || !playerContainer?.isConnected || !player.video?.isConnected)) startPlayer();
     else {
       syncNativeQuality();
+      driveAutoQuality();
       syncNativeCodec();
       resolveNativeQualitySwitch();
       suppressNativeSchedulers();
       refreshExpiringPlayinfo();
     }
-    updateNativeInfoPanel();
     syncSettingsMenu();
   }, 1000);
 
@@ -1726,17 +2192,32 @@
         } catch (_error) {}
         // Playback state and node names only: no download address or account data.
         return JSON.stringify({
-          version: stats.version, upstreamVersion: "2026.10.19.2", distribution: "BiliThrottle MV3", at: Math.round(performance.now()), settings: { takeover: settings.takeover, mode: settings.mode, customHosts: settings.customHosts.slice(), concurrency: settings.concurrency, codec: nativeCodec() || "default" },
+          version: stats.version, upstreamVersion: "2026.12.1.1", distribution: "BiliThrottle MV3", at: Math.round(performance.now()), settings: { takeover: settings.takeover, mode: settings.mode, customHosts: settings.customHosts.slice(), concurrency: settings.concurrency, codec: nativeCodec() || "default" },
           actualTakeover: !player ? "native" : player.nativeTransport ? "compat" : "full",
+          // Whether this address is a video at all (the home page and search are not).
+          videoPage: (() => { try { return Boolean(routeIdentity()); } catch (_error) { return true; } })(),
+          // The native menu's quality: newQ chosen (0 for 自动), realQ what 自动 shows (#69).
+          nativeQuality: (() => { try { const quality = root.player?.getQuality?.(); return quality ? { nowQ: quality.nowQ, newQ: quality.newQ, realQ: quality.realQ } : null; } catch (_error) { return null; } })(),
           nativeCore: { buffersLocked: lockedBuffers.size, mediaRequests: nativeMedia.requests },
           playback: video ? { currentTime: video.currentTime, duration: video.duration, ended: video.ended,
             paused: video.paused, seeking: video.seeking, readyState: video.readyState, playbackRate: video.playbackRate,
             width: video.videoWidth, height: video.videoHeight, visibility: document.visibilityState, frames,
-            lastPresentedFrame: frame ? { ...frame, ageMs: Math.max(0, performance.now() - frame.observedAtMs) } : null } : null,
-          state: stats.playerState, lastError: stats.lastError, player: rest, nodes: stats.cdnHosts.map((item) => ({ ...item })), bannedNodes: cdnBans?.hosts?.() || [], page: pageEvents.slice(), timeline
+            lastPresentedFrame: frame ? { ...frame, ageMs: Math.max(0, performance.now() - frame.observedAtMs) } : null,
+            ...elementState(video) } : null,
+          state: stats.playerState, lastError: stats.lastError, player: rest, nodes: stats.cdnHosts.map((item) => ({ ...item })), bannedNodes: cdnBans?.hosts?.() || [], page: pageEvents.map((event) => ({ ...event })), timeline, previousPlayer: previousTimeline,
+          timeOrigin: performance.timeOrigin,
+          route: playerRoute,
+          downloads: {
+            byKind: Object.fromEntries(Object.entries(downloads.byKind).map(([kind, counts]) => [kind, { ...counts }])),
+            cancelReasons: { ...downloads.cancelReasons },
+            hosts: Object.fromEntries(Object.entries(downloads.hosts).map(([host, counts]) => [host, { ...counts }])),
+            active: [...transfers.values()].filter((item) => item.state === "active").length,
+            lastBytesAt: downloads.lastBytesAt
+          },
+          bans: bans.map((ban) => ({ ...ban }))
         }, null, 1);
       },
-      version: "2.7.0"
+      version: "2.8.0"
     })
   });
   publish();

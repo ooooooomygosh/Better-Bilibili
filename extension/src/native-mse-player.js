@@ -10,13 +10,28 @@
   const STARTUP_BUFFER_MIN_SECONDS = 2.5;
   const STARTUP_BUFFER_MAX_SECONDS = 10;
   const STARTUP_RECOVERY_SECONDS = 6;
+  const NATIVE_UI_BUFFER_SECONDS = 10;
+  const NATIVE_UI_WAIT_MS = 45000;
   const STARTUP_PROTECTION_MS = 20000;
+  // How long a wait for data reads as playing to the page (see readsAsPlaying).
+  const HOLD_SHOWN_AS_PLAYING_MS = 1500;
+  // A pause() made during a wait this close before Bilibili's player puts its own source in
+  // place belongs to that switch (see sourceObserver): its reset pauses and changes the source
+  // in one go. A pause the viewer pressed this close before an unrelated switch counts as the
+  // switch's too.
+  const SWITCH_PAUSE_MS = 300;
   // When the browser's buffer quota is hit: the forward buffer is never brought below the
   // floor, and a full buffer with less than this ahead is a failure, not something to wait out.
   const QUOTA_AHEAD_FLOOR_SECONDS = 8;
   const QUOTA_FATAL_AHEAD_SECONDS = 10;
-  // A video whose buffer stays full through this many waits is given up after all.
+  // A session that finds its buffer full more than this many times (since it started or
+  // last seeked, both tracks together) is given up after all.
   const QUOTA_MAX_WAITS = 8;
+  // 二级缓冲: segments the browser's buffer has no room for wait in memory, at most this much
+  // for both tracks together; 64 MB for each GB the browser reports, 4 GB when it reports none.
+  const RESERVE_MAX_MB = 512;
+  const RESERVE_MB_PER_GB = 64;
+  const reserveLimitBytes = () => Math.min(RESERVE_MAX_MB, (Number(root.navigator?.deviceMemory) || 4) * RESERVE_MB_PER_GB) * 1024 * 1024;
 
   function playbackDeadlineAt(segmentStart, currentTime, playbackRate, now = performance.now()) {
     const rate = Math.max(0.25, Math.abs(Number(playbackRate) || 1));
@@ -27,7 +42,8 @@
   // quality switch, or the retry it makes once BTR replaced the source) and seeks back to
   // it every time the element reports new metadata, until the video ends or the page
   // moves on. Every BTR session starts with new metadata, so after one such reload every
-  // drag of the progress bar and every quality switch ended up back at that old position.
+  // drag of the progress bar (each one then started a new session) and every quality switch
+  // ended up back at that old position.
   // The moment of its last reload is known here, so its seek can be told from a viewer's
   // and undone. Kept across players: the retake after a fallback is a new player.
   let nativeRestore = { key: "", time: 0 };
@@ -42,10 +58,6 @@
 
   function dashBody(playinfo) {
     return playinfo?.data?.dash ? playinfo.data : playinfo?.result?.dash ? playinfo.result : playinfo;
-  }
-
-  function dashData(playinfo) {
-    return dashBody(playinfo)?.dash || null;
   }
 
   function mimeFor(representation, fallbackKind) {
@@ -107,10 +119,16 @@
     catch (_error) { return false; }
   }
 
-  // preferredQuality is the quality chosen in the native menu; 0 is "auto" and keeps the
-  // quality the playinfo itself asks for. preferredCodec is the codec chosen there, "" for
-  // "默认".
-  function selectRepresentations(playinfo, preferredQuality = 0, preferredCodec = "", preferredAudio = 0) {
+  // The height of each quality, for a quality this browser cannot play in the codecs given.
+  const QUALITY_HEIGHTS = Object.freeze({ 127: 4320, 126: 2160, 125: 2160, 120: 2160, 116: 1080, 112: 1080, 80: 1080, 74: 720, 64: 720, 32: 480, 16: 360, 6: 240 });
+
+  // preferredQuality is the quality chosen in the native menu, 0 for 自动. In 自动 the menu shows
+  // the quality the native player picked itself (autoQuality, its realQ); the playinfo only
+  // names the one it was asked for, which the native player soon leaves (#69). Without it the
+  // quality already playing (currentId) stays, then the playinfo's own. preferredCodec is the
+  // codec chosen there, "" for "默认". preferredAudio is the audio chosen there (see
+  // normalizeAudio).
+  function selectRepresentations(playinfo, preferredQuality = 0, preferredCodec = "", preferredAudio = 0, autoQuality = 0, currentId = 0) {
     const body = dashBody(playinfo);
     const dash = body?.dash;
     if (!dash) throw new Error("页面没有 DASH 播放清单");
@@ -136,9 +154,16 @@
     const audio = audioOf(picked) || audioOf(dash.audio) || audioOf(dash.flac?.audio) || audioOf(dash.dolby?.audio);
     if (!videos.length || !audio) throw new Error("浏览器不支持清单中的视频或音频编码");
     const requestedQuality = Number(body?.quality || body?.qn) || 0;
-    const preferred = [Number(preferredQuality) || 0, requestedQuality]
-      .map((quality) => quality && videos.find((item) => Number(item.id) === quality))
-      .find(Boolean)
+    const byId = (quality) => (quality ? videos.find((item) => Number(item.id) === quality) : null);
+    const chosen = Number(preferredQuality) || 0;
+    const shown = chosen ? 0 : Number(autoQuality) || 0;
+    // The quality shown, or the best this browser plays at or below its height.
+    const shownHeight = shown ? Number((dash.video || []).find((item) => Number(item.id) === shown)?.height) || QUALITY_HEIGHTS[shown] || 0 : 0;
+    const preferred = byId(chosen)
+      || byId(shown)
+      || (shownHeight ? videos.find((item) => (Number(item.height) || 0) <= shownHeight) : null)
+      || (!chosen && !shown ? byId(Number(currentId) || 0) : null)
+      || byId(requestedQuality)
       || videos.find((item) => (Number(item.height) || 0) <= 2160)
       || videos[0];
     return { audio, dash, preferred, videos };
@@ -216,6 +241,17 @@
   function bufferedStart(sourceBuffer, fallback) {
     try { return sourceBuffer.buffered.length ? sourceBuffer.buffered.start(0) : fallback; }
     catch (_error) { return fallback; }
+  }
+
+  function kbpsAhead(track, from, seconds = 30) {
+    let bytes = 0, duration = 0;
+    for (const segment of track?.sidx?.segments || []) {
+      if (segment.endTime <= from) continue;
+      if (segment.startTime >= from + seconds) break;
+      bytes += Number(segment.length) || 0;
+      duration += Number(segment.durationSeconds) || 0;
+    }
+    return duration > 0 ? Math.round(bytes * 8 / duration / 1000) : 0;
   }
 
   function mediaBytesPerSecond(track) {
@@ -334,7 +370,7 @@
   }
   // A takeover failure is not evidence that the browser lacks this codec.
   const CODEC_FAILURE_KEYS = new Set(["enableHEVCError", "enableAV1Error", "decodeHEVCError", "decodeAV1Error", "bilibili_decode_error_obj"]);
-  const codecFailures = { blocked: 0, last: "" };
+  const codecFailures = { blocked: 0 };
   let codecFailureGuardInstalled = false;
   function installCodecFailureGuard() {
     const storage = root.Storage?.prototype;
@@ -344,7 +380,6 @@
     storage.setItem = function (key, value) {
       if (CODEC_FAILURE_KEYS.has(String(key)) && document.querySelector('[data-btr-mse-active="true"]')) {
         codecFailures.blocked += 1;
-        codecFailures.last = String(key);
         return;
       }
       return setItem.apply(this, arguments);
@@ -367,16 +402,21 @@
     let preferredQuality = Math.max(0, Math.trunc(Number(options.preferredQuality)) || 0);
     let preferredCodec = normalizeCodec(options.preferredCodec);
     const preferredAudio = normalizeAudio(options.preferredAudio);
-    let selection = selectRepresentations(currentPlayinfo, preferredQuality, preferredCodec, preferredAudio);
-    let selectedVideo = selection.preferred;
+    // In 自动, the quality the native player shows (see selectRepresentations).
+    let autoQuality = Math.max(0, Math.trunc(Number(options.autoQuality)) || 0);
+    let selection = selectRepresentations(currentPlayinfo, preferredQuality, preferredCodec, preferredAudio, autoQuality);
     // The two representation objects the running session downloads from. Its resolvers keep
     // reading them, so fresh addresses always go into these two and never into a newer
     // selection's copies.
+    let selectedVideo = selection.preferred;
     let selectedAudio = selection.audio;
     let sessionStarts = 0;
     let sessionRequests = 0;
     let session = null;
     let destroyed = false;
+    let nativeUiReady = typeof options.isNativeUiReady !== "function";
+    let uiBufferLimit = 0;
+    const uiWaitUntil = performance.now() + NATIVE_UI_WAIT_MS;
     let generationSequence = 0;
     let seekTimer = null;
     let seekReloads = 0;
@@ -389,9 +429,18 @@
     let lastSeekMs = 0;
     let stallsAfterSeek = 0;
     let endedAt = 0;
-    // The initialization segment and the index of a representation never change, and a seek
-    // outside the buffer starts a new session for the same one. Asking for them again cost
-    // every such seek a round trip to the CDN before any media could be requested.
+    function noteSeekSettled() {
+      if (!seekStartedAt) return;
+      lastSeekMs = performance.now() - seekStartedAt;
+      seekStartedAt = 0;
+      seekSettledAt = performance.now();
+      stallsAfterSeek = 0;
+      note("seek settled", `${Math.round(lastSeekMs)} ms`);
+    }
+    // The initialization segment and the index of a representation never change, and a later
+    // session often plays the same one again (a replay after the end, another audio track, a
+    // switch back to an earlier quality or codec). Asking for them again cost every such
+    // start a round trip to the CDN before any media could be requested.
     const trackHeaders = new Map();
     const timeline = [];
     function note(what, detail = "") {
@@ -399,12 +448,27 @@
       if (timeline.length > 120) timeline.shift();
     }
     const eventController = new AbortController();
+    // The viewer's position and intent, as last seen while our source was on the element.
+    // Bilibili's player can put its own source for the same video in place at any time, and
+    // the element then reads that source's zero and is paused, whatever the viewer had (#54).
+    const lastSeen = { time: 0, playing: false };
+    // When a pause() made during a wait for data last took back the wish to play.
+    let heldPauseAt = -Infinity;
     const sourceObserver = new MutationObserver(() => {
       const candidate = session;
       if (destroyed || !candidate || candidate.disposed || video.src === candidate.objectUrl) return;
       if (candidate.externalSourceDetected) return;
       candidate.externalSourceDetected = true;
-      rememberNativeRestore(restoreKey, video.currentTime);
+      // Bilibili's player pauses the element right before it puts its own source in place.
+      // That pause belongs to the switch: read as the viewer's, the retake stayed paused at
+      // zero while Bilibili went on showing the video playing (#65). A playing element's own
+      // "pause" of that reset never comes in Chrome: the load of the new source drops it.
+      const sincePause = performance.now() - heldPauseAt;
+      if (sincePause < SWITCH_PAUSE_MS) {
+        lastSeen.playing = true;
+        note("pause taken as the switch's", `${Math.round(sincePause)} ms before the new source`);
+      }
+      rememberNativeRestore(restoreKey, lastSeen.time);
       candidate.controller.abort(new DOMException("B站原生播放器正在切换媒体源", "AbortError"));
       clearInterval(candidate.timer);
       clearTimeout(candidate.endRetryTimer);
@@ -420,6 +484,102 @@
       currentTime: Number(video.currentTime) || 0,
       wasPaused: video.paused
     };
+
+    // Bilibili's play button reads video.paused. While the element waits for data the viewer
+    // means to play (the start, a refill, a drag), BTR holds it paused, and the button showed
+    // ▶ until the wait was over. To the page the element reads as playing then; BTR itself
+    // always reads the real state (elementPaused). A pause() from the page during such a wait
+    // would find the element paused already and change nothing, so it records the viewer's
+    // pause and tells the page.
+    // What the element answers now (its own, or one the page already put in place) is what
+    // BTR reads and what comes back when the player goes.
+    const ownPaused = Object.getOwnPropertyDescriptor(video, "paused");
+    const ownPause = Object.getOwnPropertyDescriptor(video, "pause");
+    const ownPlay = Object.getOwnPropertyDescriptor(video, "play");
+    let pausedSource = null;
+    for (let target = video; target && !pausedSource; target = Object.getPrototypeOf(target)) {
+      pausedSource = Object.getOwnPropertyDescriptor(target, "paused") || null;
+    }
+    const realPaused = pausedSource?.get;
+    const realPause = video.pause;
+    const realPlay = video.play;
+    const reportsIntent = typeof realPaused === "function" && typeof realPause === "function" && typeof realPlay === "function"
+      && ownPaused?.configurable !== false && ownPause?.configurable !== false && ownPlay?.configurable !== false;
+    const elementPaused = () => (reportsIntent ? realPaused.call(video) : video.paused);
+    const pauseElement = () => (reportsIntent ? realPause.call(video) : video.pause());
+    function holdingForPlay() {
+      const candidate = session;
+      return Boolean(candidate && sessionIsCurrent(candidate) && !candidate.externalSourceDetected
+        && (!candidate.playbackActivated || candidate.recovering) && candidate.resumeWanted && elementPaused());
+    }
+    // Only for a moment, though. Bilibili's player reads video.paused when it hears "pause";
+    // while the element read as playing it showed the video playing and kept its danmaku
+    // running over a picture that did not move, for as long as a slow wait took. A wait that
+    // takes longer than a start or a drag usually does is shown for what it is (see
+    // beginHold); once the data is in, the video plays on by itself and the page hears that.
+    function readsAsPlaying() {
+      return holdingForPlay() && performance.now() - session.holdStartedAt < HOLD_SHOWN_AS_PLAYING_MS;
+    }
+    // While the start loads, Bilibili's core and other scripts play and pause the element too,
+    // so a play or pause then is the viewer's only right after a click or a key press. The
+    // core starts the element by itself when it hears that the element can play (its autoplay,
+    // seen on a real page), also within seconds of a click: a call made while the page handles
+    // one of the element's own events is not the viewer's.
+    const viewerActed = () => root.navigator?.userActivation?.isActive ?? true;
+    const VIEWER_INPUT = /^(click|dblclick|key(down|up|press)|pointer(down|up)|mouse(down|up)|touch(start|end))$/;
+    function viewersCall() {
+      const current = root.event;
+      if (current?.isTrusted && current.target === video && !VIEWER_INPUT.test(current.type)) return false;
+      return viewerActed();
+    }
+    // A viewer who paused while the start loaded means the video to stay paused once it is
+    // ready, and the core's autoplay used to start it anyway (#61).
+    function holdsBackPlay() {
+      const candidate = session;
+      return Boolean(candidate && sessionIsCurrent(candidate) && !candidate.playbackActivated
+        && !candidate.resumeWanted && candidate.viewerPaused && !viewersCall());
+    }
+    if (reportsIntent) {
+      Object.defineProperty(video, "paused", { configurable: true, get: () => elementPaused() && !readsAsPlaying() });
+      Object.defineProperty(video, "pause", {
+        configurable: true,
+        writable: true,
+        value() {
+          if (!holdingForPlay()) return pauseElement();
+          // While the start loads, a pause() is the viewer's only right after a click or a key
+          // press, as for play(). Bilibili's core pauses the element then too: right before
+          // it puts its own source in place (#65), and when it puts back the state it had saved.
+          if (!session.playbackActivated && !viewersCall()) {
+            note("pause not the viewer's", root.event?.type || "no event");
+            return;
+          }
+          const shown = readsAsPlaying();
+          heldPauseAt = performance.now();
+          session.resumeWanted = false;
+          session.viewerPaused = true;
+          if (shown) video.dispatchEvent(new Event("pause"));
+        }
+      });
+      Object.defineProperty(video, "play", {
+        configurable: true,
+        writable: true,
+        value() {
+          if (!holdsBackPlay()) return realPlay.apply(video, arguments);
+          note("play held back", "paused by the viewer during the start");
+          // What the browser answers a play() that a pause interrupted.
+          return Promise.reject(new DOMException("The play() request was interrupted by a call to pause().", "AbortError"));
+        }
+      });
+    }
+    function releaseElement() {
+      if (!reportsIntent) return;
+      if (ownPaused) Object.defineProperty(video, "paused", ownPaused);
+      else delete video.paused;
+      if (ownPause) Object.defineProperty(video, "pause", ownPause);
+      else delete video.pause;
+      if (ownPlay) Object.defineProperty(video, "play", ownPlay);
+      else delete video.play;
+    }
     const downloader = downloaderFactory.createDownloader({
       getSettings,
       nativeFetch: options.nativeFetch,
@@ -471,17 +631,18 @@
           track.sourceBuffer.appendBuffer(bytes);
         } catch (error) {
           // The browser caps how much a SourceBuffer holds (about 150 MB of video in
-          // Chromium), which a 4K video reaches within the 45 second window. Freeing
-          // played data and asking for less ahead keeps the video playing; failing the
-          // append here would hand the whole video back to Bilibili.
+          // Chromium), which a 4K video can reach at the default 45 seconds ahead
+          // (预缓冲时长), and lower qualities at 90 or 180. Freeing played data and asking
+          // for less ahead keeps the video playing; failing the append here would hand the
+          // whole video back to Bilibili.
           if (error?.name !== "QuotaExceededError") throw error;
           const current = Number(video.currentTime) || 0;
           const ahead = Math.max(0, bufferedEndAt(track.sourceBuffer, current) - current);
           candidate.bufferAheadLimit = Math.max(QUOTA_AHEAD_FLOOR_SECONDS, Math.min(candidate.bufferAheadLimit || Infinity, ahead * 0.75));
           note("buffer quota hit", `${track.kind} keeps ${candidate.bufferAheadLimit.toFixed(0)}s ahead`);
-          options.onLog?.("浏览器缓冲区满了", `已释放播放过的数据，这个视频接下来最多提前缓冲 ${candidate.bufferAheadLimit.toFixed(0)} 秒。`, "info", "buffer");
           const behindEnd = Math.max(0, current - 5);
           if (behindEnd > 0 && bufferedStart(track.sourceBuffer, behindEnd) < behindEnd) {
+            forgetWritten(track, 0, behindEnd);
             track.sourceBuffer.remove(0, behindEnd);
             await waitEvent(track.sourceBuffer, "updateend", "error", candidate.controller.signal);
           }
@@ -500,8 +661,32 @@
       });
     }
 
+    // A segment a removal takes out, even in part, has to be downloaded again.
+    function forgetWritten(track, start, end) {
+      for (const index of track.written) {
+        const segment = track.sidx.segments[index];
+        if (segment.startTime < end && segment.endTime > start) track.written.delete(index);
+      }
+    }
+
+    // Whether the buffer still holds the whole of a segment this session wrote. Only whole
+    // writes count: one cut short by a drag, or cut into since, is downloaded again. With
+    // B-frames a video range starts a few frames after the time the index gives (0.1 s for
+    // AVC at 30 frames a second).
+    function alreadyBuffered(track, index) {
+      if (!track.written.has(index)) return false;
+      const segment = track.sidx.segments[index];
+      let ranges;
+      try { ranges = track.sourceBuffer.buffered; } catch (_error) { return false; }
+      for (let at = 0; at < ranges.length; at += 1) {
+        if (ranges.start(at) <= segment.startTime + 0.25 && ranges.end(at) >= segment.endTime - 0.1) return true;
+      }
+      return false;
+    }
+
     function removeRange(candidate, track, start, end) {
       if (end <= start || candidate.mediaSource.readyState !== "open") return Promise.resolve();
+      forgetWritten(track, start, end);
       return queuedSourceOperation(candidate, track, async () => {
         if (!sessionIsCurrent(candidate) || candidate.mediaSource.readyState !== "open") return;
         track.sourceBuffer.remove(start, end);
@@ -522,7 +707,7 @@
         if (!sessionIsCurrent(candidate)) throw new DOMException("播放任务已取消", "AbortError");
         const parsed = sidxTools.parseSidx(indexBytes.bytes, ranges.index.start);
         if (!parsed?.segments?.length) throw new Error(`${kind === "video" ? "视频" : "音频"} SIDX 解析失败`);
-        options.onLog?.("已经确认数据的下载位置", `找到了 ${parsed.segments.length} 段${kind === "audio" ? "声音" : "画面"}数据。`, "success", "download");
+        note("index parsed", `${kind} ${parsed.segments.length} segments`);
         header = { initialization: initialization.bytes, sidx: parsed };
         trackHeaders.set(headerKey, header);
       }
@@ -540,6 +725,11 @@
         startupScheduled: false,
         followupScheduled: false,
         prefetches: new Map(),
+        // The prefetched segments that are in, whole and not yet written: with 二级缓冲 on, a
+        // seek keeps those still ahead of it; only the others count as downloads on their way.
+        ready: new Set(),
+        // The segments written whole in this session (see alreadyBuffered).
+        written: new Set(),
         operation: Promise.resolve()
       };
       await append(candidate, track, header.initialization, candidate.generation);
@@ -570,21 +760,27 @@
     function segmentDownload(candidate, track, segment, index, downloadOptions = {}) {
       // Read again at every check of the downloader: a new playback rate, or the playhead
       // standing still during a stall, moves the deadline of pieces already on their way.
-      const deadlineAt = Number.isFinite(Number(downloadOptions.deadlineAt))
-        ? Number(downloadOptions.deadlineAt)
-        : () => playbackDeadlineAt(segment.startTime, Number(video.currentTime) || candidate.startTime, video.playbackRate);
+      const deadlineAt = () => playbackDeadlineAt(segment.startTime, Number(video.currentTime) || candidate.startTime, video.playbackRate);
+      // 音频加速 off: an audio segment comes as one piece over one connection, without the
+      // race for the first bytes a start opens with; only the video is sped up. Nothing is
+      // scheduled in stages then, so the start is told at once that it may go on.
+      const plain = track.kind === "audio" && core.normalizeSettings(getSettings()).audioAcceleration === false;
+      if (plain && downloadOptions.onStartupScheduled) Promise.resolve().then(downloadOptions.onStartupScheduled);
       return downloader.downloadRange(segment, track.resolver, {
         signal: generationSignal(candidate),
         parallel: true,
+        maxConcurrency: plain ? 1 : undefined,
         kind: track.kind,
         priority: downloadOptions.priority,
-        hurry: downloadOptions.hurry === true,
         deadlineAt,
-        startup: downloadOptions.startup === true,
-        onStartupScheduled: downloadOptions.onStartupScheduled,
+        startup: !plain && downloadOptions.startup === true,
+        onStartupScheduled: plain ? undefined : downloadOptions.onStartupScheduled,
         onOrderedChunk: downloadOptions.onOrderedChunk || null
       }).then(
-        (result) => ({ index, result }),
+        (result) => {
+          if (!result.streamed) track.ready.add(index);
+          return { index, result };
+        },
         (error) => ({ error, index })
       );
     }
@@ -616,23 +812,87 @@
         track.followupScheduled = true;
         const segment = track.sidx.segments[index];
         if (segment) track.prefetches.set(index, segmentDownload(candidate, track, segment, index, {
-          priority: 70,
-          hurry: true
+          priority: 70
         }));
       }
       ensureBuffer(candidate);
     }
 
     // How far ahead this session may buffer: the setting, brought down each time the
-    // browser's own buffer quota was hit.
+    // browser's own buffer quota was hit, and to ten seconds while Bilibili's controls load.
     function aheadTarget(candidate) {
-      return Math.min(core.normalizeSettings(getSettings()).bufferAheadSeconds, candidate.bufferAheadLimit || Infinity);
+      // Controls and thumbnails still need bandwidth while the native UI loads (#28).
+      // Keep enough media for startup without filling the whole forward window yet.
+      // Stop checking once ready, and stop waiting after NATIVE_UI_WAIT_MS: an upstream
+      // layout change cannot cap buffering forever.
+      if (!nativeUiReady) nativeUiReady = performance.now() >= uiWaitUntil || Boolean(options.isNativeUiReady());
+      uiBufferLimit = nativeUiReady ? 0 : NATIVE_UI_BUFFER_SECONDS;
+      return Math.min(core.normalizeSettings(getSettings()).bufferAheadSeconds, candidate.bufferAheadLimit || Infinity, uiBufferLimit || Infinity);
     }
 
     // The buffer a start or a recovery waits for must be one the tracks can still reach: with
     // the limit brought down to eight seconds, waiting for ten would never end.
     function reachableSeconds(candidate, seconds) {
       return Math.min(seconds, Math.max(0.5, aheadTarget(candidate) - 2));
+    }
+
+    // 二级缓冲: once the browser's buffer holds what it can, further segments are downloaded up
+    // to the whole 预缓冲时长 and wait in memory, written as playback makes room. Without it
+    // the downloads stop where the buffer does, as they always did.
+    function downloadTarget(candidate) {
+      const settings = core.normalizeSettings(getSettings());
+      // Called in either case: it also refreshes uiBufferLimit, read below.
+      const buffer = aheadTarget(candidate);
+      return settings.secondaryBuffer ? Math.min(settings.bufferAheadSeconds, uiBufferLimit || Infinity) : buffer;
+    }
+
+    // Bytes of the segments downloaded or on their way and not yet written, both tracks, the
+    // ordinary window included; a segment held back by a full buffer (track.held) is not
+    // counted.
+    function reserveBytes(candidate) {
+      let bytes = 0;
+      for (const track of candidate.tracks) {
+        for (const index of track.prefetches.keys()) bytes += Number(track.sidx.segments[index]?.length) || 0;
+      }
+      return bytes;
+    }
+
+    // How many segments of a track are on their way at once, once it has started.
+    const fillWindow = (track) => {
+      const { prefetchWindow } = core.normalizeSettings(getSettings());
+      return track.kind === "video" ? prefetchWindow : Math.min(4, prefetchWindow + 1);
+    };
+
+    // A drag back into the gap before what is still buffered restarts the track there; once
+    // it meets the kept range, the segments the buffer already holds are passed over instead
+    // of downloaded and written again (a minute back at 4K was hundreds of MB).
+    function skipBuffered(track) {
+      while (!track.held && track.nextIndex < track.sidx.segments.length && alreadyBuffered(track, track.nextIndex)) {
+        track.prefetches.delete(track.nextIndex);
+        track.ready.delete(track.nextIndex);
+        track.nextIndex += 1;
+        track.started = true;
+      }
+    }
+
+    function scheduleReserve(candidate, track, current) {
+      const target = downloadTarget(candidate);
+      const limit = reserveLimitBytes();
+      // A few at a time, like the window that fills the buffer, behind its segments.
+      let onTheirWay = 0;
+      for (const index of track.prefetches.keys()) if (!track.ready.has(index)) onTheirWay += 1;
+      for (let index = track.nextIndex; onTheirWay < fillWindow(track); index += 1) {
+        const segment = track.sidx.segments[index];
+        if (!segment || segment.startTime - current >= target) break;
+        if (track.prefetches.has(index) || track.held?.index === index || alreadyBuffered(track, index)) continue;
+        if (reserveBytes(candidate) + (Number(segment.length) || 0) > limit) break;
+        onTheirWay += 1;
+        track.prefetches.set(index, segmentDownload(candidate, track, segment, index, { priority: 20 }).then((settled) => {
+          // The next one starts as soon as this one is in, not at the next check.
+          if (!settled.error && sessionIsCurrent(candidate)) ensureBuffer(candidate);
+          return settled;
+        }));
+      }
     }
 
     async function fillTrack(candidate, track) {
@@ -645,27 +905,28 @@
       try {
         while (sessionIsCurrent(candidate) && generation === candidate.generation && !signal.aborted) {
           const current = Number(video.currentTime) || candidate.startTime;
+          skipBuffered(track);
           if (track.nextIndex >= track.sidx.segments.length) {
             track.complete = true;
             break;
           }
-          if (bufferedEndAt(track.sourceBuffer, current) - current >= aheadTarget(candidate)) break;
+          if (bufferedEndAt(track.sourceBuffer, current) - current >= aheadTarget(candidate)) {
+            if (core.normalizeSettings(getSettings()).secondaryBuffer) scheduleReserve(candidate, track, current);
+            break;
+          }
           // A sliding window: the next segment starts as soon as one has been appended. Waiting
           // for a whole batch left the connections idle until its slowest segment arrived.
-          const windowSize = track.started ? (track.kind === "video" ? core.normalizeSettings(getSettings()).prefetchWindow : Math.min(4, core.normalizeSettings(getSettings()).prefetchWindow + 1)) : 1;
+          const windowSize = track.started ? fillWindow(track) : 1;
           let projectedEnd = bufferedEndAt(track.sourceBuffer, current);
           for (let offset = 0; offset < windowSize; offset += 1) {
             const index = track.nextIndex + offset;
             const segment = track.sidx.segments[index];
             if (!segment || projectedEnd - current >= aheadTarget(candidate)) break;
             projectedEnd = segment.endTime;
-            if (track.prefetches.has(index) || track.held?.index === index) continue;
+            if (track.prefetches.has(index) || track.held?.index === index || alreadyBuffered(track, index)) continue;
             const startup = !track.startupComplete && index === track.startupIndex;
             track.prefetches.set(index, segmentDownload(candidate, track, segment, index, {
               priority: startup ? 120 : Math.max(30, 55 - offset * 5),
-              // With under ten seconds buffered a late segment is a stall, so the downloader
-              // spreads its pieces and copies a slow one sooner.
-              hurry: segment.startTime - current < 10,
               startup,
               onStartupScheduled: startup ? () => {
                 track.startupScheduled = true;
@@ -687,7 +948,10 @@
           const pending = track.held ? null : track.prefetches.get(track.nextIndex);
           if (!track.held && !pending) break;
           const settled = track.held || await pending;
-          if (!track.held) track.prefetches.delete(settled.index);
+          if (!track.held) {
+            track.prefetches.delete(settled.index);
+            track.ready.delete(settled.index);
+          }
           if (settled.error) throw settled.error;
           if (!sessionIsCurrent(candidate) || generation !== candidate.generation || signal.aborted) break;
           if (!settled.result.streamed) {
@@ -714,6 +978,7 @@
             updateStartupProfile(candidate);
           }
           track.nextIndex = settled.index + 1;
+          track.written.add(settled.index);
           track.started = true;
           options.onSegment?.({ kind: track.kind, bytes: settled.result.byteLength, pieces: settled.result.pieceCount, hosts: settled.result.hosts });
           ensureBuffer(candidate);
@@ -756,8 +1021,9 @@
         else if (sessionIsCurrent(candidate)) {
           // A buffer that just started updating is retried. Say so if it keeps failing.
           candidate.endAttempts = (candidate.endAttempts || 0) + 1;
-          if (candidate.endAttempts === 40) options.onLog?.("视频结尾没能正常收尾", `结束媒体流一直失败，播放器可能停在结尾。\n原因：${String(error?.message || error).slice(0, 160)}`, "error", "playback");
-          // Back off after the first second of retries so a stream that never ends does not spin a 50 ms timer forever.
+          if (candidate.endAttempts === 40) {
+            note("end of stream failed", `${candidate.endAttempts} attempts: ${String(error?.message || error).slice(0, 160)}`);
+          }
           candidate.endRetryTimer = setTimeout(() => maybeEndStream(candidate), candidate.endAttempts < 20 ? 50 : Math.min(2000, 50 * candidate.endAttempts));
         }
       });
@@ -774,21 +1040,53 @@
 
     // Bilibili's own player core downloads nothing while BTR plays, so it may report errors
     // about that. The stylesheet hides its error panels only while BTR is active; what they
-    // said goes to the Debug log instead of being lost.
+    // said goes to the timeline instead of being lost.
     let reportedNativeError = "";
     function clearNativeErrorOverlay() {
       for (const node of options.container.querySelectorAll(".bpx-player-error-wrap,.bpx-player-error-panel")) {
         const text = String(node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 160);
         if (!text || text === reportedNativeError) continue;
         reportedNativeError = text;
-        options.onLog?.("B 站原生播放器报错", `线程撕裂者接管时，B 站自己的播放内核不再下载视频，这类报错通常可以忽略。\n原文：${text}`, "info", "playback");
+        // Bilibili's own words; the report keeps only their numbers (an error code).
+        note("Bilibili error overlay", text);
       }
+    }
+
+    // Pauses the element to wait for data. Its "pause" event comes later and only if it was
+    // playing; counting those keeps it from being read as the viewer's pause.
+    function pauseForData(candidate) {
+      if (!elementPaused()) candidate.ownPauses += 1;
+      pauseElement();
+      beginHold(candidate);
+    }
+
+    // A wait for data begins: it reads as playing for a moment, then the page hears "pause"
+    // and reads the video as paused, unless the wait is over by then. The pause is BTR's own:
+    // the viewer still means the video to play.
+    function beginHold(candidate) {
+      candidate.holdStartedAt = performance.now();
+      clearTimeout(candidate.holdTimer);
+      candidate.holdTimer = setTimeout(() => {
+        if (!reportsIntent || session !== candidate || !holdingForPlay() || readsAsPlaying()) return;
+        candidate.ownPauses += 1;
+        video.dispatchEvent(new Event("pause"));
+      }, HOLD_SHOWN_AS_PLAYING_MS + 20);
     }
 
     function attemptAutoplay(candidate) {
       if (candidate.playAttempted || !candidate.resumeWanted || !sessionIsCurrent(candidate)) return;
       candidate.playAttempted = true;
-      video.play().then(clearNativeErrorOverlay).catch(() => {});
+      video.play().then(clearNativeErrorOverlay).catch((error) => {
+        // The browser would not start it by itself: a tab opened without a click on the page
+        // yet. Nothing told the page, which went on showing the video playing and running the
+        // danmaku over a still picture. Now it hears that the video is paused, and its play
+        // button starts it.
+        if (error?.name !== "NotAllowedError" || !sessionIsCurrent(candidate) || !elementPaused()) return;
+        candidate.resumeWanted = false;
+        candidate.ownPauses += 1;
+        video.dispatchEvent(new Event("pause"));
+        note("autoplay refused", String(error?.message || error?.name || "NotAllowedError").slice(0, 160));
+      });
     }
 
     function activateWhenReady(candidate) {
@@ -808,24 +1106,31 @@
       if (Math.min(...ends) - target < Math.max(0.5, Math.min(required, remaining))) return;
       candidate.playbackActivated = true;
       note("ready to play", `needed ${required.toFixed(1)} s buffered`);
-      if (seekStartedAt) {
-        lastSeekMs = performance.now() - seekStartedAt;
-        seekStartedAt = 0;
-        seekSettledAt = performance.now();
-        stallsAfterSeek = 0;
-        options.onLog?.("跳转后的数据准备好了", `从点击进度条到可以继续播放用了 ${Math.round(lastSeekMs)} 毫秒。`, "success", "buffer");
-      }
-      options.onLog?.("开播需要的缓冲已经够了", `从 ${target.toFixed(2)} 秒开始播放，这次需要先缓冲 ${required.toFixed(1)} 秒。`, "success", "buffer");
+      noteSeekSettled();
       candidate.playbackActivatedAt = performance.now();
       if (target - (Number(video.currentTime) || 0) > 0.05) setCurrentTimeInternal(candidate, target);
-      video.volume = candidate.volume;
-      video.muted = candidate.muted;
-      video.playbackRate = candidate.playbackRate;
+      // The volume, mute and speed are the element's own by now: whatever the viewer or
+      // another script (记忆倍速, #60) set while the start was loading stands.
       clearNativeErrorOverlay();
       attemptAutoplay(candidate);
     }
 
+    // Whether a wait for this many seconds of buffer would end at once: both tracks hold the
+    // playhead and as much ahead as the wait asks for (or as the tracks can still reach). A
+    // track written to its end has nothing more to come: its last segment can end a little
+    // before the duration, and a wait for that last bit never ended near the end of a video.
+    function waitIsOver(candidate, seconds) {
+      const current = Number(video.currentTime) || candidate.startTime;
+      if (!candidate.tracks.every((track) => isBufferedAt(track.sourceBuffer, current))) return false;
+      const loading = candidate.tracks.filter((track) => !track.complete);
+      if (!loading.length) return true;
+      const ahead = Math.min(...loading.map((track) => bufferedEndAt(track.sourceBuffer, current))) - current;
+      const remaining = Math.max(0.5, (Number(candidate.mediaSource.duration) || current + seconds) - current);
+      return ahead >= Math.min(reachableSeconds(candidate, seconds), remaining);
+    }
+
     function ensureBuffer(candidate = session) {
+      noteViewer();
       if (!candidate || !sessionIsCurrent(candidate) || candidate.fatal || !candidate.tracks.length) return;
       for (const track of candidate.tracks) fillTrack(candidate, track);
       activateWhenReady(candidate);
@@ -837,7 +1142,7 @@
       // (#45). Protect steady playback too, not only the first twenty seconds of a session.
       const lowWater = Math.max(0.5, Math.abs(Number(video.playbackRate) || 1));
       const remaining = Number(candidate.mediaSource.duration) - current;
-      if (candidate.playbackActivated && !candidate.recovering && !video.paused && !video.seeking && !video.ended
+      if (candidate.playbackActivated && !candidate.recovering && !elementPaused() && !video.seeking && !video.ended
         && candidate.tracks.some((track) => !track.complete) && remaining > lowWater + 0.25 && ahead < lowWater) {
         candidate.recovering = true;
         candidate.resumeWanted = true;
@@ -845,27 +1150,19 @@
         candidate.recoveryTargetSeconds = Math.max(STARTUP_RECOVERY_SECONDS, candidate.startupTargetSeconds);
         candidate.underflowRebuffers += 1;
         note("rebuffer before underflow", `${ahead.toFixed(2)}s ahead`);
-        options.onLog?.("前方缓冲快用完了", "先暂停播放，等声音和画面都备好再一起继续。", "info", "buffer");
-        video.pause();
+        pauseForData(candidate);
         if (core.normalizeSettings(getSettings()).autoConcurrency) downloaderFactory.autoConcurrency?.stall("前方缓冲快用完了");
       }
       if (candidate.recovering && ready) {
-        const remaining = Math.max(0.5, (Number(candidate.mediaSource.duration) || current + candidate.recoveryTargetSeconds) - current);
-        if (ahead >= Math.min(reachableSeconds(candidate, candidate.recoveryTargetSeconds), remaining)) {
+        if (waitIsOver(candidate, candidate.recoveryTargetSeconds)) {
           candidate.recovering = false;
           // A seek inside the session waits here instead of in activateWhenReady, so this is
           // where the panel's "how long did the jump take" is measured.
           if (candidate.seekPending) {
             candidate.seekPending = false;
-            if (seekStartedAt) {
-              lastSeekMs = performance.now() - seekStartedAt;
-              seekStartedAt = 0;
-              seekSettledAt = performance.now();
-              stallsAfterSeek = 0;
-              options.onLog?.("跳转后的数据准备好了", `从点击进度条到可以继续播放用了 ${Math.round(lastSeekMs)} 毫秒。`, "success", "buffer");
-            }
+            noteSeekSettled();
           }
-          options.onLog?.("缓冲补好了，可以继续播放", `已经备好接下来 ${ahead.toFixed(1)} 秒的数据。`, "success", "buffer");
+          note("rebuffer done", `${ahead.toFixed(1)} s ahead`);
           candidate.playAttempted = false;
           attemptAutoplay(candidate);
         }
@@ -891,8 +1188,9 @@
       candidate.controller.abort(new DOMException("播放任务已取消", "AbortError"));
       clearInterval(candidate.timer);
       clearTimeout(candidate.endRetryTimer);
+      clearTimeout(candidate.holdTimer);
       if (detach && video.src === candidate.objectUrl) {
-        video.pause();
+        pauseElement();
         video.removeAttribute("src");
         video.load();
       }
@@ -920,14 +1218,14 @@
         note("waited for Bilibili's source buffers", `${Math.round(performance.now() - waitedFrom)} ms`);
         if (destroyed || request !== sessionRequests) return;
       }
-      options.onLog?.("正在准备播放器", `使用 ${qualityLabel(representation)} 清晰度，从 ${Number(playbackState.time || 0).toFixed(2)} 秒开始。`, "info", "takeover");
       const previous = session;
       // Read once: selection can be replaced by a new playinfo while this session starts.
       const audio = selection.audio;
       selectedVideo = representation;
       selectedAudio = audio;
       sessionStarts += 1;
-      note("session", `${qualityLabel(representation)} ${codecFamily(representation)} from ${Number(playbackState.time || 0).toFixed(1)}`);
+      // The quality by its id: the label is for the screen (1080P 60帧).
+      note("session", `qn ${Number(representation?.id) || 0} ${codecFamily(representation)} from ${Number(playbackState.time || 0).toFixed(1)}`);
       const mediaSource = new MediaSource();
       ownMediaSources.add(mediaSource);
       const objectUrl = URL.createObjectURL(mediaSource);
@@ -941,7 +1239,10 @@
         startupCompletedBytes: 0, startupPrefetchLaunched: false, startupStartedAt: performance.now(),
         progressiveAppends: 0, underflowRebuffers: 0,
         startupTargetSeconds: 6, startupThroughputBps: 0, mediaBytesPerSecond: 0,
-        startupWaitingEvents: 0, resumeWanted: playbackState.resume,
+        startupWaitingEvents: 0, resumeWanted: playbackState.resume, ownPauses: 0, takeoverPause: false, holdStartedAt: 0, holdTimer: null,
+        // A start that replaces one the viewer paused (a quality switch while it loads) is
+        // one the viewer paused too.
+        viewerPaused: Boolean(previous?.viewerPaused && !previous.playbackActivated && !playbackState.resume),
         volume: playbackState.volume, muted: playbackState.muted, playbackRate: playbackState.playbackRate,
         startTime: Math.max(0, Number(playbackState.time) || 0),
         forceStartTime: Boolean(playbackState.forceTime),
@@ -953,11 +1254,21 @@
       openGeneration(candidate);
       session = candidate;
       if (previous) disposeSession(previous, false);
-      video.pause();
+      // The start is a wait for data too.
+      beginHold(candidate);
+      // The speed the element has now, which may have changed while this start waited for
+      // Bilibili's source buffers; the values passed in were read earlier. The load below
+      // resets the speed to the default, so it is written back. The volume and mute survive
+      // a load and are left alone.
+      candidate.playbackRate = video.playbackRate || candidate.playbackRate;
+      // Taking the element over pauses it: our pause, also when it follows a click (a
+      // recommended video clicked in the page). The load below drops its "pause" event in
+      // Chrome, as the standard says; a browser that fires it anyway fires it before the
+      // "loadstart" of that load, which ends the wait for it.
+      candidate.takeoverPause = !elementPaused();
+      pauseElement();
       video.src = objectUrl;
       video.load();
-      video.volume = candidate.volume;
-      video.muted = candidate.muted;
       video.playbackRate = candidate.playbackRate;
       video.dataset.btrMediaEngine = "progressive-mse-0.8-core";
       options.container.dataset.btrMseActive = "true";
@@ -1019,17 +1330,27 @@
       candidate.ending = false;
       clearTimeout(candidate.endRetryTimer);
       candidate.quotaWaits = 0;
+      const keepReady = core.normalizeSettings(getSettings()).secondaryBuffer;
       for (const track of candidate.tracks) {
         // Queued, so it runs after whatever write is in progress and before the new
         // position's first one: the parser forgets any half-written segment.
         queuedSourceOperation(candidate, track, async () => {
           if (candidate.mediaSource.readyState === "open") track.sourceBuffer.abort();
         }).catch(() => {});
+        const index = sidxTools.segmentIndexAt(track.sidx.segments, target);
+        // 二级缓冲: segments already in memory past the new position are used, not downloaded
+        // again; the ones still on their way were cancelled with the old generation.
+        const kept = keepReady ? [...track.prefetches].filter(([at]) => at >= index && track.ready.has(at)) : [];
         track.prefetches.clear();
+        track.ready.clear();
+        for (const [at, entry] of kept) {
+          track.prefetches.set(at, entry);
+          track.ready.add(at);
+        }
         track.held = null;
         track.complete = false;
         track.started = false;
-        track.nextIndex = track.startupIndex = sidxTools.segmentIndexAt(track.sidx.segments, target);
+        track.nextIndex = track.startupIndex = index;
       }
       // Media buffered far from the target only takes room the new position needs.
       const duration = Number(candidate.mediaSource.duration);
@@ -1046,7 +1367,7 @@
         candidate.recoveryTargetSeconds = Math.max(STARTUP_RECOVERY_SECONDS, candidate.startupTargetSeconds);
         candidate.playAttempted = false;
         candidate.seekPending = true;
-        video.pause();
+        pauseForData(candidate);
       }
       ensureBuffer(candidate);
       publishState();
@@ -1061,14 +1382,13 @@
         return;
       }
       if (candidate.tracks.every((track) => isBufferedAt(track.sourceBuffer, target))) {
-        options.onLog?.("你跳到的位置已经有缓冲", `可以直接从 ${target.toFixed(2)} 秒继续播放。`, "success", "buffer");
+        note("seek inside buffer", `to ${target.toFixed(1)}`);
         ensureBuffer(candidate);
         return;
       }
       seekReloads += 1;
       seekStartedAt = seekRequestedAt || performance.now();
       note("seek outside the buffer", target.toFixed(1));
-      options.onLog?.("你跳到的位置还需要加载", `正在为 ${target.toFixed(2)} 秒的位置重新准备数据。`, "info", "buffer");
       // A video sent back to its start right after it ended is the player's 单集循环 or its
       // replay button, which mean to play it again. The video is paused at that moment, so
       // without this the next round would stop at the first frame (issue #17); that case keeps
@@ -1097,10 +1417,9 @@
         candidate.restoreUndoneAt = candidate.metadataAt;
         nativeRestoresUndone += 1;
         note("native restore undone", `${target.toFixed(1)} -> ${candidate.startTime.toFixed(1)}`);
-        options.onLog?.("挡住了 B 站播放器的回跳", `B 站的播放内核想跳回 ${target.toFixed(1)} 秒，保持在你选的 ${candidate.startTime.toFixed(1)} 秒。`, "info", "buffer");
         setCurrentTimeInternal(candidate, candidate.startTime);
         // Its restore also plays or pauses as things were back then; the viewer's intent wins.
-        if (!candidate.resumeWanted && !video.paused) video.pause();
+        if (!candidate.resumeWanted && !elementPaused()) pauseElement();
         return;
       }
       seekRequestedAt = performance.now();
@@ -1120,7 +1439,7 @@
       if (candidate && sessionIsCurrent(candidate) && candidate.playbackActivated && candidate.tracks.length && core.normalizeSettings(getSettings()).autoConcurrency) {
         const current = Number(video.currentTime) || 0;
         const ahead = Math.max(0, Math.min(...candidate.tracks.map((track) => bufferedEndAt(track.sourceBuffer, current))) - current);
-        downloaderFactory.autoConcurrency?.buffer(ahead, !video.paused && !video.seeking);
+        downloaderFactory.autoConcurrency?.buffer(ahead, !elementPaused() && !video.seeking);
       }
     }, { signal: eventController.signal });
     video.addEventListener("waiting", () => {
@@ -1128,18 +1447,62 @@
       note("waiting", candidate?.playbackActivated ? "after start" : "before start");
       if (candidate && sessionIsCurrent(candidate) && candidate.playbackActivated) {
         candidate.startupWaitingEvents += 1;
-        if (!video.seeking && !video.paused && core.normalizeSettings(getSettings()).autoConcurrency) downloaderFactory.autoConcurrency?.stall("播放卡了一下");
+        const recoveryTarget = Math.min(STARTUP_BUFFER_MAX_SECONDS, Math.max(STARTUP_RECOVERY_SECONDS, candidate.startupTargetSeconds + 2));
+        // With that much already buffered ahead the element waits for its decoder, not for
+        // data: a device that decodes the stream too slowly (#58). Pausing for data ended at
+        // once and the element waited again, thousands of times a minute, and more threads do
+        // not decode any faster.
+        const dataMissing = !waitIsOver(candidate, recoveryTarget);
+        if (dataMissing && !video.seeking && !elementPaused() && core.normalizeSettings(getSettings()).autoConcurrency) downloaderFactory.autoConcurrency?.stall("播放卡了一下");
         if (seekSettledAt && performance.now() - seekSettledAt < 15000 && !video.seeking) stallsAfterSeek += 1;
-        if (performance.now() - candidate.playbackActivatedAt <= STARTUP_PROTECTION_MS && !candidate.recovering && !video.seeking) {
+        if (performance.now() - candidate.playbackActivatedAt <= STARTUP_PROTECTION_MS && !candidate.recovering && !video.seeking && dataMissing) {
           candidate.recovering = true;
           candidate.resumeWanted = true;
           candidate.playAttempted = false;
-          candidate.recoveryTargetSeconds = Math.min(STARTUP_BUFFER_MAX_SECONDS, Math.max(STARTUP_RECOVERY_SECONDS, candidate.startupTargetSeconds + 2));
-          video.pause();
+          candidate.recoveryTargetSeconds = recoveryTarget;
+          pauseForData(candidate);
         }
         ensureBuffer(candidate);
       }
     }, { signal: eventController.signal });
+    // While a session waits for data after a seek or a stall, the element is paused and the
+    // session remembers whether the viewer means it to play. Play or pause pressed meanwhile
+    // changes that: a second drag used to read the intent from before and leave the video
+    // paused for good. The pauses that start such a wait are ours and do not count.
+    // While the start loads, Bilibili's player may already have started the element, and a
+    // pause the viewer pressed then was lost: once its buffer was ready the start played the
+    // video again (#61). Only a play or pause right after a click or a key press counts then
+    // (see viewerActed).
+    const changesIntent = (candidate) => (candidate.playbackActivated ? candidate.recovering : viewerActed());
+    video.addEventListener("play", () => {
+      const candidate = session;
+      if (candidate && sessionIsCurrent(candidate) && changesIntent(candidate)) candidate.resumeWanted = true;
+    }, { signal: eventController.signal });
+    video.addEventListener("pause", () => {
+      const candidate = session;
+      if (!candidate || !sessionIsCurrent(candidate)) return;
+      if (candidate.takeoverPause) candidate.takeoverPause = false;
+      else if (candidate.ownPauses > 0) candidate.ownPauses -= 1;
+      else if (changesIntent(candidate)) {
+        candidate.resumeWanted = false;
+        candidate.viewerPaused = true;
+      }
+    }, { signal: eventController.signal });
+    video.addEventListener("loadstart", () => {
+      const candidate = session;
+      if (!candidate) return;
+      const pauseDropped = candidate.takeoverPause;
+      candidate.takeoverPause = false;
+      // Chrome dropped the "pause" of a playing element taken over. A start that plays the
+      // video does not need it; one that keeps it paused does: the page went on showing the
+      // video playing, ran its danmaku over a still picture, and its play button only paused
+      // the element again, which changed nothing (#65).
+      if (pauseDropped && sessionIsCurrent(candidate) && video.src === candidate.objectUrl && !candidate.resumeWanted && elementPaused()) {
+        candidate.ownPauses += 1;
+        video.dispatchEvent(new Event("pause"));
+      }
+    }, { signal: eventController.signal });
+    for (const name of ["play", "pause", "seeked"]) video.addEventListener(name, noteViewer, { signal: eventController.signal });
     video.addEventListener("playing", clearNativeErrorOverlay, { signal: eventController.signal });
     video.addEventListener("playing", () => note("playing"), { signal: eventController.signal });
     video.addEventListener("ended", () => {
@@ -1153,23 +1516,40 @@
     // progress bar, or a quality change during loading, leave the video paused for good.
     function wantsToPlay() {
       const candidate = session;
+      if (candidate?.externalSourceDetected) return lastSeen.playing;
       if (candidate && sessionIsCurrent(candidate) && (!candidate.playbackActivated || candidate.recovering)) return Boolean(candidate.resumeWanted);
-      return !video.paused;
+      return !elementPaused();
+    }
+
+    // Where the viewer is in the video. A session that is still starting has just given the
+    // element its source, which reads zero until the session has moved it to its start.
+    function playbackPosition() {
+      const candidate = session;
+      if (candidate?.externalSourceDetected) return lastSeen.time;
+      const current = Number(video.currentTime) || 0;
+      return current === 0 && candidate && sessionIsCurrent(candidate) && !candidate.playbackActivated ? candidate.startTime : current;
+    }
+
+    function noteViewer() {
+      const candidate = session;
+      if (!candidate || !sessionIsCurrent(candidate) || video.src !== candidate.objectUrl) return;
+      lastSeen.time = playbackPosition();
+      lastSeen.playing = wantsToPlay();
     }
 
     function playbackState() {
+      // A pending source still reports zero and is paused by us. The session already knows
+      // its target and intent; the initial autoplay choice must not be made again here.
       return {
-        time: Number(video.currentTime) || 0,
-        resume: wantsToPlay() || Number(video.currentTime) < 1,
+        time: playbackPosition(),
+        resume: wantsToPlay(),
         volume: video.volume,
         muted: video.muted,
         playbackRate: video.playbackRate || 1
       };
     }
 
-    // A refreshed playinfo names the same files with fresh signatures. The resolvers of a
-    // running session keep reading their representation objects, so those objects receive
-    // the new addresses; nothing else about the session changes.
+    // The expiry (seconds since the epoch) in an address's signature; 0 when it has none.
     function deadlineOf(representation) {
       try { return Number(new URL(representationUrl(representation)).searchParams.get("deadline")) || 0; }
       catch (_error) { return 0; }
@@ -1188,6 +1568,9 @@
       });
     }
 
+    // A refreshed playinfo names the same files with fresh signatures. The resolvers of a
+    // running session keep reading their representation objects, so those objects receive
+    // the new addresses; nothing else about the session changes.
     function refreshRepresentationUrls(target, source) {
       if (!target || !source || target === source) return;
       // Bilibili's page and the timed refresh both bring addresses, and the answer that
@@ -1230,7 +1613,10 @@
 
     async function updatePlayinfo(playinfo) {
       if (destroyed) return;
-      const next = selectRepresentations(playinfo, preferredQuality, preferredCodec, preferredAudio);
+      // A refreshed playinfo names a quality of its own; in 自动 the one playing stays. So does
+      // a quality picked by hand that the viewer just left for 自动: the menu goes on showing
+      // it there, and the playinfo's own quality is often a lower one (#69).
+      const next = selectRepresentations(playinfo, preferredQuality, preferredCodec, preferredAudio, autoQuality, preferredQuality ? 0 : Number(selectedVideo?.id) || 0);
       // Bilibili's page and the timed refresh both bring playinfos, and the one that arrives
       // last is not always the newer one. An older one is dropped whole: kept as the current
       // playinfo it would hand its addresses to the next session, after a seek or a quality
@@ -1259,6 +1645,14 @@
       await updatePlayinfo(currentPlayinfo);
     }
 
+    // In 自动 the native player may settle on another quality (see selectRepresentations).
+    async function setAutoQuality(quality) {
+      const wanted = Math.max(0, Math.trunc(Number(quality)) || 0);
+      if (destroyed || wanted === autoQuality) return;
+      autoQuality = wanted;
+      await updatePlayinfo(currentPlayinfo);
+    }
+
     // The same for the codec picked in the 播放策略 menu.
     async function setCodec(codec) {
       const wanted = normalizeCodec(codec);
@@ -1267,27 +1661,48 @@
       await updatePlayinfo(currentPlayinfo);
     }
 
-    function destroy({ resumeNative = true } = {}) {
+    // handBack(video, time, play) asks Bilibili's own player to take the video back; it says
+    // false when it cannot, and the old source is put back instead.
+    function destroy({ resumeNative = true, handBack = null } = {}) {
       if (destroyed) return;
+      // Read while the session still counts: one that is starting knows the viewer's intent.
+      const state = playbackState();
+      const time = playbackPosition() || original.currentTime;
       destroyed = true;
+      releaseElement();
       clearTimeout(seekTimer);
       eventController.abort();
       sourceObserver.disconnect();
-      const state = playbackState();
       if (session) disposeSession(session, true);
       delete video.dataset.btrMediaEngine;
       delete options.container.dataset.btrMseActive;
+      if (resumeNative && typeof handBack === "function" && handBack(video, time, state.resume)) {
+        // Bilibili's core remembers this position (see nativeRestore).
+        rememberNativeRestore(restoreKey, time);
+        return;
+      }
       if (resumeNative && original.src) {
         // Bilibili's core reloads from here and remembers this position (see nativeRestore).
-        rememberNativeRestore(restoreKey, state.time || original.currentTime);
+        rememberNativeRestore(restoreKey, time);
         video.src = original.src;
         video.volume = original.volume;
         video.muted = original.muted;
-        video.playbackRate = original.playbackRate;
+        // At the speed the viewer has now, not the one from before the takeover.
+        video.playbackRate = state.playbackRate;
         video.load();
-        try { video.currentTime = state.time || original.currentTime; } catch (_error) {}
-        if (!state.resume && original.wasPaused) return;
-        video.play().catch(() => {});
+        try { video.currentTime = time; } catch (_error) {}
+        // A video the viewer paused stays paused. One that was playing goes on once there is
+        // something to play: Bilibili's core replaces this old source with a new one, and a
+        // play() on the old one held the video back for seconds after the new one was ready
+        // (seen on a real page).
+        if (!state.resume) return;
+        const play = () => {
+          clearTimeout(giveUp);
+          video.removeEventListener("canplay", play);
+          video.play().catch(() => {});
+        };
+        const giveUp = setTimeout(() => video.removeEventListener("canplay", play), 15000);
+        video.addEventListener("canplay", play);
       } else if (resumeNative && original.srcAttribute !== null) {
         video.setAttribute("src", original.srcAttribute);
         video.load();
@@ -1315,6 +1730,8 @@
     const initialResume = options.initialResume !== undefined
       ? Boolean(options.initialResume)
       : !original.wasPaused || (original.currentTime < 1 && options.autoplay !== false);
+    lastSeen.time = initialTime;
+    lastSeen.playing = initialResume;
     startSession(selectedVideo, {
       // The native player may already have rendered its first frames before the
       // accelerated MediaSource is ready. Preserve that exact position: forcing
@@ -1330,19 +1747,29 @@
     return Object.freeze({
       applySettings() { ensureBuffer(); },
       wantsToPlay,
+      playbackPosition,
       destroy,
       setCodec,
       setQuality,
+      setAutoQuality,
       updatePlayinfo,
       urlDeadlineSeconds,
       ownsMediaUrl,
+      // The qualities this browser plays, each in the codec that would be used, with its
+      // bitrate: what the page chooses among for 自动 (driveAutoQuality in page-hook.js).
+      playableQualities: () => selection.videos.map((item) => ({ id: Number(item.id) || 0, bandwidth: Number(item.bandwidth) || 0 })).filter((item) => item.id),
       video,
       getDebug: () => ({
-        version: "2.7.0",
+        version: "2.8.0",
         architecture: "bilibili-native-ui-progressive-mse-0.8-core",
         quality: qualityLabel(selectedVideo),
         qualityId: Number(selectedVideo?.id) || 0,
+        // Every quality the playinfo offers, whether this browser plays it or not.
+        qualities: [...new Set((selection.dash?.video || []).map((item) => Number(item?.id) || 0).filter(Boolean))].sort((a, b) => b - a),
+        // The element's own paused state; video.paused answers for the page (see above).
+        elementPaused: elementPaused(),
         preferredQuality,
+        autoQuality,
         preferredCodec,
         preferredAudio,
         codecFailuresBlocked: codecFailures.blocked,
@@ -1354,6 +1781,10 @@
         videoType: mimeFor(selectedVideo, "video"),
         audioType: mimeFor(selection.audio, "audio"),
         videoBandwidth: Number(selectedVideo?.bandwidth) || 0,
+        // The bitrate of the next half minute of the video being played, in kbit/s, from its
+        // index. The bandwidth above is an average over the whole video: a busy stretch was
+        // measured at nearly three times as much, and 自动 chooses by what is coming.
+        videoKbpsAhead: kbpsAhead(session?.tracks?.find((track) => track.kind === "video"), Number(video.currentTime) || session?.startTime || 0),
         audioBandwidth: Number(selection.audio?.bandwidth) || 0,
         currentTime: Number(video.currentTime) || 0,
         mediaSourceState: session?.mediaSource?.readyState || "closed",
@@ -1363,6 +1794,15 @@
         startupBufferSeconds: session?.startupTargetSeconds || 0,
         startupWaitingEvents: session?.startupWaitingEvents || 0,
         bufferAheadLimit: session?.bufferAheadLimit || 0,
+        // 二级缓冲: the seconds of video waiting in memory, and the bytes downloaded or on
+        // their way and not yet written (see reserveBytes).
+        reserve: session?.tracks?.length ? {
+          seconds: Math.round([...(session.tracks.find((track) => track.kind === "video")?.ready || [])]
+            .reduce((sum, index) => sum + (Number(session.tracks.find((track) => track.kind === "video").sidx.segments[index]?.durationSeconds) || 0), 0) * 10) / 10,
+          bytes: reserveBytes(session),
+          limitBytes: reserveLimitBytes()
+        } : null,
+        uiBufferLimit,
         urlDeadline: urlDeadlineSeconds(),
         // Errors from Bilibili's idle core that were kept out of the page's console.
         nativeLeftoversSuppressed: nativeLeftovers.suppressed,

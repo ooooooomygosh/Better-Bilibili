@@ -5,12 +5,13 @@
   // every bilibili page, so the hostname decides. The dev fixtures run on 127.0.0.1 and
   // opt in explicitly.
   if (!/^live\.bilibili\.com$/i.test(root.location?.hostname || "") && root.__BTR_TEST_ALLOW_LIVE__ !== true) return;
+  // The clip pages (/web-cut/) play finished recordings, which are replay-hook.js's job.
+  if (/^\/web-cut(?:\/|$)/i.test(root.location?.pathname || "") && root.__BTR_TEST_ALLOW_LIVE__ !== true) return;
 
   const CHANNEL = "__BILI_RANGE_ACCELERATOR_V1__";
   const INSTALL_FLAG = "__biliThreadRipperLiveInstalled";
   const core = root.__BILI_LIVE_CORE__;
   const rangeCore = root.__BILI_RANGE_CORE__;
-  const notices = root.__BTR_RUNTIME_NOTICES__;
   if (!core || !rangeCore || typeof root.fetch !== "function" || root[INSTALL_FLAG]) return;
   Object.defineProperty(root, INSTALL_FLAG, { value: true });
 
@@ -26,9 +27,9 @@
 
   let settings = rangeCore.normalizeSettings({});
   let settingsLoaded = false;
-  // Off until the saved settings have arrived: a viewer who switched the module off must
-  // not be taken over during the first second of the page.
-  const liveOn = () => settingsLoaded && settings.enabled && settings.liveEnabled !== false;
+  // Off until the saved settings have arrived, and then only if the viewer switched it on
+  // (liveEnabled is off by default).
+  const liveOn = () => settingsLoaded && settings.enabled && settings.liveEnabled;
 
   // Bilibili's web player loads P2P SDKs that pull pieces from other viewers over WebRTC.
   // Overseas there are few viewers nearby, so P2P only adds stalls; the mocks keep the
@@ -48,10 +49,9 @@
 
   // ---- stats for the extension badge and the settings panel ----
   const stats = {
-    version: "2.7.0",
+    version: "2.8.0",
     architecture: "live-segment-ripper",
     mode: "live",
-    playerState: "waiting",
     quality: "直播",
     bufferedAhead: 0,
     acceleratedRequests: 0,
@@ -66,31 +66,59 @@
     cdnHosts: [],
     lastHost: "",
     lastError: "",
+    lastErrorAt: null,
     takeoverError: null
   };
-  const activeTransfers = new Map();
-  let transferSequence = 1;
+  // What the module did, in English for the diagnostic copy (diagnostic-report.js); error
+  // messages go in as they were thrown.
+  const events = [];
+  function remember(level, what, detail = "") {
+    events.push({ at: Math.round(performance.now()), level, what, detail: String(detail).slice(0, 200) });
+    if (events.length > 60) events.shift();
+  }
+  let activeTransfers = 0;
+  // Bytes received in the last second, including transfers shorter than one panel poll.
+  const byteBuckets = new Map();
+  function recordBytes(count) {
+    const tick = Math.floor(performance.now() / 100);
+    byteBuckets.set(tick, (byteBuckets.get(tick) || 0) + count);
+    schedulePublish();
+  }
   let publishTimer = null;
-  function publish() {
-    clearTimeout(publishTimer);
-    publishTimer = null;
-    const now = Date.now();
-    stats.activeThreads = activeTransfers.size;
-    stats.totalSpeedBps = Math.round([...activeTransfers.values()].reduce((sum, item) => now - item.at < 2000 ? sum + item.bps : sum, 0));
+  function getStats() {
+    const tick = Math.floor(performance.now() / 100);
+    let bytes = 0;
+    for (const [at, count] of byteBuckets) {
+      if (tick - at >= 10) byteBuckets.delete(at);
+      else bytes += count;
+    }
+    stats.activeThreads = activeTransfers;
+    stats.totalSpeedBps = bytes;
     if (context) {
       stats.cdnHosts = context.pool.status();
       stats.discoveredCdns = stats.cdnHosts.length;
       stats.healthyCdns = stats.cdnHosts.filter((item) => item.state === "healthy").length;
       stats.blockedCdns = stats.cdnHosts.filter((item) => ["blocked", "banned"].includes(item.state)).length;
     }
-    root.postMessage({ channel: CHANNEL, type: "stats", payload: { ...stats } }, "*");
+    let playerState = "waiting";
+    if (settingsLoaded && !liveOn()) playerState = "disabled";
+    else if (liveOn() && typeof root.document?.querySelectorAll === "function"
+      && Array.from(root.document.querySelectorAll("video")).some((video) => core.isLivePlaylistUrl(video.currentSrc))) playerState = "native-hls";
+    else if (context) playerState = "ready";
+    return { ...stats, playerState };
+  }
+  function publish() {
+    clearTimeout(publishTimer);
+    publishTimer = null;
+    root.postMessage({ channel: CHANNEL, type: "stats", payload: getStats() }, "*");
   }
   function schedulePublish() {
     if (!publishTimer) publishTimer = setTimeout(publish, 250);
   }
 
   // ---- one live stream: the playlist currently being played ----
-  // context: { key, playlistUrl, pool, cache: Map(url -> {promise, at, hit}), lastNum, mapUrl, probing }
+  // context: { key, pool, cache: Map(url -> {promise, at, hit}), lastNum, mapUrl, probing,
+  //   speculativeMisses, prefetchQueue, inflightPrefetch, urgentInflight, abort }
   let context = null;
   // The stream the player asked for most recently. A playlist answer that arrives late,
   // after the player moved on to another stream, must not bring the old one back.
@@ -108,13 +136,12 @@
 
   function contextFor(playlistUrl) {
     const key = directoryOf(playlistUrl);
-    if (context?.key === key) {
-      context.playlistUrl = playlistUrl;
-      return context;
-    }
+    if (context?.key === key) return context;
     dropContext();
     const pool = core.createHostPool({
-      onBan(host) { notices?.log("已停用一个直播节点", `${host} 两次没有返回数据，这个直播接下来不再使用它。`, "error", "", "live", "download"); }
+      onBan(host) {
+        remember("warn", "node banned", `${host}, 2 failures with no data`);
+      }
     });
     let origin = "";
     try { origin = new URL(playlistUrl).hostname; } catch (_error) {}
@@ -123,15 +150,15 @@
     if (origin && !core.isP2pUrl(playlistUrl)) pool.add(origin, true);
     const extra = settings.mode === "custom" ? settings.customHosts : core.KNOWN_FMP4_HOSTS;
     for (const host of extra) if (host !== origin) pool.add(host, false);
-    context = { key, playlistUrl, pool, cache: new Map(), lastNum: 0, mapUrl: "", probing: false, speculativeMisses: 0, prefetchQueue: [], inflightPrefetch: 0, urgentInflight: 0, abort: new AbortController() };
-    stats.playerState = "ready";
-    notices?.log("已接管这个直播", "直播分片改为多节点竞速下载，并提前缓存即将播放的分片。", "success", "", "live", "takeover");
+    context = { key, pool, cache: new Map(), lastNum: 0, mapUrl: "", probing: false, speculativeMisses: 0, prefetchQueue: [], inflightPrefetch: 0, urgentInflight: 0, abort: new AbortController() };
+    remember("info", "took over", origin ? `stream from ${origin}` : "");
     schedulePublish();
     return context;
   }
 
-  // Candidate nodes must prove they serve this stream before ranking uses them: the
-  // signature is shared within the fMP4 node group, but a node may still lack the stream.
+  // Candidates are probed so that ranking can trust them: the signature is shared within the
+  // fMP4 node group, but a node may still lack the stream. Until proven they rank behind the
+  // proven nodes and can still get a hedge copy.
   function probeCandidates(ctx, sampleUrl) {
     if (ctx.probing) return;
     const unproven = ctx.pool.unproven();
@@ -174,8 +201,7 @@
 
   async function attemptSegment(ctx, url, host, signal) {
     const startedAt = performance.now();
-    const transferId = transferSequence++;
-    activeTransfers.set(transferId, { at: Date.now(), bps: 0 });
+    activeTransfers += 1;
     schedulePublish();
     let received = 0;
     try {
@@ -206,8 +232,7 @@
           }
           chunks.push(value);
           received += value.byteLength;
-          const item = activeTransfers.get(transferId);
-          if (item) item.bps = received * 1000 / Math.max(1, performance.now() - startedAt);
+          recordBytes(value.byteLength);
         }
         clearTimeout(firstByteTimer);
       } else {
@@ -215,6 +240,7 @@
         firstByteMs = performance.now() - startedAt;
         chunks.push(body);
         received = body.byteLength;
+        recordBytes(received);
       }
       if (signal?.aborted) throw new DOMException("已取消", "AbortError");
       if (received <= 0) throw new Error("直播分片为空");
@@ -231,14 +257,15 @@
       if (error?.name !== "AbortError" && Number(error?.status) !== 404) ctx.pool.failure(host, received);
       throw error;
     } finally {
-      activeTransfers.delete(transferId);
+      activeTransfers -= 1;
       schedulePublish();
     }
   }
 
-  // One segment: the best node first, a hedge copy on the second-best when the first is
-  // slow to produce bytes. 404 means "not born yet" for a speculative fetch and is not a
-  // node failure.
+  // One segment: the best node first, a hedge copy on the second-best if the first has not
+  // finished after a short delay (shorter when the player is waiting, longer for a
+  // speculative fetch) or fails. A 404 is never counted against a node: for a speculative
+  // fetch it means the segment is not born yet.
   async function downloadSegment(ctx, url, { speculative = false, urgent = false } = {}) {
     const hosts = ctx.pool.pick(2);
     if (!hosts.length) throw new Error("没有可用直播节点");
@@ -325,15 +352,18 @@
     pumpPrefetch(ctx);
   }
 
-  // What a new playlist drives: prefetch the announced-but-uncached tail, the init map,
-  // and — once everything announced is in hand — one speculative future segment, whose
-  // 404 only means the encoder has not produced it yet.
+  // What a new playlist drives: the init map, every announced segment not yet cached, and —
+  // once all announced segments are cached or downloading — one speculative future segment,
+  // whose 404 only means the encoder has not produced it yet.
   function onPlaylist(playlistUrl, text, requestedKey) {
     if (!liveOn() || requestedKey !== latestPlaylistKey) return;
     // Only fMP4 media playlists: a master playlist or a TS stream is not the module's business.
     if (/#EXT-X-STREAM-INF/.test(text) || !/#EXT-X-MAP/.test(text)) return;
+    // A finished recording is no live window: prefetching "the announced window" of one would
+    // queue hours of segments.
+    if (core.isVodPlaylist(text)) return;
     const parsed = core.parseM3u8(text, playlistUrl);
-    if (!parsed.segments.length || !parsed.segments.every((segment) => /\.m4s$/i.test(segment.name))) return;
+    if (!parsed.segments.length || !parsed.segments.every((segment) => /\.m4s$/i.test(new URL(segment.url).pathname))) return;
     const ctx = contextFor(playlistUrl);
     ctx.lastNum = Math.max(ctx.lastNum, parsed.lastNum);
     if (parsed.mapUrl) {
@@ -353,8 +383,9 @@
         pending += 1;
       }
     }
-    if (!pending && parsed.lastNum > 0 && ctx.speculativeMisses < 6) {
-      const last = parsed.segments.at(-1);
+    const last = parsed.segments.at(-1);
+    // A signed segment can have a different query for every sequence number.
+    if (!pending && parsed.lastNum > 0 && ctx.speculativeMisses < 6 && !new URL(last.url).search) {
       const nextUrl = last.url.replace(`${last.num}.m4s`, `${last.num + 1}.m4s`);
       if (!ctx.cache.has(nextUrl)) {
         enqueuePrefetch(ctx, nextUrl, {
@@ -399,7 +430,8 @@
     } catch (error) {
       if (error?.name === "AbortError") throw error;
       stats.lastError = String(error?.message || error).slice(0, 160);
-      notices?.log("直播分片下载失败", `${stats.lastError}\n这一片交回给 B 站原来的连接。`, "error", "seg-fallback", "live", "download");
+      stats.lastErrorAt = Math.round(performance.now());
+      remember("warn", "segment failed", stats.lastError);
       schedulePublish();
       return nativeFetch(input, init);
     } finally {
@@ -418,8 +450,8 @@
     try { return new Request(url, input); } catch (_error) { return url; }
   }
 
-  // P2P and relay-wrapped URLs route back to the best official node; without a pool yet,
-  // an smtcdns wrapper at least unwraps to the node it fronts.
+  // An smtcdns wrapper unwraps to the official node it fronts. A P2P segment (.m4s) URL moves
+  // to the best official node once a stream's pool exists; other P2P URLs pass through.
   function rewriteUrl(url) {
     const unwrapped = core.unwrapProxyUrl(url) || url;
     if (!core.isP2pUrl(unwrapped)) return unwrapped;
@@ -431,9 +463,10 @@
   }
 
   root.fetch = function (input, init) {
+    if (!liveOn()) return nativeFetch(input, init);
     let url = "";
-    try { url = input instanceof Request ? input.url : String(input); } catch (_error) {}
-    if (!liveOn() || !url) return nativeFetch(input, init);
+    try { url = new URL(input instanceof Request ? input.url : input, root.document?.baseURI || root.location?.href).href; }
+    catch (_error) { return nativeFetch(input, init); }
     const method = String(init?.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
     if (method !== "GET") return nativeFetch(input, init);
     const rewritten = rewriteUrl(url);
@@ -455,8 +488,9 @@
     return nativeFetch(input, init);
   };
 
-  // A player that loads media over XMLHttpRequest gets the URL rewrite (P2P removal and
-  // best-node routing); synthesizing full XHR responses is not worth the risk here.
+  // A player that loads media over XMLHttpRequest gets only the URL rewrite: relay
+  // unwrapping, P2P segments moved to the best node, and segments of a banned node moved to
+  // the best one; synthesizing full XHR responses is not worth the risk here.
   const xhrPrototype = root.XMLHttpRequest?.prototype;
   if (xhrPrototype) {
     const nativeOpen = xhrPrototype.open;
@@ -485,14 +519,12 @@
     if (event.data.type === "settings") {
       const previous = settings;
       settings = rangeCore.normalizeSettings(event.data.payload);
-      notices?.configure(settings);
       if (!settingsLoaded || previous.enabled !== settings.enabled || previous.liveEnabled !== settings.liveEnabled) {
         settingsLoaded = true;
-        notices?.log("直播加速设置已生效", liveOn() ? "直播分片使用多节点竞速下载。" : "直播加速已关闭，使用 B 站原来的连接。", "success", "", "live", "settings");
+        remember("info", "settings applied", liveOn() ? "on" : "off");
       }
       if (!liveOn()) {
         dropContext();
-        stats.playerState = "disabled";
       } else if (previous.mode !== settings.mode || previous.customHosts.join() !== settings.customHosts.join()) {
         // A new CDN choice means a new node pool; the next playlist builds it.
         dropContext();
@@ -511,8 +543,9 @@
         cached: context.cache.size,
         hosts: context.pool.status()
       },
-      getStats: () => ({ ...stats }),
-      version: "2.7.0"
+      getStats,
+      getEvents: () => events.map((event) => ({ ...event })),
+      version: "2.8.0"
     })
   });
   publish();

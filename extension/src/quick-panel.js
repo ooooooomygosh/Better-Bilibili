@@ -440,7 +440,8 @@ button:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
     p.append(el('div', 'sub', '卡片'));
     p.append(group('', () => s.homeEnabled, '开启「首页净化与操作栏」后生效',
       sw('homeHideAds', '广告卡片', '只按明确的广告标记'), sw('cleanHomeLive', '直播卡片'), sw('cleanHomeFloor', '番剧 / 影视 / 课堂楼层'),
-      sw('cleanHomeCarouselAds', '轮播图里的广告'), sw('homeHideCarousel', '整个大图轮播'), sw('homeHideBanner', '顶部季节横幅')));
+      sw('cleanHomeCarouselAds', '轮播图里的广告'), sw('homeHideCarousel', '整个大图轮播'), sw('homeHideBanner', '顶部季节横幅'),
+      sw('cleanHomeBackToTop', '原生回顶部按钮')));
     p.append(el('div', 'sub', '外观'));
     p.append(sw('homeEnabled', '首页净化与操作栏', '关闭即恢复 B 站原生首页'));
     p.append(seg('homeTheme', '首页背景', 'B 站深色模式下可换成纯黑', [['native', '原生'], ['oled', '纯黑']]));
@@ -474,7 +475,7 @@ button:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
       seg('mode', 'CDN 路线', null, [['auto', '自动'], ['mainland', '大陆'], ['overseas', '海外']]),
       seg('strategy', '观看策略', null, [['auto', '自动'], ['smooth', '稳播'], ['fast', '起播'], ['economy', '省流']]),
       sw('episodeEnabled', '剧集加速', '番剧 / 影视仅兼容模式，保留版权保护'),
-      sw('liveEnabled', '直播加速')));
+      sw('liveEnabled', '直播与回放加速')));
     p.append(el('div', 'sub', '空降助手'));
     p.append(sw('sbEnabled', '空降助手', () => isPlayer() && document.documentElement.dataset.btrSbSegments ? `本视频有 ${document.documentElement.dataset.btrSbSegments} 个片段 · 立即生效` : '跳过恰饭、片头片尾 · 立即生效'));
     p.append(btn('空降分类、进度条标记与提交', 'wide', () => { close(); openOptions('sponsor'); }));

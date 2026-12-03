@@ -78,6 +78,22 @@ test('server: bare bsbsb.top first, www fallback on network error or GET 5xx, PO
   n = 0; const p = await sb.request('/x', {method: 'POST'}, {fetchImpl: async () => { n++; return {status: 503}; }}); assert.equal(p.status, 503); assert.equal(n, 1);
   await assert.rejects(sb.request('/x', {}, {fetchImpl: async () => { throw new TypeError('offline'); }}), /offline/);
 });
+test('navigation cancels the lookup and a failed submission is sent only once', async () => {
+  const controller = new AbortController();
+  let attempts = 0;
+  await assert.rejects(sb.request('/x', {signal: controller.signal}, {fetchImpl: async (_url, {signal}) => {
+    attempts++;
+    controller.abort();
+    signal.throwIfAborted();
+  }}), {name:'AbortError'});
+  assert.equal(attempts, 1);
+  attempts = 0;
+  await assert.rejects(sb.request('/x', {method:'POST'}, {fetchImpl: async () => {
+    attempts++;
+    throw new TypeError('connection dropped after submit');
+  }}), /connection dropped/);
+  assert.equal(attempts, 1);
+});
 test('options page builds the category selects at top level (not inside an error handler)', () => {
   const js = read('ui/options.js'), i = js.indexOf("const box=$('sbCats')");
   assert(i > 0); assert(!/await\s*\/\*/.test(js));

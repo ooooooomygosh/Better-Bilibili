@@ -1,14 +1,14 @@
 (function installLiveCore(root) {
   "use strict";
 
-  // The parts of the live module that carry logic: playinfo parsing, playlist parsing,
-  // P2P/proxy URL handling and the host pool. No DOM and no timers, so dev tests can run
-  // all of it in Node.
+  // The parts of the live module that carry logic: playlist parsing, P2P/proxy URL handling
+  // and the host pool. No DOM and no timers, so dev tests can run all of it in Node.
 
   // fMP4 HLS nodes that accept each other's signatures, verified by probing real streams
   // (2026-09): a segment signed for one of them downloads from all of them with HTTP 206,
-  // while FLV-line (ov-gotcha07) and TS-line (gotcha105) nodes answer 403. The pool probes
-  // each candidate once per stream before trusting it.
+  // while FLV-line (ov-gotcha07) and TS-line (gotcha105) nodes answer 403. The live module
+  // probes each candidate before trusting it, again with later playlists until it passes or
+  // is banned.
   const KNOWN_FMP4_HOSTS = Object.freeze([
     "d1--cn-gotcha204.bilivideo.com",
     "d1--cn-gotcha208.bilivideo.com",
@@ -53,36 +53,8 @@
     return match ? `${match[1]}//${match[2]}${match[3]}` : "";
   }
 
-  // The playurl of getRoomPlayInfo, flattened to one entry per protocol/format/codec.
-  function parseRoomPlayInfo(payload) {
-    const playurl = payload?.data?.playurl_info?.playurl
-      || payload?.result?.playurl_info?.playurl
-      || payload?.playurl_info?.playurl;
-    const out = [];
-    for (const stream of playurl?.stream || []) {
-      for (const format of stream.format || []) {
-        for (const codec of format.codec || []) {
-          const urls = (codec.url_info || [])
-            .map((info) => ({ host: String(info?.host || ""), extra: String(info?.extra || "") }))
-            .filter((info) => info.host && !isP2pUrl(info.host));
-          if (!urls.length || !codec.base_url) continue;
-          out.push({
-            protocol: String(stream.protocol_name || ""),
-            format: String(format.format_name || ""),
-            codec: String(codec.codec_name || ""),
-            qn: Number(codec.current_qn) || 0,
-            acceptQn: Array.isArray(codec.accept_qn) ? codec.accept_qn.map(Number) : [],
-            baseUrl: String(codec.base_url),
-            urls
-          });
-        }
-      }
-    }
-    return out;
-  }
-
   function segmentNumber(name) {
-    const match = /(\d+)\.m4s$/i.exec(String(name || ""));
+    const match = /(\d+)\.m4s$/i.exec(String(name || "").split(/[?#]/, 1)[0]);
     return match ? Number(match[1]) : 0;
   }
 
@@ -112,15 +84,49 @@
     return { mapUrl, segments, lastNum: segments.at(-1)?.num || 0 };
   }
 
+  // A finished recording (a replay on the clip pages) rather than a live window: it says it
+  // ends, or calls itself VOD. The live module leaves these alone; the replay module takes them.
+  function isVodPlaylist(text) {
+    return /^#EXT-X-ENDLIST\b/m.test(String(text || "")) || /^#EXT-X-PLAYLIST-TYPE:\s*VOD\b/im.test(String(text || ""));
+  }
+
+  // A replay playlist: like parseM3u8, but every segment keeps its place and its start time,
+  // whatever its file is called (.m4s or .ts), so a request for one can tell what comes next.
+  function parseVodPlaylist(text, playlistUrl) {
+    const parsed = parseM3u8(text, playlistUrl);
+    let start = 0;
+    const segments = parsed.segments.map((segment, index) => {
+      const item = { url: segment.url, index, start, duration: segment.duration };
+      start += segment.duration;
+      return item;
+    });
+    return { mapUrl: parsed.mapUrl, segments, duration: start };
+  }
+
+  // The segments to fetch ahead of the one at `index`: everything up to `seconds` of video
+  // after it, at most `limit` of them.
+  function segmentsAhead(segments, index, seconds, limit) {
+    const list = [];
+    const from = segments[index];
+    if (!from) return list;
+    const until = from.start + from.duration + Math.max(0, Number(seconds) || 0);
+    for (let i = index + 1; i < segments.length && list.length < limit; i += 1) {
+      if (segments[i].start >= until) break;
+      list.push(segments[i]);
+    }
+    return list;
+  }
+
   // Node health for one live stream. Live pieces are one second long, so the pool acts
   // fast: it ranks by first-byte time, blocks a failing node briefly, and bans one that
-  // twice sent nothing. An unproven candidate must pass a probe before it enters ranking.
+  // twice sent nothing. Proven nodes rank first; unproven candidates follow them until a
+  // probe or a download proves them.
   function createHostPool(options = {}) {
-    const health = new Map(); // host -> {fbMs, bps, failures, blockedUntil, lastSuccessAt, proven}
+    const health = new Map(); // host -> {fbMs, bps, failures, blockedUntil, proven, emptyReplies, banned}
     const now = () => (options.now ? options.now() : Date.now());
 
     function entry(host) {
-      if (!health.has(host)) health.set(host, { fbMs: 0, bps: 0, failures: 0, blockedUntil: 0, lastSuccessAt: 0, proven: false, emptyReplies: 0, banned: false });
+      if (!health.has(host)) health.set(host, { fbMs: 0, bps: 0, failures: 0, blockedUntil: 0, proven: false, emptyReplies: 0, banned: false });
       return health.get(host);
     }
 
@@ -136,7 +142,6 @@
         item.emptyReplies = 0;
         item.failures = 0;
         item.blockedUntil = 0;
-        item.lastSuccessAt = now();
         if (Number(fbMs) > 0) item.fbMs = item.fbMs ? item.fbMs * 0.6 + fbMs * 0.4 : fbMs;
         if (Number(bps) > 0) item.bps = item.bps ? item.bps * 0.6 + bps * 0.4 : bps;
       },
@@ -158,9 +163,8 @@
         const time = now();
         const all = [...health.entries()];
         const open = all.filter(([, item]) => !item.banned && item.blockedUntil <= time);
-        const pool = (open.length ? open : all.filter(([, item]) => !item.banned)).length
-          ? (open.length ? open : all.filter(([, item]) => !item.banned))
-          : all;
+        const unbanned = all.filter(([, item]) => !item.banned);
+        const pool = open.length ? open : unbanned.length ? unbanned : all;
         const ranked = pool.sort(([, a], [, b]) =>
           Number(b.proven) - Number(a.proven)
           || (a.fbMs || 9e9) - (b.fbMs || 9e9)
@@ -187,9 +191,11 @@
     isLivePlaylistUrl,
     isLiveSegmentUrl,
     isP2pUrl,
+    isVodPlaylist,
     parseM3u8,
-    parseRoomPlayInfo,
+    parseVodPlaylist,
     segmentNumber,
+    segmentsAhead,
     unwrapProxyUrl
   });
 })(globalThis);
