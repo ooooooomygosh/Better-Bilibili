@@ -28,7 +28,7 @@ test('clean stylesheet parses as CSS selectors in a browser-like check (balanced
  for(const line of css.split('\n'))assert(/^html\[data-btr-clean-/.test(line.trim()),line);});
 test('home mode choice flag defaults to unchosen; manifest loads the new scripts in order',()=>{assert.equal(home.defaults.homeModeChosen,false);
  const m=JSON.parse(fs.readFileSync(path.join(__dirname,'../manifest.json'),'utf8'));const all=m.content_scripts.map(e=>e.js);
- const cl=m.content_scripts.find(e=>e.js.includes('src/cleaner.js'));assert.deepEqual(cl.js,['src/clean-core.js','src/cleaner.js']);assert.equal(cl.run_at,'document_start');
+ const cl=m.content_scripts.find(e=>e.js.includes('src/cleaner.js'));assert.deepEqual(cl.js,['src/bilibili-site.js','src/clean-core.js','src/cleaner.js']);assert.equal(cl.run_at,'document_start');
  const h=all.find(j=>j.includes('src/home-enhancer.js'));assert(h.indexOf('src/filter-core.js')<h.indexOf('src/home-infinite.js')&&h.indexOf('src/tag-source.js')<h.indexOf('src/home-infinite.js'));
  const q=all.find(j=>j.includes('src/quick-panel.js'));assert(q.includes('src/filter-core.js')&&q.includes('src/clean-core.js'));assert.deepEqual(m.permissions.filter(p=>p!=='storage'),[]);});
 test('regex rules that can backtrack exponentially are refused, with a reason for the UI', () => {

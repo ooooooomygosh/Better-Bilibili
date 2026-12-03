@@ -50,8 +50,9 @@
   }
   function render() {
     const root = document.documentElement, on = cfg.sceneMode !== 'normal';
-    const home = location.hostname === 'www.bilibili.com' && /^\/(?:(?:index\.html|zh-Hans|zh-Hant|en)\/?)?$/i.test(location.pathname);
-    const video = location.hostname === 'www.bilibili.com' && /^\/(?:zh-Hans\/|zh-Hant\/|en\/)?(?:video|bangumi\/play|list|medialist)\//i.test(location.pathname);
+    const path = globalThis.__BTR_BILIBILI_SITE__?.withoutLanguage(location.pathname) || location.pathname;
+    const home = location.hostname === 'www.bilibili.com' && /^\/(?:index\.html)?$/i.test(path);
+    const video = location.hostname === 'www.bilibili.com' && /^\/(?:video|bangumi\/play|list|medialist)\//i.test(path);
     // Build the replacement before hiding the feed; a failed mount must leave the site usable.
     hub?.remove(); badge?.remove(); hub = badge = null;
     if (on && document.body) { if (home) document.body.append(hub = surface(false)); else document.body.append(badge = surface(true)); }
@@ -67,6 +68,7 @@
     cfg = core.settings({...cfg, ...Object.fromEntries(Object.keys(core.defaults).filter(k => changes[k]).map(k => [k, changes[k].newValue]))}); render();
   });
   ui.onTheme(() => { for (const host of [hub, badge]) host?.shadowRoot.querySelector('.scene').classList.toggle('dark', ui.isDark()); });
-  // History API updates do not cross worlds. One cheap path comparison also handles SPA routes.
-  setInterval(() => { if (location.pathname !== previous) render(); }, 1000);
+  const routeChanged = () => { if (location.pathname !== previous) render(); };
+  if (window.navigation) navigation.addEventListener('currententrychange', routeChanged);
+  else window.addEventListener('popstate', routeChanged);
 })();

@@ -10,10 +10,25 @@ def ok(name):
     results.append({'test': name, 'passed': True}); print('PASS', name, flush=True)
 
 HOME = '''<!doctype html><html><body><header style="height:64px">B 站测试页</header>
-<main class="bili-feed4"><div class="recommended-container_floor-aside"><div class="container"><div class="feed-card">原来的推荐</div></div></div></main></body></html>'''
+<main class="bili-feed4"><div class="recommended-container_floor-aside"><div class="container"><div class="feed-card">原来的推荐</div></div></div></main>
+<div class="palette-button-wrap"><button class="to-top-btn">回顶部</button></div></body></html>'''
 VIDEO = '''<!doctype html><html><body><div class="bpx-player-container" style="width:800px;height:250px">播放器区域</div>
 <aside class="recommend-list-v1">相关推荐</aside><div id="comment"><bili-comments></bili-comments></div>
 <script>
+class CommentRenderer extends HTMLElement {
+    get __data(){return this.replyData;}
+    set __data(value){this.replyData=value;this.update();}
+    update(){}
+}
+customElements.define('bili-comment-renderer',CommentRenderer);
+class CommentActions extends HTMLElement {
+    get data(){return this.replyData;}
+    set data(value){this.replyData=value;this.update();}
+    update(){
+        if(!this.shadowRoot) this.attachShadow({mode:'open'}).innerHTML='<div><span id="pubdate">今天</span><button>回复</button></div>';
+    }
+}
+customElements.define('bili-comment-action-buttons-renderer',CommentActions);
 const host=document.querySelector('bili-comments');const root=host.attachShadow({mode:'open'});
 const reply=document.createElement('bili-comment-renderer');root.append(reply);reply.__data={reply_control:{location:'IP属地：浙江'}};
 reply.attachShadow({mode:'open'}).innerHTML='<div id="info"><span>昨天</span></div>';
@@ -56,6 +71,10 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
     with home.expect_navigation(): home.locator('#btr-scene-hub button[type=submit]').click()
     assert home.url == 'https://search.bilibili.com/all?keyword=%E7%BA%BF%E6%80%A7%E4%BB%A3%E6%95%B0', home.url
     home.goto('https://www.bilibili.com/zh-Hans'); home.wait_for_selector('#btr-scene-hub')
+    options.check('#cleanHomeBackToTop')
+    expect(home.locator('.to-top-btn')).to_be_hidden()
+    options.uncheck('#cleanHomeBackToTop')
+    expect(home.locator('.to-top-btn')).to_be_visible()
     ok('学习模式以课程搜索入口替换推荐，停止本扩展无限下滑，搜索正确编码')
     video = ctx.new_page(); video.on('pageerror', lambda e: errors.append(str(e))); video.goto('https://www.bilibili.com/video/BV1xx411c7mD/')
     video.wait_for_selector('#btr-scene-badge')
@@ -97,8 +116,31 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
     video.wait_for_function("!!sub.shadowRoot.querySelector('.btr-comment-location')")
     options.uncheck('#commentLocation'); video.wait_for_function("!sub.shadowRoot.querySelector('.btr-comment-location')")
     options.check('#commentLocation'); video.bring_to_front(); video.wait_for_function("!!sub.shadowRoot.querySelector('.btr-comment-location')")
+    # In today's Lit comments, only the action-bar data holds the location.
+    video.evaluate("""() => {
+        history.replaceState({}, '', '/zh-Hans/video/BV1xx411c7mD/');
+        window.actions = document.createElement('bili-comment-action-buttons-renderer');
+        sub.shadowRoot.append(actions);
+        actions.data = {reply_control:{location:'IP属地：北京'}};
+    }""")
+    video.wait_for_function("""actions.shadowRoot.querySelector('#pubdate').nextElementSibling?.textContent==='IP属地：北京'
+        && !sub.shadowRoot.querySelector('.btr-comment-location')""")
+    video.evaluate("actions.data = {reply_control:{location:'江苏'}}")
+    video.wait_for_function("actions.shadowRoot.querySelector('.btr-comment-location')?.textContent==='IP属地：江苏'")
+    video.evaluate("actions.data = {reply_control:{location:'127.0.0.1'}}")
+    video.wait_for_function("!actions.shadowRoot.querySelector('.btr-comment-location')")
+    video.evaluate("""() => {
+        const legacy = document.createElement('div');
+        legacy.className = 'sub-reply-item';
+        legacy.innerHTML = '<div class="sub-reply-info">刚刚</div>';
+        legacy.__vue__ = {vnode:{props:{subReply:{reply_control:{location:'四川'}}}}};
+        document.querySelector('#comment').append(legacy);
+    }""")
+    expect(video.locator('.sub-reply-item .btr-comment-location')).to_have_text('IP属地：四川')
+    video.evaluate("sub.remove()")
+    video.wait_for_function("!actions.shadowRoot.querySelector('.btr-comment-location')")
     assert not any('ipinfo' in url or 'ip-api' in url or 'reply' in url for url in requests), requests
-    ok('属地支持延迟加载 / 子评论 / 节点复用 / 原生去重；关闭即时清理，没有属地查询请求')
+    ok('属地覆盖现代操作栏、旧版楼中楼、延迟渲染、路由切换和原生标签去重')
     assert options.locator('#sbCat_jumpscare').input_value() == 'auto'
     assert options.locator('#sbCat_jumpscare option:checked').inner_text() == '自动静音'
     assert options.locator('#episodeEnabled').is_checked()

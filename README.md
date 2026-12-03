@@ -83,7 +83,7 @@
 </table>
 
 > [!TIP]
-> **🆕 2.7.0：学习 / 美食一键模式、评论 IP 属地、周报与分享升级。** 播放内核同步至 `2026.10.19.2`，空降助手新增惊吓片段，发布流程加入浏览器回归。[查看本次审阅和验证](extension/docs/AUDIT-2.7.0.zh-CN.md)
+> **2.8.0 更新了评论 IP 属地和播放内核。** 评论主楼、楼中楼和新版操作栏按需更新属地。播放器新增兼容模式缓存、直播回放加速和清晰度上限。空降助手可分别设置提示的大小和透明度。[查看更新记录](extension/CHANGELOG.md)
 >
 > **2.5.x 更新了什么**
 > - 🪂 **空降助手**（整合 [BilibiliSponsorBlock](https://github.com/hanydd/BilibiliSponsorBlock)）：只装哔哩节流阀一个扩展，就能自动跳过恰饭、片头片尾等 12 类片段，进度条按颜色标出，跳过后一键撤销。查询只发送 BV 号哈希的前 4 位，不带 Cookie，不新增权限。
@@ -116,7 +116,7 @@
 
 这些入口使用 B 站搜索，不改变账号推荐，也不承诺自动识别每条视频的题材。语言首页 `/zh-Hans`、`/zh-Hant`、`/en` 同样支持。
 
-**评论 IP 属地**：补充显示 B 站评论数据中已经公开的地区，已有原生标签时不重复。不是精确 IP，不查询或推测位置；设置页可关闭。
+**评论 IP 属地**显示在评论时间旁，数据来自 B 站公开的地区字段。主评和楼中楼共用一个开关，在设置页「场景与评论」或快捷面板「净化」里调整。有原生标签时沿用原生显示。
 
 <a id="modes"></a>
 
@@ -331,7 +331,8 @@ B 站每个页面的右下角都有一个粉色的油门按钮，点开（或按
 继承自 [线程撕裂者](https://github.com/MrTangLuyao/Bilibili-thread-ripper) 的下载内核：**多 CDN 节点 + Range 分段并发**，按视频时长、码率、倍速和卡顿情况自动调整缓冲与线程数。
 
 - 扩展图标弹窗里能实时看到下载速度、缓冲速度和在途请求数。
-- 清晰度、字幕、弹幕仍由 B 站播放器决定，**不会悄悄给你降画质**。
+- 全接管时，「自动」按网速选择清晰度。手动选择画质后按所选档位播放。高级播放设置可调整自动清晰度上限、预缓冲时长和音频加速。
+- 在播放器上右键打开「BTR 统计信息」，可查看线程数、缓冲、下载速度和 CDN 节点。
 - 播放出问题时，切到「兼容模式」或者关掉加速即可。
 
 </td>
@@ -487,7 +488,7 @@ CHROMIUM_PATH=/path/to/chrome python3 extension/tests/browser-quick.py   # 任�
 | 📊 **Weekly watch report** | How long you really watched this week vs last week, a daily bar chart, the hours you watch, your top 5 uploaders and how often you hit the brake — with a cheeky one-liner and a 1080×1440 share card (uploader names can be hidden). Recorded locally even with the quota off; kept 10 weeks. |
 | 🔒 **Self-discipline lock** | Once locked, *tightening* applies instantly, while *loosening* (raising limits, turning the quota off, removing the lock) waits out a cooldown of 1 hour – 7 days — or needs the password. Salted PBKDF2 hash only; no back door. Ask a friend to set a password you don't know. |
 | 🧹 **Clean homepage** | Removes the banner carousel and explicit ad cards; adds *Previous · Next · Refresh* so every reshuffle can be revisited. Optional OLED black. |
-| ⚡ **Faster loading** | Multi-CDN + parallel range requests (from [Bilibili-thread-ripper](https://github.com/MrTangLuyao/Bilibili-thread-ripper)), adaptive buffering. Video quality stays Bilibili's call. |
+| ⚡ **Faster loading** | Multi-CDN range requests, adaptive buffering and an optional auto-quality cap in full takeover, based on [Bilibili-thread-ripper](https://github.com/MrTangLuyao/Bilibili-thread-ripper). |
 | 🌗 **Dark mode** | The panel, overlays and feed cards follow Bilibili's own theme live; popup, options and welcome pages can follow Bilibili, follow the system, or stay light / dark. |
 | 🐢 **Slow-network guard** | If no media segment arrives within 20 s of taking over, playback is handed back to Bilibili's own player (with a *Take over again* button) instead of a long black screen. |
 

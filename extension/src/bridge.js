@@ -2,12 +2,11 @@
   "use strict";
 
   const CHANNEL = "__BILI_RANGE_ACCELERATOR_V1__";
-  const VERSION = "2.7.0";
   const notices = globalThis.__BTR_NOTIFICATION_VIEW__;
   const ERROR_NOTICE_ID = "__bilibili_thread_ripper_error_notice__";
   const ERROR_NOTICE_STYLE_ID = "__bilibili_thread_ripper_error_notice_style__";
   const THREAD_OPTIONS = Object.freeze([4, 8, 16, 32, 64, 128]);
-  const DEFAULTS = { smartPolicy: true, strategy: "auto", memoryBudgetMB: 64, maxAutoThreads: 32, enabled: true, liveEnabled: false, episodeEnabled: true, concurrency: 8, autoConcurrency: true, takeover: "full", mode: "auto", customHosts: [], floatingButton: true, floatingButtonLeft: null, floatingButtonTop: null, debugNotices: false, errorNotices: false, debugCategories: {} };
+  const DEFAULTS = { smartPolicy: true, strategy: "auto", memoryBudgetMB: 64, maxAutoThreads: 32, enabled: true, liveEnabled: false, episodeEnabled: true, audioAcceleration: true, autoQualityMax: 0, bufferAheadSeconds: 45, concurrency: 8, autoConcurrency: true, takeover: "full", mode: "auto", customHosts: [], floatingButton: true, floatingButtonLeft: null, floatingButtonTop: null, debugNotices: false, errorNotices: false, debugCategories: {} };
   // Settings of the old ArtPlayer version, of the removed compatibility modes, and the flag
   // of the first-run guide that 0.9.4.2 removed.
   const RETIRED_KEYS = ["statusNotice", "compatibilityMode", "volume", "danmaku", "danmakuFontSize", "subtitleLanguage", "subtitleLastLanguage", "btrOnboardingRevision"];
@@ -29,6 +28,9 @@
       enabled: input?.enabled !== false,
       liveEnabled: input?.liveEnabled === true,
       episodeEnabled: input?.episodeEnabled !== false,
+      audioAcceleration: input?.audioAcceleration !== false,
+      autoQualityMax: [32, 64, 80, 116, 120].includes(Number(input?.autoQualityMax)) ? Number(input.autoQualityMax) : 0,
+      bufferAheadSeconds: [30, 45, 90, 180].includes(Number(input?.bufferAheadSeconds)) ? Number(input.bufferAheadSeconds) : 45,
       concurrency: THREAD_OPTIONS.includes(threads) ? threads : 8,
       autoConcurrency: input?.autoConcurrency !== false,
       takeover: input?.takeover === "compat" ? "compat" : "full",
@@ -226,7 +228,7 @@
   });
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName !== "sync") return;
+    if (areaName !== "sync" || !Object.keys(changes).some(key => Object.hasOwn(DEFAULTS, key))) return;
     for (const key of Object.keys(DEFAULTS)) {
       if (changes[key]) latestSettings[key] = changes[key].newValue;
     }

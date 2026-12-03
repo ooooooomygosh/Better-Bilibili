@@ -4,6 +4,7 @@ from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BV, START, END = 'BV1Yo3sz6EbG', 1.0, 4.0
 results = []
+lookups = []
 def ok(n): results.append({'test': n, 'passed': True}); print('PASS', n, flush=True)
 SR = "document.getElementById('btr-sb')?.shadowRoot"
 with sync_playwright() as p:
@@ -17,9 +18,14 @@ with sync_playwright() as p:
         if url.endswith('/fixture.mp4'):
             route.fulfill(path=str(ROOT/'tests/fixtures/video.mp4'),content_type='video/mp4')
         elif '/x/player/pagelist' in url:
-            route.fulfill(content_type='application/json',body=json.dumps({'code':0,'data':[{'cid':11}]}))
+            lookups.append(url)
+            route.fulfill(content_type='application/json',body=json.dumps({'code':0,'data':[{'cid':11},{'cid':22}]}))
         elif '/api/skipSegments/' in url:
-            route.fulfill(content_type='application/json',body=json.dumps([{'videoID':BV,'segments':[{'UUID':'fixture-sponsor','category':'sponsor','actionType':'skip','cid':11,'segment':[START,END]}]}]))
+            lookups.append(url)
+            route.fulfill(content_type='application/json',body=json.dumps([{'videoID':BV,'segments':[
+                {'UUID':'fixture-sponsor','category':'sponsor','actionType':'skip','cid':11,'segment':[START,END]},
+                {'UUID':'fixture-p2','category':'intro','actionType':'skip','cid':22,'segment':[2,3]}
+            ]}]))
         elif route.request.resource_type=='document':
             route.fulfill(content_type='text/html; charset=utf-8',body='<html><body><div class="bpx-player-container"><div class="bpx-player-video-wrap"><video muted preload="auto" style="width:800px;height:450px" src="https://www.bilibili.com/fixture.mp4"></video></div><span class="bpx-player-ctrl-time-duration">0:06</span><div class="bpx-player-progress" style="width:800px;height:6px;background:#ccc"><div class="bpx-player-progress-schedule" style="height:6px"></div></div></div></body></html>')
         else:route.fulfill(content_type='application/json',body='{}')
@@ -71,6 +77,18 @@ with sync_playwright() as p:
     popup.click('#sbEnabled')
     page.wait_for_function("document.getElementById('btr-sb-bar')", timeout=8000)
     ok('switching back on restores markers live')
+    count = len(lookups)
+    page.bring_to_front()
+    page.keyboard.press(';')
+    page.wait_for_function(f"{SR}?.querySelector('.card')")
+    page.evaluate("history.pushState({}, '', '?p=2')")
+    page.wait_for_selector('#btr-sb-bar [data-category=intro]', state='attached')
+    assert page.locator('#btr-sb-bar [data-category=sponsor]').count() == 0
+    assert page.locator('#btr-sb .card').count() == 0
+    assert len(lookups) == count, lookups
+    page.evaluate("history.pushState({}, '', '/')")
+    page.wait_for_function("!document.getElementById('btr-sb-bar') && document.documentElement.dataset.btrSbSegments==='0'")
+    ok('same-video parts reuse the lookup and discard stale markers and submission drafts')
     # dark mode follow
     page.evaluate("document.documentElement.classList.add('bili_dark')")
     errs = [e for e in errors if 'btr' in e.lower() or 'sponsor' in e.lower()]

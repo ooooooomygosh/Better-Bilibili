@@ -24,8 +24,36 @@ test('batch identity includes cards beyond first12, fixing old snapshot collisio
 test('lazy growth is distinct from replacement or reorder',()=>{const a=home.cards([{url:'/video/BV1a',title:'a'},{url:'/video/BV1b',title:'b'}]);const b=home.cards([...a,{url:'/video/BV1c',title:'c'}]);assert(home.grows(a,b));assert(!home.grows(a,b.slice().reverse()));assert(!home.grows(a,b.slice(1)));});
 test('future-dated and expired batches are discarded and card budget enforced',()=>{const a=Array.from({length:80},(_,i)=>({url:`/video/BV1f${i}`,title:'x'}));const now=Date.now();assert.equal(home.cards(a).length,36);assert.equal(home.history([{at:now+120000,cards:a},{at:now-home.TTL,cards:a}],now).length,0);});
 test('diagnostics redact media URLs, ordinary query strings, fragments and JSON credentials',()=>{const s=diagnostics.redact('{"cookie":"session-secret","url":"https://upos.example.bilivideo.com/a.m4s?upsig=secret", "page":"https://www.bilibili.com/video/BV1test?token=secret#ref", "token":"abc"}');assert(!s.includes('session-secret'));assert(!s.includes('upsig'));assert(!s.includes('a.m4s'));assert(!s.includes('?'));assert(!s.includes('#ref'));assert(s.includes('https://www.bilibili.com/video/BV1test'));assert(!s.includes('abc'));});
-test('all runtime version identifiers use the fork release version',()=>{const s=fs.readFileSync(path.join(root,'src/page-hook.js'),'utf8');assert(s.includes('version: "2.7.0"'));assert(!s.includes('version: "1.0.0"'));});
-test('MV3 bundles one copy of every runtime dependency, has no remotely hosted executable code',()=>{const m=JSON.parse(fs.readFileSync(path.join(root,'manifest.json'),'utf8'));assert.equal(m.version,'2.7.0');assert(!m.update_url);for(const entry of m.content_scripts){assert.equal(new Set(entry.js).size,entry.js.length);if(entry.js.includes('src/settings-panel.js'))assert(entry.js.indexOf('src/diagnostics-core.js')<entry.js.indexOf('src/settings-panel.js'));if(entry.js.includes('src/home-enhancer.js'))assert.equal(entry.run_at,'document_start');}{const h=fs.readFileSync(path.join(root,'src/home-enhancer.js'),'utf8');assert.equal(h.split('location.reload(').length-1,h.split("fn: () => location.reload()").length-1,'reload only from a user-pressed button');}});
+const manifest = JSON.parse(fs.readFileSync(path.join(root,'manifest.json'),'utf8'));
+test('all runtime version identifiers use the fork release version', () => {
+  for (const file of ['page-hook.js','live-hook.js','replay-hook.js','native-mse-player.js']) {
+    const source = fs.readFileSync(path.join(root, 'src', file), 'utf8');
+    const versions = [...source.matchAll(/version: "(\d+\.\d+\.\d+)"/g)].map(match => match[1]);
+    assert(versions.length && versions.every(version => version === manifest.version), file);
+    assert(!source.includes('__BTR_VERSION__'), file);
+  }
+});
+test('MV3 bundles one copy of every runtime dependency, has no remotely hosted executable code',()=>{const m=manifest;assert.equal(m.manifest_version,3);assert(!m.update_url);for(const entry of m.content_scripts){assert.equal(new Set(entry.js).size,entry.js.length);if(entry.js.includes('src/settings-panel.js'))assert(entry.js.indexOf('src/diagnostics-core.js')<entry.js.indexOf('src/settings-panel.js'));if(entry.js.includes('src/home-enhancer.js'))assert.equal(entry.run_at,'document_start');}{const h=fs.readFileSync(path.join(root,'src/home-enhancer.js'),'utf8');assert.equal(h.split('location.reload(').length-1,h.split("fn: () => location.reload()").length-1,'reload only from a user-pressed button');}});
+test('localized playback paths and legacy AV links resolve to the same video', () => {
+  const {withoutLanguage, avToBv} = require('../src/bilibili-site.js');
+  assert.equal(withoutLanguage('/ja/video/av170001'), '/video/av170001');
+  assert.equal(withoutLanguage('/opus/123'), '/opus/123');
+  assert.equal(avToBv(170001), 'BV17x411w7KC');
+  assert.equal(avToBv('2251799813685248'), '');
+});
+test('compatibility range cache joins ranges, discards misses and honors a lowered memory limit', () => {
+  const {c} = auto(), cache = c.__BILI_RANGE_CORE__.createRangeCache(8);
+  cache.put('video', 0, Uint8Array.of(1, 2, 3, 4), 1000);
+  cache.put('video', 2, Uint8Array.of(3, 4, 5, 6), 1000);
+  assert.deepEqual([...cache.get('video', 1, 4).bytes], [2, 3, 4, 5]);
+  assert.equal(cache.size, 6);
+  assert.equal(cache.get('video', 0, 999), null);
+  cache.setLimit(3);
+  assert(cache.size <= 3);
+  assert.equal(cache.get('video', 0, 5), null);
+  cache.put('video', 5, Uint8Array.of(7), 1001);
+  assert.equal(cache.get('video', 4, 5), null);
+});
 function nativeHarness(){
  let active=false,seq=0;
  class MemoryStorage{constructor(){this.data=new Map();}getItem(k){return this.data.get(String(k))??null;}setItem(k,v){this.data.set(String(k),String(v));}removeItem(k){this.data.delete(String(k));}}

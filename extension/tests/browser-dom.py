@@ -1,6 +1,5 @@
 """Local Chromium DOM regression with explicitly mocked Chrome APIs.
-Not an installed-extension or logged-in Bilibili E2E test. The renderer uses set_content
-and an explicit fixture location/Chrome API shim; image requests are fulfilled locally.
+The renderer uses a routed homepage and a Chrome API shim. Images are fulfilled locally.
 """
 import json,pathlib,os,re
 from playwright.sync_api import sync_playwright
@@ -18,9 +17,9 @@ with sync_playwright() as p:
  ctx=browser.new_context(viewport={'width':1704,'height':864},device_scale_factor=1)
  ctx.route('https://www.bilibili.com/**',lambda r:r.fulfill(status=200,content_type='text/html',body=(ROOT/'tests/home-fixture.html').read_text()))
  ctx.route('https://i0.hdslb.com/**',fill)
- page=ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.set_content((ROOT/'tests/home-fixture.html').read_text())
+ page=ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.goto('https://www.bilibili.com/')
  script(page,'tests/browser-shim.js');script(page,'src/home-core.js');script(page,'src/filter-core.js')
- page.evaluate("window.fixtureLocation={pathname:'/',origin:'https://www.bilibili.com',href:'https://www.bilibili.com/',reload:()=>{throw Error('unexpected reload')}}")
+ page.evaluate("window.fixtureLocation={get pathname(){return location.pathname},get origin(){return location.origin},get href(){return location.href},reload:()=>{throw Error('unexpected reload')}}")
  page.evaluate("document.querySelectorAll('img').forEach((img,i)=>{img.src='data:image/svg+xml;base64,'+btoa('<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"480\" height=\"270\"><rect width=\"480\" height=\"270\" fill=\"#4e6e80\"/></svg>')})")
  # Simulate 1.0 settings. The new page must use native theme without waiting for a service worker migration.
  page.evaluate("chromeMock.storage.sync.set({homeTheme:'dark'})")
@@ -100,10 +99,10 @@ with sync_playwright() as p:
  assert page.locator('[data-btr-ready],[data-btr-grid],[data-btr-ad]').count()==0
  ok('master off restores native layout and controls and removes extension DOM markers')
  page.evaluate("chromeMock.storage.sync.set({homeEnabled:true,homeHideBanner:false})");page.wait_for_selector('#btr-flow-toolbar');page.wait_for_timeout(1600)
- page.evaluate("fixtureLocation.pathname='/video/BV1fixtureRoute'")
+ page.evaluate("history.pushState({}, '', '/video/BV1fixtureRoute')")
  page.wait_for_function("!document.querySelector('#btr-flow-toolbar')")
  assert not page.evaluate("document.documentElement.hasAttribute('data-btr-home-clean')")
- page.evaluate("fixtureLocation.pathname='/'");page.wait_for_selector('#btr-flow-toolbar');page.wait_for_timeout(1600)
+ page.evaluate("history.pushState({}, '', '/')");page.wait_for_selector('#btr-flow-toolbar');page.wait_for_timeout(1600)
  ok('SPA navigation removes homepage styling outside the homepage and remounts once on return')
  page.evaluate("refreshMode='none'");old=len(snapshots());bar.get_by_role('button',name='换一批',exact=True).click()
  page.wait_for_function("document.querySelector('#btr-flow-toolbar').shadowRoot.querySelector('.status').textContent.includes('未检测到')",timeout=12000)
@@ -139,7 +138,7 @@ with sync_playwright() as p:
  markup=(ROOT/'ui/options.html').read_text();markup=re.sub(r'<script[^>]*>.*?</script>','',markup,flags=re.S);markup=re.sub(r'<link[^>]*>','',markup)
  option.set_content(markup);option.add_style_tag(content=(ROOT/'ui/common.css').read_text())
  script(option,'tests/browser-shim.js');option.evaluate("window.chrome=window.chromeMock;0")  # extension page: ui-kit reads chrome.storage for the theme
- for f in ['src/ui-kit.js','src/home-core.js','src/focus-core.js','src/lock-core.js','src/filter-core.js','src/clean-core.js','src/sb-core.js','src/stats-core.js']:script(option,f)
+ for f in ['src/ui-kit.js','src/home-core.js','src/focus-core.js','src/lock-core.js','src/filter-core.js','src/clean-core.js','src/sb-core.js','src/stats-core.js','src/scene-core.js']:script(option,f)
  # The service worker owns watch-limit writes (self-discipline lock); mock it as "no lock".
  option.evaluate("chromeMock.runtime.sendMessage=async m=>{if(m.type==='lock-state')return {locked:false};if(m.type==='focus-set'){await chromeMock.storage.sync.set(m.changes);return {applied:m.changes,deferred:{}};}return {};};0")
  option.evaluate("code=>new Function('chrome',code)(window.chromeMock)",(ROOT/'ui/options.js').read_text())

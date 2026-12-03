@@ -22,6 +22,8 @@
         ':is(.recommended-container_floor-aside,.recommended-container) .container > .bili-live-card', '.feed2 > .bili-live-card', '[data-btr-kind="live"]']},
     {key: 'cleanHomeFloor', group: '首页', label: '番剧 / 影视 / 课堂等楼层卡片', hint: '夹在推荐里的分区推广块（直播楼层见上一项）', def: false, page: HOME,
       css: [':is(.recommended-container_floor-aside,.recommended-container) .container > .floor-single-card:not(:has(a[href*="live.bilibili.com"])):not([data-btr-kind="live"])', '[data-btr-kind="floor"]']},
+    {key: 'cleanHomeBackToTop', group: '首页', label: '原生回顶部按钮', hint: '首页右侧的回顶部按钮', def: false, page: HOME,
+      css: ['.palette-button-wrap :is(.to-top-btn,.top-btn-wrap)']},
     // 视频页
     {key: 'cleanVideoAds', group: '视频页', label: '右侧广告与推广卡片', hint: '弹幕列表下方的广告、商品、游戏和活动推广', def: true, page: VIDEO,
       css: ['#slide_ad', '.ad-report', '.video-card-ad-small', '.video-page-special-card-small', '.video-page-game-card-small', '.video-page-game-card',

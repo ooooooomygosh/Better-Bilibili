@@ -16,7 +16,7 @@ function setThreadBadge(tabId, enabled, activeThreads) {
 
 async function prepareExtension(reason) {
   const s = await chrome.storage.sync.get(null);
-  const defaults = {liveEnabled: reason === "update", episodeEnabled: true, mode:"auto", smartPolicy:true, strategy:"auto", memoryBudgetMB:64, maxAutoThreads:32};
+  const defaults = {liveEnabled: false, episodeEnabled: true, mode:"auto", smartPolicy:true, strategy:"auto", memoryBudgetMB:64, maxAutoThreads:32};
   // The old "海外访问" proxy section was removed in 2.3.0 (Chrome never allowed `proxy` as an
   // optional permission, so it could not be granted); drop its saved address, if any.
   chrome.storage.local.remove("flowProxy").catch(() => {});
