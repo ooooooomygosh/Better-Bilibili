@@ -9,7 +9,8 @@
 - Copyright (C) hanydd and BilibiliSponsorBlock contributors
 - 许可证：GNU General Public License v3.0
 - 本仓库 `extension/src/sb-core.js`、`extension/src/sponsorblock.js` 移植自其 `src/requests/background/segmentRequest.ts`、`src/utils/hash.ts`、`src/config.ts`、`src/content/skipScheduler.ts`、`skipNotification.ts`、`previewBarManager.ts`、`segmentSubmission.ts`（初始参照提交 1b78cd4；2.8.0 核对至 0.18.0（97899fd），移植提示缩小和淡化选项），改写为纯 JS 并换用本扩展的界面样式。分类名称与颜色取自其配置与中文语言包。
-- 片段数据来自其公共服务器 https://www.bsbsb.top（社区贡献数据），API 文档：https://github.com/hanydd/BilibiliSponsorBlock/wiki/API
+- 2.9.0 重写了片段来源（`sb-core.js`、`sb-sources.js`、`sponsorblock.js`）：原公共服务器 bsbsb.top 已于 2026-12-04 停止服务，扩展不再访问它，也不附带它的任何数据。跳过调度、提示和进度条标记仍沿用上面的移植代码。
+- 默认查询的两个社区服务器（https://bsb.prts.cc、https://bsb.wuyuan.dev）由第三方独立运营，接口与原服务器兼容；它们的服务端分别以 AGPL-3.0 发布，本扩展只作为客户端访问，不包含其代码。
 
 ## SponsorBlock
 
@@ -20,7 +21,7 @@
 
 ## Bilibili-thread-ripper（原 MIT 部分）
 
-本项目衍生自 Bilibili-thread-ripper。2.8.0 回移至版本 2026.12.1.1（8e7e7e6），保留 MV3 存储桥和本项目的并发 / 内存策略。播放回归夹具和回放测试同样源自上游 `dev/`，依原 MIT 许可保留。原 MIT 许可证声明如下，予以保留：
+本项目衍生自 Bilibili-thread-ripper。2.8.0 回移至版本 2026.12.1.1（8e7e7e6），2.9.0 另回移 canary 提交 ec1880d1 的平滑清晰度切换，保留 MV3 存储桥和本项目的并发 / 内存策略。播放回归夹具和回放测试同样源自上游 `dev/`，依原 MIT 许可保留。原 MIT 许可证声明如下，予以保留：
 
 ```
 MIT License
