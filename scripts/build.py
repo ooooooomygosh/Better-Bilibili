@@ -34,13 +34,21 @@ files['SHA256SUMS.txt'] = ''.join(f'{hashlib.sha256(body).hexdigest()}  {rel}\n'
 epoch = int(os.environ.get('SOURCE_DATE_EPOCH') or subprocess.check_output(['git', '-C', str(ROOT), 'log', '-1', '--format=%ct'], text=True).strip())
 stamp = time.gmtime(max(315532800, epoch))[:6]
 output = ROOT / 'dist'; output.mkdir(exist_ok=True)
-archive = output / f'{name}.zip'
-with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as package:
-    for rel, body in sorted(files.items()):
-        info = zipfile.ZipInfo(f'{name}/{rel}', stamp)
-        info.compress_type = zipfile.ZIP_DEFLATED
-        info.create_system = 3; info.external_attr = 0o100644 << 16
-        package.writestr(info, body)
-digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-archive.with_suffix('.zip.sha256').write_text(f'{digest}  {archive.name}\n')
-print(archive.relative_to(ROOT))
+
+
+def write_archive(archive, prefix):
+    with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as package:
+        for rel, body in sorted(files.items()):
+            info = zipfile.ZipInfo(f'{prefix}{rel}', stamp)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.create_system = 3; info.external_attr = 0o100644 << 16
+            package.writestr(info, body)
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    archive.with_suffix('.zip.sha256').write_text(f'{digest}  {archive.name}\n')
+    print(archive.relative_to(ROOT))
+
+
+# For "Load unpacked": unzips into one folder.
+write_archive(output / f'{name}.zip', f'{name}/')
+# For the Chrome Web Store and Edge Add-ons: both require manifest.json at the archive root.
+write_archive(output / f'{name}-store.zip', '')

@@ -69,3 +69,5 @@ jobs:
           files: |
             dist/BiliThrottle-${{ steps.pkg.outputs.version }}.zip
             dist/BiliThrottle-${{ steps.pkg.outputs.version }}.zip.sha256
+            dist/BiliThrottle-${{ steps.pkg.outputs.version }}-store.zip
+            dist/BiliThrottle-${{ steps.pkg.outputs.version }}-store.zip.sha256
