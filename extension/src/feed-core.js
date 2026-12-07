@@ -79,7 +79,36 @@
     const d = new Date(t), n = new Date(now);
     return d.getFullYear() === n.getFullYear() ? `${d.getMonth() + 1}-${d.getDate()}` : `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
   }
+  /* The same facts read back from a rendered native card, for the filter rules (换一批 mode has no API data). */
+  /** "12:34" / "1:02:05" → seconds; 0 when the text is not a duration. */
+  function parseDuration(t) {
+    const m = /^\s*(?:(\d{1,3}):)?(\d{1,2}):(\d{2})\s*$/.exec(String(t ?? ''));
+    return m ? Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) : 0;
+  }
+  /** "12.3万" / "1.5亿" / "999" → a number; -1 when unknown. */
+  function parseCount(t) {
+    const m = /^\s*(\d+(?:\.\d+)?)\s*([万亿千kKmM])?\s*$/.exec(String(t ?? '').replace(/,/g, ''));
+    return m ? Math.round(parseFloat(m[1]) * ({万: 1e4, 亿: 1e8, 千: 1e3, k: 1e3, K: 1e3, m: 1e6, M: 1e6}[m[2]] || 1)) : -1;
+  }
+  /** "· 3小时前" / "2天前" / "昨天" / "12-5" / "2023-5-1" / "12月3日" / "2023年5月1日" → unix seconds; 0 when unknown. */
+  function parseDate(t, now = Date.now()) {
+    const s = String(t ?? '').replace(/^[\s·•]+/, '').trim(), ago = ms => Math.floor((now - ms) / 1000);
+    let m;
+    if (!s) return 0;
+    if (s === '刚刚') return ago(0);
+    if ((m = /^(\d+)\s*(分钟|小时|天)前$/.exec(s))) return ago(Number(m[1]) * {分钟: 60000, 小时: 3600000, 天: 86400000}[m[2]]);
+    if (s === '昨天' || s === '前天') return ago(s === '昨天' ? 86400000 : 172800000);
+    // The mainland homepage prints "12-5", the overseas one "12月5日"; older videos carry the year.
+    if ((m = /^(?:(\d{4})-)?(\d{1,2})-(\d{1,2})$/.exec(s) || /^(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日$/.exec(s))) {
+      const year = m[1] ? Number(m[1]) : new Date(now).getFullYear();
+      let d = new Date(year, Number(m[2]) - 1, Number(m[3]), 12);
+      if (!m[1] && d.getTime() > now + 86400000) d = new Date(year - 1, Number(m[2]) - 1, Number(m[3]), 12); // "12-30" read in January
+      return Math.floor(d.getTime() / 1000);
+    }
+    return 0;
+  }
   const text = (s, n) => String(s || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
+  const whole = v => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v)) ? Math.max(0, Math.trunc(Number(v))) : -1;
   function cover(pic) {
     try {
       const u = new URL(String(pic || '').replace(/^\/\//, 'https://').replace(/^http:/, 'https:'));
@@ -105,7 +134,9 @@
       out.push({bvid, cid: Math.max(0, Math.trunc(Number(it.cid)) || 0), aid: Math.max(0, Math.trunc(Number(it.id)) || 0), mid: Math.max(0, Math.trunc(Number(it.owner?.mid)) || 0),
         url: `https://www.bilibili.com/video/${bvid}`, title, cover: pic, coverBase: pic ? pic.split('@')[0] : '', duration: duration(it.duration),
         author: text(it.owner?.name, 60), views: count(it.stat?.view), danmaku: count(it.stat?.danmaku),
-        date: date(it.pubdate, now), followed: it.is_followed === 1 || it.is_followed === true});
+        date: date(it.pubdate, now), followed: it.is_followed === 1 || it.is_followed === true,
+        // Plain numbers for the filter rules (the strings above are for display): seconds, plays (-1 unknown), unix seconds.
+        seconds: Math.max(0, whole(it.duration)), viewCount: whole(it.stat?.view), pubdate: Math.max(0, whole(it.pubdate))});
     }
     return out;
   }
@@ -118,7 +149,7 @@
     return RISK.has(Number(json.code)) ? 'risk' : 'error';
   }
 
-  const api = Object.freeze({RCMD, RCMD_LEGACY, NAV, md5, keysFromNav, mixinKey, signWbi, rcmdParams, duration, count, date, cover, cards, classify});
+  const api = Object.freeze({RCMD, RCMD_LEGACY, NAV, md5, keysFromNav, mixinKey, signWbi, rcmdParams, duration, count, date, cover, cards, classify, parseDuration, parseCount, parseDate});
   root.__BTR_FEED_CORE__ = api;
   if (typeof module === 'object') module.exports = api;
 })(globalThis);

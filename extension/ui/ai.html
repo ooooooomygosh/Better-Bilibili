@@ -1,0 +1,46 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>哔哩节流阀 · AI 助手</title><script src="../src/ui-kit.js"></script><link rel="stylesheet" href="common.css"><link rel="stylesheet" href="ai.css"></head><body class="ai">
+<header class="ai-top"><div class="ai-bar"><a class="ai-app" href="options.html"><img src="../icons/icon-48.png" alt="" width="24" height="24"><span>哔哩节流阀 <small>AI 助手</small></span></a><a class="button-link small quiet" href="options.html#ai">完整设置</a></div></header>
+<main class="ai-wrap">
+<section class="sec" id="intro"><div class="sec-head"><h1>AI 助手</h1></div>
+<p class="sec-desc">接上你自己的大模型，在视频页先帮你判断值不值得看，再给总结、分段大纲，还能围绕字幕提问。用的是你自己的 API Key，内容只发给你选的那一家。</p>
+<div class="group"><div class="set"><div class="set-text"><label class="lbl" for="aiEnabled">开启 AI 助手</label><span class="hint">关着的时候，视频页没有任何 AI 入口，也不会发出任何请求。</span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiEnabled"><span></span></span></div></div></div></section>
+
+<section class="sec" id="model"><div class="sec-head"><h2>模型</h2><span class="pill plain" id="grant" role="status"></span></div>
+<p class="sec-desc">点一家，粘贴 Key，保存，就能用了。地址和模型名已经替你填好，想换随时改。</p>
+<div class="ai-presets" id="presets" role="radiogroup" aria-label="模型服务商"></div>
+<p class="ai-note" id="presetNote"></p>
+<div class="group">
+<div class="set block"><div class="field"><div class="row between"><label class="lbl" for="apiKey">API Key</label><a id="keyLink" class="ai-link" target="_blank" rel="noopener noreferrer"></a></div><div class="ai-inline"><input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="粘贴到这里"><button type="button" class="small" id="reveal" aria-pressed="false">显示</button></div><span class="hint" id="keyHint">只存在这台电脑的浏览器里，不会同步，也不会出现在日志和诊断信息里。</span></div></div>
+<div class="set block"><div class="field"><label class="lbl" for="modelName">模型</label><div class="ai-inline"><input type="text" id="modelName" autocomplete="off" spellcheck="false" placeholder="模型名"><button type="button" class="small" id="fetchModels">拉取模型列表</button></div><div class="ai-models" id="models" aria-label="可选模型"></div></div></div>
+<div class="set block"><div class="field"><label class="lbl" for="baseUrl">接口地址</label><input type="text" id="baseUrl" autocomplete="off" spellcheck="false" inputmode="url" placeholder="https://…/v1"><span class="hint" id="urlHint"></span></div></div>
+<div class="set"><div class="set-text"><label class="lbl" for="format">接口格式</label><span class="hint">预设已经选好。自定义地址时按对方文档选。</span></div><div class="set-ctl"><select id="format"></select></div></div>
+</div>
+<p class="field-error" id="formError" role="alert" hidden></p>
+<div class="actions ai-actions"><button type="button" class="primary" id="save">保存并授权</button><button type="button" id="test">测试连接</button><button type="button" class="quiet" id="forget">清除这个 Key</button></div>
+<p class="status" id="result" role="status" aria-live="polite"></p>
+<div class="notice" id="grantNotice" hidden><span id="grantText"></span> <button type="button" class="small" id="grantBtn">重新授权</button></div></section>
+
+<section class="sec" id="use"><div class="sec-head"><h2>怎么用</h2></div>
+<p class="sec-desc">在 B 站视频页，播放器下方那排按钮的右边会多一个「AI 助手」。</p>
+<div class="group">
+<div class="set"><div class="set-text"><label class="lbl" for="aiButton">在视频页显示「AI 助手」按钮</label><span class="hint">关掉后仍然可以从快捷面板打开。</span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiButton"><span></span></span></div></div>
+<div class="set"><div class="set-text"><label class="lbl" for="aiDefaultTab">打开面板先看哪一项</label></div><div class="set-ctl"><select id="aiDefaultTab"><option value="verdict">值不值得看</option><option value="summary">总结</option><option value="outline">大纲</option></select></div></div>
+<div class="set"><div class="set-text"><label class="lbl" for="aiAutoRun">打开视频时自动分析</label><span class="hint">每打开一个视频就自动跑一次上面选的那一项，结论直接显示在按钮上。会多花 token；关着的时候，只有你点了才会发请求。</span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiAutoRun"><span></span></span></div></div>
+<div class="set"><div class="set-text"><label class="lbl" for="aiBudget">每次请求最多送多少字幕</label><span class="hint">超过这个量的长视频会分段读、再汇总。本地小模型建议 4000 左右。</span></div><div class="set-ctl"><input type="number" id="aiBudget" min="2000" max="400000" step="1000"><span class="unit">tokens</span></div></div>
+</div></section>
+
+<section class="sec" id="data"><div class="sec-head"><h2>用量和缓存</h2></div>
+<div class="group">
+<div class="set"><div class="set-text"><span class="lbl">累计用量</span><span class="hint" id="usage">还没有用过。</span></div><div class="set-ctl"><button type="button" class="small" id="resetUsage">清零</button></div></div>
+<div class="set"><div class="set-text"><span class="lbl">结果缓存</span><span class="hint" id="cache">同一个视频、同一项、同一个模型只算一次，再打开直接显示。</span></div><div class="set-ctl"><button type="button" class="small" id="clearCache">清空缓存</button></div></div>
+</div>
+<p class="sec-foot">用量是各家接口返回的 token 数；接口不返回时按字数估算。实际扣费以服务商账单为准。</p></section>
+
+<section class="sec" id="privacy"><div class="sec-head"><h2>数据去哪了</h2></div>
+<div class="group"><div class="set block ai-privacy">
+<p>AI 助手默认关闭。开启并保存配置后，只有在你点了「帮我判断」「生成总结」「生成大纲」「发送」或空降助手的 AI 识别时（或者你自己打开了「打开视频时自动分析」），扩展才会把当前视频的<b>标题、简介、标签、分 P 标题、UP 主名字和字幕文本</b>，连同你的问题，发到你在上面填的那个接口地址。不会带上你的 B 站账号、Cookie、观看记录或其他网页内容。</p>
+<p>API Key 只保存在这台电脑的浏览器本地存储里，不同步，不写日志，只随请求发给你填的接口。生成的结果缓存在本机，最多 200 条，可以随时清空。</p>
+<p>扩展没有自己的服务器，作者看不到你的 Key、字幕和回答。内容到了模型服务商那边怎么处理，以对方的隐私条款为准；想让字幕不出本机，可以用 Ollama 本地模型。</p>
+</div></div></section>
+</main>
+<script src="../src/ai-core.js"></script><script src="ai.js"></script></body></html>

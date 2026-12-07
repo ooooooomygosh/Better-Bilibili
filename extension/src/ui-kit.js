@@ -7,29 +7,39 @@
   if (root.__BTR_UI__) return;
 
   // Colours follow Bilibili's own palette (text1/2/3, brand pink) so injected UI blends in.
+  // `brand` is the accent (rings, borders, bars, tints); it is too light to carry white text (2.6:1).
+  // Anything filled that holds white text or a white knob uses `brand-fill` (4.6:1); pink text on a
+  // surface uses `brand-text`. `ok` / `danger` are text-safe (≥ 4.5:1) on bg and bg2 in both themes.
   const LIGHT = {
     'brand': '#fb7299', 'brand-hover': '#e8618a', 'brand-soft': 'rgba(251,114,153,.12)', 'brand-ring': 'rgba(251,114,153,.35)',
+    'brand-fill': '#d2376f', 'brand-fill-hover': '#bd2d61', 'on-brand': '#ffffff', 'brand-text': '#c22a60',
     'blue': '#00aeec',
     'text1': '#18191c', 'text2': '#61666d', 'text3': '#9499a0',
     'bg': '#ffffff', 'bg-float': 'rgba(255,255,255,.96)', 'bg2': '#f6f7f8', 'soft': '#f1f2f3', 'soft2': '#e3e5e7',
-    'line': '#e3e5e7', 'danger': '#e2484c', 'warn-bg': '#fff4e0', 'warn-fg': '#7a5212', 'ok': '#2e9e5b',
+    'line': '#e3e5e7', 'line2': '#c9ccd0', 'danger': '#d0353a', 'danger-fill': '#c9343a', 'warn-bg': '#fff4e0', 'warn-fg': '#7a5212', 'ok': '#1a7d44',
     'shadow': '0 18px 50px rgba(0,0,0,.18)'
   };
   const DARK = {
     'brand': '#fb7299', 'brand-hover': '#ff8cae', 'brand-soft': 'rgba(251,114,153,.18)', 'brand-ring': 'rgba(251,114,153,.45)',
+    'brand-fill': '#d2376f', 'brand-fill-hover': '#bd2d61', 'on-brand': '#ffffff', 'brand-text': '#ff8cae',
     'blue': '#00aeec',
     'text1': '#e3e5e7', 'text2': '#a2a7ae', 'text3': '#7d8188',
     'bg': '#1f2026', 'bg-float': 'rgba(31,32,38,.96)', 'bg2': '#17181c', 'soft': '#2a2b31', 'soft2': '#34363d',
-    'line': '#2f3035', 'danger': '#ff6b6f', 'warn-bg': '#2b2312', 'warn-fg': '#e7cf9c', 'ok': '#5ccf8a',
+    'line': '#2f3035', 'line2': '#45474e', 'danger': '#ff6b6f', 'danger-fill': '#c9343a', 'warn-bg': '#2b2312', 'warn-fg': '#e7cf9c', 'ok': '#5ccf8a',
     'shadow': '0 18px 50px rgba(0,0,0,.5)'
   };
+  // Type scale: page title / section title / group title / field label & body / description / caption.
+  // A label is never smaller than the text that explains it.
+  const TYPE = {'fs-h1': '22px', 'fs-h2': '20px', 'fs-h3': '15px', 'fs-body': '14px', 'fs-hint': '13px', 'fs-cap': '12px'};
+  // Radii: controls / cards and groups / panels and dialogs / pills.
+  const RADIUS = {'r-sm': '8px', 'r-md': '12px', 'r-lg': '16px', 'r-pill': '999px'};
   const MOTION = {fast: 140, mid: 220, slow: 320};
   const EASE = 'cubic-bezier(.2,.75,.25,1)';
   const EASE_IN = 'cubic-bezier(.4,0,1,1)';
   const FONT = '-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Segoe UI",sans-serif';
 
   const decl = map => Object.entries(map).map(([k, v]) => `--btr-${k}:${v}`).join(';');
-  const base = `--btr-ease:${EASE};--btr-ease-in:${EASE_IN};--btr-fast:${MOTION.fast}ms;--btr-mid:${MOTION.mid}ms;--btr-slow:${MOTION.slow}ms;--btr-font:${FONT}`;
+  const base = `--btr-ease:${EASE};--btr-ease-in:${EASE_IN};--btr-fast:${MOTION.fast}ms;--btr-mid:${MOTION.mid}ms;--btr-slow:${MOTION.slow}ms;--btr-font:${FONT};${decl(TYPE)};${decl(RADIUS)}`;
   /** Token CSS for a shadow root: light on `sel`, dark on `sel.dark`. */
   const scoped = (sel = '.root') => `${sel}{${base};${decl(LIGHT)}}${sel}.dark{${decl(DARK)}}`;
   /** Token CSS for an extension page: <html data-theme="dark|light"> decides; without it, the OS theme. */
@@ -175,8 +185,8 @@
 .body{flex:1;min-width:0}.body b{display:block;font-size:14px;font-weight:600}.body span{display:block;color:var(--btr-text2);font-size:12px;margin-top:1px}
 .acts{display:flex;gap:8px;align-items:center;flex:none;margin-left:4px}
 button{font:inherit;font-size:12px;padding:5px 12px;border-radius:999px;border:1px solid var(--btr-line);background:transparent;color:inherit;cursor:pointer;white-space:nowrap;transition:border-color var(--btr-fast) ease,color var(--btr-fast) ease,background-color var(--btr-fast) ease}
-button:hover{border-color:var(--btr-brand);color:var(--btr-brand)}button.primary{background:var(--btr-brand);border-color:var(--btr-brand);color:#fff}button.primary:hover{background:var(--btr-brand-hover);color:#fff}
-button.x{border:0;padding:2px 6px;font-size:16px;line-height:1;color:var(--btr-text3)}
+button:hover{border-color:var(--btr-brand);color:var(--btr-brand-text)}button.primary{background:var(--btr-brand-fill);border-color:var(--btr-brand-fill);color:var(--btr-on-brand)}button.primary:hover{background:var(--btr-brand-fill-hover);border-color:var(--btr-brand-fill-hover);color:var(--btr-on-brand)}
+button.x{border:0;padding:2px 6px;font-size:16px;line-height:1;color:var(--btr-text2)}
 button:focus-visible{outline:2px solid var(--btr-brand);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}`;
   const toasts = new Map();
@@ -212,7 +222,7 @@ button:focus-visible{outline:2px solid var(--btr-brand);outline-offset:2px}
     return handle;
   }
 
-  const api = Object.freeze({LIGHT, DARK, MOTION, EASE, EASE_IN, FONT, scoped, page, reduced, animate, fadeOut, flash, isDark, onTheme, toast});
+  const api = Object.freeze({LIGHT, DARK, TYPE, RADIUS, MOTION, EASE, EASE_IN, FONT, scoped, page, reduced, animate, fadeOut, flash, isDark, onTheme, toast});
   root.__BTR_UI__ = api;
   // Extension pages get the tokens as :root custom properties before first paint, and a theme:
   // 跟随 B 站 (default: the last theme the content scripts saw on B 站, else the OS) / 跟随系统 / 浅色 / 深色.

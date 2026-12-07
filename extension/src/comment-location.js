@@ -1,4 +1,8 @@
-/* MAIN world. Render the region Bilibili includes in the comment data. */
+/* MAIN world. Render the region Bilibili includes in the comment data.
+ * Runs only on pages that have a comment area (comment-core.hasComments). The page itself is watched with a
+ * callback that does no per-node work, and only until a comment root is found; from then on only the comment
+ * container and the comment components' own trees are observed.
+ */
 (function () {
   'use strict';
   const core = globalThis.__BTR_COMMENT_CORE__;
@@ -11,9 +15,12 @@
   const HOSTS = `${RENDERERS},bili-comments,bili-comment-thread-renderer,bili-comment-replies-renderer`;
   const LOCATION = '#location,.reply-location,.reply-ip-location,.ip-location';
   const ATTR = 'data-btr-comment-location';
-  const observers = new Map(), badges = new Map(), dirty = new Set(), pending = new Map();
-  let enabled = false, frame = 0, retry = 0, prune = false;
-  let attempted = new WeakSet();
+  const ROOT = 'bili-comments';
+  const observers = new Map(), badges = new Map(), dirty = new Set(), pending = new Map(), containers = new Map();
+  let enabled = false, frame = 0, retry = 0, prune = false, scanTimer = 0, watchdog = 0, pageObserver = null;
+  let attempted = new WeakSet(), scanned = new WeakSet();
+  const site = globalThis.__BTR_BILIBILI_SITE__;
+  const routeHasComments = () => core.hasComments(location.hostname, site?.withoutLanguage(location.pathname) || location.pathname);
 
   function clearBadge(node) {
     badges.get(node)?.remove();
@@ -40,7 +47,8 @@
     const nativeLabel = core.locationLabel(native?.textContent);
     const label = core.locationLabel(reply?.reply_control?.location) || nativeLabel;
     const date = actions ? own('#pubdate') : null;
-    const target = date?.parentElement || own('#info,.reply-info,.sub-reply-info,.info');
+    // On the live site #pubdate sits directly in the action bar's shadow root, so its parent is not an element.
+    const target = date?.parentNode || own('#info,.reply-info,.sub-reply-info,.info');
     if (!label || !target || (nativeLabel && native.getClientRects().length && getComputedStyle(native).visibility === 'visible')) {
       clearBadge(node);
       return;
@@ -66,7 +74,7 @@
       if (prune) {
         prune = false;
         for (const [scope, observer] of observers) {
-          if (scope !== document && !(scope.host || scope).isConnected) {
+          if (!(scope.host || scope).isConnected) {
             observer.disconnect();
             observers.delete(scope);
           }
@@ -131,10 +139,55 @@
       queuePaint();
     });
     observers.set(scope, observer);
-    const options = {childList: true, subtree: true};
-    if (scope !== document) Object.assign(options, {characterData: true, attributes: true, attributeFilter: ['class', 'hidden', 'style']});
-    observer.observe(scope, options);
+    observer.observe(scope, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden', 'style']});
     for (const node of scope.querySelectorAll(HOSTS)) register(node);
+  }
+
+  // ----- finding the comment area -----
+  function scheduleScan() {
+    if (enabled && !scanTimer) scanTimer = setTimeout(scan, 150);
+  }
+  // Light DOM around a comment root: catches the root being replaced and old-style replies added beside it.
+  function watchContainer(box) {
+    if (!box || containers.has(box)) return;
+    const observer = new MutationObserver(scheduleScan);
+    observer.observe(box, {childList: true, subtree: box !== document.body && box !== document.documentElement});
+    containers.set(box, observer);
+  }
+  // The whole page is watched only while no comment root is known, and only to arm the next scan.
+  function watchPage(on) {
+    if (on === !!pageObserver) return;
+    if (on) {
+      pageObserver = new MutationObserver(scheduleScan);
+      pageObserver.observe(document, {childList: true, subtree: true});
+    } else {
+      pageObserver.disconnect();
+      pageObserver = null;
+    }
+  }
+  function scan() {
+    clearTimeout(scanTimer);
+    scanTimer = 0;
+    if (!enabled) return;
+    let rooted = false;
+    for (const node of document.querySelectorAll(HOSTS)) {
+      if (node.localName === ROOT) {
+        rooted = true;
+        watchContainer(node.parentElement);
+        register(node);
+      } else if (!scanned.has(node)) {
+        // Renderers and old-style replies watch themselves once registered; again would only repaint them.
+        scanned.add(node);
+        register(node);
+      }
+    }
+    for (const [box, observer] of containers) {
+      if (!box.isConnected) { observer.disconnect(); containers.delete(box); }
+    }
+    for (const scope of observers.keys()) if (!(scope.host || scope).isConnected) { prune = true; break; }
+    if (!prune) for (const node of badges.keys()) if (!node.isConnected) { prune = true; break; }
+    watchPage(!rooted);
+    queuePaint();
   }
 
   // Lit can update the reply data without changing the DOM (for example after sorting).
@@ -154,25 +207,38 @@
   }
 
   function sync() {
-    const on = document.documentElement.getAttribute(ATTR) === 'on';
+    const on = document.documentElement.getAttribute(ATTR) === 'on' && routeHasComments();
     if (on === enabled) return;
     enabled = on;
     if (enabled) {
-      observe(document);
-      queuePaint();
+      scan();
+      // A narrowed observer cannot see its own container being thrown away; look again now and then.
+      watchdog = setInterval(() => {
+        if (!pageObserver && !document.hidden && !Array.from(containers.keys()).some(box => box.isConnected && box.querySelector(ROOT))) scan();
+      }, 2500);
     } else {
       cancelAnimationFrame(frame);
       clearTimeout(retry);
-      frame = retry = 0;
+      clearTimeout(scanTimer);
+      clearInterval(watchdog);
+      frame = retry = scanTimer = watchdog = 0;
       prune = false;
+      watchPage(false);
+      for (const observer of containers.values()) observer.disconnect();
+      containers.clear();
       for (const observer of observers.values()) observer.disconnect();
       observers.clear();
       for (const node of badges.keys()) clearBadge(node);
       dirty.clear();
       pending.clear();
       attempted = new WeakSet();
+      scanned = new WeakSet();
     }
   }
   new MutationObserver(sync).observe(document.documentElement, {attributes: true, attributeFilter: [ATTR]});
+  // B 站 changes pages without reloading: a video can lead to a page without comments and back.
+  const routeChanged = () => { sync(); scheduleScan(); };
+  if (window.navigation) navigation.addEventListener('currententrychange', routeChanged);
+  else window.addEventListener('popstate', routeChanged);
   sync();
 })();

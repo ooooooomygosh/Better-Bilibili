@@ -1,5 +1,5 @@
 {
-  "browser": "141.0.7390.37",
+  "browser": "159.0.8154.6",
   "environment": "Local fixture DOM only, mocked Chrome APIs; NOT installed extension or live Bilibili",
   "tests": [
     {
@@ -135,7 +135,7 @@
       "passed": true
     },
     {
-      "test": "section nav: the section under the middle of the visible area (15 positions, heights 181–867px); one owning >50% is always current",
+      "test": "section nav: the section under the middle of the visible area (22 positions, heights 259–1621px); one owning >50% is always current",
       "passed": true
     },
     {

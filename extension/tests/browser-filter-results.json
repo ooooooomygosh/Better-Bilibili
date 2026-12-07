@@ -46,6 +46,38 @@
    "passed": true
   },
   {
+   "test": "最短时长 hides shorter videos by the duration printed on the card; an allowed UP (UID) and an allowed keyword are never hidden",
+   "passed": true
+  },
+  {
+   "test": "最长时长, 最低播放量 (312 < 1000, 「8.8万」 read as 88000) and 发布天数 (「2021-5-1」) each hide their own card and say why",
+   "passed": true
+  },
+  {
+   "test": "隐藏竖屏视频 asks B 站 for the picture size only once the switch is on, only for cards no other rule hides and never for allowed ones",
+   "passed": true
+  },
+  {
+   "test": "all five are off at 0 / false: every card is back",
+   "passed": true
+  },
+  {
+   "test": "infinite batches leave out short, rarely played, old and portrait videos (portrait looked up per video, only for the ones still in question); the allowed UP's 30-second video stays",
+   "passed": true
+  },
+  {
+   "test": "a rule switched on later also takes cards already on screen (最长时长 30 分钟)",
+   "passed": true
+  },
+  {
+   "test": "on /zh-Hans (container .recommended-container_overseas, no 换一换) the toolbar mounts without batch buttons and without the mode question; a UID rule reads space.bilibili.com/zh-Hans/<uid>; 「10月13日」 is read as a date",
+   "passed": true
+  },
+  {
+   "test": "无限下滑 there: our feed follows the overseas container, B 站's own lazy loader is parked, and a video already on the homepage under /zh-Hans/video/… is not shown again",
+   "passed": true
+  },
+  {
    "test": "video page: ad slots and game cards hidden by default; opt-in rules (小窗直播) stay until switched on",
    "passed": true
   },

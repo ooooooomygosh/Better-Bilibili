@@ -2,14 +2,27 @@
   "manifest_version": 3,
   "name": "哔哩节流阀 · BiliThrottle",
   "short_name": "BiliThrottle",
-  "version": "2.8.0",
-  "description": "B 站的油门和刹车：多 CDN 加速、学习 / 美食一键场景、评论 IP 属地、观看周报与分享、观看额度，内置空降助手。",
+  "version": "2.9.0",
+  "description": "B 站的油门和刹车：视频加载加速、无限下滑、屏蔽与净化、空降助手、AI 总结，加上观看额度和自律锁，想停的时候停得下来。",
   "minimum_chrome_version": "114",
   "permissions": [
     "storage"
   ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
   "background": {
     "service_worker": "src/service-worker.js"
+  },
+  "commands": {
+    "toggle-quick-panel": {
+      "suggested_key": {
+        "default": "Alt+T"
+      },
+      "description": "打开或关闭快捷面板"
+    }
   },
   "action": {
     "default_title": "哔哩节流阀",
@@ -47,8 +60,20 @@
     },
     {
       "matches": [
-        "https://www.bilibili.com/*",
-        "https://m.bilibili.com/*"
+        "https://www.bilibili.com/video/*",
+        "https://www.bilibili.com/*/video/*",
+        "https://www.bilibili.com/bangumi/play/*",
+        "https://www.bilibili.com/*/bangumi/play/*",
+        "https://www.bilibili.com/list/*",
+        "https://www.bilibili.com/*/list/*",
+        "https://www.bilibili.com/medialist/*",
+        "https://www.bilibili.com/*/medialist/*",
+        "https://m.bilibili.com/video/*",
+        "https://m.bilibili.com/*/video/*",
+        "https://m.bilibili.com/bangumi/play/*",
+        "https://m.bilibili.com/*/bangumi/play/*",
+        "https://m.bilibili.com/list/*",
+        "https://m.bilibili.com/*/list/*"
       ],
       "js": [
         "src/bilibili-site.js",
@@ -71,20 +96,77 @@
     },
     {
       "matches": [
+        "https://www.bilibili.com/*",
+        "https://m.bilibili.com/*"
+      ],
+      "exclude_matches": [
+        "https://www.bilibili.com/video/*",
+        "https://www.bilibili.com/*/video/*",
+        "https://www.bilibili.com/bangumi/play/*",
+        "https://www.bilibili.com/*/bangumi/play/*",
+        "https://www.bilibili.com/list/*",
+        "https://www.bilibili.com/*/list/*",
+        "https://www.bilibili.com/medialist/*",
+        "https://www.bilibili.com/*/medialist/*",
+        "https://m.bilibili.com/video/*",
+        "https://m.bilibili.com/*/video/*",
+        "https://m.bilibili.com/bangumi/play/*",
+        "https://m.bilibili.com/*/bangumi/play/*",
+        "https://m.bilibili.com/list/*",
+        "https://m.bilibili.com/*/list/*"
+      ],
+      "js": [
+        "src/hydration-signal.js",
+        "src/range-core.js",
+        "src/cdn-resolver.js",
+        "src/diagnostics-core.js",
+        "src/settings-panel.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://live.bilibili.com/*"
+      ],
+      "exclude_matches": [
+        "https://live.bilibili.com/web-cut",
+        "https://live.bilibili.com/web-cut/*"
+      ],
+      "js": [
+        "src/range-core.js",
+        "src/live-core.js",
+        "src/live-hook.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://live.bilibili.com/web-cut",
+        "https://live.bilibili.com/web-cut/*"
+      ],
+      "js": [
+        "src/range-core.js",
+        "src/live-core.js",
+        "src/replay-hook.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "world": "MAIN"
+    },
+    {
+      "matches": [
         "https://live.bilibili.com/*"
       ],
       "js": [
         "src/range-core.js",
         "src/cdn-resolver.js",
-        "src/live-core.js",
-        "src/runtime-notices.js",
         "src/diagnostics-core.js",
-        "src/settings-panel.js",
-        "src/live-hook.js",
-        "src/replay-hook.js"
+        "src/settings-panel.js"
       ],
       "run_at": "document_start",
-      "all_frames": true,
       "world": "MAIN"
     },
     {
@@ -157,7 +239,18 @@
     {
       "matches": [
         "https://www.bilibili.com/*",
-        "https://m.bilibili.com/*",
+        "https://m.bilibili.com/*"
+      ],
+      "js": [
+        "src/ui-kit.js",
+        "src/focus-core.js",
+        "src/focus-guard.js"
+      ],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
+    },
+    {
+      "matches": [
         "https://live.bilibili.com/*"
       ],
       "js": [
@@ -166,6 +259,7 @@
         "src/focus-guard.js"
       ],
       "run_at": "document_idle",
+      "all_frames": true,
       "world": "ISOLATED"
     },
     {
@@ -197,7 +291,20 @@
       "js": [
         "src/ui-kit.js",
         "src/sb-core.js",
+        "src/sb-sources.js",
         "src/sponsorblock.js"
+      ],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
+    },
+    {
+      "matches": [
+        "https://www.bilibili.com/*"
+      ],
+      "js": [
+        "src/ui-kit.js",
+        "src/ai-core.js",
+        "src/ai-panel.js"
       ],
       "run_at": "document_idle",
       "world": "ISOLATED"
@@ -221,21 +328,42 @@
     },
     {
       "matches": [
-        "https://*.bilibili.com/*"
-      ],
-      "exclude_matches": [
-        "https://passport.bilibili.com/*",
-        "https://pay.bilibili.com/*",
-        "https://account.bilibili.com/*"
+        "https://www.bilibili.com/*",
+        "https://m.bilibili.com/*",
+        "https://t.bilibili.com/*",
+        "https://space.bilibili.com/*"
       ],
       "js": [
+        "src/bilibili-site.js",
         "src/comment-core.js",
         "src/comment-location.js"
       ],
       "run_at": "document_idle",
       "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.bilibili.com/video/*",
+        "https://www.bilibili.com/*/video/*",
+        "https://www.bilibili.com/bangumi/play/*",
+        "https://www.bilibili.com/*/bangumi/play/*",
+        "https://www.bilibili.com/list/*",
+        "https://www.bilibili.com/*/list/*",
+        "https://www.bilibili.com/medialist/*",
+        "https://www.bilibili.com/*/medialist/*",
+        "https://www.bilibili.com/festival/*",
+        "https://www.bilibili.com/*/festival/*"
+      ],
+      "js": [
+        "src/ui-kit.js",
+        "src/bilibili-site.js",
+        "src/player-tweaks-core.js",
+        "src/player-tweaks.js"
+      ],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
     }
   ],
-  "version_name": "2.8.0 · 播放内核与评论升级",
+  "version_name": "2.9.0 · AI 助手与空降助手重建",
   "options_page": "ui/options.html"
 }

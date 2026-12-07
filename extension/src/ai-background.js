@@ -1,0 +1,386 @@
+/* BiliThrottle AI 助手 — service worker side.
+ *
+ * The only place that talks to the model vendor: it reads the user's own endpoint and key from
+ * chrome.storage.local (`aiConfig`), sends the request there and nowhere else, and streams the reply
+ * back to the video page over a runtime port. Handles messages whose type starts with `ai-` and ports
+ * named `ai-stream`; everything else is left to the other listeners.
+ *
+ * Privacy: the API key is never written to storage.sync, logs or error text. A request goes out only when
+ * the user asked for it (a click, or the opt-in 打开视频时自动分析), and only to the origin the user granted.
+ */
+(function () {
+  'use strict';
+  if (self.__BTR_AI_BG__) return;
+  self.__BTR_AI_BG__ = true;
+  if (!self.__BTR_AI_CORE__) { try { importScripts('ai-core.js'); } catch (e) { console.warn('BiliThrottle AI: core failed to load', e); } }
+  const core = self.__BTR_AI_CORE__;
+  if (!core || !self.chrome?.runtime?.onMessage) return;
+
+  const IDLE_MS = 120000;
+  class AiError extends Error {
+    constructor(code, message, extra) { super(message); this.code = code; Object.assign(this, extra); }
+  }
+  const fail = e => ({ok: false, code: e?.code || 'error', error: String(e?.message || e || '出错了'), ...(e?.origin ? {origin: e.origin} : {})});
+  const own = sender => sender?.id === chrome.runtime.id;
+  // Extension pages (settings, popup) as opposed to content scripts running inside a web page.
+  const fromPage = sender => own(sender) && (sender.origin ? sender.origin === self.location?.origin : !sender.tab);
+
+  /* ---------- config ---------- */
+  async function loadConfig() { return core.normalizeConfig((await chrome.storage.local.get('aiConfig')).aiConfig); }
+  async function loadSettings() { return core.settings(await chrome.storage.sync.get(core.defaults)); }
+  async function granted(cfg) {
+    const origin = core.originPattern(cfg.baseUrl);
+    if (!origin) return false;
+    try { return await chrome.permissions.contains({origins: [origin]}); } catch (_) { return false; }
+  }
+  /** Config that may be used right now, or an AiError saying what is missing. */
+  async function ready(override) {
+    const cfg = override ? core.normalizeConfig(override) : await loadConfig();
+    const s = await loadSettings();
+    if (!override && !s.aiEnabled) throw new AiError('disabled', 'AI 助手还没有开启。');
+    const problem = core.configError(cfg);
+    if (problem) throw new AiError('no-config', problem);
+    if (!(await granted(cfg))) throw new AiError('no-permission', `还没有授权访问 ${core.hostOf(cfg.baseUrl)}，到 AI 助手设置里点一下「保存并授权」。`, {origin: core.originPattern(cfg.baseUrl)});
+    return {cfg, s};
+  }
+  async function status() {
+    const [cfg, s] = await Promise.all([loadConfig(), loadSettings()]);
+    const problem = core.configError(cfg);
+    return {ok: true, enabled: s.aiEnabled, configured: !problem, problem, granted: problem ? false : await granted(cfg),
+      provider: cfg.provider, providerName: core.PROVIDER_BY_ID[cfg.provider]?.name || '自定义', model: cfg.model, host: core.hostOf(cfg.baseUrl), settings: s};
+  }
+
+  /* ---------- keep the worker alive while a request is in flight ---------- */
+  let holds = 0, holdTimer = 0;
+  function hold() {
+    if (++holds === 1) holdTimer = setInterval(() => { chrome.runtime.getPlatformInfo?.().catch(() => {}); }, 20000);
+    let released = false;
+    return () => { if (released) return; released = true; if (--holds === 0) clearInterval(holdTimer); };
+  }
+
+  /* ---------- one model call ---------- */
+  async function send(req, signal, cfg) {
+    try {
+      return await fetch(req.url, {method: req.method, headers: req.headers, body: req.body ? JSON.stringify(req.body) : undefined,
+        signal, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer'});
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      const local = core.isLocal(cfg.baseUrl);
+      throw new AiError('network', local ? `连不上 ${core.hostOf(cfg.baseUrl)}：本地模型服务启动了吗？` : `连不上 ${core.hostOf(cfg.baseUrl)}：检查网络和接口地址。`);
+    }
+  }
+  function httpError(res, body, cfg) {
+    let msg = core.redact(core.errorMessage(res.status, body), cfg.apiKey);
+    if (res.status === 403 && core.isLocal(cfg.baseUrl)) msg += '（Ollama 需要设置 OLLAMA_ORIGINS=chrome-extension://* 后重启）';
+    return new AiError('http', msg, {status: res.status});
+  }
+  /** Send one prompt and collect the reply. onText gets each streamed piece; onThinking fires while a
+   * reasoning model is still thinking. Resolves {text, usage:{input, output, estimated}, reason}. */
+  async function callModel(cfg, prompt, {signal, onText, onThinking, maxTokens = 0} = {}) {
+    const ctl = new AbortController();
+    const onAbort = () => ctl.abort(signal.reason);
+    if (signal) { if (signal.aborted) throw new AiError('aborted', '已取消'); signal.addEventListener('abort', onAbort, {once: true}); }
+    let timedOut = false, timer = 0;
+    const arm = () => { clearTimeout(timer); timer = setTimeout(() => { timedOut = true; ctl.abort(); }, IDLE_MS); };
+    const release = hold();
+    try {
+      arm();
+      let req = core.buildRequest(cfg, {...prompt, stream: true, maxTokens});
+      let res = await send(req, ctl.signal, cfg);
+      // A strict server may reject the optional extras (usage in the stream, refusal fallback): retry once without them.
+      if ((res.status === 400 || res.status === 422) && req.optional.length) {
+        res.body?.cancel().catch(() => {});
+        req = core.withoutOptional(req);
+        arm();
+        res = await send(req, ctl.signal, cfg);
+      }
+      if (!res.ok) throw httpError(res, await res.text().catch(() => ''), cfg);
+      let text = '', reason = null, usage = null;
+      const take = evs => {
+        for (const e of evs) {
+          if (e.type === 'text') { text += e.text; onText?.(e.text); }
+          else if (e.type === 'thinking') onThinking?.();
+          else if (e.type === 'usage') usage = {input: e.input, output: e.output};
+          else if (e.type === 'done') reason = e.reason;
+          else if (e.type === 'error') throw new AiError('api', core.redact(e.message || '接口返回了错误', cfg.apiKey));
+        }
+      };
+      const type = res.headers.get('content-type') || '';
+      if (/json/i.test(type) && !/event-stream/i.test(type)) {
+        // The server ignored `stream` and answered in one piece.
+        const raw = await res.text();
+        let json; try { json = JSON.parse(raw); } catch (_) { throw new AiError('api', '接口返回的不是有效的 JSON'); }
+        const whole = cfg.format === 'gemini' && Array.isArray(json) ? json : [json];
+        for (const j of whole) {
+          const r = core.parseResponse(cfg.format, j);
+          if (r.error) throw new AiError('api', core.redact(r.error, cfg.apiKey));
+          if (r.text) { text += r.text; onText?.(r.text); }
+          if (r.usage) usage = r.usage;
+          if (r.reason) reason = r.reason;
+        }
+      } else {
+        const reader = res.body.getReader(), dec = new TextDecoder(), parser = core.createStreamParser(cfg.format);
+        for (;;) {
+          const {done, value} = await reader.read();
+          if (done) break;
+          arm();
+          take(parser.push(dec.decode(value, {stream: true})));
+        }
+        take(parser.push(dec.decode()));
+        take(parser.end());
+      }
+      // A refusal can arrive after partial output; that text is not a finished answer.
+      if (reason === 'refusal') throw new AiError('refusal', '模型拒绝了这次请求（内容被它的安全策略拦下了）。可以换一个模型再试。');
+      const real = usage && (usage.input || usage.output);
+      const promptText = (prompt.system || '') + prompt.messages.map(m => m.content).join('');
+      return {text, reason, usage: real ? {...usage, estimated: false} : {input: core.estimateTokens(promptText), output: core.estimateTokens(text), estimated: true}};
+    } catch (e) {
+      if (timedOut) throw new AiError('timeout', `等了 ${IDLE_MS / 1000} 秒没有回应，先停下了。`);
+      if (ctl.signal.aborted || e?.name === 'AbortError') throw new AiError('aborted', '已取消');
+      throw e;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      release();
+    }
+  }
+
+  /* ---------- storage: result cache and usage totals (one writer at a time) ---------- */
+  let chain = Promise.resolve();
+  const serial = job => { const run = chain.then(job); chain = run.catch(() => {}); return run; };
+  const readCache = async () => (await chrome.storage.local.get('aiCache')).aiCache;
+  async function cacheGet(key) {
+    const hit = core.cacheGet(await readCache(), key);
+    if (hit) serial(async () => { const raw = await readCache(); if (raw?.items?.[key]) { raw.items[key].used = Date.now(); await chrome.storage.local.set({aiCache: raw}); } }).catch(() => {});
+    return hit;
+  }
+  const cachePut = (key, value) => serial(async () => {
+    try { await chrome.storage.local.set({aiCache: core.cachePut(await readCache(), key, value, Date.now())}); }
+    catch (_) { await chrome.storage.local.remove('aiCache').catch(() => {}); } // over quota: start again rather than fail every write
+  }).catch(() => {});
+  const addUsage = u => serial(async () => {
+    const {aiUsage} = await chrome.storage.local.get('aiUsage');
+    const cur = aiUsage && typeof aiUsage === 'object' ? aiUsage : {input: 0, output: 0, requests: 0, since: Date.now()};
+    await chrome.storage.local.set({aiUsage: {input: (cur.input || 0) + u.input, output: (cur.output || 0) + u.output, requests: (cur.requests || 0) + u.requests, since: cur.since || Date.now()}});
+  }).catch(() => {});
+
+  /* ---------- jobs ---------- */
+  const text = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+  function cleanMeta(m) {
+    const r = m && typeof m === 'object' ? m : {};
+    return {
+      title: text(r.title, 300), owner: text(r.owner, 80), zone: text(r.zone, 60), desc: text(r.desc, 3000),
+      duration: Number.isFinite(Number(r.duration)) ? Math.max(0, Number(r.duration)) : 0,
+      part: Number.isInteger(r.part) ? r.part : 1,
+      tags: (Array.isArray(r.tags) ? r.tags : []).slice(0, 30).map(t => text(t, 40)).filter(Boolean),
+      parts: (Array.isArray(r.parts) ? r.parts : []).slice(0, 200).map(p => ({page: Number(p?.page) || 0, title: text(p?.title, 80), duration: Number(p?.duration) || 0})),
+      chapters: (Array.isArray(r.chapters) ? r.chapters : []).slice(0, 80).map(c => ({t: Number(c?.t) || 0, title: text(c?.title, 60)})).filter(c => c.title)
+    };
+  }
+  const idOk = (bvid, cid) => typeof bvid === 'string' && /^BV1[0-9A-Za-z]{9}$/.test(bvid) && /^\d{1,20}$/.test(String(cid ?? ''));
+  const sumUsage = () => {
+    const t = {input: 0, output: 0, estimated: false, requests: 0};
+    return {t, add(u) { t.input += u.input; t.output += u.output; t.estimated = t.estimated || u.estimated; t.requests++; }};
+  };
+
+  /** Notes for a video too long to send whole: each chunk is condensed once and the result is cached per model. */
+  async function longNotes(cfg, job, blocks, budget, usage, emit, signal) {
+    const key = core.cacheKey({bvid: job.bvid, cid: job.cid, kind: 'notes', model: cfg.model, basis: String(budget)});
+    const hit = job.force ? null : await cacheGet(key);
+    if (hit) return hit.text;
+    const chunks = core.chunkBlocks(blocks, Math.max(1500, Math.floor(budget * 0.8)));
+    const notes = [];
+    for (let i = 0; i < chunks.length; i++) {
+      emit({type: 'stage', text: `视频很长，正在读第 ${i + 1}/${chunks.length} 段…`});
+      const r = await callModel(cfg, core.buildPrompt('map', {meta: job.meta, transcript: core.renderBlocks(chunks[i]), index: i + 1, total: chunks.length}), {signal});
+      usage.add(r.usage);
+      if (r.text.trim()) notes.push(r.text.trim());
+    }
+    if (!notes.length) throw new AiError('empty', '模型没有返回内容。');
+    const joined = notes.join('\n');
+    cachePut(key, {text: joined, model: cfg.model});
+    return joined;
+  }
+
+  /** 值不值得看 / 总结 / 大纲 / 追问 for one video. `emit` receives the port protocol messages (without the id). */
+  async function runJob(raw, emit, signal) {
+    const kind = raw?.kind;
+    if (!core.KINDS.includes(kind)) throw new AiError('bad-request', '不认识的任务。');
+    if (!idOk(raw.bvid, raw.cid)) throw new AiError('bad-request', '没拿到视频信息。');
+    const {cfg, s} = await ready();
+    const job = {kind, bvid: raw.bvid, cid: String(raw.cid), force: raw.force === true, meta: cleanMeta(raw.meta)};
+    const lines = core.subtitleLines(Array.isArray(raw.lines) ? raw.lines.slice(0, 20000) : []);
+    const basis = lines.length ? 'subtitle' : 'meta';
+    const question = text(raw.question, 2000).trim();
+    if (kind === 'ask' && !question) throw new AiError('bad-request', '问题是空的。');
+    if (kind === 'outline' && basis === 'meta') throw new AiError('no-subtitle', '这个视频没有字幕，没法分段。');
+    // Results differ per subtitle language, so the language is part of the cache key.
+    const lan = /^[\w-]{1,20}$/.test(raw.lan || '') ? raw.lan : '';
+    const key = core.cacheKey({bvid: job.bvid, cid: job.cid, kind, model: cfg.model, basis: lan ? `${basis}:${lan}` : basis});
+    if (kind !== 'ask' && !job.force) {
+      const hit = await cacheGet(key);
+      if (hit) {
+        emit({type: 'start', model: hit.model || cfg.model, basis, cached: true});
+        emit({type: 'done', text: hit.text, usage: hit.usage || null, cached: true, at: hit.at, model: hit.model || cfg.model, basis, truncated: !!hit.truncated});
+        return;
+      }
+    }
+    emit({type: 'start', model: cfg.model, basis, cached: false});
+    const usage = sumUsage(), ctx = {meta: job.meta};
+    if (lines.length) {
+      const blocks = core.toBlocks(lines, kind === 'outline' ? 20 : 30), whole = core.renderBlocks(blocks);
+      if (core.estimateTokens(whole) <= s.aiBudget) ctx.transcript = whole;
+      else if (kind === 'ask') { ctx.transcript = core.renderBlocks(core.selectRelevant(blocks, question, s.aiBudget)); ctx.partial = true; }
+      else { ctx.notes = await longNotes(cfg, job, blocks, s.aiBudget, usage, emit, signal); emit({type: 'stage', text: '正在汇总…'}); }
+    }
+    const history = (Array.isArray(raw.history) ? raw.history : []).slice(-8).map(m => ({role: m?.role === 'assistant' ? 'assistant' : 'user', content: text(m?.content, 6000)}));
+    let thinking = false;
+    const r = await callModel(cfg, core.buildPrompt(kind, {...ctx, question, history}), {signal,
+      onText: t => emit({type: 'delta', text: t}),
+      onThinking: () => { if (!thinking) { thinking = true; emit({type: 'stage', text: '模型正在思考…'}); } }});
+    usage.add(r.usage);
+    addUsage(usage.t);
+    const out = r.text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+    if (!out) throw new AiError('empty', r.reason === 'length' ? '模型把输出额度都用在思考上了，没有给出回答。换一个模型，或再试一次。' : '模型没有返回内容。');
+    const done = {text: out, usage: usage.t, model: cfg.model, basis, truncated: r.reason === 'length'};
+    if (kind !== 'ask') cachePut(key, done);
+    emit({type: 'done', ...done, cached: false, at: Date.now()});
+  }
+
+  /** 找广告: [{start, end, category, reason, confidence}] in seconds, from the subtitles of one video. */
+  const detecting = new Map();
+  async function sponsorDetect(msg, sender) {
+    if (!idOk(msg.bvid, msg.cid)) throw new AiError('bad-request', '缺少 bvid 或 cid。');
+    const {cfg, s} = await ready();
+    let duration = Number(msg.duration) > 0 ? Number(msg.duration) : 0;
+    let lines = core.subtitleLines(Array.isArray(msg.lines) ? msg.lines.slice(0, 20000) : []);
+    let title = text(msg.title, 300);
+    if (!lines.length) {
+      // The subtitles need the page's own login state, so the video page's panel script fetches them for us.
+      if (!Number.isInteger(sender?.tab?.id)) throw new AiError('no-subtitle', '需要从视频页发起，或者把字幕一起传过来。');
+      let r = null;
+      try { r = await chrome.tabs.sendMessage(sender.tab.id, {type: 'ai-get-transcript', bvid: msg.bvid, cid: String(msg.cid)}, {frameId: 0}); } catch (_) { r = null; }
+      if (!r?.ok) throw new AiError(r?.code || 'no-subtitle', r?.error || '没拿到这个视频的字幕。');
+      lines = core.subtitleLines(Array.isArray(r.lines) ? r.lines.slice(0, 20000) : []);
+      duration = duration || Number(r.meta?.duration) || 0;
+      title = title || text(r.meta?.title, 300);
+    }
+    if (!lines.length) throw new AiError('no-subtitle', '这个视频没有字幕，AI 没法找广告段。');
+    const key = `${msg.bvid}:${msg.cid}:${cfg.model}`;
+    if (detecting.has(key)) return detecting.get(key);
+    const run = (async () => {
+      const usage = sumUsage(), ctl = new AbortController();
+      // Fine-grained blocks: the edges of an ad matter here, so one timestamp every ten seconds.
+      const chunks = core.chunkBlocks(core.toBlocks(lines, 10), Math.max(1500, Math.floor(s.aiBudget * 0.8)));
+      const found = [];
+      let parsed = 0;
+      for (const chunk of chunks) {
+        const r = await callModel(cfg, core.buildPrompt('sponsor', {meta: {title, duration}, transcript: core.renderBlocks(chunk)}), {signal: ctl.signal});
+        usage.add(r.usage);
+        const segs = core.parseSponsor(r.text, {duration, lines});
+        if (segs) { parsed++; found.push(...segs); }
+      }
+      addUsage(usage.t);
+      if (!parsed) throw new AiError('parse', '模型没有按要求的 JSON 格式回答，换一个模型可能会好。');
+      return {ok: true, segments: core.mergeSegments(found), model: cfg.model, usage: usage.t};
+    })();
+    detecting.set(key, run);
+    try { return await run; } finally { detecting.delete(key); }
+  }
+
+  async function testConnection(config) {
+    const {cfg} = await ready(config || await loadConfig());
+    const t0 = Date.now();
+    // Thinking models spend part of the allowance before the first visible token, so leave them room.
+    const r = await callModel(cfg, {system: '', messages: [{role: 'user', content: '只回复两个字：可以'}]}, {maxTokens: cfg.format === 'anthropic' ? 2048 : 0});
+    return {ok: true, text: r.text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 120), ms: Date.now() - t0, model: cfg.model, usage: r.usage};
+  }
+  async function listModels(config) {
+    const cfg = core.normalizeConfig(config || await loadConfig());
+    if (!core.originPattern(cfg.baseUrl)) throw new AiError('no-config', '先填接口地址。');
+    if (!(await granted(cfg))) throw new AiError('no-permission', `还没有授权访问 ${core.hostOf(cfg.baseUrl)}。`, {origin: core.originPattern(cfg.baseUrl)});
+    const req = core.buildModelsRequest(cfg), release = hold();
+    try {
+      const res = await send({...req, body: null}, AbortSignal.timeout(20000), cfg);
+      const body = await res.text().catch(() => '');
+      if (!res.ok) throw httpError(res, body, cfg);
+      let json; try { json = JSON.parse(body); } catch (_) { throw new AiError('api', '这个接口没有返回模型列表，直接手填模型名就行。'); }
+      const models = core.parseModels(cfg.format, json);
+      if (!models.length) throw new AiError('api', '这个接口没有返回模型列表，直接手填模型名就行。');
+      return {ok: true, models};
+    } catch (e) {
+      if (e?.name === 'TimeoutError' || e?.name === 'AbortError') throw new AiError('timeout', '拉取模型列表超时了。');
+      throw e;
+    } finally { release(); }
+  }
+
+  async function openSettings(hash) {
+    const base = chrome.runtime.getURL('ui/ai.html'), url = hash ? `${base}#${hash}` : base;
+    try {
+      const open = (await chrome.runtime.getContexts?.({contextTypes: ['TAB']}) || []).find(c => c.tabId >= 0 && c.documentUrl && c.documentUrl.split('#')[0] === base);
+      if (open) {
+        await chrome.tabs.update(open.tabId, {active: true});
+        if (open.windowId >= 0) await chrome.windows.update(open.windowId, {focused: true}).catch(() => {});
+        return {ok: true, reused: true};
+      }
+    } catch (_) { /* open a new tab instead */ }
+    await chrome.tabs.create({url});
+    return {ok: true};
+  }
+  /** Ask the video page in a tab to show its panel. From a content script: its own tab; from the popup: the active tab. */
+  async function openPanel(msg, sender) {
+    let tabId = Number.isInteger(sender?.tab?.id) ? sender.tab.id : Number.isInteger(msg.tabId) ? msg.tabId : null;
+    if (tabId == null) tabId = (await chrome.tabs.query({active: true, lastFocusedWindow: true}))[0]?.id ?? null;
+    if (tabId == null) throw new AiError('no-tab', '没找到视频页。');
+    try { return (await chrome.tabs.sendMessage(tabId, {type: 'ai-open-panel', tab: text(msg.tab, 20), relayed: true}, {frameId: 0})) || {ok: true}; }
+    catch (_) { throw new AiError('no-tab', '这个页面上没有 AI 助手，先打开一个 B 站视频。'); }
+  }
+
+  /* ---------- messages ---------- */
+  chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+    if (typeof msg?.type !== 'string' || !msg.type.startsWith('ai-') || !own(sender)) return false;
+    let job;
+    switch (msg.type) {
+      case 'ai-status': job = status(); break;
+      case 'ai-sponsor-detect': job = sponsorDetect(msg, sender); break;
+      case 'ai-open-settings': job = openSettings(/^[a-z-]{1,20}$/.test(msg.hash || '') ? msg.hash : ''); break;
+      case 'ai-open-panel': if (msg.relayed) return false; job = openPanel(msg, sender); break;
+      // The rest carry or change the user's configuration: extension pages only, never a web page's content script.
+      case 'ai-test': if (!fromPage(sender)) return false; job = testConnection(msg.config); break;
+      case 'ai-models': if (!fromPage(sender)) return false; job = listModels(msg.config); break;
+      case 'ai-cache-clear': if (!fromPage(sender)) return false; job = serial(() => chrome.storage.local.remove('aiCache')).then(() => ({ok: true})); break;
+      case 'ai-usage-reset': if (!fromPage(sender)) return false; job = serial(() => chrome.storage.local.remove('aiUsage')).then(() => ({ok: true})); break;
+      default: return false;
+    }
+    Promise.resolve(job).then(reply, e => reply(fail(e)));
+    return true;
+  });
+
+  /* ---------- streaming port ----------
+     page -> worker: {type:'run', id, kind, bvid, cid, meta, lines, question?, history?, force?} | {type:'cancel', id}
+     worker -> page: {type:'start'|'stage'|'delta'|'done'|'error', id, …} */
+  // Optional chaining: a host without ports (unit-test harnesses) still gets the message API above.
+  chrome.runtime.onConnect?.addListener(port => {
+    if (port.name !== 'ai-stream' || !own(port.sender)) return;
+    const jobs = new Map();
+    let open = true;
+    const post = m => { if (!open) return; try { port.postMessage(m); } catch (_) { open = false; } };
+    port.onMessage.addListener(msg => {
+      const id = typeof msg?.id === 'string' ? msg.id.slice(0, 64) : '';
+      if (!id) return;
+      if (msg.type === 'cancel') { jobs.get(id)?.abort(); jobs.delete(id); return; }
+      if (msg.type !== 'run' || jobs.has(id)) return;
+      const ctl = new AbortController();
+      jobs.set(id, ctl);
+      runJob(msg, m => post({...m, id}), ctl.signal)
+        .catch(e => { if (e?.code !== 'aborted') post({type: 'error', id, code: e?.code || 'error', message: String(e?.message || e), origin: e?.origin}); })
+        .finally(() => jobs.delete(id));
+    });
+    port.onDisconnect.addListener(() => {
+      open = false;
+      void chrome.runtime.lastError;
+      for (const c of jobs.values()) c.abort();
+      jobs.clear();
+    });
+  });
+})();

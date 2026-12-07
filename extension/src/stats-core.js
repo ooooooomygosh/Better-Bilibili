@@ -3,7 +3,10 @@
  *  - days are local calendar dates "YYYY-MM-DD" (built with new Date(y, m, d + n), so DST never shifts a day);
  *  - weeks start on Monday 00:00 local time and are named after that Monday's date;
  *  - a video counts once per day after 10 s of real playback (the same rule as the quota).
- * Stored shape: {v:1, days:{"2026-10-12":{s,n,h:[24],up:{mid:[name,s]},b,ids?:[...],p?:{id:s}}}, brake:"tag", noticed:"weekKey"}
+ * In memory (and in the report): {v:1, days:{"2026-10-12":{s,n,h:[24],up:{mid:[name,s]},b,ids?:[...],p?:{id:s}}}, brake:"tag", noticed:"weekKey"}
+ * In storage since 2.9.0, one small key per day, so a tick rewrites a few hundred bytes instead of ten weeks:
+ *   "watchDay:2026-10-12" -> {s,n,h,up,b,ids?,p?}      "watchStatsMeta" -> {v:2, brake, noticed, tidy}
+ * The single `watchStats` blob of 2.6–2.8 is still read, and moved over once by the service worker.
  */
 (function (root) {
   'use strict';
@@ -187,8 +190,46 @@
       .map(d => `${d.key},${d.seconds},${d.videos},${d.brakes}`).join('\r\n') + '\r\n';
   }
 
+  /* ---------- storage layout ---------- */
+  const DAY_PREFIX = 'watchDay:', META_KEY = 'watchStatsMeta', LEGACY_KEY = 'watchStats';
+  const storageKey = day => DAY_PREFIX + day;
+  const oldestDay = now => addDays(weekKey(now), -7 * (WEEKS_KEPT - 1));
+  /** Day keys of the WEEKS_KEPT weeks that end with today, oldest first (at most 70). */
+  function dayKeys(now) {
+    const out = [], today = dayKey(now);
+    for (let k = oldestDay(now); k && k <= today && out.length < WEEKS_KEPT * 7; k = addDays(k, 1)) out.push(k);
+    return out;
+  }
+  /** Every chrome.storage.local key that holds report data right now. */
+  const storageKeys = now => [LEGACY_KEY, META_KEY, ...dayKeys(now).map(storageKey)];
+  const meta = raw => {
+    const r = raw && typeof raw === 'object' ? raw : {};
+    return {v: 2, brake: typeof r.brake === 'string' ? r.brake.slice(0, 60) : '', noticed: KEY.test(r.noticed || '') ? r.noticed : '', tidy: parse(r.tidy) ? r.tidy : ''};
+  };
+  /** The in-memory shape from whatever storage.local returned for storageKeys(now). A legacy blob that has not
+   * been moved yet is merged in; for a day present in both, the copy with more seconds wins. */
+  function assemble(items, now) {
+    const it = items && typeof items === 'object' ? items : {}, legacy = it[LEGACY_KEY] && typeof it[LEGACY_KEY] === 'object' ? it[LEGACY_KEY] : null;
+    const m = it[META_KEY] && typeof it[META_KEY] === 'object' ? it[META_KEY] : null;
+    const days = {...(legacy && legacy.days && typeof legacy.days === 'object' ? legacy.days : {})};
+    for (const k of dayKeys(now)) {
+      const d = it[storageKey(k)];
+      if (d && typeof d === 'object' && !(Number(days[k]?.s) > Number(d.s))) days[k] = d;
+    }
+    return normalize({days, brake: m ? m.brake : legacy?.brake, noticed: [m?.noticed, legacy?.noticed].filter(v => KEY.test(v || '')).sort().pop()}, now);
+  }
+  /** Day keys that were inside the kept range on `tidy` (the last housekeeping day) and are outside it now. */
+  function staleKeys(tidy, now) {
+    const out = [], end = oldestDay(now);
+    for (let k = parse(tidy) ? oldestDay(parse(tidy).getTime()) : null; k && k < end && out.length < WEEKS_KEPT * 7 + 7; k = addDays(k, 1)) out.push(k);
+    return out;
+  }
+  /** A stored day without its per-video lists: all that a finished day needs. */
+  const compactDay = raw => cleanDay(raw, false);
+
   const api = Object.freeze({defaults, settings, dayKey, addDays, weekKey, weekDays, normalize, tick, brake, brakeTag, week, hasData,
-    compare, notice, fmt, range, shareText, weekCSV, WEEKDAY, WEEKS_KEPT, MAX_UPS, MAX_IDS, COUNT_AFTER});
+    compare, notice, fmt, range, shareText, weekCSV, WEEKDAY, WEEKS_KEPT, MAX_UPS, MAX_IDS, MAX_PENDING, MAX_TICK, COUNT_AFTER,
+    DAY_PREFIX, META_KEY, LEGACY_KEY, storageKey, dayKeys, storageKeys, meta, assemble, staleKeys, compactDay});
   root.__BTR_STATS_CORE__ = api;
   if (typeof module === 'object') module.exports = api;
 })(globalThis);

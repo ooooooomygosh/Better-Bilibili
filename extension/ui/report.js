@@ -1,10 +1,11 @@
 'use strict';
-// 观看周报: reads chrome.storage.local `watchStats` (written only by the service worker) and draws the week.
+// 观看周报: reads the per-day statistics in chrome.storage.local (written only by the service worker; see
+// stats-core.js for the layout, including the 2.8 `watchStats` blob that may not have been moved yet) and draws the week.
 const $=id=>document.getElementById(id);
 const ui=globalThis.__BTR_UI__,st=globalThis.__BTR_STATS_CORE__;
 const SVG='http://www.w3.org/2000/svg',WD='一二三四五六日';
 let loadSequence=0;
-let data=null,cfg=st.settings({}),offset=0,view=null,shareView=null;
+let raw={},data=null,cfg=st.settings({}),offset=0,view=null,shareView=null;
 const pad=n=>String(n).padStart(2,'0');
 // "1h05m" / "38m": compact labels for bars and tiles; full sentences use st.fmt.
 const short=sec=>{const m=Math.round(sec/60);return m<60?`${m}m`:`${Math.floor(m/60)}h${m%60?pad(m%60)+'m':''}`;};
@@ -15,9 +16,9 @@ const svg=(tag,attrs={},text)=>{const n=document.createElementNS(SVG,tag);for(co
 
 async function load(){
  const sequence=++loadSequence;
- const [{watchStats},s]=await Promise.all([chrome.storage.local.get('watchStats'),chrome.storage.sync.get(st.defaults)]);
+ const now=Date.now(),[items,s]=await Promise.all([chrome.storage.local.get(st.storageKeys(now)),chrome.storage.sync.get(st.defaults)]);
  if(sequence!==loadSequence)return;
- data=st.normalize(watchStats,Date.now());cfg=st.settings(s);readWeekHash();render();
+ raw=items;data=st.assemble(raw,now);cfg=st.settings(s);readWeekHash();render();
 }
 
 function readWeekHash(){
@@ -213,9 +214,18 @@ $('systemShare').onclick=async()=>{
 $('exportCSV').onclick=()=>{const v=compute();downloadBlob(new Blob([st.weekCSV(v.W,v.today)],{type:'text/csv;charset=utf-8'}),`观看周报-${v.wk}.csv`);};
 $('current').onclick=()=>selectWeek(0);
 $('prev').onclick=()=>selectWeek(offset-1);$('next').onclick=()=>selectWeek(offset+1);
-chrome.storage.onChanged.addListener((c,area)=>{if((area==='local'&&c.watchStats)||(area==='sync'&&c.statsEnabled))load().catch(()=>{});});
-// Re-render on resize so the tooltip math and the hover layer stay aligned.
-setInterval(()=>{if(!document.hidden)load().catch(()=>{});},60000);
+// A tick changes one day key: patch it in and redraw, without reading the ten weeks again. Other local keys
+// (首页历史, the quota's usage …) are ignored, and settings are listened for in their own area.
+const ours=k=>k===st.LEGACY_KEY||k===st.META_KEY||k.startsWith(st.DAY_PREFIX);
+chrome.storage.local.onChanged.addListener(c=>{
+ let hit=false;
+ for(const k of Object.keys(c)){if(!ours(k))continue;hit=true;if('newValue' in c[k])raw[k]=c[k].newValue;else delete raw[k];}
+ if(hit&&data){data=st.assemble(raw,Date.now());render();}
+});
+chrome.storage.sync.onChanged.addListener(c=>{if(c.statsEnabled)load().catch(()=>{});});
+// The page may stay open past midnight or into a new week: redraw from what is in memory once a minute.
+setInterval(()=>{if(!document.hidden&&data){data=st.assemble(raw,Date.now());render();}},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load().catch(()=>{});});
+// Hide the tooltip on resize: its position was computed for the old layout.
 addEventListener('resize',()=>{$('tip').hidden=true;});
 load().catch(e=>{document.body.classList.add('is-empty');$('empty').hidden=false;$('emptyText').textContent=`读取统计失败：${e.message}`;});

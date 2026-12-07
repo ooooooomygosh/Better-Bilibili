@@ -1,6 +1,10 @@
 (function installRangeCore(root) {
   "use strict";
 
+  // The live site lists this file in two manifest entries (every frame for the live module,
+  // the top frame for the settings panel); the second run keeps the first one's object.
+  if (root.__BILI_RANGE_CORE__) return;
+
   const MEDIA_SUFFIX_RE = /\.(?:m4s|mp4|flv)$/i;
   const MEDIA_HOST_RE = /(?:^|\.)(?:bilivideo\.(?:com|cn|net)|akamaized\.net|szbdyd\.com|hdslb\.com|xycdn\.com|mountaintoys\.cn|nexusedgeio\.com|ahdohpiechei\.com)$/i;
 
@@ -215,17 +219,26 @@
       stallTimeoutMs: 4000,
       attemptTimeoutMs: 15000,
       hedgeDelayMs: 900,
-      // 全接管预缓冲时长: how far ahead the full takeover buffers, one of a few choices.
-      bufferAheadSeconds: [30, 45, 90, 180].includes(Number(source.bufferAheadSeconds)) ? Number(source.bufferAheadSeconds) : 45,
+      // 全接管预缓冲时长: how far ahead the full takeover buffers. 自动 (bufferAheadAuto) leaves
+      // it to the viewing policy (flow-policy.js), 45 seconds where that is switched off; a
+      // length picked by hand is used as it is. Settings saved before 自动 existed carry no
+      // such key: a length other than the old default was picked by hand and stays in force.
+      bufferAheadAuto: typeof source.bufferAheadAuto === "boolean" ? source.bufferAheadAuto : ![30, 90, 180].includes(Number(source.bufferAheadSeconds)),
+      bufferAheadSeconds: 45,
       // 二级缓冲: what the browser's buffer has no room for waits in memory (native-mse-player.js).
       // Experimental, off unless switched on.
       secondaryBuffer: source.secondaryBuffer === true,
       // 音频加速: switched off, only the video is sped up. The full takeover then fetches the
       // audio as one piece over one connection; the compatibility mode leaves it to Bilibili.
       audioAcceleration: source.audioAcceleration !== false,
+      // 平滑切换清晰度: the full takeover prepares the first fragment of the new quality and
+      // splices it into the playing video track, keeping the audio and the position. Off, a
+      // change of quality restarts the playback session as it did before 2.9.0.
+      smoothQualitySwitch: source.smoothQualitySwitch !== false,
       // 自动清晰度的最高档: the best quality 自动 may choose in the full takeover; 0 for no limit.
       autoQualityMax: [32, 64, 80, 116, 120].includes(Number(source.autoQualityMax)) ? Number(source.autoQualityMax) : 0
     };
+    if (!settings.bufferAheadAuto && [30, 45, 90, 180].includes(Number(source.bufferAheadSeconds))) settings.bufferAheadSeconds = Number(source.bufferAheadSeconds);
     return root.__BTR_FLOW_POLICY__?.apply(settings) || settings;
   }
 

@@ -28,8 +28,12 @@ pvMute.addEventListener('change',async()=>{try{await chrome.storage.sync.set({ho
 $('reloadBtn').onclick=async()=>{try{await chrome.tabs.reload(tab.id);window.close();}catch(e){say(e.message,'error');}};
 $('options').onclick=()=>chrome.runtime.openOptionsPage();
 $('report').onclick=async()=>{try{await chrome.tabs.create({url:chrome.runtime.getURL('ui/report.html')});window.close();}catch(e){say(e.message,'error');}};
-$('quick').onclick=async()=>{try{await chrome.tabs.sendMessage(tab.id,{type:'flow-quick-open'});window.close();}catch(_){say('请先打开或刷新 B 站页面，快捷面板在页面右下角。','error');}};
-let reachable=false;
+$('quick').onclick=async()=>{try{await chrome.tabs.sendMessage(tab.id,{type:'flow-quick-open'});window.close();}catch(_){say('这个标签页打不开快捷面板。请先打开或刷新 B 站页面。','error');}};
+let reachable=false,pinged=null;
+for(const n of document.querySelectorAll('[data-version]'))n.textContent=chrome.runtime.getManifest().version;
+// "更多" stays the way it was left.
+const more=$('more');try{more.open=localStorage.getItem('btr-popup-more')==='1';}catch(_){}
+more.addEventListener('toggle',()=>{try{localStorage.setItem('btr-popup-more',more.open?'1':'');}catch(_){}});
 // Read live from the tab every second: infinite-feed batches (current / loaded) and 换一批 history are different things.
 function homeLine(d){
  const f=d.feed,parts=['首页'];
@@ -40,15 +44,23 @@ function homeLine(d){
  return parts.join(' · ');
 }
 async function update(){
- try{
-  if(!tab?.id)return;const d=await chrome.tabs.sendMessage(tab.id,{type:'flow-get-state'}),s=d.stats,t=d.telemetry;reachable=true;
+ if(!tab?.id)return;
+ let d=null;try{d=await chrome.tabs.sendMessage(tab.id,{type:'flow-get-state'});}catch(_){}
+ if(d){
+  const s=d.stats,t=d.telemetry;reachable=true;
   // Live numbers only mean something on a playing video; elsewhere show one honest line instead of three dashes.
   const live=!!s&&(Number(s.totalSpeedBps)>0||Number(s.bufferedAhead)>0||Number(s.activeThreads)>0||!!t?.policy?.name);
   $('metrics').hidden=!live;
   if(live){$('speed').textContent=(Math.max(0,Number(s.totalSpeedBps)||0)/1048576).toFixed(2);$('buffer').textContent=Math.max(0,Number(s.bufferedAhead)||0).toFixed(1);$('threads').textContent=String(Math.max(0,Number(s.activeThreads)||0));}
   $('profile').textContent=t?.policy?.name?`${t.policy.name} · 自动并发上限 ${t.policy.cap} · 缓冲目标 ${t.policy.ahead}s`:(d.home?homeLine(d):'这个页面没有正在播放的视频；打开视频后这里显示下载速度和缓冲。');
   $('warning').textContent=t?.policy?.decodeWarning?'缓冲充足但掉帧偏多：更可能是解码问题。可在播放器播放策略中试 HEVC / AVC。':s?.lastError||'';
- }catch(_){reachable=false;$('metrics').hidden=true;$('profile').textContent='在 B 站页面打开这里能看到实时状态；刚安装后需要刷新页面。';}
+  return;
+ }
+ // Only www pages report live state. Live rooms, the mobile site, space, search… still run the quick
+ // panel, which answers a ping: the tab is a B 站 page and every switch here works on it.
+ if(!pinged?.ok){try{pinged=await chrome.tabs.sendMessage(tab.id,{type:'flow-quick-ping'});}catch(_){pinged=null;}}
+ reachable=!!pinged?.ok;$('metrics').hidden=true;$('warning').textContent='';
+ $('profile').textContent=reachable?(pinged.host==='live.bilibili.com'?'直播间不显示下载速度，下面的开关照常可用。':'这个页面没有实时数据，下面的开关照常可用。'):'这个标签页没连上扩展。它要是 B 站页面，刷新一下就好。';
 }
 // Meters are built once and then updated in place, so the bars glide instead of re-growing.
 const meters={};
@@ -67,11 +79,17 @@ function paint(id,label,m,extra=''){
 async function focus(){
  try{
   const [r,lock]=await Promise.all([chrome.runtime.sendMessage({type:'focus-check'}),chrome.runtime.sendMessage({type:'lock-state'})]);
+  $('saveError').hidden=!r?.saveError;
   const ll=$('lockline');ll.hidden=!lock?.locked;
-  if(lock?.locked){const n=Object.keys(lock.pending||{}).length;ll.textContent=`🔒 自律锁开启中 · 放宽需要 ${lock.cooldownHours} 小时冷却${lock.hasPassword?'或密码':''}${n?` · ${n} 项放宽等待生效`:''}`;}
+  if(lock?.locked){const n=Object.keys(lock.pending||{}).length;ll.textContent=`自律锁开启中 · 放宽需要 ${lock.cooldownHours} 小时冷却${lock.hasPassword?'或密码':''}${n?` · ${n} 项放宽等待生效`:''}`;}
   if(!r||r.error||!r.enabled||!r.window){$('focusUsage').replaceChildren();for(const k in meters)delete meters[k];return;}
   paint('w','5 小时窗口',r.window,r.videoLimit?` · 视频 ${r.videos}/${r.videoLimit}`:'');paint('k','本周',r.week);
  }catch(_){}
 }
+// A newer release (only where the store does not update the extension by itself): one line at the top, linking to the release page.
+chrome.runtime.sendMessage({type:'update-state'}).then(r=>{
+ const u=r?.supported&&r.update;if(!u||!/^https:\/\/github\.com\//.test(u.url||''))return;
+ $('updateVer').textContent=`有新版本 ${u.version}`;$('updateNotes').textContent=u.notes||'';$('update').href=u.url;$('update').hidden=false;
+}).catch(()=>{});
 focus();setInterval(focus,3000);
 init().catch(e=>say(e.message,'error'));setInterval(update,1000);

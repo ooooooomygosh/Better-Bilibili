@@ -16,6 +16,26 @@
   {
    "test": "no timeout message and no uncaught errors",
    "passed": true
+  },
+  {
+   "test": "first run after the update (no index yet): one full read, week-old records of closed tabs removed, the index written",
+   "passed": true
+  },
+  {
+   "test": "later the same day: no full read and no cleanup at all; this tab adds itself to the index",
+   "passed": true
+  },
+  {
+   "test": "a day later: the cleanup runs from the index alone (no full read)",
+   "passed": true
+  },
+  {
+   "test": "with chrome.storage.local.getKeys (Chrome 130+) a record the index never knew is found by name and removed; only the 20 most recent tabs are kept",
+   "passed": true
+  },
+  {
+   "test": "homepage (also /zh-Hans/): the subtree observer sits on the recommendation area (MAIN, body, body, container+subtree, html, recommended-container_floor-aside+subtree); a video page gets no observer at all",
+   "passed": true
   }
  ]
 }

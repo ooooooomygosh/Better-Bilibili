@@ -9,7 +9,18 @@
     if (/\b\d{1,3}(?:\.\d{1,3}){3}\b|[<>]|(?:[\da-f]{0,4}:){2}/i.test(place)) return '';
     return `IP属地：${place}`;
   }
-  const api = Object.freeze({locationLabel});
+  // Pages that have a comment area. Live rooms never do: their chat and danmaku are not comments, and they
+  // insert nodes far too often to be watched for nothing. `path` is the pathname without a language prefix.
+  const WWW = /^\/(?:video|bangumi\/play|list|medialist|festival|opus|read|audio|cheese\/play|blackboard|topic|v\/topic)\//i;
+  const MOBILE = /^\/(?:video|bangumi\/play|opus|dynamic|read)\//i;
+  function hasComments(host, path) {
+    const p = String(path || '/');
+    if (host === 't.bilibili.com' || host === 'space.bilibili.com') return true; // 动态、空间动态
+    if (host === 'www.bilibili.com') return WWW.test(p);
+    if (host === 'm.bilibili.com') return MOBILE.test(p);
+    return false;
+  }
+  const api = Object.freeze({locationLabel, hasComments});
   root.__BTR_COMMENT_CORE__ = api;
   if (typeof module === 'object') module.exports = api;
 })(globalThis);

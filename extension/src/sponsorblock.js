@@ -1,5 +1,5 @@
 /* BiliThrottle 空降助手 — skips sponsor / self-promo / intro … segments on B 站 video pages,
- * draws them on the progress bar, offers undo, and lets you submit new segments.
+ * draws them on the progress bar, offers undo, and lets you mark segments yourself.
  *
  * Behaviour, categories, server API and privacy model are taken from BilibiliSponsorBlock
  * (https://github.com/hanydd/BilibiliSponsorBlock), Copyright (C) hanydd and BilibiliSponsorBlock
@@ -7,23 +7,39 @@
  * Ajay Ramachandran and contributors. Ported from their src/content/{skipScheduler,skipNotification,
  * previewBarManager,segmentSubmission}.ts and rewritten as a plain isolated-world script styled
  * with BiliThrottle's UI kit.
- *
- * Privacy: lookups send only a 4-char sha256 prefix of the BV id (k-anonymity), never cookies.
- * The anonymous submitter id is created only when you first submit, kept in chrome.storage.local
- * (not synced), and sent only with submissions.
- *
  * Licensed under the GNU General Public License v3.0 or later; see LICENSE and THIRD_PARTY_NOTICES.md.
+ *
+ * Segments come from five sources, merged by sb-core.js: your own marks (kept on this machine), community
+ * servers, uploader chapters, the optional AI detector and danmaku pointers. No server is needed.
+ *
+ * Privacy: server lookups send only a 4-char sha256 prefix of the BV id (k-anonymity), never cookies.
+ * Chapters and danmaku are read from Bilibili itself, without cookies. Your marks stay in chrome.storage.local
+ * and are sent to a community server only if you switch that on; the anonymous submitter id is created on the
+ * first submission, kept in chrome.storage.local (not synced), and sent only with submissions.
  */
 (function () {
   'use strict';
-  const sb = globalThis.__BTR_SB_CORE__, ui = globalThis.__BTR_UI__;
-  if (!sb || !ui || window.top !== window || globalThis.__BTR_SB__) return;
-  globalThis.__BTR_SB__ = true;
+  const sb = globalThis.__BTR_SB_CORE__, src = globalThis.__BTR_SB_SOURCES__, ui = globalThis.__BTR_UI__;
+  if (!sb || !src || !ui || window.top !== window || globalThis.__BTR_SB__) return;
   const VERSION = chrome.runtime.getManifest().version;
-  let s = sb.settings({}), route = '', bvid = null, cid = null, raw = null, segs = [], done = new Set();
-  let video = null, timer = 0, mutedBy = null, poiShown = false, toastSeg = null, draft = null;
-  let loading = null, cached = null, toastTimer = 0, initialized = false;
+  let s = sb.settings({}), route = '', bvid = null, cid = null, part = 1, duration = 0, segs = [], done = new Set();
+  let lists = {local: [], server: null, chapter: [], ai: [], danmaku: []}, pointers = null, localMap = {}, health = {};
+  let video = null, wired = null, house = 0, wake = 0, mutedBy = null, poiShown = false, toastSeg = null, draft = null;
+  let loading = null, visit = {}, toastTimer = 0, initialized = false, fetched = '';
   let host = null, rootEl = null, toastEl = null, bar = null, stopTheme = null;
+  // Per-page caches: switching parts or toggling a setting does not ask again.
+  let pagesCache = null;
+  const serverCache = new Map(), chapterCache = new Map(), danmakuCache = new Map(), aiAnswers = new Map(), aiBusy = new Set(), aiFailed = new Set();
+  const remember = (map, k, v) => { map.set(k, v); if (map.size > 24) map.delete(map.keys().next().value); };
+  // When Bilibili rate-limits chapters or danmaku, that source rests for half an hour (shared across tabs through
+  // chrome.storage.local); any other failure is not retried for the same part on this page.
+  const REST_KEY = 'sbSourceRest', REST_MS = 30 * 60e3, gaveUp = new Set();
+  let rest = {};
+  const resting = name => rest[name] > Date.now();
+  function failed(name, partCid, answer) {
+    gaveUp.add(`${name}:${partCid}`);
+    if (answer === src.LIMITED) { rest = {...rest, [name]: Date.now() + REST_MS}; chrome.storage.local.set({[REST_KEY]: rest}).catch(() => {}); }
+  }
 
   const CSS = `
 :host{all:initial}
@@ -37,23 +53,31 @@ ${ui.scoped('.root')}
 .msg{flex:1;min-width:0}.msg b{font-weight:600}.msg small{display:block;color:var(--btr-text3);font-size:12px}
 button{font:inherit;font-size:12px;border:0;border-radius:999px;padding:5px 12px;cursor:pointer;background:var(--btr-soft);color:var(--btr-text1);
   transition:background var(--btr-fast) var(--btr-ease),transform var(--btr-fast) var(--btr-ease)}
-button:hover{background:var(--btr-soft2)}button:active{transform:scale(.96)}
-button.primary{background:var(--btr-brand);color:white}button.primary:hover{background:var(--btr-brand-hover)}
-button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:2px}
+button:hover{background:var(--btr-soft2)}button:active{transform:scale(.96)}button:disabled{opacity:.55;cursor:default}
+button.primary{background:var(--btr-brand-fill,var(--btr-brand));color:var(--btr-on-brand,white)}button.primary:hover{background:var(--btr-brand-fill-hover,var(--btr-brand-hover))}
+button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:2px}
 .x{background:transparent;color:var(--btr-text3);padding:4px 6px}
 .timer{position:absolute;left:0;bottom:0;height:2px;background:var(--btr-brand);border-radius:2px;transform-origin:left}
 .toast{position:relative;overflow:hidden}
 .toast.compact{padding:5px 8px;gap:6px}.toast.compact small{display:none}
 .toast.faded:not(:hover):not(:focus-within){opacity:.65}
-.card{pointer-events:auto;width:300px;padding:12px 14px;border-radius:14px;background:var(--btr-bg-float);box-shadow:var(--btr-shadow);border:1px solid var(--btr-line);
+.card{pointer-events:auto;width:308px;padding:12px 14px;border-radius:14px;background:var(--btr-bg-float);box-shadow:var(--btr-shadow);border:1px solid var(--btr-line);
   backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .card h4{font-size:13px;margin-bottom:6px}.card p{color:var(--btr-text2);font-size:12px}
+.times{display:flex;align-items:center;gap:6px;margin-top:8px;color:var(--btr-text2);font-size:12px}
+.times input{width:66px;font:inherit;font-size:12px;padding:4px 7px;border-radius:8px;border:1px solid var(--btr-line2);background:var(--btr-bg);color:var(--btr-text1)}
 .cats{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
-.cats button{display:flex;align-items:center;gap:6px}.cats button[aria-pressed=true]{background:var(--btr-brand-soft);color:var(--btr-brand);box-shadow:0 0 0 1px var(--btr-brand-ring) inset}
+.cats button{display:flex;align-items:center;gap:6px}.cats button[aria-pressed=true]{background:var(--btr-brand-soft);color:var(--btr-brand-text,var(--btr-brand));box-shadow:0 0 0 1px var(--btr-brand-ring) inset}
 .acts{display:flex;justify-content:flex-end;gap:6px}
+.mine{list-style:none;margin:0 0 10px;padding:8px 0 0;border-top:1px solid var(--btr-line);display:flex;flex-direction:column;gap:4px;max-height:112px;overflow:auto}
+.mine li{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--btr-text2)}.mine span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mine button{padding:2px 9px}
 .err{color:var(--btr-danger)!important}`;
 
   /* ---------- UI ---------- */
+  function findVideo() {
+    return document.querySelector('.bpx-player-video-wrap video, .bpx-player-video-area video, .bpx-player-container video') || document.querySelector('video');
+  }
   function playerBox() { return video?.closest('.bpx-player-video-area, .bpx-player-primary-area, .bpx-player-container') || video?.parentElement || null; }
   function ensureHost() {
     const box = playerBox(); if (!box) return false;
@@ -85,7 +109,7 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:2px}
   function toast(seg, title, sub, actions, seconds) {
     if (!ensureHost()) return;
     hideToast();
-    const t = h('div', 'toast'); t.setAttribute('role', 'status'); t.dataset.kind = actions[0]?.kind || '';
+    const t = h('div', 'toast'); t.setAttribute('role', 'status'); t.dataset.kind = actions[0]?.kind || ''; t.dataset.source = seg.source || '';
     const dot = h('i', 'dot'); dot.style.background = sb.BY_NAME[seg.category]?.color || 'var(--btr-brand)';
     const m = h('div', 'msg'); m.append(h('b', null, title)); if (sub) m.append(h('small', null, sub));
     t.append(dot, m);
@@ -111,6 +135,12 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:2px}
   }
   const label = seg => sb.BY_NAME[seg.category]?.label || seg.category;
   const range = seg => `${sb.fmt(seg.start)} – ${sb.fmt(seg.end)}`;
+  // Where a segment came from, as the user reads it: 你的标注 / 社区 / 章节「广告」 / AI / 12 条弹幕指路.
+  function origin(seg) {
+    if (seg.source === 'danmaku') return `${seg.votes} 条弹幕指路`;
+    if (seg.source === 'chapter' && seg.title) return `章节「${seg.title}」`;
+    return sb.sourceLabel(seg.source) || '社区';
+  }
 
   /* ---------- progress-bar markers ---------- */
   // Markers are laid out against the player's own timeline, not the media: for 充电 / 会员 trial clips the <video> is only a
@@ -135,7 +165,7 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:2px}
       if (g.start >= d) continue; // past the end of what this player shows (e.g. a trial clip): nothing to mark
       const m = document.createElement('div'), poi = g.actionType === 'poi';
       const l = Math.min(100, g.start / d * 100), w = poi ? 0 : Math.max(.25, (Math.min(g.end, d) - g.start) / d * 100);
-      m.className = 'btr-sb-seg'; m.dataset.category = g.category; m.title = `${label(g)} ${range(g)}`;
+      m.className = 'btr-sb-seg'; m.dataset.category = g.category; m.dataset.source = g.source; m.title = `${label(g)} ${range(g)} · ${origin(g)}`;
       m.style.cssText = `position:absolute;top:0;bottom:0;left:${l}%;${poi ? 'width:4px;margin-left:-2px;border-radius:2px' : `width:${w}%`};background:${sb.BY_NAME[g.category].color};opacity:${g.option === 'show' ? .45 : .8}`;
       bar.append(m);
     }
@@ -148,7 +178,13 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:2px}
     for (const g of segs) if (g.start <= to && g.end <= to + .05 && g.end > from && g.actionType === 'skip') done.add(g.UUID);
     done.add(seg.UUID);
     video.currentTime = to;
-    toast(seg, `已跳过「${label(seg)}」`, range(seg), [{label: '撤销', kind: 'undo', fn: () => { video.currentTime = seg.start; hideToast(); }}], s.sbToastSeconds);
+    const title = seg.source === 'danmaku' ? `已跳到 ${sb.fmt(to)}` : `已跳过「${label(seg)}」`;
+    toast(seg, title, `${range(seg)} · ${origin(seg)}`, [{label: '撤销', kind: 'undo', fn: () => { video.currentTime = seg.start; hideToast(); }}], s.sbToastSeconds);
+  }
+  function prompt(seg) {
+    const title = seg.source === 'danmaku' ? `跳到 ${sb.fmt(seg.end)}` : `「${label(seg)}」`;
+    const sub = seg.source === 'danmaku' ? `${origin(seg)} · 按 Enter 跳过` : `${range(seg)} · ${origin(seg)} · 按 Enter 跳过`;
+    toast(seg, title, sub, [{label: '跳过', kind: 'skip', primary: true, fn: () => skip(seg)}], 0);
   }
   function tick() {
     if (!video || !s.sbEnabled || !segs.length) return;
@@ -156,126 +192,292 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:2px}
     const r = sb.decide(segs, t, done);
     const shouldMute = r.type === 'mute';
     if (r.type === 'skip') skip(r.seg);
-    else if (r.type === 'prompt' && toastSeg !== r.seg) toast(r.seg, `「${label(r.seg)}」`, `${range(r.seg)} · 按 Enter 跳过`, [{label: '跳过', kind: 'skip', primary: true, fn: () => skip(r.seg)}], 0);
+    else if (r.type === 'prompt' && toastSeg?.UUID !== r.seg.UUID) prompt(r.seg); // by id: the list is rebuilt whenever a source answers
     else if (r.type !== 'prompt' && toastEl?.dataset.kind === 'skip') hideToast();
     if (shouldMute && !mutedBy) { mutedBy = r.seg; if (!video.muted) video.muted = true; else mutedBy = 'already'; }
     else if (!shouldMute && mutedBy) { if (mutedBy !== 'already') video.muted = false; mutedBy = null; }
     const poi = segs.find(g => g.actionType === 'poi');
     if (poi && !poiShown && t < poi.start - 1 && !toastEl) {
       poiShown = true;
-      toast(poi, `精彩时刻在 ${sb.fmt(poi.start)}`, '空降助手', [{label: '跳过去', kind: 'poi', primary: true, fn: () => { video.currentTime = poi.start; hideToast(); }}], 8);
+      toast(poi, `精彩时刻在 ${sb.fmt(poi.start)}`, origin(poi), [{label: '跳过去', kind: 'poi', primary: true, fn: () => { video.currentTime = poi.start; hideToast(); }}], 8);
     }
+  }
+
+  /* ---------- timing: driven by the video, not by a clock ----------
+     While there are segments, the video's own events (timeupdate, seeked, play, ratechange) run the check and a single
+     timeout is aimed at the next segment edge, so a skip lands on time. A slow housekeeping pass re-finds a replaced
+     <video> and redraws markers the player wiped. With no segments there are no listeners and no timers at all. */
+  const EVENTS = ['timeupdate', 'seeked', 'play', 'ratechange'];
+  function aim() {
+    clearTimeout(wake); wake = 0;
+    if (!video || video.paused || !segs.length || !s.sbEnabled) return;
+    const next = sb.nextBoundary(segs, video.currentTime);
+    if (next !== Infinity) wake = setTimeout(onTime, Math.max(0, (next - video.currentTime) / (video.playbackRate || 1) * 1000) + 4);
+  }
+  function onTime() { tick(); aim(); }
+  function unwire() {
+    if (wired) { for (const e of EVENTS) wired.removeEventListener(e, onTime); wired.removeEventListener('pause', aim); }
+    wired = null; clearTimeout(wake); wake = 0;
+  }
+  function keep() {
+    if (!video?.isConnected) attach(findVideo());
+    if (video && wired !== video) { unwire(); for (const e of EVENTS) video.addEventListener(e, onTime); video.addEventListener('pause', aim); wired = video; onTime(); }
+    if (bar ? !bar.isConnected : s.sbShowBar) drawBar();
+  }
+  function wire() {
+    const active = s.sbEnabled && segs.length > 0;
+    if (active) { if (!house) house = setInterval(keep, 1000); keep(); }
+    else { clearInterval(house); house = 0; unwire(); }
   }
 
   /* ---------- data ---------- */
   async function getPages(id, signal) {
+    if (pagesCache?.id === id && Date.now() < pagesCache.until) return pagesCache.pages;
     try {
       const r = await fetch(`https://api.bilibili.com/x/player/pagelist?bvid=${id}`, {credentials: 'omit', signal: sb.timedSignal(signal, 8000)});
       if (!r.ok) return null;
       const j = await r.json();
-      return j?.code === 0 && Array.isArray(j.data) ? j.data : null;
+      const pages = j?.code === 0 && Array.isArray(j.data) ? j.data : null;
+      if (pages) pagesCache = {id, pages, until: Date.now() + 120000};
+      return pages;
     } catch (_) { return null; }
   }
   function clearDraft() {
     draft = null;
     rootEl?.querySelector('.card')?.remove();
   }
-  async function load(id, part) {
-    loading?.abort();
-    loading = null;
-    releaseMute();
-    bvid = id; cid = null; raw = null; segs = []; done = new Set(); poiShown = false;
-    hideToast();
-    clearDraft();
-    document.documentElement.dataset.btrSbSegments = '0';
-    drawBar();
-    if (!id) return;
-    const controller = new AbortController(), {signal} = controller;
-    loading = controller;
-    if (cached?.id !== id || Date.now() >= cached.until) {
-      const [pages, segments] = await Promise.all([
-        getPages(id, signal),
-        sb.hashPrefix(id).then(px => sb.request(`/api/skipSegments/${px}`, {signal}))
-          .then(r => r.status === 200 ? r.json() : r.status === 404 ? [] : null).catch(() => null)
-      ]);
-      if (signal.aborted) return;
-      cached = {id, pages, segments, until: Date.now() + (pages && segments ? 120000 : 0)};
-    }
-    cid = cached.pages?.[part - 1]?.cid ?? null;
-    raw = cached.segments;
-    refilter();
-  }
   // A mute segment muted the video; give the sound back whenever the segment list is rebuilt or cleared.
   function releaseMute() { if (mutedBy && mutedBy !== 'already' && video) video.muted = false; mutedBy = null; }
-  function refilter() {
+  /** Recompute the segment list from whatever the sources have delivered so far. */
+  function rebuild() {
     releaseMute();
-    segs = s.sbEnabled ? sb.pickSegments(raw, bvid, cid, s) : [];
+    if (s.sbEnabled && bvid) {
+      lists.local = sb.localFor(localMap, bvid, cid, part);
+      lists.danmaku = pointers ? src.danmakuSegments(pointers, {duration: duration || video?.duration || 0, minVotes: s.sbDanmakuVotes}) : [];
+      segs = sb.mergeSources(lists, s, {bvid, cid});
+    } else segs = [];
+    const count = {};
+    for (const g of segs) count[g.source] = (count[g.source] | 0) + 1;
     document.documentElement.dataset.btrSbSegments = String(segs.length);
-    drawBar(); tick();
+    document.documentElement.dataset.btrSbSources = Object.entries(count).map(([k, n]) => `${k}:${n}`).join(' ');
+    wire(); drawBar(); onTime();
+    draft?.repaint?.();
+  }
+  const current = (token, signal) => token === visit && !signal.aborted;
+  async function fromServer(id, signal, token) {
+    const servers = s.sbSrc_server ? sb.serverList(s) : [];
+    if (!servers.length) { lists.server = null; return; } // no server configured: nothing is requested
+    const sig = servers.join(' '), hit = serverCache.get(id);
+    if (hit && hit.sig === sig && Date.now() < hit.until) { lists.server = hit.data; return rebuild(); }
+    const r = await sb.lookup(id, {servers, signal, health}).catch(() => null);
+    if (r?.changed) chrome.storage.local.set({[sb.HEALTH_KEY]: health}).catch(() => {});
+    if (!r?.ok || !current(token, signal)) return;
+    remember(serverCache, id, {sig, data: r.data, until: Date.now() + 120000});
+    lists.server = r.data; rebuild();
+  }
+  async function fromChapters(id, partCid, signal, token) {
+    if (!s.sbSrc_chapter) return;
+    let points = chapterCache.get(partCid);
+    if (!points) {
+      if (resting('chapter') || gaveUp.has(`chapter:${partCid}`)) return;
+      points = await src.fetchChapters(id, partCid, {signal}).catch(() => null);
+      if (signal.aborted) return;
+      if (!Array.isArray(points)) return failed('chapter', partCid, points);
+      remember(chapterCache, partCid, points);
+    }
+    if (!current(token, signal)) return;
+    document.documentElement.dataset.btrSbChapters = String(points.length);
+    lists.chapter = src.chapterSegments(points, {duration}); rebuild();
+  }
+  async function fromDanmaku(partCid, signal, token) {
+    if (!s.sbSrc_danmaku) return;
+    let found = danmakuCache.get(partCid);
+    if (!found) {
+      if (resting('danmaku') || gaveUp.has(`danmaku:${partCid}`)) return;
+      const all = await src.fetchDanmaku(partCid, {signal}).catch(() => null);
+      if (signal.aborted) return;
+      if (!Array.isArray(all)) return failed('danmaku', partCid, all);
+      found = src.danmakuPointers(all);
+      found.total = all.length;
+      remember(danmakuCache, partCid, found);
+    }
+    if (!current(token, signal)) return;
+    document.documentElement.dataset.btrSbDanmaku = `${found.total | 0}:${found.length}`;
+    pointers = found; rebuild();
+  }
+  // The AI detector costs the user money, so it is asked last, once per video part, and only when the cheaper sources
+  // found no ad. Its answer (even "nothing") is stored and reused; a missing or failing detector is skipped quietly.
+  async function fromAi(id, partCid, length, token) {
+    const ref = `${id}:${partCid}`;
+    if (!s.sbSrc_ai || aiBusy.has(ref) || aiFailed.has(ref)) return;
+    if (!aiAnswers.has(ref)) {
+      if (segs.some(g => g.source !== 'danmaku' && (g.category === 'sponsor' || g.category === 'selfpromo'))) return;
+      aiBusy.add(ref);
+      try {
+        const got = await chrome.storage.local.get(['aiConfig', src.AI_CACHE_KEY]);
+        if (!got.aiConfig?.apiKey) return;
+        const cached = src.aiCacheGet(got[src.AI_CACHE_KEY], ref);
+        if (cached.hit) {
+          if (cached.touched) chrome.storage.local.set({[src.AI_CACHE_KEY]: cached.touched}).catch(() => {});
+          aiAnswers.set(ref, cached.segments);
+        } else {
+          const reply = await chrome.runtime.sendMessage({type: 'ai-sponsor-detect', bvid: id, cid: partCid, duration: length});
+          if (!reply?.ok) { aiFailed.add(ref); return; }
+          const found = src.aiSegments(reply, {duration: length});
+          const latest = (await chrome.storage.local.get(src.AI_CACHE_KEY))[src.AI_CACHE_KEY];
+          await chrome.storage.local.set({[src.AI_CACHE_KEY]: src.aiCachePut(latest, ref, found)});
+          aiAnswers.set(ref, found);
+        }
+      } catch (_) { aiFailed.add(ref); return; } finally { aiBusy.delete(ref); }
+    }
+    if (token !== visit) return;
+    lists.ai = aiAnswers.get(ref); rebuild();
+  }
+  /** Run a callback once the tab is actually being looked at: background tabs do not download danmaku or call the AI. */
+  function whenVisible(signal, fn) {
+    if (document.visibilityState === 'visible') return fn();
+    const go = () => { if (document.visibilityState !== 'visible') return; document.removeEventListener('visibilitychange', go); if (!signal.aborted) fn(); };
+    document.addEventListener('visibilitychange', go);
+    signal.addEventListener('abort', () => document.removeEventListener('visibilitychange', go), {once: true});
+  }
+  const fetchKey = () => JSON.stringify([s.sbEnabled, sb.SOURCES.map(x => s[sb.srcKey(x.name)]), sb.serverList(s)]);
+  /** Ask every enabled source for the current video part. Safe to call again: answers already held are reused. */
+  async function gather() {
+    loading?.abort();
+    loading = null;
+    fetched = fetchKey();
+    if (!bvid || !s.sbEnabled) return rebuild();
+    const controller = new AbortController(), {signal} = controller, token = visit, id = bvid;
+    loading = controller;
+    const server = fromServer(id, signal, token);
+    const pages = await getPages(id, signal);
+    if (!current(token, signal)) return;
+    const page = pages?.[part - 1];
+    cid = page?.cid ?? null; duration = Number(page?.duration) || 0;
+    rebuild();
+    if (cid == null) return;
+    const chapters = fromChapters(id, cid, signal, token);
+    whenVisible(signal, () => {
+      fromDanmaku(cid, signal, token);
+      Promise.allSettled([server, chapters]).then(() => { if (current(token, signal)) fromAi(id, cid, duration, token); });
+    });
+  }
+  function load(id, p) {
+    releaseMute();
+    visit = {};
+    bvid = id; part = p; cid = null; duration = 0; segs = []; done = new Set(); poiShown = false; pointers = null;
+    lists = {local: [], server: null, chapter: [], ai: [], danmaku: []};
+    hideToast();
+    clearDraft();
+    const data = document.documentElement.dataset;
+    data.btrSbSegments = '0'; delete data.btrSbChapters; delete data.btrSbDanmaku;
+    gather();
   }
 
-  /* ---------- submission (key ";" marks start, then end) ---------- */
+  /* ---------- your own marks (key ";" marks the start, then the end) ---------- */
+  const videoTitle = () => (document.querySelector('h1.video-title, .video-title')?.textContent || document.title.replace(/_哔哩哔哩.*$/, '')).trim().slice(0, 120);
+  const stamp = t => { const m = Math.floor(t / 60), sec = Math.round((t - m * 60) * 10) / 10; return `${m}:${sec < 10 ? '0' : ''}${sec}`; };
+  async function submit(id, targetCid, seg) {
+    let {sbUserID} = await chrome.storage.local.get('sbUserID');
+    if (!sbUserID) { sbUserID = sb.newUserId(); await chrome.storage.local.set({sbUserID}); }
+    const body = sb.submission({bvid: id, cid: targetCid, userID: sbUserID, duration: duration || video?.duration, start: seg.start, end: seg.end, category: seg.category, version: VERSION});
+    const r = await sb.request('/api/skipSegments', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}, {servers: sb.serverList(s)});
+    if (!r) throw new Error('没有可用的社区服务器');
+    if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 80)}`);
+  }
   function openDraft() {
     if (!ensureHost()) return;
     rootEl.querySelector('.card')?.remove();
-    const c = h('div', 'card'); c.setAttribute('role', 'dialog'); c.setAttribute('aria-label', '提交空降片段');
-    const title = h('h4', null, '提交空降片段'), info = h('p'), cats = h('div', 'cats'), acts = h('div', 'acts');
-    const paint = () => { info.textContent = draft.end == null ? `开始 ${sb.fmt(draft.start)}，播放到结束处再按 ; 键（精彩时刻只需开始时间）` : `${sb.fmt(draft.start)} – ${sb.fmt(draft.end)}`; info.className = '';
-      for (const b of cats.children) b.setAttribute('aria-pressed', String(b.dataset.c === draft.category)); };
+    const c = h('div', 'card'); c.setAttribute('role', 'dialog'); c.setAttribute('aria-label', '标注空降片段');
+    const title = h('h4', null, '标注空降片段'), info = h('p'), times = h('div', 'times'), cats = h('div', 'cats'), mine = h('ul', 'mine'), acts = h('div', 'acts');
+    const from = h('input'), to = h('input');
+    for (const [n, name] of [[from, '开始时间'], [to, '结束时间']]) { n.type = 'text'; n.inputMode = 'decimal'; n.autocomplete = 'off'; n.setAttribute('aria-label', name); }
+    times.append('从', from, '到', to);
+    from.onchange = () => { const v = sb.parseTime(from.value); if (Number.isFinite(v)) draft.start = v; paint(); };
+    to.onchange = () => { const v = sb.parseTime(to.value); if (Number.isFinite(v)) draft.end = v; paint(); };
+    // Typing here must not reach B 站's player shortcuts.
+    for (const type of ['keydown', 'keyup', 'keypress']) c.addEventListener(type, e => { if (e.target === from || e.target === to) e.stopPropagation(); });
+    function paint() {
+      if (!draft) return;
+      const poi = draft.category === 'poi_highlight';
+      info.className = '';
+      info.textContent = draft.id ? '改好时间或分类后保存' : draft.end == null && !poi ? `开始 ${sb.fmt(draft.start)}，播放到结束处再按 ; 键（精彩时刻只需开始时间）` : '只存在这台电脑上，保存后马上生效';
+      title.textContent = draft.id ? '修改我的标注' : '标注空降片段';
+      if (document.activeElement !== host || host.shadowRoot.activeElement !== from) from.value = stamp(draft.start);
+      if (document.activeElement !== host || host.shadowRoot.activeElement !== to) to.value = draft.end == null ? '' : stamp(draft.end);
+      to.disabled = poi;
+      for (const b of cats.children) b.setAttribute('aria-pressed', String(b.dataset.c === draft.category));
+      mine.replaceChildren();
+      for (const g of sb.localFor(localMap, bvid, cid, part).sort((a, b) => a.start - b.start)) {
+        const li = h('li'), dot = h('i', 'dot'), edit = h('button', '', '改'), del = h('button', '', '删');
+        dot.style.background = sb.BY_NAME[g.category].color;
+        edit.onclick = () => { draft = {...draft, id: g.id, start: g.start, end: g.end, category: g.category}; paint(); };
+        del.onclick = async () => { if (draft?.id === g.id) draft.id = null; await sb.local.remove(bvid, g.id).catch(() => {}); };
+        del.setAttribute('aria-label', `删除 ${range(g)} 的标注`); edit.setAttribute('aria-label', `修改 ${range(g)} 的标注`);
+        li.append(dot, h('span', null, `${range(g)} ${sb.BY_NAME[g.category].label}`), edit, del); mine.append(li);
+      }
+      mine.hidden = !mine.children.length;
+    }
     for (const k of sb.CATEGORIES) { const b = h('button'); b.dataset.c = k.name; const d = h('i', 'dot'); d.style.background = k.color; b.append(d, k.label); b.onclick = () => { draft.category = k.name; paint(); }; cats.append(b); }
-    const cancel = h('button', '', '取消'), send = h('button', 'primary', '提交');
+    const cancel = h('button', '', '取消'), send = h('button', 'primary', '保存');
     cancel.onclick = () => { draft = null; c.inert = true; ui.fadeOut(c, ui.MOTION.fast); };
     send.onclick = async () => {
-      const current = draft, id = bvid, active = loading, part = sb.parsePage(location.href);
-      if (!current?.category) { info.textContent = '先选一个分类'; info.className = 'err'; return; }
-      if (current.category !== 'poi_highlight' && (current.end == null || current.end - current.start < .5)) {
-        info.textContent = '片段太短，或还没标记结束'; info.className = 'err'; return;
-      }
-      send.disabled = true; info.textContent = '正在提交…';
-      const {start, end, category} = current, duration = video?.duration;
-      const stillCurrent = () => active === loading && current === draft && active && !active.signal.aborted;
+      const mark = draft, id = bvid, token = visit, signal = loading?.signal;
+      const fail = text => { info.textContent = text; info.className = 'err'; };
+      if (!mark?.category) return fail('先选一个分类');
+      const poi = mark.category === 'poi_highlight';
+      if (!poi && (mark.end == null || mark.end - mark.start < .5)) return fail('片段太短，或还没标记结束');
+      send.disabled = true;
       try {
-        const targetCid = cid ?? (await getPages(id, active?.signal))?.[part - 1]?.cid;
-        if (!stillCurrent()) return;
-        if (targetCid == null) throw new Error('没拿到这个视频的分 P 信息，请重试');
-        let {sbUserID} = await chrome.storage.local.get('sbUserID');
-        if (!sbUserID) { sbUserID = sb.newUserId(); await chrome.storage.local.set({sbUserID}); }
-        if (!stillCurrent()) return;
-        const body = sb.submission({bvid: id, cid: targetCid, userID: sbUserID, duration, start, end, category, version: VERSION});
-        const r = await sb.request('/api/skipSegments', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-        if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 80)}`);
-        if (!stillCurrent()) return;
-        cached = null;
-        load(id, part);
-        ui.toast({text: '空降片段已提交', kind: 'ok', timeout: 2500});
+        const targetCid = cid ?? (await getPages(id, signal))?.[part - 1]?.cid ?? null;
+        if (token !== visit || mark !== draft) return;
+        const fields = {cid: targetCid, p: part, start: mark.start, end: poi ? mark.start : mark.end, category: mark.category};
+        let saved = null;
+        if (mark.id) await sb.local.update(id, mark.id, fields);
+        else saved = await sb.local.add(id, fields, videoTitle());
+        if (!mark.id && !saved) throw new Error('本机的标注已经存满了，先到设置里清理一些');
+        localMap = await sb.local.load();
+        if (token === visit) { draft = null; c.inert = true; ui.fadeOut(c, ui.MOTION.fast); rebuild(); }
+        if (!saved || !s.sbSubmit || !sb.serverList(s).length || targetCid == null) return ui.toast({text: '标注已保存，现在就生效', kind: 'ok', timeout: 2500, key: 'btr-sb'});
+        try {
+          await submit(id, targetCid, saved);
+          await sb.local.update(id, saved.id, {submitted: true});
+          ui.toast({text: '标注已保存，也提交到社区了', kind: 'ok', timeout: 2500, key: 'btr-sb'});
+        } catch (e) {
+          ui.toast({text: `标注已保存在本机；提交到社区没成功（${e.message}）`, kind: 'warn', timeout: 5000, key: 'btr-sb'});
+        }
       } catch (e) {
-        if (stillCurrent()) { info.textContent = `提交失败：${e.message}`; info.className = 'err'; send.disabled = false; }
+        if (token === visit && mark === draft) { fail(`保存失败：${e.message}`); send.disabled = false; }
       }
     };
-    acts.append(cancel, send); c.append(title, info, cats, acts); rootEl.append(c); paint();
+    acts.append(cancel, send); c.append(title, info, times, cats, mine, acts); rootEl.append(c);
+    draft.repaint = paint; paint();
     ui.animate(c, [{opacity: 0, transform: 'translateY(6px)'}, {opacity: 1, transform: 'none'}], {duration: ui.MOTION.mid});
-    draft.repaint = paint;
+  }
+  /** Start a mark at the current position, or set its end when one is open. Same as pressing ";". */
+  function mark() {
+    if (!video?.isConnected) attach(findVideo());
+    if (!video || !s.sbEnabled || !bvid) return false;
+    if (!draft) { draft = {start: video.currentTime, end: null, category: null}; openDraft(); }
+    else if (draft.end == null) { draft.end = Math.max(draft.start, video.currentTime); draft.repaint?.(); }
+    return true;
   }
   function onKey(e) {
-    if (!video || !s.sbEnabled || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    if (!s.sbEnabled || !bvid || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     // B 站's comment box is a shadow-DOM component, so look at the real target, not the retargeted host.
     const tg = e.composedPath?.()[0] || e.target; if (tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) return;
-    if (e.key === 'Enter' && toastEl?.dataset.kind === 'skip' && toastSeg) { e.preventDefault(); e.stopPropagation(); skip(toastSeg); }
-    else if (e.key === ';' && bvid) {
-      e.preventDefault();
-      if (!draft) { draft = {start: video.currentTime, end: null, category: null}; openDraft(); }
-      else if (draft.end == null) { draft.end = Math.max(draft.start, video.currentTime); draft.repaint?.(); }
-    }
+    if (e.key === 'Enter' && toastEl?.dataset.kind === 'skip' && toastSeg && video) { e.preventDefault(); e.stopPropagation(); skip(toastSeg); }
+    else if (e.key === ';' && mark()) e.preventDefault();
   }
 
   /* ---------- wiring ---------- */
   function attach(v) {
     if (v === video) return;
     if (video) {
-      video.removeEventListener('seeked', tick);
       video.removeEventListener('durationchange', drawBar);
       video.removeEventListener('loadedmetadata', drawBar);
     }
+    unwire();
     releaseMute();
     hideToast();
     clearDraft();
@@ -285,44 +487,43 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:2px}
     host = rootEl = null;
     video = v;
     if (!v) return;
-    v.addEventListener('seeked', tick); v.addEventListener('durationchange', drawBar); v.addEventListener('loadedmetadata', drawBar);
+    v.addEventListener('durationchange', drawBar); v.addEventListener('loadedmetadata', drawBar);
     drawBar();
-  }
-  function poll() {
-    if (!video?.isConnected) {
-      attach(document.querySelector('.bpx-player-video-wrap video, .bpx-player-video-area video, .bpx-player-container video')
-        || document.querySelector('video'));
-    }
-    if (bar && !bar.isConnected) drawBar(); else if (!bar && segs.length && s.sbShowBar) drawBar();
-    if (video && !video.paused) tick();
   }
   function syncRoute() {
     if (!initialized) return;
     const path = globalThis.__BTR_BILIBILI_SITE__?.withoutLanguage(location.pathname) || location.pathname;
     const id = s.sbEnabled && /^\/(?:video|list|medialist)\//.test(path) ? sb.parseBvid(location.href) : null;
-    const part = sb.parsePage(location.href);
-    const next = id ? `${id}:${part}` : '';
+    const p = sb.parsePage(location.href);
+    const next = id ? `${id}:${p}` : '';
     if (next === route) return;
     route = next;
-    load(id, part);
-    if (id) {
-      poll();
-      if (!timer) timer = setInterval(poll, 120);
-    } else {
-      clearInterval(timer);
-      timer = 0;
-      attach(null);
-    }
+    load(id, p);
+    if (!id) attach(null);
   }
   if (window.navigation) navigation.addEventListener('currententrychange', syncRoute);
   else window.addEventListener('popstate', syncRoute);
-  chrome.storage.sync.get(sb.defaults).then(v => { s = sb.settings(v); initialized = true; syncRoute(); }).catch(() => {});
+  Promise.all([chrome.storage.sync.get(sb.defaults), chrome.storage.local.get([sb.LOCAL_KEY, sb.HEALTH_KEY, REST_KEY])]).then(([v, kept]) => {
+    if (kept[REST_KEY] && typeof kept[REST_KEY] === 'object') rest = kept[REST_KEY];
+    s = sb.settings(v); localMap = sb.cleanLocal(kept[sb.LOCAL_KEY]);
+    if (kept[sb.HEALTH_KEY] && typeof kept[sb.HEALTH_KEY] === 'object') health = kept[sb.HEALTH_KEY];
+    initialized = true; syncRoute();
+  }).catch(() => {});
   chrome.storage.onChanged.addListener((ch, area) => {
+    if (area === 'local') {
+      if (ch[sb.HEALTH_KEY]) health = ch[sb.HEALTH_KEY].newValue && typeof ch[sb.HEALTH_KEY].newValue === 'object' ? ch[sb.HEALTH_KEY].newValue : {};
+      if (ch[REST_KEY]) rest = ch[REST_KEY].newValue && typeof ch[REST_KEY].newValue === 'object' ? ch[REST_KEY].newValue : {};
+      if (ch[sb.LOCAL_KEY]) { localMap = sb.cleanLocal(ch[sb.LOCAL_KEY].newValue); if (route) rebuild(); }
+      if (ch.aiConfig && route && initialized) gather();
+      return;
+    }
     if (area !== 'sync' || !Object.keys(ch).some(k => k in sb.defaults)) return;
     const previous = route;
     s = sb.settings({...s, ...Object.fromEntries(Object.keys(sb.defaults).filter(key => ch[key]).map(key => [key, ch[key].newValue]))});
     syncRoute();
-    if (route && route === previous) { refilter(); styleToast(); }
+    if (route && route === previous) { if (fetchKey() !== fetched) gather(); else rebuild(); styleToast(); }
   });
   document.addEventListener('keydown', onKey, true);
+  // Other BiliThrottle content scripts (the quick panel) share this isolated world and can drive the feature through this handle.
+  globalThis.__BTR_SB__ = Object.freeze({mark, segments: () => segs.map(g => ({...g})), state: () => ({bvid, cid, part, duration, sources: {...lists, danmaku: lists.danmaku}})});
 })();

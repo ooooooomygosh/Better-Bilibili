@@ -2,45 +2,7 @@
 // Service-worker integration: the lock guard, deferred settings and password path, with chrome.* mocked.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
-const SRC = path.join(__dirname, '../src');
-
-function boot() {
-  const data = {sync: {}, local: {}}, changed = [], messages = [];
-  const area = name => ({
-    async get(keys) {
-      const all = structuredClone(data[name]);
-      if (keys == null) return all;
-      if (typeof keys === 'string') return keys in all ? {[keys]: all[keys]} : {};
-      if (Array.isArray(keys)) return Object.fromEntries(keys.filter(k => k in all).map(k => [k, all[k]]));
-      return {...keys, ...Object.fromEntries(Object.keys(keys).filter(k => k in all).map(k => [k, all[k]]))};
-    },
-    async set(obj) {
-      const ch = {};
-      for (const [k, v] of Object.entries(obj)) { ch[k] = {oldValue: data[name][k], newValue: structuredClone(v)}; data[name][k] = structuredClone(v); }
-      setTimeout(() => changed.forEach(f => f(ch, name)), 0);
-    },
-    async remove(keys) { const ch = {}; for (const k of [].concat(keys)) { ch[k] = {oldValue: data[name][k]}; delete data[name][k]; } setTimeout(() => changed.forEach(f => f(ch, name)), 0); }
-  });
-  const ev = () => ({addListener() {}});
-  const chrome = {
-    storage: {sync: area('sync'), local: area('local'), onChanged: {addListener: f => changed.push(f)}},
-    runtime: {id: 'ext', onInstalled: ev(), onStartup: ev(), onMessage: {addListener: f => messages.push(f)}, getURL: p => p, openOptionsPage() {}},
-    action: {onClicked: ev(), setBadgeBackgroundColor: async () => {}, setBadgeText: async () => {}},
-    tabs: {onUpdated: ev(), create: async () => {}, remove: async () => {}, sendMessage: async () => {}}
-  };
-  const ctx = {chrome, console, crypto: globalThis.crypto, TextEncoder, btoa, atob, setTimeout, clearTimeout, structuredClone, Promise};
-  ctx.self = ctx; ctx.globalThis = ctx;
-  ctx.importScripts = (...files) => files.forEach(f => vm.runInContext(fs.readFileSync(path.join(SRC, f), 'utf8'), ctx));
-  vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(path.join(SRC, 'service-worker.js'), 'utf8'), ctx);
-  const send = msg => new Promise(resolve => {
-    for (const f of messages) if (f(msg, {id: 'ext'}, resolve) === true) return;
-    resolve(undefined);
-  });
-  const settle = () => new Promise(r => setTimeout(r, 30));
-  return {data, send, settle, chrome};
-}
+const {boot} = require('./sw-harness.cjs');
 
 test('no lock: focus-set writes straight through', async () => {
   const sw = boot();
@@ -88,10 +50,13 @@ test('locked without password: snooze refused; removal only after the cool-down'
   assert.match(s.error, /自律锁/);
   const r = await sw.send({type: 'lock-remove'});
   assert.equal(r.locked, true); assert.ok(r.deferredAt > Date.now());
-  // Fast-forward: make the pending removal due.
+  // Fast-forward: make the pending removal due. The worker keeps the lock in memory, so the edited
+  // record is picked up by the next worker life, exactly like a cool-down that ends overnight.
   sw.data.local.focusLock.pending.remove.effectiveAt = Date.now() - 1;
-  const st = await sw.send({type: 'lock-state'});
+  assert.equal((await sw.send({type: 'lock-state'})).locked, true);
+  const st = await sw.restart().send({type: 'lock-state'});
   assert.equal(st.locked, false);
+  assert.equal(sw.data.local.focusLock, undefined);
 });
 
 test('changing the password needs the current one', async () => {

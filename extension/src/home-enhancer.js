@@ -1,25 +1,30 @@
 /* BiliThrottle 2.5.0 — isolated world. Native Vue cards stay mounted and retain their handlers.
  * Native refresh is the only source of fresh recommendations: no private API, prefetch loop,
  * synthetic scroll, raw-HTML snapshots or automatic document reload.
+ * The script is injected on every www.bilibili.com page (it relays playback telemetry to the popup), but it
+ * reads settings, watches the DOM and adds its stylesheet only on the homepage.
  */
 (function () {
   'use strict';
-  const core = globalThis.__BTR_HOME_CORE__, filt = globalThis.__BTR_FILTER_CORE__;
+  const core = globalThis.__BTR_HOME_CORE__, filt = globalThis.__BTR_FILTER_CORE__, feed = globalThis.__BTR_FEED_CORE__, site = globalThis.__BTR_BILIBILI_SITE__;
   if (!core || !filt || globalThis.__BTR_FLOW_HOME_LOADED__) return;
   globalThis.__BTR_FLOW_HOME_LOADED__ = true;
-  const GRID = '.recommended-container_floor-aside .container, .recommended-container .container';
+  // The recommendation area: mainland layouts, and the overseas homepage (/zh-Hans …), which has no 换一换.
+  const FEED = '.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas';
+  const GRID = FEED.split(',').map(a => `${a} .container`).join(',');
+  const AREA = `:is(${FEED})`;
   const CARD = '.bili-video-card, .video-card-reco, .feed-card .video-card';
   const OWN = '[data-btr-flow-owned]';
   const QUIET_MS = 600, REFRESH_TIMEOUT = 10000;
   let settings = {...core.defaults}, ready = false, snapshots = [], index = -1, liveReady = false;
-  let filterRaw = {...filt.defaults}, filters = filt.compile(filterRaw), filtered = [], tagCache = new Map();
+  let filterRaw = {...filt.defaults}, filters = filt.compile(filterRaw), filtered = [], tagCache = new Map(), shapeCache = new Map(), filterLoads = 0;
   let grid = null, bar = null, shadow = null, view = null, refs = {}, nativeRefresh = null, nativeTarget = null;
   let gridObserver = null, mountObserver = null, resizeObserver = null, themeObserver = null;
   let settleTimer, deadlineTimer, saveTimer, mountTimer, paintTimer;
   let busy = false, transaction = null, generation = 0, issuingNative = false;
   let candidateKey = '', status = '', statusError = false, liveScroll = 0;
   let clearEpoch = 0, saveGeneration = 0, saveChain = Promise.resolve();
-  let telemetry = null, stats = null, lastPath = location.pathname;
+  let telemetry = null, stats = null, lastPath = location.pathname, booted = false;
   let tabKey;
   try {
     tabKey = sessionStorage.getItem('btr-flow-tab');
@@ -28,7 +33,9 @@
     }
   } catch (_) { tabKey = crypto.randomUUID(); }
   const storageKey = 'flowHistory:' + tabKey;
-  const isHome = () => /^\/(?:index\.html)?$/.test(location.pathname);
+  // Outside mainland China the homepage is /zh-Hans, /zh-Hant, /en …: one shared rule strips the language (bilibili-site.js).
+  const pagePath = () => site ? site.withoutLanguage(location.pathname) : location.pathname;
+  const isHome = () => /^\/(?:index\.html)?$/.test(pagePath());
   let fallback = false; // Set when the homepage ended up without a single visible video: we step aside for this page.
   const active = () => ready && !fallback && isHome() && settings.homeEnabled && settings.sceneMode === 'normal';
   // Never touch Vue's tree before hydration has finished (see hydration-signal.js for why).
@@ -63,24 +70,25 @@
     const v = JSON.stringify(f);
     if (v !== lastFlags) { lastFlags = v; try { localStorage.setItem(FLAGS_KEY, v); } catch (_) {} }
   }
-  function el(tag,text,cls) {
-    const n = document.createElement(tag); if (text != null) n.textContent=text;
-    if (cls) n.className=cls; return n;
+  // Same argument order as every other file: el(tag, className, text).
+  function el(tag,cls,text) {
+    const n = document.createElement(tag); if (cls) n.className=cls;
+    if (text != null) n.textContent=text; return n;
   }
   function button(text,fn,title) {
-    const b=el('button',text); b.type='button'; if(title)b.title=title;
+    const b=el('button',null,text); b.type='button'; if(title)b.title=title;
     b.addEventListener('click',fn); return b;
   }
   const skin = el('style'); skin.id='btr-flow-home-style'; skin.dataset.btrFlowOwned='';
   skin.textContent = `
 /* Only homepage surfaces are touched. Preserve Bilibili's column count, titles and previews. */
-html[data-btr-home-clean][data-btr-hide-carousel] :is(.recommended-container_floor-aside,.recommended-container) .recommended-swipe{grid-column:auto!important;grid-row:auto!important;display:none!important}
-html[data-btr-home-clean][data-btr-hide-carousel] :is(.recommended-container_floor-aside,.recommended-container) .container{grid-template-areas:none!important;grid-template-rows:none!important;grid-auto-rows:auto!important;grid-auto-flow:row!important}
-html[data-btr-home-clean][data-btr-hide-carousel] :is(.recommended-container_floor-aside,.recommended-container) .container > :is(.feed-card,.bili-video-card,.video-card-reco,.floor-single-card){margin-top:0!important;grid-area:auto!important;align-self:start}
+html[data-btr-home-clean][data-btr-hide-carousel] ${AREA} .recommended-swipe{grid-column:auto!important;grid-row:auto!important;display:none!important}
+html[data-btr-home-clean][data-btr-hide-carousel] ${AREA} .container{grid-template-areas:none!important;grid-template-rows:none!important;grid-auto-rows:auto!important;grid-auto-flow:row!important}
+html[data-btr-home-clean][data-btr-hide-carousel] ${AREA} .container > :is(.feed-card,.bili-video-card,.video-card-reco,.floor-single-card){margin-top:0!important;grid-area:auto!important;align-self:start}
 html[data-btr-home-clean][data-btr-hide-carousel] [data-btr-grid] > .feed-card[data-btr-ready]:not([data-btr-ad],[data-btr-filtered],[data-btr-dup]){display:block!important}
 html[data-btr-home-clean] [data-btr-grid] > :is([data-btr-filtered],[data-btr-dup]){display:none!important}
 html[data-btr-home-clean] [data-btr-grid] > [data-btr-empty]{display:none!important}
-html[data-btr-home-clean][data-btr-hide-ads] :is(.recommended-container_floor-aside,.recommended-container) .container > :not(.recommended-swipe,[data-btr-flow-owned]):has(${core.AD_SELECTOR}),html[data-btr-home-clean][data-btr-hide-ads] :is(.recommended-container_floor-aside,.recommended-container) .container > [data-btr-ad][data-btr-ad]{display:none!important}
+html[data-btr-home-clean][data-btr-hide-ads] ${AREA} .container > :not(.recommended-swipe,[data-btr-flow-owned]):has(${core.AD_SELECTOR}),html[data-btr-home-clean][data-btr-hide-ads] ${AREA} .container > [data-btr-ad][data-btr-ad]{display:none!important}
 html[data-btr-home-clean][data-btr-hide-banner] .bili-header .bili-header__banner{height:64px!important;min-height:64px!important;background:var(--bg1,white)!important}
 html[data-btr-home-clean][data-btr-hide-banner] .bili-header .bili-header__banner > *{visibility:hidden!important}
 html[data-btr-home-clean][data-btr-hide-banner] .bili-header .bili-header__bar{background:var(--bg1,white)!important}
@@ -150,7 +158,7 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
   }
   let lastDark=false, lastColumns={count:5,gap:'20px'};
   const infinite=globalThis.__BTR_HOME_INFINITE__?.create({
-    anchor:()=>grid?.closest('.recommended-container_floor-aside,.recommended-container')||grid,
+    anchor:()=>grid?.closest(FEED)||grid,
     nativeLinks:()=>grid?[...grid.querySelectorAll('a[href*="/video/BV"]')].map(a=>a.href):[],
     enabled:()=>active()&&settings.homeInfinite&&!!grid?.isConnected,
     settings:()=>settings,
@@ -193,26 +201,18 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
     while (h.parentElement && !h.parentElement.matches('.container,[data-btr-grid]') && h.parentElement !== document.body) h = h.parentElement;
     return h.parentElement && h.parentElement !== document.body ? h : (n.closest('.feed-card') || n);
   }
-  // Fallback for markup the CSS :has() rule does not know yet: mark ad grid items as soon as they land.
+  // Fallback for markup the CSS :has() rule does not know yet: mark ad grid items within a frame of landing
+  // (scheduled by the grid's own observer — there is no page-wide observer, and none at all off the homepage).
   let adFrame = 0;
   function markAds() {
     adFrame = 0;
     if (!active() || !settings.homeHideAds) return;
-    for (const n of document.querySelectorAll(`:is(.recommended-container_floor-aside,.recommended-container) :is(${CARD})`)) {
+    for (const n of document.querySelectorAll(`${AREA} :is(${CARD})`)) {
       if (owns(n) || n.closest('.recommended-swipe')) continue;
       const holder = gridItem(n), ad = isAd(n);
       if (ad !== holder.hasAttribute('data-btr-ad')) holder.toggleAttribute('data-btr-ad', ad);
     }
   }
-  const FEED = '.recommended-container_floor-aside,.recommended-container';
-  const adObserver = new MutationObserver(records => {
-    if (adFrame || !isHome()) return;
-    for (const r of records) {
-      const t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
-      if (t && (t.closest(FEED) || (r.addedNodes.length && t.querySelector?.(FEED)))) { adFrame = requestAnimationFrame(markAds); return; }
-    }
-  });
-  try { adObserver.observe(document, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['href']}); } catch (_) {}
   function cardFrom(node) {
     const a=node.querySelector('.bili-video-card__info--tit a,a[href*="/video/"]');
     const title=node.querySelector('.bili-video-card__info--tit,.title');
@@ -234,27 +234,42 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
   }
   /* ---------- the user's block lists and cross-batch dedupe on the native grid ---------- */
   const infiniteMode=()=>settings.homeInfinite===true;
+  // The overseas homepage has no 换一换: B 站 itself keeps appending cards to the grid. Without our own feed
+  // there are no batches to browse on it, so the toolbar only filters (and offers the infinite feed).
+  const endless=()=>!infiniteMode()&&!!grid?.closest('.recommended-container_overseas');
   // Batches seen since this page opened (url sets, newest last). Dedupe never looks at earlier visits:
   // a reload may legitimately show some of the same videos again.
   let pageBatches=[], readyCount=0; // readyCount: real cards in the grid, including the ones we hide.
   function dedupeSet() {
-    if(infiniteMode()||filterRaw.filterDedupe===false)return null;
+    if(infiniteMode()||endless()||filterRaw.filterDedupe===false)return null;
     const prior=transaction?pageBatches:pageBatches.slice(0,-1); // While 换一批 runs, the live batch is the old one.
     if(!prior.length)return null;
     const set=new Set();for(const b of prior)for(const u of b)set.add(u);return set;
   }
   function metaFrom(node,c) {
     const owner=node.querySelector('.bili-video-card__info--owner[href*="space.bilibili.com"],a[href*="space.bilibili.com"]');
-    const mid=(owner?.getAttribute('href')||'').match(/space\.bilibili\.com\/(\d+)/)?.[1]||'';
+    // space.bilibili.com/123, or /zh-Hans/123 on the overseas site.
+    const mid=(owner?.getAttribute('href')||'').match(/space\.bilibili\.com\/(?:[a-z]{2,3}(?:-[a-z0-9]{2,4}){0,2}\/)?(\d+)/i)?.[1]||'';
     const bvid=(c.url.match(/BV[0-9A-Za-z]{10}/)||[])[0]||'';
     const tags=bvid&&Array.isArray(tagCache.get(bvid))?tagCache.get(bvid):undefined;
-    return {title:c.title,author:c.author,mid,bvid,tags};
+    // Duration, plays and date are read back from the card's own text; portrait or not is looked up (see wantShape).
+    const shape=shapeCache.get(bvid);
+    return {title:c.title,author:c.author,mid,bvid,tags,vertical:typeof shape==='boolean'?shape:shapeCache.has(bvid)?null:undefined,
+      seconds:feed?feed.parseDuration(c.duration):0,
+      viewCount:feed?feed.parseCount(node.querySelector('.bili-video-card__stats--text')?.textContent):-1,
+      pubdate:feed?feed.parseDate(node.querySelector('.bili-video-card__info--date')?.textContent):0};
   }
   let tagFrame=0;
+  const factsArrived=()=>{if(!tagFrame)tagFrame=requestAnimationFrame(()=>{tagFrame=0;if(active()&&grid?.isConnected){collect();render();}});};
   function wantTags(bvid) {
     if(tagCache.has(bvid)||!globalThis.__BTR_TAGS__)return;
     tagCache.set(bvid,null);
-    globalThis.__BTR_TAGS__.get(bvid).then(t=>{tagCache.set(bvid,t||[]);if(!tagFrame)tagFrame=requestAnimationFrame(()=>{tagFrame=0;if(active()&&grid?.isConnected){collect();render();}});});
+    globalThis.__BTR_TAGS__.get(bvid).then(t=>{tagCache.set(bvid,t||[]);factsArrived();});
+  }
+  function wantShape(bvid) {
+    if(shapeCache.has(bvid)||!globalThis.__BTR_TAGS__?.vertical)return;
+    shapeCache.set(bvid,null);
+    globalThis.__BTR_TAGS__.vertical(bvid).then(v=>{if(typeof v==='boolean'){shapeCache.set(bvid,v);factsArrived();}});
   }
   function mark(node,name,value) {
     if(value==null||value===false){if(node.hasAttribute(name))node.removeAttribute(name);return;}
@@ -274,7 +289,9 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
       let hit=null,dup=false;
       if(c&&!ad) {
         const meta=metaFrom(n,c);hit=filters.match(meta);
-        if(!hit&&filters.needsTags&&meta.bvid&&meta.tags===undefined)wantTags(meta.bvid);
+        const ask=!hit&&meta.bvid&&!filters.allows(meta); // Hidden by another rule or kept by the allow list: nothing to look up.
+        if(ask&&filters.needsTags&&meta.tags===undefined)wantTags(meta.bvid);
+        if(ask&&filters.needsShape&&meta.vertical===undefined)wantShape(meta.bvid);
         if(!hit&&dups?.has(c.url))dup=true;
       }
       mark(holder,'data-btr-filtered',hit?hit.label:null);
@@ -296,8 +313,35 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
       saveChain=saveChain.catch(()=>{}).then(async()=>{
         if(token!==saveGeneration||!settings.homeHistory||epoch!==clearEpoch)return;
         await chrome.storage.local.set({[storageKey]:value});
+        indexSelf(value.at).catch(()=>{});
       }).catch(()=>notify('历史暂未写入浏览器；当前标签页仍可回看。',true));
     },250);
+  }
+  /* Other tabs' saved histories expire after a week, and only the newest 20 are kept. That check runs at most
+     once a day and goes by a small index (storage key → last save) instead of reading everything stored. */
+  const INDEX='flowHistoryIndex', SWEPT='flowHistorySweptAt', DAY=86400000;
+  let indexedAt=0;
+  async function indexSelf(at) {
+    if(at-indexedAt<3600000)return; // An hour's precision is plenty for a seven-day limit.
+    const idx=(await chrome.storage.local.get(INDEX))[INDEX];
+    await chrome.storage.local.set({[INDEX]:{...(idx&&typeof idx==='object'?idx:{}),[storageKey]:at}});indexedAt=at;
+  }
+  async function sweep(data) {
+    const now=Date.now(), local=chrome.storage.local;
+    if(now-(Number(data[SWEPT])||0)<DAY)return;
+    const idx=data[INDEX]&&typeof data[INDEX]==='object'?{...data[INDEX]}:{};
+    let keys, read={};
+    if(typeof local.getKeys==='function')keys=await local.getKeys(); // Names only (Chrome 130+): also finds records the index missed.
+    else if(data[INDEX])keys=Object.keys(idx);
+    else{read=await local.get(null);keys=Object.keys(read);} // No index yet (first run after the update), no key listing: one full read, once.
+    keys=keys.filter(k=>k.startsWith('flowHistory:'));
+    const unknown=keys.filter(k=>!(k in idx));
+    if(unknown.length){if(!(unknown[0] in read))read=await local.get(unknown);for(const k of unknown)idx[k]=Number(read[k]?.at)||0;}
+    for(const k of Object.keys(idx))if(!keys.includes(k))delete idx[k];
+    const expired=Object.entries(idx).sort((a,b)=>b[1]-a[1]).filter(([k,at],i)=>k!==storageKey&&(i>=20||now-at>core.TTL)).map(([k])=>k);
+    for(const k of expired)delete idx[k];
+    if(expired.length)await local.remove(expired);
+    await local.set({[INDEX]:idx,[SWEPT]:now});
   }
   function clearHistory(epoch) {
     clearEpoch=Number(epoch)||0; saveGeneration++; clearTimeout(saveTimer);
@@ -308,11 +352,13 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
   function notify(text,error=false) {status=text;statusError=error;render();}
   function render() {
     if(!bar)return;
-    const inf=infiniteMode();
+    const inf=infiniteMode(), plain=endless();
     // 换一批 mode: browse batches. 无限下滑 mode: no batch buttons at all; the feed below is the batches.
-    for(const k of ['back','next','count','sep','refresh'])refs[k].hidden=inf;
-    if(!inf)refs.back.hidden=refs.next.hidden=refs.count.hidden=refs.sep.hidden=!settings.homeHistory; // no lone divider when history is off
-    refs.mode.replaceChildren(...(inf?[el('b','♾ 无限下滑'),document.createTextNode(' · 第 1 批 · 往下滑自动加载')]:[el('b','换一批模式'),document.createTextNode(settings.homeHistory?' · 可回看上一批':'')]));
+    for(const k of ['back','next','count','sep','refresh'])refs[k].hidden=inf||plain;
+    if(!inf&&!plain)refs.back.hidden=refs.next.hidden=refs.count.hidden=refs.sep.hidden=!settings.homeHistory; // no lone divider when history is off
+    refs.mode.replaceChildren(...(inf?[el('b',null,'♾ 无限下滑'),document.createTextNode(' · 第 1 批 · 往下滑自动加载')]
+      :plain?[el('b',null,'海外版首页'),document.createTextNode(' · 这里没有「换一换」，B 站会一直往下加载；屏蔽规则照常生效')]
+      :[el('b',null,'换一批模式'),document.createTextNode(settings.homeHistory?' · 可回看上一批':'')]));
     const n=filtered.length;refs.blocked.hidden=!n;
     if(n){refs.blocked.textContent=`已屏蔽 ${n} 个`;refs.blocked.title=filtered.slice(0,12).map(f=>`「${f.title.slice(0,24)}」— ${f.why}`).join('\n')+(n>12?`\n……共 ${n} 个`:'')+'\n点击管理屏蔽规则';}
     renderChooser();
@@ -338,17 +384,17 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
     if(!grid?.parentElement)return;
     if(!bar) {
       bar=el('btr-toolbar');bar.id='btr-flow-toolbar';bar.dataset.btrFlowOwned='';
-      shadow=bar.attachShadow({mode:'open'});shadow.append(el('style',uiCSS));
-      refs.nav=el('nav',null,'toolbar');refs.nav.setAttribute('aria-label','推荐批次');
-      refs.status=el('span','', 'status');refs.status.setAttribute('role','status');refs.status.setAttribute('aria-live','polite');
+      shadow=bar.attachShadow({mode:'open'});shadow.append(el('style',null,uiCSS));
+      refs.nav=el('nav','toolbar');refs.nav.setAttribute('aria-label','推荐批次');
+      refs.status=el('span','status');refs.status.setAttribute('role','status');refs.status.setAttribute('aria-live','polite');
       refs.back=button('← 上一批',()=>show(index-1),'只回看本地快照，不重新请求推荐');
       refs.next=button('下一批 →',()=>show(index+1),'前进到已保存的下一批');
-      refs.count=el('span','—','count');
+      refs.count=el('span','count','—');
       refs.refresh=button('换一批',refresh,'使用 B 站原生换一换，不刷新整个页面');refs.refresh.className='refresh';
       refs.settings=button('设置',()=>globalThis.__BTR_QUICK__?globalThis.__BTR_QUICK__.open('home'):chrome.runtime.sendMessage({type:'flow-open-options'}).catch(()=>notify('请从扩展图标打开增强设置。',true)),'哔哩节流阀快捷面板');
       refs.mode=button('',()=>openQuick(),'切换首页模式（换一批 / 无限下滑）');refs.mode.className='mode';
       refs.blocked=button('',()=>openQuick(),'');refs.blocked.className='blocked';refs.blocked.hidden=true;
-      refs.sep=el('span',null,'separator');
+      refs.sep=el('span','separator');
       refs.nav.append(refs.status,refs.mode,refs.blocked,refs.back,refs.count,refs.next,refs.sep,refs.refresh,refs.settings);
       shadow.append(refs.nav);
     }
@@ -358,15 +404,15 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
   const openQuick=()=>globalThis.__BTR_QUICK__?globalThis.__BTR_QUICK__.open('home'):chrome.runtime.sendMessage({type:'flow-open-options',hash:'home'}).catch(()=>{});
   /* First visit: ask once which way the homepage should work. Both stay one click away in the quick panel. */
   function renderChooser() {
-    const want=active()&&!settings.homeModeChosen&&!view;
+    const want=active()&&!settings.homeModeChosen&&!view&&!grid?.closest('.recommended-container_overseas'); // Nothing to choose where there is no 换一换.
     if(!want){if(refs.chooser){const c=refs.chooser;refs.chooser=null;ui?ui.fadeOut(c,180):c.remove();}return;}
     if(refs.chooser)return;
-    const box=el('section',null,'chooser');box.setAttribute('aria-label','选择首页模式');
-    box.append(el('h3','想怎么刷首页？'),el('p','两种方式各有各的玩法，选一个就好。以后可以在右下角快捷面板「首页」里随时切换。'));
-    const opts=el('div',null,'opts');
-    const opt=(mode,title,text,bars)=>{const b=button('',()=>choose(mode));b.className='opt';const pic=el('span',null,'pic');
+    const box=el('section','chooser');box.setAttribute('aria-label','选择首页模式');
+    box.append(el('h3',null,'想怎么刷首页？'),el('p',null,'两种方式各有各的玩法，选一个就好。以后可以在右下角快捷面板「首页」里随时切换。'));
+    const opts=el('div','opts');
+    const opt=(mode,title,text,bars)=>{const b=button('',()=>choose(mode));b.className='opt';const pic=el('span','pic');
       bars.forEach((y,i)=>{const r=el('i');r.style.top=`${y}px`;if(mode==='batch'&&i===bars.length-1)r.style.background='rgba(0,174,236,.55)';pic.append(r);});
-      const t=el('span');t.append(el('b',title),el('span',text));b.append(pic,t);return b;};
+      const t=el('span');t.append(el('b',null,title),el('span',null,text));b.append(pic,t);return b;};
     opts.append(opt('batch','换一批','一屏一屏地挑。点「换一批」看新推荐，手滑了用「上一批」翻回去，前几批出现过的视频不再重复。',[8,20,32]),
       opt('infinite','无限下滑','一路往下刷。快到底就自动加载下一批，按「第 N 批」接在下面，往上翻之前的都还在。',[6,16,26,36]));
     const later=button('先用默认的「换一批」',()=>choose('batch'));later.className='later';
@@ -387,15 +433,15 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
       return;
     }
     view=el('section');view.id='btr-flow-history';view.setAttribute('aria-label','已保存的推荐');
-    const head=el('header',null,'history-head');
-    head.append(el('p',`${new Date(snapshots[index].at).toLocaleString()} · 已保存快照（无悬停预览）`),button('返回当前推荐',()=>show(snapshots.length-1)));
-    view.append(head);const cards=el('div',null,'grid');
+    const head=el('header','history-head');
+    head.append(el('p',null,`${new Date(snapshots[index].at).toLocaleString()} · 已保存快照（无悬停预览）`),button('返回当前推荐',()=>show(snapshots.length-1)));
+    view.append(head);const cards=el('div','grid');
     for(const c of snapshots[index].cards) {
-      const a=el('a',null,'card');a.href=c.url;a.target='_blank';a.rel='noopener noreferrer';
-      const cover=el('div',null,'cover');
+      const a=el('a','card');a.href=c.url;a.target='_blank';a.rel='noopener noreferrer';
+      const cover=el('div','cover');
       if(c.image){const img=el('img');img.alt='';img.loading='lazy';img.decoding='async';img.addEventListener('load',()=>img.classList.add('loaded'),{once:true});img.addEventListener('error',()=>img.classList.add('loaded'),{once:true});img.src=c.image;cover.append(img);}
-      if(c.duration)cover.append(el('span',c.duration,'duration'));
-      a.append(cover,el('div',c.title,'title'),el('div',[c.author,c.stats].filter(Boolean).join(' · '),'meta'));cards.append(a);
+      if(c.duration)cover.append(el('span','duration',c.duration));
+      a.append(cover,el('div','title',c.title),el('div','meta',[c.author,c.stats].filter(Boolean).join(' · ')));cards.append(a);
     }
     view.append(cards);shadow.append(view);toggle('data-btr-history-open',true);infinite?.sync();
     // Cross-fade between snapshots: the new grid fades up while the bar stays put.
@@ -426,7 +472,7 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
     const items=collect(), key=core.key(items);
     render();
     if(items.length<2)return;
-    if(infiniteMode()){if(transaction)finishTransaction();return;} // 无限下滑 has its own batches; no 换一批 history.
+    if(infiniteMode()||endless()){if(transaction)finishTransaction();return;} // 无限下滑 has its own batches; no 换一批 history.
     if(candidateKey!==key){candidateKey=key;settleTimer=setTimeout(settle,QUIET_MS);return;}
     if(transaction) {
       if(key===transaction.beforeKey)return;
@@ -461,7 +507,7 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
   // handler on the inner button. Clicking a wrapper never reaches a child's handler, so the click
   // target is the innermost element showing the text: its click bubbles through every ancestor.
   function findRefresh() {
-    const scope=grid?.closest('.recommended-container_floor-aside,.recommended-container');
+    const scope=grid?.closest(FEED);
     if(!scope)return null;
     const walker=document.createTreeWalker(scope,NodeFilter.SHOW_TEXT);
     const seen=new Set();
@@ -532,9 +578,13 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
     gridObserver?.disconnect();resizeObserver?.disconnect();grid?.removeAttribute('data-btr-grid');
     if(transaction){finishTransaction();notify('推荐区域已重建，正在读取当前内容。');}
     grid=next;candidateKey='';
+    if(mountObserver)watchMount();
     if(!grid){bar?.remove();toggle('data-btr-home-ui',false);infinite?.sync();return;}
     grid.setAttribute('data-btr-grid','');ensureBar();tagRefresh();collect();
-    gridObserver=new MutationObserver(scheduleSettle);
+    gridObserver=new MutationObserver(records=>{
+      if(!adFrame&&settings.homeHideAds)adFrame=requestAnimationFrame(markAds);
+      scheduleSettle(records);
+    });
     gridObserver.observe(grid,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['href','src','data-src']});
     resizeObserver=new ResizeObserver(()=>{clearTimeout(paintTimer);paintTimer=setTimeout(columnCount,80);});resizeObserver.observe(grid);
     scheduleSettle();
@@ -577,6 +627,20 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
       text: why === 'swallowed' ? '页面加载时被打乱了，已恢复 B 站原样。刷新一下就好。' : 'B 站这次没有返回推荐（可能是网络或风控）。已恢复 B 站原样，可以刷新重试。',
       actions: [{label: '刷新页面', primary: true, fn: () => location.reload()}]});
   }
+  /* Mount discovery sees child-list changes only; the hot-path observer is limited to the recommendation grid.
+     Until the grid is found the whole body is watched. Once it is, only the recommendation area and the direct
+     children of its ancestors are: enough to notice the grid being rebuilt, moved or removed, without a
+     callback for every unrelated change on the page (or for each batch the infinite feed appends). */
+  function watchMount() {
+    if(!mountObserver)mountObserver=new MutationObserver(records=>{
+      if(records.some(r=>!owns(r.target)&&!grid?.contains(r.target))){clearTimeout(mountTimer);mountTimer=setTimeout(scanMount,180);}
+    });
+    mountObserver.disconnect();
+    const scope=grid?.isConnected?(grid.closest(FEED)||grid.parentElement):null;
+    if(!scope||scope===document.body||!document.body.contains(scope)){mountObserver.observe(document.body,{childList:true,subtree:true});return;}
+    mountObserver.observe(scope,{childList:true,subtree:true});
+    for(let n=scope.parentElement;n&&n!==document.documentElement;n=n.parentElement)mountObserver.observe(n,{childList:true});
+  }
   function stopHome() {
     clearTimeout(settleTimer);clearTimeout(mountTimer);clearTimeout(paintTimer);finishTransaction();
     gridObserver?.disconnect();mountObserver?.disconnect();resizeObserver?.disconnect();
@@ -587,14 +651,7 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
   function syncRoute() {
     applySkin();
     if(!active()||!document.body){stopHome();return;}
-    if(!mountObserver) {
-      // Mount discovery sees child-list changes only; the hot-path observer is limited to the recommendation grid.
-      mountObserver=new MutationObserver(records=>{
-        if(records.some(r=>!owns(r.target)&&!grid?.contains(r.target))) {
-          clearTimeout(mountTimer);mountTimer=setTimeout(scanMount,180);
-        }
-      });mountObserver.observe(document.body,{childList:true,subtree:true});
-    }
+    if(!mountObserver)watchMount();
     scanMount();
   }
   // Display-only telemetry: page messages never grant permissions or change proxy configuration.
@@ -612,12 +669,16 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
     if(m?.type==='flow-clear-history'){clearHistory(Date.now());reply({ok:true});}
     return false;
   });
+  // A long list spans several storage items, so the rules are read again as a whole (the latest read wins).
+  async function reloadFilters() {
+    const token=++filterLoads, raw=await filt.load(chrome.storage.sync);
+    if(token!==filterLoads)return;
+    filterRaw=raw;filters=filt.compile(raw);infinite?.refilter?.();
+    if(active()&&grid?.isConnected){collect();render();}
+  }
   chrome.storage.onChanged.addListener((changes,area)=>{
-    if(area==='sync'&&filt.KEYS.some(k=>changes[k])) {
-      for(const k of filt.KEYS)if(changes[k])filterRaw[k]=changes[k].newValue;
-      filters=filt.compile(filterRaw);infinite?.refilter?.();
-      if(active()&&grid?.isConnected){collect();render();}
-    }
+    if(!booted)return; // Not on the homepage: nothing was loaded, nothing to keep current.
+    if(area==='sync'&&filt.touches(changes))reloadFilters().catch(()=>{});
     if(area==='sync'&&Object.keys(core.defaults).some(k=>changes[k])) {
       const priorHistory=settings.homeHistory;
       settings=core.settings({...settings,...Object.fromEntries(Object.keys(core.defaults).filter(k=>changes[k]).map(k=>[k,changes[k].newValue]))});
@@ -634,20 +695,16 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
     }
   });
   async function start() {
+    let data=null;
     try {
-      const s=await chrome.storage.sync.get({...core.defaults,...filt.defaults});settings=core.settings(s);
-      filterRaw={...filt.defaults,...s};filters=filt.compile(filterRaw);
-      const data=await chrome.storage.local.get([storageKey,'flowHistoryClearedAt']);clearEpoch=Number(data.flowHistoryClearedAt)||0;
+      const s=await chrome.storage.sync.get([...Object.keys(core.defaults),...filt.SYNC_KEYS]);settings=core.settings(s);
+      filterRaw=filt.settings(s);filters=filt.compile(filterRaw);
+      data=await chrome.storage.local.get([storageKey,'flowHistoryClearedAt',INDEX,SWEPT]);clearEpoch=Number(data.flowHistoryClearedAt)||0;
       if((Number(data[storageKey]?.epoch)||0)===clearEpoch)snapshots=core.history(data[storageKey]?.snapshots);
-      index=snapshots.length-1;
+      index=snapshots.length-1;indexedAt=Number(data[INDEX]?.[storageKey])||0;
     } catch(_){status='设置或历史暂时无法读取，使用原生主题。';statusError=true;}
     ready=true;syncRoute();
-    // Bounded maintenance, once per page, never on each UI mutation.
-    chrome.storage.local.get(null).then(all=>{
-      const records=Object.entries(all).filter(([k])=>k.startsWith('flowHistory:')).sort((a,b)=>(b[1]?.at||0)-(a[1]?.at||0));
-      const expired=records.filter(([k,v],i)=>k!==storageKey&&(i>=20||Date.now()-(v?.at||0)>core.TTL)).map(([k])=>k);
-      if(expired.length)return chrome.storage.local.remove(expired);
-    }).catch(()=>{});
+    if(data)sweep(data).catch(()=>{}); // Bounded maintenance: at most once a day, never on each UI mutation.
   }
   function domReady() {
     mountSkin();
@@ -658,15 +715,29 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
     }
     syncRoute();
   }
-  mountSkin();start();
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',domReady,{once:true});else domReady();
-  document.addEventListener('click',nativeClick,true);
-  document.addEventListener('keydown',e=>{
-    if(e.key==='Escape'&&view){show(snapshots.length-1);refs.back?.focus();}
-  });
+  // Homepage work starts the first time this tab is on the homepage; on any other page the script stays idle
+  // apart from the telemetry relay above (no storage reads, no observers, no stylesheet, no page listeners).
+  function boot() {
+    if(booted||!isHome())return;
+    booted=true;
+    mountSkin();start();
+    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',domReady,{once:true});else domReady();
+    document.addEventListener('click',nativeClick,true);
+    document.addEventListener('keydown',e=>{
+      if(e.key==='Escape'&&view){show(snapshots.length-1);refs.back?.focus();}
+    });
+    window.addEventListener('pagehide',()=>{
+      clearTimeout(saveTimer);
+      if(settings.homeHistory&&snapshots.length){const value={at:Date.now(),epoch:clearEpoch,snapshots:core.history(snapshots)};chrome.storage.local.set({[storageKey]:value}).catch(()=>{});}
+    });
+    window.addEventListener('pageshow',e=>{if(e.persisted)syncRoute();});
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change',theme);
+  }
+  boot();
   function routeChanged() {
     if (lastPath === location.pathname) return;
     lastPath = location.pathname;
+    if (!booted) { boot(); return; }
     liveReady = fallback = watchdogArmed = false;
     clearTimeout(watchdog);
     root()?.removeAttribute('data-btr-home-fallback');
@@ -674,10 +745,4 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
   }
   if (window.navigation) navigation.addEventListener('currententrychange', routeChanged);
   else window.addEventListener('popstate', routeChanged);
-  window.addEventListener('pagehide',()=>{
-    clearTimeout(saveTimer);
-    if(settings.homeHistory&&snapshots.length){const value={at:Date.now(),epoch:clearEpoch,snapshots:core.history(snapshots)};chrome.storage.local.set({[storageKey]:value}).catch(()=>{});}
-  });
-  window.addEventListener('pageshow',e=>{if(e.persisted)syncRoute();});
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change',theme);
 })();

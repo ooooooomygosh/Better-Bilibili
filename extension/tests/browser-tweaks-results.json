@@ -1,0 +1,65 @@
+{
+  "environment": "Unpacked MV3 in a fresh headless Chromium profile; routed fixtures shaped like the live bpx player and comment components",
+  "results": [
+    {
+      "test": "自动连播「跟随 B 站」：不取消倒计时，不动播放方式",
+      "passed": true
+    },
+    {
+      "test": "「只连播合集」：推荐视频的倒计时被取消并提示，列表内切集不受影响",
+      "passed": true
+    },
+    {
+      "test": "推荐墙被净化规则隐藏时，藏在里面的「取消连播」照样被点到",
+      "passed": true
+    },
+    {
+      "test": "「播完就停」：用播放器自己的「播完暂停」，分 P / 合集也不再切集，并记下原来的选择",
+      "passed": true
+    },
+    {
+      "test": "切回「跟随 B 站」：播放方式恢复原值，标记清除",
+      "passed": true
+    },
+    {
+      "test": "「播完列表就停」只在有分 P / 合集的页面取消列表末尾的倒计时（含语言前缀路径），普通视频照常连播",
+      "passed": true
+    },
+    {
+      "test": "记忆倍速：手动改的倍速被记住；换视频时播放器重置为 1x 后恢复，重置本身不会覆盖记忆",
+      "passed": true
+    },
+    {
+      "test": "新打开的视频页从记住的倍速开始",
+      "passed": true
+    },
+    {
+      "test": "Shift+> / Shift+< 每次 0.25，停在 0.25–4，带倍速提示；在输入框里打字不受影响",
+      "passed": true
+    },
+    {
+      "test": "学习模式默认倍速：进入即应用、新视频沿用、其间的改动不进记忆；退出回到原来的倍速；快捷键关闭后按键无效",
+      "passed": true
+    },
+    {
+      "test": "默认宽屏 / 网页全屏：播放器就绪后按一次 B 站自己的按钮；手动退出后本页不再强加",
+      "passed": true
+    },
+    {
+      "test": "新净化规则逐项生效、逐项恢复；顶栏入口只按自己的链接匹配，首页频道浮层里的同名链接不受牵连",
+      "passed": true
+    },
+    {
+      "test": "评论属地：找到评论区后不再观察整个页面，只看评论容器和组件自身；现行操作栏结构（#pubdate 直接在 shadow root 下）能显示属地",
+      "passed": true
+    },
+    {
+      "test": "没有评论区的页面（首页）不观察、随路由切换启停；直播间完全不注入",
+      "passed": true
+    },
+    {
+      "test": "全程无未捕获异常",
+      "passed": true
+    }
+  ]
+}

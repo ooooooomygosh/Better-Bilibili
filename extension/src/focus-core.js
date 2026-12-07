@@ -154,7 +154,7 @@
   }
 
   const api = Object.freeze({defaults, settings, usage, tick, evaluate, snooze, videoId, fmt, fmtReset, fmtLeft,
-    WINDOW_MS, WEEK_MS, SNOOZE_SECONDS, COUNT_AFTER});
+    WINDOW_MS, WEEK_MS, SNOOZE_SECONDS, COUNT_AFTER, MAX_TICK, MAX_VIDEOS});
   root.__BTR_FOCUS_CORE__ = api;
   if (typeof module === 'object') module.exports = api;
 })(globalThis);

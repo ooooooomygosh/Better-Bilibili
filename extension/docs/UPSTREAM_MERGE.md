@@ -1,5 +1,16 @@
 # 上游核对与回移记录
 
+## 2.9.0 核对 · 2026-12-07
+
+| 项目 | 固定版本 | 在本扩展的落点 |
+| --- | --- | --- |
+| [Bilibili-thread-ripper](https://github.com/MrTangLuyao/Bilibili-thread-ripper) | `2026.12.1.1` 加 canary 提交 `ec1880d1`（2026-12-06） | 回移「全接管清晰度切换」：在关键帧边界拼接视频轨，跨编码走 `changeType`，音轨和进度不动；新增 `smoothQualitySwitch`。与上游的一处不同：新清晰度的第一个分片下载失败或 20 秒未到时，本扩展退回重开会话，上游是留在旧清晰度。 |
+| [BilibiliSponsorBlock](https://github.com/hanydd/BilibiliSponsorBlock) | 停止维护 | 服务器 bsbsb.top 于 2026-12-04 停止服务，源码仓库已清空。跳过调度、提示和进度条标记沿用已移植的代码；片段来源改为本扩展自己的多来源实现（`sb-core.js`、`sb-sources.js`）。 |
+| 社区片段服务器 | `bsb.prts.cc`、`bsb.wuyuan.dev` | 2026-12-07 实测两者按原接口返回片段并允许跨域。只作为客户端查询，不包含其代码或数据。 |
+| [bilibili-cleaner](https://github.com/festoney8/bilibili-cleaner) | `v4.5.17` | 与 2.8.0 相同。新增的 7 条净化规则对照 B 站线上页面自行编写。 |
+
+播放内核本次的自有改动（按路径拆分注入、硬解选码、重试上限、按预算回收缓冲）不来自上游，回移上游后续版本时需要手工合并。
+
 ## 2.8.0 核对 · 2026-12-03
 
 | 项目 | 固定版本 | 在本扩展的落点 |

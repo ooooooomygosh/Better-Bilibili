@@ -1,6 +1,9 @@
 "use strict";
+importScripts('ai-background.js');
 
 importScripts("focus-core.js", "lock-core.js", "stats-core.js");
+importScripts("filter-core.js");
+importScripts('commands-background.js');
 
 const BADGE_COLOR = "#fb7299";
 
@@ -31,10 +34,12 @@ async function prepareExtension(reason) {
   try {
     const {flowHiddenUps} = await chrome.storage.local.get("flowHiddenUps");
     if (Array.isArray(flowHiddenUps) && flowHiddenUps.length) {
-      const ups = Array.isArray(s.filterUps) ? [...s.filterUps] : [];
+      // The block lists may be split over several sync keys; filter-core reads and writes them whole.
+      const filt = globalThis.__BTR_FILTER_CORE__;
+      const ups = [...(await filt.load(chrome.storage.sync)).filterUps];
       for (const mid of flowHiddenUps) { const e = `uid:${String(mid).replace(/\D/g, "")}`; if (e !== "uid:" && !ups.some(u => u === e || u.startsWith(e + ":"))) ups.push(e); }
-      await chrome.storage.sync.set({filterUps: ups.slice(-300)});
-      await chrome.storage.local.remove("flowHiddenUps");
+      const saved = await filt.save(chrome.storage.sync, {filterUps: ups});
+      if (saved?.ok !== false) await chrome.storage.local.remove("flowHiddenUps");
     }
   } catch (_) {}
   const missing = Object.fromEntries(Object.entries(defaults).filter(([k]) => !(k in s)));
@@ -55,9 +60,9 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   return false;
 });
 
-chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
-  if (changeInfo.status === "loading") setThreadBadge(tabId, false, 0);
-});
+// No tabs.onUpdated listener: Chrome clears a tab's own badge text on every reload and cross-document
+// navigation by itself (checked in Chrome 14x), and without the "tabs" permission that event would wake this
+// worker for every page load in every tab of the browser.
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender.id === chrome.runtime.id && message?.type === 'flow-open-options') {
@@ -113,16 +118,74 @@ function serial(job) {
   return run;
 }
 
-async function readLock() {
-  const {focusLock} = await chrome.storage.local.get("focusLock");
-  return lockCore.normalize(focusLock);
+/* ---------- settings (storage.sync): read once, kept until one of them changes ---------- */
+const SYNC_DEFAULTS = {...focus.defaults, ...stats.defaults, updateCheck: true};
+const SYNC_KEYS = Object.keys(SYNC_DEFAULTS);
+let syncCache = null, syncGen = 0;
+function dropSync() { syncCache = null; syncGen++; }
+async function syncSettings() {
+  if (syncCache) return syncCache;
+  const gen = syncGen, raw = await chrome.storage.sync.get(SYNC_DEFAULTS);
+  if (gen === syncGen) syncCache = raw; // A change that arrived while reading wins; the next call reads again.
+  return raw;
 }
+async function syncSet(changes) {
+  try { await chrome.storage.sync.set(changes); } finally { dropSync(); }
+}
+
+/* ---------- local state: one read per worker life ----------
+ * This worker is the only writer of focusLock, focusUsage, the watch statistics and updateInfo. It reads them once,
+ * works from memory and still writes every change before it answers, so nothing is lost when Chrome stops it.
+ * There is deliberately no storage.local.onChanged listener: other scripts' local writes (首页历史, AI 缓存 …)
+ * must neither wake this worker nor ship their old and new values here. */
+let mem = null;
+const FIXED_KEYS = ['focusLock', 'focusUsage', stats.META_KEY, stats.LEGACY_KEY, 'updateInfo', 'updateCheckAt', 'updateCheckFailed'];
+// A flush just after midnight still belongs partly to yesterday, so two days can be live.
+const liveDays = now => [...new Set([stats.dayKey(now - stats.MAX_TICK * 1000), stats.dayKey(now)])];
+
+/** Call inside serial() only. */
+async function local(now = Date.now()) {
+  if (!mem) {
+    const days = liveDays(now), got = await chrome.storage.local.get([...FIXED_KEYS, ...days.map(stats.storageKey)]);
+    const m = {lock: lockCore.normalize(got.focusLock), usage: got.focusUsage, meta: stats.meta(got[stats.META_KEY]), days: {}, loaded: new Set(days),
+      updateInfo: cleanUpdate(got.updateInfo), updateCheckAt: Number(got.updateCheckAt) || 0, updateFailed: got.updateCheckFailed === true, dirty: new Set(), saveError: false};
+    for (const k of days) if (got[stats.storageKey(k)]) m.days[k] = got[stats.storageKey(k)];
+    if (got[stats.LEGACY_KEY]) await migrateStats(m, got[stats.LEGACY_KEY], now);
+    // After the user installed the new version, the old notice has nothing left to say.
+    if (m.updateInfo && !newerVersion(m.updateInfo.version, manifest().version)) { m.updateInfo = null; chrome.storage.local.remove('updateInfo').catch(() => {}); }
+    mem = m;
+  }
+  const m = mem, need = liveDays(now), missing = need.filter(k => !m.loaded.has(k));
+  if (missing.length) {
+    const got = await chrome.storage.local.get(missing.map(stats.storageKey));
+    for (const k of missing) { m.loaded.add(k); if (got[stats.storageKey(k)]) m.days[k] = got[stats.storageKey(k)]; }
+  }
+  for (const k of [...m.loaded]) if (!need.includes(k) && !m.dirty.has(stats.storageKey(k))) { m.loaded.delete(k); delete m.days[k]; }
+  return m;
+}
+
+/** Write what changed, in one call. A failed write keeps the change in memory (the quota goes on counting) and
+ * is retried with the next one; `saveError` tells the pages. */
+async function persist(m) {
+  if (!m.dirty.size) return;
+  const patch = {};
+  for (const key of m.dirty) {
+    const v = key === 'focusUsage' ? m.usage : key === stats.META_KEY ? m.meta : m.days[key.slice(stats.DAY_PREFIX.length)];
+    if (v !== undefined) patch[key] = v;
+  }
+  try { await chrome.storage.local.set(patch); m.dirty.clear(); m.saveError = false; }
+  catch (e) { if (!m.saveError) console.warn("BiliThrottle: 用量没能写入存储，先记在内存里", e); m.saveError = true; }
+}
+
+async function readLock() { return (await local()).lock; }
 // Lock first, then sync: the guard below compares sync with lock.approved, so the order keeps
 // our own writes from looking like a bypass.
 async function writeLock(lock, syncChanges) {
+  const m = await local();
   if (lock) await chrome.storage.local.set({focusLock: lock});
   else await chrome.storage.local.remove("focusLock");
-  if (syncChanges && Object.keys(syncChanges).length) await chrome.storage.sync.set(syncChanges);
+  m.lock = lock || null;
+  if (syncChanges && Object.keys(syncChanges).length) await syncSet(syncChanges);
 }
 // Apply pending changes whose cool-down has passed. Runs on every tick/check, so no alarms permission is needed.
 async function settleLock(now) {
@@ -135,7 +198,7 @@ async function settleLock(now) {
 }
 // While locked, the approved values are what counts, whatever sync storage says.
 async function effectiveSettings(lock) {
-  const sync = await chrome.storage.sync.get(focus.defaults);
+  const sync = await syncSettings();
   return focus.settings(lock ? {...sync, ...lock.approved} : sync);
 }
 
@@ -143,40 +206,87 @@ async function effectiveSettings(lock) {
 // `played` ({seconds, up}) is real playback for the 观看周报, recorded in the same queue.
 function focusRun(change, id, played) {
   return serial(async () => {
-    const now = Date.now();
-    const lock = await settleLock(now);
-    const s = await effectiveSettings(lock);
-    const {focusUsage} = await chrome.storage.local.get("focusUsage");
-    const inBreak = s.focusEnabled && focus.usage(focusUsage, now).breakUntil > now;
-    const changed = change ? change(focusUsage, now, s) : null;
-    const next = changed || focus.usage(focusUsage, now, s);
-    if (changed) await chrome.storage.local.set({focusUsage: next});
-    const result = focus.evaluate(next, now, s, id);
-    await recordStats(now, played && !inBreak ? played : null, id, s.focusEnabled ? result.block : null).catch(e => console.warn("观看统计写入失败", e));
+    const now = Date.now(), m = await local(now);
+    let lock = m.lock, lockUnsaved = false;
+    // A due change that cannot be saved simply stays pending: stricter, never looser.
+    try { lock = await settleLock(now); } catch (e) { lockUnsaved = true; console.warn("BiliThrottle: 自律锁没能写入存储", e); }
+    const sync = await syncSettings(), s = focus.settings(lock ? {...sync, ...lock.approved} : sync);
+    const inBreak = s.focusEnabled && focus.usage(m.usage, now).breakUntil > now;
+    const changed = change ? change(m.usage, now, s) : null;
+    const next = changed || focus.usage(m.usage, now, s);
+    if (changed) { m.usage = next; m.dirty.add("focusUsage"); }
+    const result = focus.evaluate(next, now, s, id), st = stats.settings(sync);
+    recordStats(m, st, now, played && !inBreak ? played : null, id, s.focusEnabled ? result.block : null);
+    await persist(m);
+    if (played && st.statsEnabled) await tidyStats(m, now);
     return {...result, enabled: s.focusEnabled, strict: s.focusStrict,
-      locked: !!lock, lockHasPassword: lockCore.hasPassword(lock)};
+      locked: !!lock, lockHasPassword: lockCore.hasPassword(lock), saveError: m.saveError || lockUnsaved};
   });
 }
 
-// 观看周报: local per-day totals, written only here (inside the serial queue), whether or not the quota is on.
-async function recordStats(now, played, id, block) {
-  const tag = stats.brakeTag(block);
-  if (!played && !tag) return;
-  const {statsEnabled} = stats.settings(await chrome.storage.sync.get(stats.defaults));
-  if (!statsEnabled) return;
-  const {watchStats} = await chrome.storage.local.get("watchStats");
-  let st = watchStats, dirty = false;
-  if (played) { st = stats.tick(st, now, played.seconds, id, played.up); dirty = true; }
-  if (tag && st?.brake !== tag) { st = stats.brake(st, now, tag); dirty = true; }
-  if (dirty) await chrome.storage.local.set({watchStats: st});
+// 观看周报: local per-day totals, changed only here (inside the serial queue), whether or not the quota is on.
+// The change lands in memory; persist() writes the one or two day keys it touched.
+function recordStats(m, s, now, played, id, block) {
+  const tag = stats.brakeTag(block), braked = !!tag && m.meta.brake !== tag;
+  if (!s.statsEnabled || (!played && !braked)) return;
+  let st = {v: 1, days: m.days, brake: m.meta.brake, noticed: m.meta.noticed};
+  const touched = new Set();
+  if (played) { st = stats.tick(st, now, played.seconds, id, played.up); touched.add(stats.dayKey(now)).add(stats.dayKey(now - played.seconds * 1000)); }
+  if (braked) { st = stats.brake(st, now, tag); touched.add(stats.dayKey(now)); m.meta = {...m.meta, brake: st.brake}; m.dirty.add(stats.META_KEY); }
+  m.days = st.days;
+  for (const k of touched) if (st.days[k]) { m.loaded.add(k); m.dirty.add(stats.storageKey(k)); }
+}
+// Once a day: finished days drop their per-video lists, days older than ten weeks are removed.
+async function tidyStats(m, now) {
+  const today = stats.dayKey(now);
+  if (m.meta.tidy === today || stats.dayKey(now - stats.MAX_TICK * 1000) !== today) return;
+  try {
+    const keys = stats.dayKeys(now).filter(k => k !== today), items = await chrome.storage.local.get(keys.map(stats.storageKey)), patch = {};
+    for (const k of keys) { const d = items[stats.storageKey(k)]; if (d && (d.ids || d.p)) patch[stats.storageKey(k)] = stats.compactDay(d); }
+    const stale = stats.staleKeys(m.meta.tidy, now).map(stats.storageKey);
+    if (stale.length) await chrome.storage.local.remove(stale);
+    const meta = {...m.meta, tidy: today};
+    await chrome.storage.local.set({...patch, [stats.META_KEY]: meta});
+    m.meta = meta;
+  } catch (e) { console.warn("BiliThrottle: 观看统计整理失败，明天再试", e); }
+}
+// 2.9.0: the single `watchStats` blob becomes one key per day. A day that already has its own key keeps whichever
+// copy holds more seconds, so an interrupted run can be repeated without losing anything.
+async function migrateStats(m, legacy, now) {
+  const st = stats.normalize(legacy, now), names = Object.keys(st.days);
+  try {
+    const have = names.length ? await chrome.storage.local.get(names.map(stats.storageKey)) : {}, patch = {};
+    for (const k of names) {
+      const cur = have[stats.storageKey(k)];
+      if (cur && Number(cur.s) >= st.days[k].s) continue;
+      patch[stats.storageKey(k)] = st.days[k];
+      if (m.loaded.has(k)) m.days[k] = st.days[k];
+    }
+    m.meta = {...m.meta, brake: m.meta.brake || st.brake, noticed: [m.meta.noticed, st.noticed].sort().pop()};
+    await chrome.storage.local.set({...patch, [stats.META_KEY]: m.meta});
+    await chrome.storage.local.remove(stats.LEGACY_KEY);
+  } catch (e) { m.saveError = true; console.warn("BiliThrottle: 观看统计迁移失败，下次启动再试", e); }
 }
 async function statsNotice() {
-  const s = stats.settings(await chrome.storage.sync.get(stats.defaults));
+  const now = Date.now(), m = await local(now), s = stats.settings(await syncSettings());
   if (!s.statsEnabled || !s.statsWeeklyNotice) return {show: false};
-  const now = Date.now(), {watchStats} = await chrome.storage.local.get("watchStats");
-  const r = stats.notice(watchStats, now);
-  if (r.next) await chrome.storage.local.set({watchStats: r.next}); // Marked first, so only one tab shows it.
-  return r.show ? {show: true, seconds: r.seconds, total: stats.fmt(r.seconds), week: r.week, range: stats.range(r.week)} : {show: false};
+  const wk = stats.weekKey(now);
+  if (m.meta.noticed === wk) return {show: false}; // The usual case: answered from memory.
+  const last = stats.addDays(wk, -7), names = stats.weekDays(last), items = await chrome.storage.local.get(names.map(stats.storageKey)), days = {};
+  for (const k of names) if (items[stats.storageKey(k)]) days[k] = items[stats.storageKey(k)];
+  const w = stats.week({days}, last);
+  m.meta = {...m.meta, noticed: wk}; m.dirty.add(stats.META_KEY); // Marked first, so only one tab shows it.
+  await persist(m);
+  return w.seconds >= 60 ? {show: true, seconds: w.seconds, total: stats.fmt(w.seconds), week: last, range: stats.range(last)} : {show: false};
+}
+async function statsClear() {
+  const now = Date.now(), m = await local(now);
+  // "清空" means every day ever recorded, also ones a wrong clock put outside the ten weeks: list the keys.
+  const all = chrome.storage.local.getKeys ? await chrome.storage.local.getKeys() : Object.keys(await chrome.storage.local.get(null));
+  await chrome.storage.local.remove([stats.LEGACY_KEY, stats.META_KEY, ...all.filter((k) => k.startsWith(stats.DAY_PREFIX))]);
+  m.meta = stats.meta(null); m.days = {}; m.loaded = new Set(liveDays(now));
+  for (const key of [...m.dirty]) if (key !== "focusUsage") m.dirty.delete(key);
+  return {ok: true};
 }
 
 // Settings requests from the popup, options page, welcome page and quick panel.
@@ -186,7 +296,7 @@ async function focusSet(changes, password) {
   const norm = focus.settings({...focus.defaults, ...changes});
   for (const k of lockCore.KEYS) if (changes && k in changes) clean[k] = norm[k];
   let lock = await settleLock(now);
-  if (!lock) { await chrome.storage.sync.set(clean); return {applied: clean, deferred: {}, lock: lockCore.view(null)}; }
+  if (!lock) { await syncSet(clean); return {applied: clean, deferred: {}, lock: lockCore.view(null)}; }
   let authorized = false;
   if (password) {
     const v = await lockCore.verify(lock, password, now);
@@ -258,13 +368,16 @@ async function lockAction(message) {
 
 // Guard: any write that loosens limits while locked (an old UI, a stale tab, another device's sync,
 // a hand-edited storage call from an extension page) is reverted and queued behind the cool-down.
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== "sync" || !lockCore.KEYS.some((k) => changes[k])) return;
+// Listening on the sync area only: local writes never reach this worker.
+chrome.storage.sync.onChanged.addListener((changes) => {
+  if (!SYNC_KEYS.some((k) => k in changes)) return;
+  dropSync();
+  if (!lockCore.KEYS.some((k) => changes[k])) return;
   serial(async () => {
     const now = Date.now();
     const lock = await settleLock(now);
     if (!lock) return;
-    const sync = focus.settings(await chrome.storage.sync.get(focus.defaults));
+    const sync = focus.settings(await syncSettings());
     const candidate = {};
     for (const k of lockCore.KEYS) if (sync[k] !== lock.approved[k]) candidate[k] = sync[k];
     if (!Object.keys(candidate).length) return;
@@ -273,35 +386,56 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }).catch((e) => console.error("自律锁校验失败", e));
 });
 
+// 活动直播间 keep the player in an iframe: that frame meters and pauses, the top page owns the overlay.
+// Every answer to a frame is passed on to the top frame of the same tab.
+function relayToTop(sender, id, state) {
+  if (!sender.frameId || !Number.isInteger(sender.tab?.id)) return;
+  chrome.tabs.sendMessage(sender.tab.id, {type: "focus-frame", id, state}, {frameId: 0}).catch(() => {});
+}
+
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id || typeof message?.type !== "string") return false;
+  const fail = (error) => reply({error: String(error?.message || error)});
   if (message.type.startsWith("lock-")) {
-    serial(() => lockAction(message)).then(reply, (error) => reply({error: String(error?.message || error)}));
+    serial(() => lockAction(message)).then(reply, fail);
     return true;
   }
   if (message.type === "focus-set") {
     const changes = message.changes && typeof message.changes === "object" ? message.changes : {};
-    serial(() => focusSet(changes, typeof message.password === "string" ? message.password : "")).then(reply, (error) => reply({error: String(error?.message || error)}));
+    serial(() => focusSet(changes, typeof message.password === "string" ? message.password : "")).then(reply, fail);
     return true;
   }
   if (message.type === "stats-notice" || message.type === "stats-clear") {
-    serial(() => message.type === "stats-clear" ? chrome.storage.local.remove("watchStats").then(() => ({ok: true})) : statsNotice())
-      .then(reply, (error) => reply({error: String(error?.message || error)}));
+    serial(() => message.type === "stats-clear" ? statsClear() : statsNotice()).then(reply, fail);
+    return true;
+  }
+  if (message.type === "update-state" || message.type === "update-check") {
+    // update-state answers at once (a due check runs behind it); update-check waits for GitHub.
+    const checked = message.type === "update-check" ? checkUpdate(true) : (checkUpdate(false), Promise.resolve());
+    checked.then(() => serial(async () => updateView(await local()))).then(reply, fail);
     return true;
   }
   if (!message.type.startsWith("focus-")) return false;
   const id = typeof message.id === "string" ? message.id.slice(0, 120) : null;
   let job;
   if (message.type === "focus-tick") {
+    const seconds = Math.max(0, Math.min(focus.MAX_TICK, Math.round(Number(message.seconds) || 0)));
     const up = message.up && typeof message.up === "object" ? {mid: String(message.up.mid ?? "").slice(0, 24), name: String(message.up.name ?? "").slice(0, 60)} : null;
     // The quota only meters while it is on; the weekly report records either way (if statsEnabled).
-    job = focusRun((u, now, s) => s.focusEnabled ? focus.tick(u, now, s, message.seconds, id) : null, id, {seconds: message.seconds, up});
+    job = seconds ? focusRun((u, now, s) => s.focusEnabled ? focus.tick(u, now, s, seconds, id) : null, id, {seconds, up}) : focusRun(null, id);
   }
   else if (message.type === "focus-check") job = focusRun(null, id);
-  else if (message.type === "focus-snooze") job = snooze(message, id);
+  else if (message.type === "focus-snooze") job = snooze(message, id).then((res) => {
+    // Frames that paused themselves must hear that the limit moved.
+    if (!res?.error && Number.isInteger(sender.tab?.id)) chrome.tabs.sendMessage(sender.tab.id, {type: "focus-refresh"}).catch(() => {});
+    return res;
+  });
   else if (message.type === "focus-close-tab" && Number.isInteger(sender.tab?.id)) { chrome.tabs.remove(sender.tab.id).catch(() => {}); return false; }
+  // The top page put its overlay up: tell the player frames of that tab to ask again, so they pause now.
+  else if (message.type === "focus-frames" && Number.isInteger(sender.tab?.id)) { chrome.tabs.sendMessage(sender.tab.id, {type: "focus-refresh"}).catch(() => {}); return false; }
   else return false;
-  job.then(reply, (error) => reply({error: String(error?.message || error)}));
+  job.then((res) => { reply(res); relayToTop(sender, id, res); }, fail);
+  checkUpdate(false); // The worker is awake anyway; this is a timestamp comparison except once a day.
   return true;
 });
 
@@ -320,4 +454,84 @@ async function snooze(message, id) {
   return focusRun((u, now, s) => focus.snooze(u, now, s, message.kind), id);
 }
 
-chrome.runtime.onStartup.addListener(() => { serial(() => settleLock(Date.now())).catch(() => {}); });
+/* ---------- new-version notice for installs from a zip ----------
+ * The stores update their own installs, so a store build (its manifest carries update_url) never asks anyone.
+ * A sideloaded build asks GitHub's public releases API at most once a day: no cookies, no referrer and no
+ * parameters, so nothing about the user or their viewing leaves the browser. `updateCheck` (sync) turns it off. */
+const RELEASE_API = "https://api.github.com/repos/ooooooomygosh/Better-Bilibili/releases/latest";
+const RELEASE_PAGE = "https://github.com/ooooooomygosh/Better-Bilibili/releases";
+const DAY_MS = 86400000, UPDATE_RETRY_MS = 3600000, UPDATE_MANUAL_GAP_MS = 60000;
+function manifest() { try { return chrome.runtime.getManifest() || {}; } catch (_) { return {}; } }
+const sideloaded = () => !manifest().update_url;
+const versionText = (v) => (/\d+(?:\.\d+){1,3}/.exec(String(v ?? "")) || [""])[0];
+function newerVersion(a, b) {
+  const x = versionText(a).split(".").map(Number), y = versionText(b).split(".").map(Number);
+  if (!versionText(a) || !versionText(b)) return false;
+  for (let i = 0; i < 4; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
+function cleanUpdate(raw) {
+  const version = versionText(raw?.version);
+  if (!version) return null;
+  const url = typeof raw.url === "string" && raw.url.startsWith(RELEASE_PAGE + "/") ? raw.url.slice(0, 200) : RELEASE_PAGE + "/latest";
+  return {version, url, notes: typeof raw.notes === "string" ? raw.notes.slice(0, 240) : "", foundAt: Number(raw.foundAt) || 0};
+}
+/** The first lines of a release body as one plain sentence: no markdown, links or HTML. */
+function releaseNotes(body) {
+  return String(body ?? "").replace(/\r/g, "").split("\n")
+    .map((l) => l.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/<[^>]*>/g, "").replace(/^[\s#>*+-]+/, "").replace(/[*_`]/g, "").trim())
+    .filter(Boolean).slice(0, 4).join(" · ").slice(0, 240);
+}
+async function updateView(m) {
+  const s = await syncSettings(), enabled = s.updateCheck !== false, current = versionText(manifest().version);
+  const update = sideloaded() && enabled && m.updateInfo && newerVersion(m.updateInfo.version, current) ? m.updateInfo : null;
+  return {supported: sideloaded(), enabled, current, update, checkedAt: m.updateCheckAt, failed: m.updateFailed};
+}
+let updateLookAt = 0, updateJob = null;
+/** Resolves when the check (if one was due) has finished. A check already on its way is joined, not repeated. */
+function checkUpdate(force) {
+  const now = Date.now();
+  if (updateJob) return updateJob;
+  if (!sideloaded() || typeof fetch !== "function" || (!force && now < updateLookAt)) return Promise.resolve();
+  updateLookAt = now + 10 * 60000;
+  return updateJob = lookForUpdate(force, now).finally(() => { updateJob = null; });
+}
+async function lookForUpdate(force, now) {
+  try {
+    const due = await serial(async () => {
+      const m = await local(now), s = await syncSettings(), age = now - m.updateCheckAt;
+      // A failed check (offline, rate limit) is repeated after an hour instead of a day.
+      if (s.updateCheck === false || (age >= 0 && age < (force ? UPDATE_MANUAL_GAP_MS : m.updateFailed ? UPDATE_RETRY_MS : DAY_MS))) return false;
+      m.updateCheckAt = now; // Claimed before the request goes out, so parallel wake-ups ask once.
+      await chrome.storage.local.set({updateCheckAt: now});
+      return true;
+    });
+    if (!due) return;
+    let found = null, ok = false;
+    try {
+      const r = await fetch(RELEASE_API, {credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer",
+        headers: {Accept: "application/vnd.github+json"}, signal: AbortSignal.timeout(15000)});
+      if (r.ok) {
+        const j = await r.json(); ok = true;
+        if (j && !j.draft && !j.prerelease) found = cleanUpdate({version: j.tag_name, url: j.html_url, notes: releaseNotes(j.body), foundAt: now});
+      }
+    } catch (_) { /* offline or rate-limited */ }
+    await serial(async () => {
+      const m = await local(now);
+      if (!ok) { m.updateFailed = true; await chrome.storage.local.set({updateCheckFailed: true}); return; }
+      if (m.updateFailed) { m.updateFailed = false; await chrome.storage.local.remove("updateCheckFailed"); }
+      const next = found && newerVersion(found.version, manifest().version) ? found : null;
+      if (next && (m.updateInfo?.version !== next.version || m.updateInfo.notes !== next.notes || m.updateInfo.url !== next.url)) {
+        m.updateInfo = next; await chrome.storage.local.set({updateInfo: next});
+      } else if (!next && m.updateInfo) { m.updateInfo = null; await chrome.storage.local.remove("updateInfo"); }
+    });
+  } catch (e) { console.warn("BiliThrottle: 检查新版本失败", e); }
+}
+
+// Browser start and install / update: settle the lock, move old statistics over, look for a new version.
+function wakeUp() {
+  serial(() => settleLock(Date.now())).catch(() => {});
+  checkUpdate(false);
+}
+chrome.runtime.onStartup.addListener(wakeUp);
+chrome.runtime.onInstalled.addListener(wakeUp);

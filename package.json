@@ -1,0 +1,13 @@
+{
+  "name": "bilithrottle-dev",
+  "private": true,
+  "description": "Development tooling only. The shipped extension in extension/ has no package dependencies.",
+  "scripts": {
+    "lint": "eslint extension/src extension/ui",
+    "test": "node --test extension/tests/*.test.cjs"
+  },
+  "devDependencies": {
+    "eslint": "9.39.5",
+    "globals": "17.15.0"
+  }
+}

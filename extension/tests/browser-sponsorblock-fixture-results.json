@@ -4,7 +4,7 @@
   "passed": true
  },
  {
-  "test": "segments fetched from bsbsb.top by hash prefix for BV1Yo3sz6EbG (cid-matched)",
+  "test": "segments fetched from a community server (bsb.prts.cc) by hash prefix only for BV1Yo3sz6EbG (cid-matched)",
   "passed": true
  },
  {
@@ -12,11 +12,11 @@
   "passed": true
  },
  {
-  "test": "auto-skipped sponsor segment; toast \"已跳过「赞助/恰饭」\" uses BiliThrottle tokens (#fb7299, 12px)",
+  "test": "playing into the segment skips it on time without a polling timer (landed at 4.02s); toast \"已跳过「赞助/恰饭」\" names the source and uses BiliThrottle tokens",
   "passed": true
  },
  {
-  "test": "undo returns to segment start and does not re-skip (t=1.5s after 1.5 s)",
+  "test": "undo returns to segment start and does not re-skip (t=2.5s after 1.5 s)",
   "passed": true
  },
  {
@@ -25,6 +25,66 @@
  },
  {
   "test": "switching back on restores markers live",
+  "passed": true
+ },
+ {
+  "test": "same-video parts reuse the lookup and discard stale markers and drafts",
+  "passed": true
+ },
+ {
+  "test": "\";\" twice + a category saves the mark to chrome.storage.local, shows it on the bar at once, and submits nothing",
+  "passed": true
+ },
+ {
+  "test": "your own mark is skipped automatically (\"已跳过「无偿/自我推广」\" · 0:05 – 0:06 · 你的标注)",
+  "passed": true
+ },
+ {
+  "test": "a mark can be edited (typed time) and deleted from the player card; the bar follows",
+  "passed": true
+ },
+ {
+  "test": "with 「同时提交到社区」 on, the saved mark is also posted once to bsb.prts.cc (no cookies) and flagged as submitted",
+  "passed": true
+ },
+ {
+  "test": "chapters titled 片头 / 广告 become segments; the ad chapter is skipped (0:02 – 0:05 · 章节「广告」), the ordinary chapter is left alone",
+  "passed": true
+ },
+ {
+  "test": "danmaku pointing at the same time become a prompt (\"跳到 0:06 · 4 条弹幕指路 · 按 Enter 跳过\"); Enter jumps there",
+  "passed": true
+ },
+ {
+  "test": "the danmaku source can be switched to skip automatically",
+  "passed": true
+ },
+ {
+  "test": "AI source switched on but no API key: the detector is not called",
+  "passed": true
+ },
+ {
+  "test": "with a key, the detector is asked once per video part, its answer prompts (manual by default) and is reused from the cache on the next visit",
+  "passed": true
+ },
+ {
+  "test": "a failing detector is skipped quietly; a video with an ad chapter is never sent to it",
+  "passed": true
+ },
+ {
+  "test": "with no server configured no lookup is sent; chapters keep working",
+  "passed": true
+ },
+ {
+  "test": "adding a server in settings takes effect on the open page (custom server asked, markers appear)",
+  "passed": true
+ },
+ {
+  "test": "an unreachable server gets one request, then rests (no failed request on the following video pages)",
+  "passed": true
+ },
+ {
+  "test": "when Bilibili answers 412 the danmaku source rests for half an hour: one request, no retry through another address",
   "passed": true
  },
  {

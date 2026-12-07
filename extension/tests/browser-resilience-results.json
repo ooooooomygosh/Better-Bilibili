@@ -36,7 +36,7 @@
   "passed": true
  },
  {
-  "test": "frames mode: storyboard prefetched in view, first frame 231 ms after hover (was 450 ms dwell + 2 requests), gone on leave",
+  "test": "frames mode: no request before hover, one storyboard request after a short dwell, first frame 209 ms after hover, gone on leave",
   "passed": true
  }
 ]

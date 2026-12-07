@@ -39,3 +39,36 @@ test('withRetry retries transient errors with backoff and never retries risk',as
  assert.equal(v,'ok');assert.equal(sleeps.length,2);assert(sleeps[1]>=sleeps[0]/2);
  n=0;await assert.rejects(A.withRetry(c,async()=>{n++;const e=new Error('r');e.code=-352;throw e;},()=>{}),e=>e.kind==='risk');assert.equal(n,1);
  n=0;await assert.rejects(A.withRetry(c,async()=>{n++;const e=new Error('t');e.kind='transient';throw e;},()=>{}));assert.equal(n,3);});
+
+/* ---------- 2.9.0: side requests (hover previews) under the same controller ---------- */
+const later=()=>new Promise(r=>setImmediate(r));
+test('gate: side requests share the lanes with the feed and wait for a free one',async()=>{
+ const c=A.create(null,{},T0);let busy=0;const g=A.gate(c,{now:()=>T0,busy:()=>busy});
+ assert.equal(c.plan(3).lanes,2);
+ const done=[],open=[];const job=i=>g.run(()=>new Promise(r=>open.push(()=>r(i)))).then(v=>done.push(v));
+ const a=job(1),b=job(2),d=job(3);await later();
+ assert.equal(g.inflight,2);assert.equal(g.waiting,1);
+ open.shift()();await a;await later();assert.equal(g.inflight,2);assert.equal(g.waiting,0); // the third got the freed lane
+ open.shift()();open.shift()();await Promise.all([b,d]);assert.deepEqual(done.sort(),[1,2,3]);assert.equal(g.inflight,0);
+ // Feed requests in flight occupy lanes too; kick() lets waiting side requests look again.
+ busy=2;let ran=false;const w=g.run(async()=>{ran=true;});await later();assert.equal(ran,false);assert.equal(g.waiting,1);
+ busy=0;g.kick();await w;assert.equal(ran,true);});
+test('gate: nothing is sent while the breaker is open; a risk answer opens it for the feed as well',async()=>{
+ let t=T0;const c=A.create(null,{},T0),seen=[];const g=A.gate(()=>c,{now:()=>t,onRisk:e=>seen.push(e.code)});
+ let calls=0;
+ await assert.rejects(g.run(async()=>{calls++;const e=new Error('412');e.status=412;e.wait=90000;throw e;}),e=>e.kind==='risk');
+ assert.equal(c.state(t),'open');assert.equal(c.remaining(t),90000);assert.equal(seen.length,1);assert.equal(c.plan(3,3,t).allowed,false);
+ await assert.rejects(g.run(async()=>{calls++;}),e=>e.kind==='paused'&&e.why==='open');assert.equal(calls,1);
+ t+=90001;assert.equal(g.blocked(),'');await g.run(async()=>{calls++;});assert.equal(calls,2);});
+test('gate: a transient failure pauses side requests alone, with growing backoff; other failures do not',async()=>{
+ let t=T0;const c=A.create(null,{},T0);const g=A.gate(c,{now:()=>t,random:()=>1});
+ const fail=kind=>g.run(async()=>{const e=new Error(kind);if(kind==='timeout')e.name='AbortError';else e.kind=kind;throw e;});
+ await assert.rejects(fail('timeout'),e=>e.kind==='transient');
+ assert.equal(c.state(t),'closed');assert.equal(c.raw.fails,0); // the feed's breaker and its failure streak are untouched
+ assert.equal(g.blocked(),'backoff');await assert.rejects(g.run(async()=>1),e=>e.kind==='paused'&&e.why==='backoff');
+ t+=A.DEFAULTS.backoffBase;assert.equal(g.blocked(),'');
+ await assert.rejects(fail('timeout'));t+=A.DEFAULTS.backoffBase;assert.equal(g.blocked(),'backoff'); // second in a row: twice as long
+ t+=A.DEFAULTS.backoffBase;assert.equal(g.blocked(),'');
+ assert.equal(await g.run(async()=>'ok'),'ok');
+ await assert.rejects(fail('fatal'),e=>e.kind==='fatal');assert.equal(g.blocked(),''); // "this video has no preview" slows nothing down
+ await assert.rejects(g.run(async()=>{throw 'plain string';}));assert.equal(g.inflight,0);});

@@ -2,6 +2,9 @@
  * Selectors follow what the maintained AdGuard Chinese / Annoyances lists target today (cards with
  * explicit ad markers, cm.bilibili.com click trackers, known ad slots) — never titles or uploader names.
  * Each rule is plain CSS gated by an attribute on <html>, so it applies at the first style pass.
+ * `css` selectors are hidden; `style` holds the few [selector, declarations] pairs that need something else.
+ * The 2.9.0 additions were checked against the live site (2026-12): markup that only exists when logged in
+ * or on a mainland IP was checked against B 站's shipped header / video / player bundles instead.
  */
 (function (root) {
   'use strict';
@@ -11,6 +14,14 @@
   const DYN = /^(?:t\.bilibili\.com\/|www\.bilibili\.com\/opus\/|space\.bilibili\.com\/\d+\/dynamic)/;
   const ANY = /./;
   const AD_LINK = 'a[href*="cm.bilibili.com"]';
+  // The related list beside the player and the wall that covers it after playback; 学习 / 美食 modes hide both.
+  const RELATED = Object.freeze(['.recommend-list-v1', '.recommend-list-pr']);
+  const END_WALL = Object.freeze(['.bpx-player-ending-related']);
+  // Top bar (bili_header.umd.js): each entry is a .v-popover-wrap whose first child is the trigger link, and
+  // its popover lives inside the same wrap, so only the direct child may be matched.
+  const ENTRY = (hrefs, extra = []) => [
+    `.bili-header .left-entry__item:has(> a.left-entry__item-trigger:is(${hrefs}))`,
+    `.bili-header .more-entry__item:has(> a.more-entry__item-trigger:is(${hrefs}))`, ...extra];
 
   const RULES = Object.freeze([
     // 首页 (the native recommendation grid; 广告卡片 itself is homeHideAds in home-core)
@@ -31,6 +42,14 @@
         `.video-page-card-small:has(${AD_LINK})`, '.bili-video-card:has(.bili-video-card__info--ad)']},
     {key: 'cleanVideoLive', group: '视频页', label: '小窗直播推荐', hint: '视频页角落弹出的直播小窗', def: false, page: VIDEO,
       css: ['.pop-live-small-mode', '.video-page-card-small:has(a[href*="live.bilibili.com"])']},
+    {key: 'cleanVideoRelated', group: '视频页', label: '右侧的相关推荐', hint: '整列收起「接下来播放」和推荐视频，分 P 与合集列表照常显示', def: false, page: VIDEO,
+      css: RELATED},
+    {key: 'cleanVideoEndWall', group: '视频页', label: '播完后的推荐墙', hint: '视频播完时铺满播放器的那一墙相关视频，重播和点赞投币还在', def: false, page: VIDEO,
+      css: END_WALL, style: [['.bpx-player-ending-content', 'display:flex!important;align-items:center!important']]},
+    {key: 'cleanVideoPopups', group: '视频页', label: '播放器里的互动弹窗', hint: '看到一半弹出来的三连、关注、投票、评分、预约引导', def: false, page: VIDEO,
+      css: ['.bpx-player-cmd-dm-wrap']},
+    {key: 'cleanVideoCharge', group: '视频页', label: '「充电」按钮', hint: 'UP 主名片和播完面板上的充电入口', def: false, page: VIDEO,
+      css: ['.upinfo-btn-panel .default-btn:is(.old-charge-btn,.new-charge-btn)', '.bpx-player-ending-functions-electric']},
     // 搜索 / 动态
     {key: 'cleanSearchAds', group: '搜索与动态', label: '搜索结果里的广告', hint: '带「广告」标记的搜索结果和品牌推广', def: true, page: SEARCH,
       css: ['.video-list > div:has(.ad-feedback-entry)', '.video-list-item:has(.bili-video-card__info--ad)', '.bili-video-card:has(.bili-video-card__info--ad)',
@@ -44,8 +63,18 @@
       css: ['.login-tip', '.login-panel-popover', '.lt-row > .lt-col > .vip-login-tip', '.bili-mini-login-tip']},
     {key: 'cleanOpenApp', group: '全站', label: '「打开 App」按钮与弹窗', hint: '移动版页面里引导下载客户端的按钮', def: true, page: ANY,
       css: ['bili-open-app', '.open-app-btn', '.fe-ui-open-app-btn', '.openapp-dialog', '.m-video2-awaken-btn', '.mplayer-widescreen-callapp', '.launch-app-btn']},
-    {key: 'cleanDownloadEntry', group: '全站', label: '顶栏「下载客户端」入口', hint: '顶栏右侧的下载 App 按钮', def: false, page: ANY,
-      css: ['.bili-header .download-entry', '.right-entry .download-client-trigger', '.bili-header__bar .download-client-trigger']}
+    // 顶栏
+    {key: 'cleanSearchTrending', group: '顶栏', label: '搜索框的热搜和推荐词', hint: '点开搜索框时的热搜榜，还有框里那行灰色的默认搜索词', def: false, page: ANY,
+      css: ['.bili-header .search-panel .trending'], style: [['.bili-header #nav-searchform .nav-search-input::placeholder', 'color:transparent!important']]},
+    {key: 'cleanHeaderBadges', group: '顶栏', label: '未读红点和数字', hint: '消息、动态等图标右上角的红点与未读数', def: false, page: ANY,
+      css: ['.bili-header .right-entry .trigger-icon-wrap :is(.red-num,.red-point)']},
+    {key: 'cleanHeaderEntries', group: '顶栏', label: '游戏中心、会员购等入口', hint: '顶栏左侧的游戏中心、会员购、漫画、赛事和活动推广位', def: false, page: ANY,
+      css: ENTRY('[href*="game.bilibili.com"],[href*="show.bilibili.com"],[href*="manga.bilibili.com"],[href*="bilibili.com/match/"]',
+        ['.bili-header :is(.left-entry__item,.more-entry__item).game-download-notify-entry-wrap', '.bili-header .left-entry .left-loc-entry'])},
+    {key: 'cleanDownloadEntry', group: '顶栏', label: '「下载客户端」入口', hint: '顶栏左侧的下载 App 按钮', def: false, page: ANY,
+      // Overseas pages render the same entry without a link; it is the only top-bar entry that has none.
+      css: ENTRY('[href*="app.bilibili.com"],:not([href])',
+        ['.bili-header .download-entry', '.right-entry .download-client-trigger', '.bili-header__bar .download-client-trigger'])}
   ]);
 
   const defaults = Object.freeze(Object.fromEntries(RULES.map(r => [r.key, r.def])));
@@ -55,10 +84,12 @@
   /** Rules that apply to a page; `where` is hostname + pathname, e.g. "www.bilibili.com/video/BV…/". */
   const forPage = where => RULES.filter(r => r.page.test(where));
   /** One stylesheet for every rule; inert until its attribute is on <html>. */
-  const css = () => RULES.map(r => r.css.map(sel => `html[${attr(r.key)}] ${sel}`).join(',\n') + '{display:none!important}').join('\n');
+  const gate = (r, sel) => `html[${attr(r.key)}] ${sel}`;
+  const css = () => RULES.flatMap(r => [r.css.map(sel => gate(r, sel)).join(',\n') + '{display:none!important}',
+    ...(r.style || []).map(([sel, decl]) => `${gate(r, sel)}{${decl}}`)]).join('\n');
   const groups = () => [...new Set(RULES.map(r => r.group))].map(g => ({group: g, rules: RULES.filter(r => r.group === g)}));
 
-  const api = Object.freeze({RULES, defaults, KEYS, settings, forPage, css, attr, groups});
+  const api = Object.freeze({RULES, RELATED, END_WALL, defaults, KEYS, settings, forPage, css, attr, groups});
   root.__BTR_CLEAN_CORE__ = api;
   if (typeof module === 'object') module.exports = api;
 })(globalThis);

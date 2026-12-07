@@ -1,0 +1,45 @@
+{
+ "environment": "unpacked extension in Playwright Chromium (headless), B 站 pages served as local fixtures",
+ "results": [
+  {
+   "pass": true,
+   "detail": "update check without any host permission: GitHub refused (HTTP 403, rate limit of this address); update-state says failed:true, nothing is offered, the next try waits an hour; the request carries no cookie, referrer or authorization (headers sent: accept, origin, user-agent)"
+  },
+  {
+   "pass": true,
+   "detail": "updateCheck off: update-state reports enabled:false and offers nothing"
+  },
+  {
+   "pass": true,
+   "detail": "tab badge '7' is gone after the tab navigates, with no tabs.onUpdated listener in the service worker"
+  },
+  {
+   "pass": true,
+   "detail": "live iframe: 15 s of quota used after 21 s of playback inside /blanc/7734200 (reported every 15 s), no overlay yet"
+  },
+  {
+   "pass": true,
+   "detail": "live iframe: at the limit the frame pauses its player, the overlay appears once, in the top page; play in the frame is undone"
+  },
+  {
+   "pass": true,
+   "detail": "live iframe: 再看 5 分钟 in the top page lifts the block in the frame too; playback continues"
+  },
+  {
+   "pass": true,
+   "detail": "video page: the player was in fullscreen when the limit came; fullscreen is left, the video pauses, the overlay is visible"
+  },
+  {
+   "pass": true,
+   "detail": "存到稍后再看: logged out it says 登录后可用 and sends nothing; logged in it posts bvid + csrf once, confirms, and the block stays"
+  },
+  {
+   "pass": true,
+   "detail": "password field: every key (f, m, d, space, ], arrows, Enter) stays in the overlay and the field receives the text; a wrong password is refused, the right one gives 5 more minutes"
+  },
+  {
+   "pass": true,
+   "detail": "extension reloaded while a video page was open: one 扩展已更新，请刷新页面 notice with a 刷新 button, still one 20 s later, no uncaught error from the guard"
+  }
+ ]
+}

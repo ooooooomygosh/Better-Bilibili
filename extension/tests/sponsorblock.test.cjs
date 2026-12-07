@@ -47,7 +47,7 @@ test('manifest: no new permissions, scripts wired', () => {
   const m = JSON.parse(read('manifest.json'));
   assert.deepEqual(m.permissions, ['storage']); assert(!m.host_permissions);
   const e = m.content_scripts.find(x => x.js.includes('src/sponsorblock.js'));
-  assert.deepEqual(e.js, ['src/ui-kit.js', 'src/sb-core.js', 'src/sponsorblock.js']); assert.equal(e.world, 'ISOLATED');
+  assert.deepEqual(e.js, ['src/ui-kit.js', 'src/sb-core.js', 'src/sb-sources.js', 'src/sponsorblock.js']); assert.equal(e.world, 'ISOLATED');
   const q = m.content_scripts.find(x => x.js.includes('src/quick-panel.js')); assert(q.js.indexOf('src/sb-core.js') < q.js.indexOf('src/quick-panel.js'));
 });
 test('popup one-click switch, welcome asks, options lists every category', () => {
@@ -67,28 +67,31 @@ test('license: GPL-3.0 with third-party notices and file headers', () => {
   const n = read('THIRD_PARTY_NOTICES.md'); assert.match(n, /hanydd\/BilibiliSponsorBlock/); assert.match(n, /ajayyy\/SponsorBlock/); assert.match(n, /MIT License/);
   for (const f of ['src/sb-core.js', 'src/sponsorblock.js']) { const h = read(f).slice(0, 1200); assert.match(h, /BilibiliSponsorBlock/); assert.match(h, /SponsorBlock/); assert.match(h, /General Public License v3/); }
 });
-test('server: bare bsbsb.top first, www fallback on network error or GET 5xx, POST never retried on a response', async () => {
-  assert.deepEqual(sb.SERVERS, ['https://bsbsb.top', 'https://www.bsbsb.top']);
+test('servers: the retired bsbsb.top is gone; lookups fail over, a submission is sent once', async () => {
+  assert(!sb.DEFAULT_SERVERS.some(x => /bsbsb\.top/.test(x))); assert.equal(sb.SERVERS, sb.DEFAULT_SERVERS);
+  for (const x of sb.DEFAULT_SERVERS) assert.equal(sb.normalizeServer(x), x, 'built-in servers are https origins');
+  const servers = ['https://a.example', 'https://b.example'];
   const calls = [], ok = {status: 200};
-  const net = async u => { calls.push(u); if (u.startsWith('https://bsbsb.top')) throw new TypeError('Failed to fetch'); return ok; };
-  assert.equal(await sb.request('/api/skipSegments/abcd', {}, {fetchImpl: net}), ok);
-  assert.deepEqual(calls, ['https://bsbsb.top/api/skipSegments/abcd', 'https://www.bsbsb.top/api/skipSegments/abcd']);
-  const opts = []; await sb.request('/x', {}, {fetchImpl: async (u, i) => { opts.push(i); return ok; }}); assert.equal(opts[0].credentials, 'omit');
-  let n = 0; const r5 = await sb.request('/x', {}, {fetchImpl: async () => ({status: ++n === 1 ? 502 : 200})}); assert.equal(r5.status, 200);
-  n = 0; const p = await sb.request('/x', {method: 'POST'}, {fetchImpl: async () => { n++; return {status: 503}; }}); assert.equal(p.status, 503); assert.equal(n, 1);
-  await assert.rejects(sb.request('/x', {}, {fetchImpl: async () => { throw new TypeError('offline'); }}), /offline/);
+  const net = async u => { calls.push(u); if (u.startsWith('https://a.example')) throw new TypeError('Failed to fetch'); return ok; };
+  assert.equal(await sb.request('/api/skipSegments/abcd', {}, {fetchImpl: net, servers}), ok);
+  assert.deepEqual(calls, ['https://a.example/api/skipSegments/abcd', 'https://b.example/api/skipSegments/abcd']);
+  const opts = []; await sb.request('/x', {}, {fetchImpl: async (u, i) => { opts.push(i); return ok; }, servers}); assert.equal(opts[0].credentials, 'omit');
+  let n = 0; const r5 = await sb.request('/x', {}, {fetchImpl: async () => ({status: ++n === 1 ? 502 : 200}), servers}); assert.equal(r5.status, 200);
+  n = 0; const p = await sb.request('/x', {method: 'POST'}, {fetchImpl: async () => { n++; return {status: 503}; }, servers}); assert.equal(p.status, 503); assert.equal(n, 1);
+  await assert.rejects(sb.request('/x', {}, {fetchImpl: async () => { throw new TypeError('offline'); }, servers}), /offline/);
+  n = 0; assert.equal(await sb.request('/x', {}, {fetchImpl: async () => { n++; return ok; }, servers: []}), null); assert.equal(n, 0, 'an empty list sends nothing');
 });
 test('navigation cancels the lookup and a failed submission is sent only once', async () => {
-  const controller = new AbortController();
+  const controller = new AbortController(), servers = ['https://a.example', 'https://b.example'];
   let attempts = 0;
-  await assert.rejects(sb.request('/x', {signal: controller.signal}, {fetchImpl: async (_url, {signal}) => {
+  await assert.rejects(sb.request('/x', {signal: controller.signal}, {servers, fetchImpl: async (_url, {signal}) => {
     attempts++;
     controller.abort();
     signal.throwIfAborted();
   }}), {name:'AbortError'});
   assert.equal(attempts, 1);
   attempts = 0;
-  await assert.rejects(sb.request('/x', {method:'POST'}, {fetchImpl: async () => {
+  await assert.rejects(sb.request('/x', {method:'POST'}, {servers, fetchImpl: async () => {
     attempts++;
     throw new TypeError('connection dropped after submit');
   }}), /connection dropped/);

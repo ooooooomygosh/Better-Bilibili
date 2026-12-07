@@ -113,15 +113,15 @@ with sync_playwright() as p:
  assert page.evaluate("!document.querySelector('#btr-flow-feed .btr-inline,#btr-flow-feed .btr-shot')")
  ok('mute is a visible speaker icon on the clip, remembered globally (next card plays with sound; popup change applies to a playing clip); 关闭 disables preview')
  ok('video mode: hover plays the clip inline (muted, progress bar, mute toggle that does not open the video), stops on leave');ctx.close()
- # 7. 逐帧预览: storyboard prefetched when cards enter the viewport, first frame shows fast on hover
+ # 7. 逐帧预览: nothing is asked for until the pointer rests on a card (2.9: no prefetch per visible card)
  ctx,page,st,errors=open_page(FIXTURE,[],preview='frames')
  page.wait_for_function("document.querySelectorAll('#btr-flow-feed .btr-batch .feed-card').length>=5",timeout=20000)
  link=page.locator('#btr-flow-feed .btr-batch .bili-video-card__image--link').first;link.scroll_into_view_if_needed();time.sleep(1.2)
- assert st['shots']>=1,'storyboard prefetched before hover'
+ assert st['shots']==0,'no storyboard request before the pointer rests on a card'
  t0=time.time();link.hover();page.wait_for_function("!!document.querySelector('#btr-flow-feed .btr-shot.on')",timeout=3000);dt=time.time()-t0
- assert dt<0.6,dt;assert st['play']==0
+ assert dt<1.0,dt;assert st['play']==0 and st['shots']==1,(st['play'],st['shots'])
  page.mouse.move(5,5);page.wait_for_function("!document.querySelector('#btr-flow-feed .btr-shot')",timeout=3000)
- ok(f'frames mode: storyboard prefetched in view, first frame {int(dt*1000)} ms after hover (was 450 ms dwell + 2 requests), gone on leave');ctx.close()
+ ok(f'frames mode: no request before hover, one storyboard request after a short dwell, first frame {int(dt*1000)} ms after hover, gone on leave');ctx.close()
  browser.close()
 json.dump(results,open(ROOT/'tests/browser-resilience-results.json','w'),ensure_ascii=False,indent=1)
 print(len(results),'passed')

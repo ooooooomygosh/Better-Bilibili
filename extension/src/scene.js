@@ -6,9 +6,13 @@
   globalThis.__BTR_SCENE__ = true;
   let cfg = core.settings(), hub = null, badge = null, previous = '';
   const style = document.createElement('style');
+  // The same related-video selectors as the 净化 rules (clean-core shares this isolated world), so a mode and
+  // 「右侧的相关推荐」/「播完后的推荐墙」 hide the same things and neither undoes the other.
+  const clean = globalThis.__BTR_CLEAN_CORE__;
+  const related = [...new Set([...(clean?.RELATED || []), ...(clean?.END_WALL || []), '.recommend-list-v1', '.rec-list', '.video-page-card-small-list', '.bpx-player-ending-related'])].join(',');
   style.textContent = `
     html[data-btr-scene-home] :is(.recommended-container_floor-aside,.recommended-container,.bili-feed4-layout,.bili-feed4 .feed2,.bili-feed4 .channel-layout){display:none!important}
-    html[data-btr-scene-video] :is(.recommend-list-v1,.rec-list,.video-page-card-small-list,.bpx-player-ending-related){display:none!important}
+    html[data-btr-scene-video] :is(${related}){display:none!important}
     html[data-btr-scene-comments] :is(#comment,#commentapp,.comment-container,bili-comments){display:none!important}
   `;
   document.documentElement.append(style);

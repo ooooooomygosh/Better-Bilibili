@@ -3,22 +3,23 @@
   "distribution": "Unofficial Chrome/Edge MV3 fork; not an upstream extension release",
   "input": "BTR-Flow-1.0.0(1).zip",
   "input_sha256": "f211255fce9a3c0f06147da1a401884a90a7293c5e6a34c0336e7a608e0c4ba2",
-  "version": "2.8.0",
-  "previous_version": "2.7.0",
-  "build_date": "2026-12-03",
+  "version": "2.9.0",
+  "previous_version": "2.8.0",
+  "build_date": "2026-12-07",
   "license": "GPL-3.0-or-later; MIT upstream notices preserved",
   "upstream": {
     "repository": "MrTangLuyao/Bilibili-thread-ripper",
     "version": "2026.12.1.1",
     "commit": "8e7e7e6244e24076f4b50d8a699f7e8444010acb",
-    "integration": "Applicable runtime backports; native MV3 storage and fork playback policy retained"
+    "integration": "Applicable runtime backports up to 2026.12.1.1, plus the smooth quality switch from canary ec1880d1; native MV3 storage and fork playback policy retained"
   },
   "sponsorblock_commit": "97899fd40b65edfaf29cb48e734550c5eb04fb54",
   "automatic_updates": false,
   "testing": {
     "sources": "docs/UPSTREAM_MERGE.md",
-    "node_core_passed": 172,
+    "node_core_passed": 328,
     "release_gate": "scripts/browser-tests.py; unpacked MV3, routed fixtures and Chromium media decode"
   },
-  "sponsorblock_version": "0.18.0"
+  "sponsorblock_version": "0.18.0",
+  "sponsorblock_servers": "Original server shut down 2026-12-04; segment sources rebuilt in 2.9.0 (see docs/PRIVACY.zh-CN.md)"
 }

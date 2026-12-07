@@ -1,71 +1,159 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>哔哩节流阀 · 设置</title><script src="../src/ui-kit.js"></script><link rel="stylesheet" href="common.css"></head><body>
-<header class="hero"><div style="max-width:940px;margin:auto"><div class="brand">BILITHROTTLE 2.8.0 · 哔哩节流阀</div><h1>油门帮你踩，刹车也帮你踩</h1><p>油门：保留线程撕裂者的多 CDN / Range 下载内核，按视频调整加载策略。刹车：像 Claude Code 一样的 5 小时窗口与每周观看额度，外加番茄钟休息。顺手把首页收拾干净，换一批也能回看。非官方衍生版，不是线程撕裂者作者发布的扩展。</p></div></header>
-<nav class="toc" id="toc" aria-label="设置分区"><ul><li><a href="#speed">加载加速</a></li><li><a href="#scene">场景与评论</a></li><li><a href="#home">首页</a></li><li><a href="#filter">屏蔽</a></li><li><a href="#clean">净化</a></li><li><a href="#focus">观看额度</a></li><li><a href="#lock">自律锁</a></li><li><a href="#stats">观看统计</a></li><li><a href="#sponsor">空降助手</a></li><li><a href="#quick">快捷面板</a></li><li><a href="#help">检查与回退</a></li></ul></nav>
-<main class="wrap"><form id="settings"><section class="card" id="speed"><div class="row between"><h2>加载与稳定性</h2><span class="pill">不自动降画质</span></div><p class="muted">自动策略只调整下载和缓冲；清晰度、字幕、弹幕与倍速仍由播放器控制。</p>
-<div class="grid mt"><div class="field"><label for="strategy">观看策略</label><select id="strategy"><option value="auto">自动：按时长、码率、倍速和卡顿调整</option><option value="smooth">稳播优先</option><option value="fast">起播优先</option><option value="economy">省流</option></select></div>
-<div class="field"><label for="mode">CDN 路线</label><select id="mode"><option value="auto">自动：保留原始地址，探索大陆 / 海外节点</option><option value="mainland">大陆优先</option><option value="overseas">海外优先</option><option value="custom">自定义（在原版详细设置中配置）</option></select></div>
-<div class="field"><label for="maxAutoThreads">自动并发硬上限</label><select id="maxAutoThreads"><option>4</option><option>8</option><option>16</option><option selected>32</option><option>64</option></select><span class="hint">默认上限 32，可选 64；智能策略仍可能进一步限制，不会为了凑数增加请求。</span></div>
-<div class="field"><label for="memoryBudgetMB">媒体预缓冲预算参考 / MiB</label><select id="memoryBudgetMB"><option>32</option><option selected>64</option><option>96</option><option>128</option></select><span class="hint">按码率估算目标时长，不是浏览器总内存限制；音频、解码器和在途数据另占内存。</span></div>
-<div class="field"><label for="takeover">播放内核</label><select id="takeover"><option value="full">全接管：插件管理媒体缓冲（已回移音轨 / HDR / 互动视频修复）</option><option value="compat">兼容：保留原生内核，只加速 Range</option></select><span class="hint">兼容模式下，缓冲目标和起播门槛由 B 站决定，增强版不强行改写。</span></div>
-<div class="stack"><label class="row"><span class="switch"><input type="checkbox" role="switch" id="enabled"><span></span></span>启用视频加速</label><label class="row"><span class="switch"><input type="checkbox" role="switch" id="autoConcurrency"><span></span></span>自动线程数</label><label class="row"><span class="switch"><input type="checkbox" role="switch" id="smartPolicy"><span></span></span>启用视频分类与状态策略</label><label class="row"><span class="switch"><input type="checkbox" role="switch" id="episodeEnabled"><span></span></span>剧集加速（仅兼容模式，DRM / 试看交回原生）</label><label class="row"><span class="switch"><input type="checkbox" role="switch" id="liveEnabled"><span></span></span>直播与回放加速</label></div></div>
-<div class="notice">快速起播不等于总吞吐更高。若画面掉帧但缓冲很多，瓶颈可能是解码；请在 B 站播放器中调整编码策略，而不是不断增加线程。</div></section>
-<section class="card" id="scene"><h2>场景与评论</h2><section class="scene-controls" aria-label="观看场景"><div class="row between"><b>一键场景</b><div class="pv-seg" role="group" aria-label="选择观看场景"><button type="button" data-scene-mode="normal">日常</button><button type="button" data-scene-mode="study">📚 学习</button><button type="button" data-scene-mode="food">🍜 美食</button></div></div><p class="fine" data-scene-hint></p><p class="fine" data-scene-status role="status"></p></section><p class="muted">学习 / 美食模式用主题搜索入口替换首页推荐，并收起视频相关推荐。退出即可恢复原布局，观看额度、自律锁、屏蔽列表和播放设置保持生效。</p><label class="row"><span class="switch"><input id="sceneStudyComments" type="checkbox" role="switch"><span></span></span>学习模式保留评论</label><label class="row"><span class="switch"><input id="commentLocation" type="checkbox" role="switch"><span></span></span>显示评论 IP 属地</label><p class="fine">只显示 B 站公开提供的省份 / 地区；没有数据时不显示。不查询、推断或保存用户的精确 IP。</p></section><section class="card" id="home"><h2>首页：保留原生，只减干扰</h2><p class="muted">不接管推荐接口，不重排视频，不改原生卡片。历史操作在推荐区上方，不再悬浮遮挡。</p>
-<div class="grid mt"><div class="field"><label for="homeTheme">首页背景</label><select id="homeTheme"><option value="native">原生：沿用 B 站的浅色 / 深色</option><option value="oled">纯黑：原生深色时将首页背景改为 #000000</option></select><span class="hint">不修改图片或视频，不使用反色滤镜。切回原生浅色会退出纯黑。</span></div>
-<div class="stack"><label class="row"><span class="switch"><input type="checkbox" role="switch" id="homeEnabled"><span></span></span>启用首页净化与操作栏</label><label class="row"><span class="switch"><input type="checkbox" role="switch" id="homeHistory"><span></span></span>本地保存推荐批次，允许上一批 / 下一批</label><label class="row"><span class="switch"><input type="checkbox" role="switch" id="homeHideCarousel"><span></span></span>移除大图轮播，释放推荐网格空间</label><label class="row"><span class="switch"><input type="checkbox" role="switch" id="homeHideAds"><span></span></span>隐藏带明确广告标记的推荐卡片</label><label class="row"><span class="switch"><input type="checkbox" role="switch" id="homeHideBanner"><span></span></span>同时收起顶部季节横幅（默认保留）</label></div></div>
-<div class="subcard"><b>首页模式</b><p class="hint">两种刷首页的方式，各自独立，选一个。快捷面板「首页」里也能随时切换。</p>
-<div class="modes mt" role="radiogroup" aria-label="首页模式"><label class="mode-card"><input type="radio" name="homeMode" value="batch"><span><b>🔄 换一批</b>一屏一屏地挑。推荐区上方有「上一批 / 下一批 / 换一批」，换过的每一批都能翻回去；前几批出现过的视频不再重复。</span></label>
-<label class="mode-card"><input type="radio" name="homeMode" value="infinite"><span><b>♾ 无限下滑</b>一路往下刷。快到底时自动多路加载下一批，按「第 N 批」接在下面，右侧显示看到第几批。没有「换一批」按钮。</span></label></div>
-<div class="mode-opts" data-mode="batch"><label class="row"><span class="switch"><input type="checkbox" role="switch" id="filterDedupe"><span></span></span>去掉重复推荐：前几批出现过的视频，换一批后不再显示</label></div>
-<div class="grid mode-opts" data-mode="infinite" style="margin-top:12px"><div class="field"><label for="homeInfiniteSize">每批视频数</label><select id="homeInfiniteSize"><option value="12">12 个 · 1 次请求</option><option value="24">24 个 · 合并 2 次请求</option><option value="36">36 个 · 合并 3 次请求</option></select></div><div class="field"><label for="homeInfiniteThreads">同时请求数（线程）</label><select id="homeInfiniteThreads"><option value="1">1 · 最稳</option><option value="2">2 · 推荐</option><option value="3">3 · 最快，更容易被限流</option></select></div><div class="field"><label for="homePreview">悬停预览</label><select id="homePreview"><option value="video">视频播放 · 和 B 站原生一样静音自动播放</option><option value="frames">逐帧预览 · 左右移动鼠标拖动画面</option><option value="off">关闭</option></select></div><div class="field"><label class="row between" for="homePreviewMuted"><span>悬停播放静音<span class="fine" style="display:block;margin:0">也可以直接点视频右下角的喇叭，会记住</span></span><span class="switch"><input id="homePreviewMuted" type="checkbox" role="switch"><span></span></span></label></div></div></div>
-<div class="subcard"><b>卡片开关</b><div class="stack mt"><label class="row"><span class="switch"><input type="checkbox" role="switch" id="cleanHomeLive"><span></span></span>隐藏直播卡片（推荐区里的直播间和直播楼层）</label><label class="row"><span class="switch"><input type="checkbox" role="switch" id="cleanHomeBackToTop"><span></span></span>隐藏 B 站的回顶部按钮</label><label class="row"><span class="switch"><input type="checkbox" role="switch" id="cleanHomeFloor"><span></span></span>隐藏番剧 / 影视 / 课堂等楼层卡片</label><label class="row"><span class="switch"><input type="checkbox" role="switch" id="cleanHomeCarouselAds"><span></span></span>隐藏轮播图里的广告</label></div></div>
-<p class="fine">不自动请求更多推荐，只展开页面已经加载的有效卡片。分区、搜索、动态、收藏和原生悬停预览保留。历史快照只保留可点击卡片，不模拟原生预览或“不感兴趣”按钮。</p>
-<p class="fine">每个标签页最多 25 批 × 36 张卡片，7 天过期，最多 20 组标签页记录。标题、UP 主、封面和链接仅存本地；不保存 Cookie、媒体下载地址或原始 HTML。升级会把旧版自定义深浅主题迁移为原生主题。</p>
-<div class="actions"><button type="button" id="clearHistory" class="danger">清空本扩展全部推荐历史</button></div></section>
-<section class="card" id="filter"><div class="row between"><h2>屏蔽：不想看的就别出现</h2><span class="pill" id="filterCount">0 条规则</span></div><p class="muted">首页原生推荐和无限下滑都会按这些规则过滤；每次换一批、每加载一批都会重新过滤。规则保存在浏览器同步存储里，换电脑也在。</p>
-<div class="stack mt"><label class="row"><span class="switch"><input type="checkbox" role="switch" id="filterEnabled"><span></span></span>启用屏蔽规则</label></div>
-<div class="lists mt" id="filterLists">
-<div class="list-editor" data-list="filterKeywords"><h3>标题关键词</h3><p class="hint">标题里出现就屏蔽，不分大小写、全角半角。写成 <code>/正则/</code> 可用正则表达式，例如 <code>/第\d+集/</code>。</p><div class="add"><input type="text" maxlength="80" placeholder="例如：原神、开箱、/^【.*切片】/" aria-label="添加关键词"><button type="button" class="primary">添加</button></div><ul class="chiplist" aria-label="已屏蔽的关键词"></ul></div>
-<div class="list-editor" data-list="filterUps"><h3>UP 主</h3><p class="hint">填名字（必须完全一致）或 UID。无限下滑卡片的 ⋮ 菜单里也能一键屏蔽，按 UID 记录，UP 主改名也有效。</p><div class="add"><input type="text" maxlength="80" placeholder="名字或 UID，例如：123456" aria-label="添加 UP 主"><button type="button" class="primary">添加</button></div><ul class="chiplist" aria-label="已屏蔽的 UP 主"></ul></div>
-<div class="list-editor" data-list="filterTags"><h3>视频标签</h3><p class="hint">B 站视频页下方的那些标签，完全一致才屏蔽。推荐接口不带标签，设置了标签规则后才会逐个查询（每次最多 3 个，结果缓存在本机）。</p><div class="add"><input type="text" maxlength="80" placeholder="例如：手游、鬼畜" aria-label="添加标签"><button type="button" class="primary">添加</button></div><ul class="chiplist" aria-label="已屏蔽的标签"></ul></div>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>哔哩节流阀 · 设置</title><script src="../src/ui-kit.js"></script><link rel="stylesheet" href="common.css"></head><body class="options">
+<!-- Layout: a sticky top bar (.toc) with the section nav hanging below it as a sidebar; sections in <main>.
+     Plain fields (switch / select / number / text) are NOT written here: they are declared in FIELDS in
+     options.js and rendered into the [data-group] mounts below. Only custom widgets live in this file.
+     A group or section that ends up with no rows is hidden, so empty mounts are reserved places. -->
+<div class="toc" id="toc">
+<header class="topbar"><h1 class="app"><img src="../icons/icon-48.png" alt="" width="26" height="26"><span>哔哩节流阀</span><small>设置</small></h1>
+<div class="search" role="search"><input type="search" id="search" placeholder="搜索设置" aria-label="搜索设置" autocomplete="off" spellcheck="false"><kbd aria-hidden="true">/</kbd></div><span class="search-count" id="searchCount" role="status" aria-live="polite"></span><button type="button" class="update-pill" id="updatePill" hidden></button></header>
+<nav aria-label="设置分区"><ul><li><a href="#home">首页</a></li><li><a href="#filter">屏蔽</a></li><li><a href="#clean">净化</a></li><li class="gap"><a href="#focus">观看额度</a></li><li><a href="#lock">自律锁</a></li><li><a href="#stats">观看统计</a></li><li class="gap"><a href="#play">播放</a></li><li><a href="#sponsor">空降助手</a></li><li><a href="#ai">AI 助手</a></li><li><a href="#speed">加载加速</a></li><li class="gap"><a href="#quick">外观与快捷键</a></li><li><a href="#help">检查与回退</a></li></ul></nav>
 </div>
-<div class="actions"><button type="button" id="filterExport">导出规则</button><button type="button" id="filterImport">导入规则</button><button type="button" id="filterClear" class="danger">清空全部规则</button></div></section>
-<section class="card" id="clean"><div class="row between"><h2>净化：去掉 B 站各处的广告和烦人元素</h2><span class="pill">按页面单独开关</span></div><p class="muted">参照 AdGuard 中文过滤规则正在维护的 B 站广告位，只按明确的广告标记和广告位隐藏，不按标题或 UP 主判断。页面一开始加载就生效，不会先闪一下。</p>
-<div id="cleanGroups" class="mt"></div>
-<div class="notice">和 AdGuard、uBlock Origin 等去广告扩展同时使用没有问题：两边隐藏的是同一类东西，叠在一起只是重复隐藏。如果某个页面排版乱了，先关掉这里对应的开关，或在去广告扩展里暂时停用 B 站规则，看看是哪一边引起的。</div></section>
-<section class="card" id="focus"><div class="row between"><h2>节流阀：给 B 站装个用量上限</h2><span class="pill">像 Claude Code 一样计量</span></div><p class="muted">两个额度同时生效：<b>5 小时窗口</b>从你开始看的那一秒起算，5 小时后自动重置；<b>每周额度</b>从本周第一次观看起算，7 天后重置。只统计主播放器真正在播放的时间，首页悬停预览不计。</p>
-<div class="usage" id="focusUsage" aria-live="polite"></div>
-<div class="grid mt"><div class="field"><label for="focusWindowMinutes">每 5 小时可看 / 分钟</label><input id="focusWindowMinutes" type="number" min="0" max="300" step="5" inputmode="numeric"><span class="hint">0 表示不限。用完后视频暂停，到点自动恢复。</span></div>
-<div class="field"><label for="focusWeeklyHours">每周可看 / 小时</label><input id="focusWeeklyHours" type="number" min="0" max="168" step="1" inputmode="numeric"><span class="hint">0 表示不限。周额度用完时，5 小时窗口有余量也会暂停。</span></div>
-<div class="field"><label for="focusWindowVideos">每 5 小时可看视频 / 个</label><input id="focusWindowVideos" type="number" min="0" max="500" step="1" inputmode="numeric"><span class="hint">0 表示不限。播放满 10 秒才算一个，分 P 算同一个，正在看的可以看完。</span></div>
-<div class="field"><label for="focusSessionMinutes">番茄钟：连续观看 / 分钟</label><input id="focusSessionMinutes" type="number" min="0" max="240" step="5" inputmode="numeric"><span class="hint">连续看满后强制休息；0 表示关闭。暂停超过一个休息时长会重新计时。</span></div>
-<div class="field"><label for="focusBreakMinutes">番茄钟：休息 / 分钟</label><input id="focusBreakMinutes" type="number" min="1" max="120" step="1" inputmode="numeric"></div>
-<div class="stack"><label class="row"><span class="switch"><input type="checkbox" role="switch" id="focusEnabled"><span></span></span>启用节流阀</label><label class="row"><span class="switch"><input type="checkbox" role="switch" id="focusStrict"><span></span></span>严格模式：不提供“再看 5 分钟 / 再看 1 个 / 跳过休息”</label></div></div>
-<div class="presets"><span class="hint">快速套用：</span><button type="button" data-preset="45,5,0,25,5">自律 · 45 分 / 周 5 时</button><button type="button" data-preset="90,10,0,25,5">适中 · 90 分 / 周 10 时</button><button type="button" data-preset="180,20,0,50,10">放纵 · 3 时 / 周 20 时</button></div>
-<p class="fine">提醒模式下的“再看”次数会显示在用量里。数据只存在本机。修改额度立即生效，不会清零已用量；重置时间由首次观看决定，与 Claude Code / Codex 的用量窗口一致。</p></section>
-<section class="card" id="lock"><div class="row between"><h2>🔒 自律锁</h2><span class="pill" id="lockPill">未开启</span></div>
-<p class="muted">给观看额度上把锁：<b>收紧</b>（降低额度、开严格模式）立即生效；<b>放宽</b>（提高额度、设为不限、关闭额度、缩短冷却期、解除自律锁）要等冷却期结束才生效，或者输入你设的密码。忘记密码时，只能走冷却期，没有其他后门。</p>
-<div id="lockOff" class="lockbox"><div class="grid"><div class="field"><label for="lockCooldown">冷却期</label><select id="lockCooldown"><option value="1">1 小时</option><option value="6">6 小时</option><option value="24" selected>24 小时（推荐）</option><option value="72">3 天</option><option value="168">7 天</option></select><span class="hint">放宽额度的改动，提交后要等这么久才生效。</span></div>
-<div class="field"><label for="lockPassword">密码（可选，至少 4 位）</label><input id="lockPassword" type="password" autocomplete="new-password" placeholder="不设密码 = 只能等冷却期"><input id="lockPassword2" type="password" autocomplete="new-password" placeholder="再输入一次" aria-label="确认密码" aria-describedby="lockPassword2Err"><span class="field-error" id="lockPassword2Err" role="alert" hidden></span><span class="hint">只保存加盐的 PBKDF2 哈希，不保存密码本身。建议让朋友帮你设一个你不知道的密码。</span></div></div>
-<div class="actions" style="margin-top:0"><button type="button" class="primary" id="lockCreate">开启自律锁</button></div></div>
-<div id="lockOn" class="lockbox" hidden><p id="lockSummary" class="muted"></p><ul class="pending" id="lockPending"></ul>
-<div class="grid"><div class="field"><label for="lockAuth">自律锁密码</label><input id="lockAuth" type="password" autocomplete="current-password" placeholder="输入密码，放宽立即生效" aria-describedby="lockAuthErr lockAuthHint"><span class="field-error" id="lockAuthErr" role="alert" hidden></span><span class="hint" id="lockAuthHint">有密码时，下方任何放宽操作都可以立即生效。</span></div>
-<div class="field"><label for="lockCooldownOn">冷却期</label><select id="lockCooldownOn"><option value="1">1 小时</option><option value="6">6 小时</option><option value="24">24 小时</option><option value="72">3 天</option><option value="168">7 天</option></select><span class="hint">延长立即生效；缩短要等当前冷却期（或输入密码）。</span></div></div>
-<div class="actions" style="margin-top:0"><button type="button" class="primary" id="lockApplyNow" hidden>用密码让等待中的改动立即生效</button><button type="button" id="lockChangePw">修改 / 设置密码</button><button type="button" class="danger" id="lockRemove">解除自律锁</button></div>
+<main class="wrap"><form id="settings">
+
+<section class="sec" id="home"><div class="sec-head"><h2>首页</h2></div>
+<p class="sec-desc">保留 B 站原生的推荐和卡片，只减干扰。</p>
+<div class="group" data-group="home.mode" data-title="刷首页的方式">
+<div class="set block" data-kw="首页模式 换一批 无限下滑"><div class="modes" role="radiogroup" aria-label="首页模式">
+<label class="mode-card"><input type="radio" name="homeMode" value="batch"><span><b>换一批</b>一屏一屏挑。推荐区上方有「上一批 / 下一批 / 换一批」，换过的每一批都能翻回去。</span></label>
+<label class="mode-card"><input type="radio" name="homeMode" value="infinite"><span><b>无限下滑</b>一路往下刷。快到底时自动加载下一批接在下面，右侧显示看到第几批。</span></label></div></div>
 </div>
-<p id="lockStatus" class="status" role="status" aria-live="polite"></p><p class="fine honest">诚实说明：自律锁能挡住“随手一关”，但挡不住刻意绕过——卸载或停用扩展、在开发者工具里改扩展存储，都能让它失效。它的作用是给冲动加一道门槛。</p></section>
+<div class="group" data-group="home.look" data-title="外观"></div>
+<div class="group" data-group="home.hide" data-title="隐藏这些内容"></div>
+<details class="adv"><summary>高级</summary><div class="group" data-group="home.adv"><i data-fields></i>
+<div class="set" data-kw="推荐历史 清空 批次"><div class="set-text"><span class="lbl">推荐历史</span><p class="hint">每个标签页最多保存 25 批，7 天过期。只在本机保存标题、UP 主、封面和链接。</p></div><div class="set-ctl"><button type="button" id="clearHistory" class="danger small">清空</button></div></div>
+</div></details>
+</section>
+
+<section class="sec" id="filter"><div class="sec-head"><h2>屏蔽</h2><span class="pill plain" id="filterCount">0 条规则</span></div>
+<p class="sec-desc">不想看的就别出现。换一批和无限下滑每加载一批都会过滤；规则跟着浏览器同步，换电脑也在。</p>
+<div class="group" data-group="filter.main"><i data-fields></i></div>
+<div class="group" data-group="filter.block" data-title="按内容屏蔽">
+<div class="set block list-editor" data-list="filterKeywords"><span class="lbl">标题关键词</span><p class="hint">标题里出现就屏蔽，不分大小写和全角半角。写成 <code>/正则/</code> 可用正则表达式，例如 <code>/第\d+集/</code>。</p><div class="add"><input type="text" maxlength="80" placeholder="例如：开箱、/^【.*切片】/" aria-label="添加关键词"><button type="button">添加</button></div><ul class="chiplist" aria-label="已屏蔽的关键词"></ul></div>
+<div class="set block list-editor" data-list="filterUps"><span class="lbl">UP 主</span><p class="hint">填名字（要完全一致）或 UID。无限下滑卡片的 ⋮ 菜单里也能一键屏蔽，按 UID 记录，改名也有效。</p><div class="add"><input type="text" maxlength="80" placeholder="名字或 UID" aria-label="添加 UP 主"><button type="button">添加</button></div><ul class="chiplist" aria-label="已屏蔽的 UP 主"></ul></div>
+<div class="set block list-editor" data-list="filterTags"><span class="lbl">视频标签</span><p class="hint">视频页下方的标签，完全一致才屏蔽。推荐接口不带标签，设了标签规则后才逐个查询（每次最多 3 个，结果缓存在本机）。</p><div class="add"><input type="text" maxlength="80" placeholder="例如：手游、鬼畜" aria-label="添加标签"><button type="button">添加</button></div><ul class="chiplist" aria-label="已屏蔽的标签"></ul></div>
+</div>
+<div class="group" data-group="filter.cond" data-title="按条件过滤"><i data-fields></i></div>
+<div class="group" data-group="filter.allow" data-title="白名单">
+<div class="set block list-editor" data-list="filterAllowUps"><span class="lbl">不过滤的 UP 主</span><p class="hint">这些 UP 主的视频总会显示，上面的规则和条件都不管。填名字（要完全一致）或 UID。</p><div class="add"><input type="text" maxlength="80" placeholder="名字或 UID" aria-label="添加不过滤的 UP 主"><button type="button">添加</button></div><ul class="chiplist" aria-label="不过滤的 UP 主"></ul></div>
+<div class="set block list-editor" data-list="filterAllowKeywords"><span class="lbl">不过滤的关键词</span><p class="hint">标题里出现这些词的视频总会显示。写法和上面的标题关键词一样，也能用 <code>/正则/</code>。</p><div class="add"><input type="text" maxlength="80" placeholder="例如：公开课、纪录片" aria-label="添加不过滤的关键词"><button type="button">添加</button></div><ul class="chiplist" aria-label="不过滤的关键词"></ul></div>
+</div>
+<div class="group" data-group="filter.backup" data-title="备份与清空">
+<div class="set" data-kw="导出 导入 备份 清空规则"><div class="set-text"><span class="lbl">全部规则</span><p class="hint">导出到剪贴板，列表、条件和白名单都带上；导入会合并到现有规则里。</p></div><div class="set-ctl"><button type="button" id="filterExport" class="small">导出</button><button type="button" id="filterImport" class="small">导入</button><button type="button" id="filterClear" class="danger small">清空</button></div></div>
+</div>
+</section>
+
+<section class="sec" id="clean"><div class="sec-head"><h2>净化</h2></div>
+<p class="sec-desc">去掉 B 站各处的广告和烦人元素。只按明确的广告标记和广告位隐藏，不看标题和 UP 主；页面一开始加载就生效。可以和 AdGuard、uBlock Origin 一起用。</p>
+</section>
+
+<section class="sec" id="focus"><div class="sec-head"><h2>观看额度</h2><span class="pill" data-lock-badge hidden>自律锁保护中</span></div>
+<p class="sec-desc">两个额度同时生效：5 小时窗口从开始看的那一刻起算，每周额度从本周第一次观看起算，到点自动重置。只计主播放器真正在播放的时间。改额度立即生效，不清零已用量。</p>
+<div class="group" data-group="focus.main"><i data-fields></i>
+<div class="set block usage-set" data-kw="用量 已用 重置"><div class="usage" id="focusUsage" aria-live="polite"></div></div>
+<div class="set block" data-kw="预设 快速套用 自律 适中 放纵"><div class="presets"><span class="hint">快速套用</span><button type="button" data-preset="45,5,0,25,5">自律 · 45 分 / 周 5 时</button><button type="button" data-preset="90,10,0,25,5">适中 · 90 分 / 周 10 时</button><button type="button" data-preset="180,20,0,50,10">放纵 · 3 时 / 周 20 时</button></div></div>
+</div>
+<div class="group" data-group="focus.limits" data-title="额度"></div>
+<div class="group" data-group="focus.pomodoro" data-title="番茄钟"></div>
+</section>
+
+<section class="sec" id="lock"><div class="sec-head"><h2>自律锁</h2><span class="pill plain" id="lockPill">未开启</span></div>
+<p class="sec-desc">给观看额度上把锁。<b>收紧</b>（降低额度、开严格模式）立即生效；<b>放宽</b>（提高额度、关闭额度、缩短冷却期、解除自律锁）要等冷却期结束，或者输入密码。它挡得住随手一关，挡不住卸载扩展。</p>
+<div class="group" id="lockOff">
+<div class="set"><div class="set-text"><label class="lbl" for="lockCooldown">冷却期</label><p class="hint">放宽的改动提交后，要等这么久才生效。</p></div><div class="set-ctl"><select id="lockCooldown"><option value="1">1 小时</option><option value="6">6 小时</option><option value="24" selected>24 小时</option><option value="72">3 天</option><option value="168">7 天</option></select></div></div>
+<div class="set"><div class="set-text"><label class="lbl" for="lockPassword">密码（可选）</label><p class="hint">至少 4 位。不设密码就只能等冷却期，忘了密码也一样。只保存加盐哈希。</p><span class="field-error" id="lockPassword2Err" role="alert" hidden></span></div><div class="set-ctl pw-pair"><input id="lockPassword" type="password" autocomplete="new-password" placeholder="密码"><input id="lockPassword2" type="password" autocomplete="new-password" placeholder="再输入一次" aria-label="确认密码" aria-describedby="lockPassword2Err"></div></div>
+<div class="set"><p class="set-text hint">可以让朋友帮你设一个你不知道的密码。</p><div class="set-ctl"><button type="button" class="primary" id="lockCreate">开启自律锁</button></div></div>
+</div>
+<div class="group" id="lockOn" hidden>
+<div class="set block"><p id="lockSummary" class="muted"></p><ul class="pending" id="lockPending"></ul></div>
+<div class="set"><div class="set-text"><label class="lbl" for="lockAuth">自律锁密码</label><p class="hint" id="lockAuthHint">输入后，下面的放宽操作立即生效。</p><span class="field-error" id="lockAuthErr" role="alert" hidden></span></div><div class="set-ctl"><input id="lockAuth" type="password" autocomplete="current-password" placeholder="密码" aria-describedby="lockAuthErr lockAuthHint"></div></div>
+<div class="set"><div class="set-text"><label class="lbl" for="lockCooldownOn">冷却期</label><p class="hint">延长立即生效；缩短要等当前冷却期，或输入密码。</p></div><div class="set-ctl"><select id="lockCooldownOn"><option value="1">1 小时</option><option value="6">6 小时</option><option value="24">24 小时</option><option value="72">3 天</option><option value="168">7 天</option></select></div></div>
+<div class="set block"><div class="actions" style="margin:0"><button type="button" class="primary" id="lockApplyNow" hidden>用密码让等待中的改动立即生效</button><button type="button" id="lockChangePw">修改 / 设置密码</button><button type="button" class="danger" id="lockRemove">解除自律锁</button></div></div>
+</div>
+<p id="lockStatus" class="status" role="status" aria-live="polite"></p>
+</section>
+
+<section class="sec" id="stats"><div class="sec-head"><h2>观看统计</h2><span class="pill plain">只存本机</span></div>
+<p class="sec-desc">记录每天真正播放的时长、看了几个视频、常看的 UP 和几点在看，每周汇成一份周报，还能生成分享图。不开观看额度也照样记录。保留最近 10 周，不上传。</p>
+<div class="group">
+<div class="set"><div class="set-text"><label class="lbl" for="statsEnabled">记录观看统计</label></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="statsEnabled"><span></span></span></div></div>
+<div class="set"><div class="set-text"><label class="lbl" for="statsWeeklyNotice">每周提醒看周报</label><p class="hint">每周第一次打开 B 站时提示一次「上周观看报告出炉了」。</p></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="statsWeeklyNotice"><span></span></span></div></div>
+<div class="set" data-kw="周报 报告 清空统计"><div class="set-text"><span class="lbl">本周报告</span></div><div class="set-ctl"><a class="button-link small" href="report.html" target="_blank">查看</a><button type="button" class="danger small" id="statsClear">清空统计</button></div></div>
+</div>
+</section>
+
+<section class="sec" id="play"><div class="sec-head"><h2>播放</h2></div>
+<p class="sec-desc">视频页上的几个习惯：用什么场景看、播完去哪、用多快的速度。</p>
+<div class="group" id="scene" data-group="play.scene" data-title="观看场景">
+<section class="scene-controls set block" aria-label="观看场景" data-kw="场景 日常 学习 美食"><div class="row"><span class="lbl">当前场景</span><div class="seg" role="group" aria-label="选择观看场景"><button type="button" data-scene-mode="normal">日常</button><button type="button" data-scene-mode="study">学习</button><button type="button" data-scene-mode="food">美食</button></div></div><p class="hint" data-scene-hint></p><p class="hint" data-scene-status role="status"></p></section>
+</div>
+<div class="group" data-group="play.autoplay" data-title="自动连播"></div>
+<div class="group" data-group="play.speed" data-title="倍速"></div>
+<div class="group" data-group="play.comments" data-title="评论"></div>
+<div class="group" data-group="play.more" data-title="其他"></div>
+</section>
+
+<section class="sec" id="sponsor"><div class="sec-head"><h2>空降助手</h2></div>
+<p class="sec-desc">自动跳过恰饭、片头片尾这类片段，进度条上标出位置，跳过后可以撤销。片段有五个来源，不连社区服务器也能用。向社区服务器查询时只发送 BV 号哈希的前 4 位，在本机匹配，不带 Cookie。</p>
+<div class="group" data-group="sponsor.main"></div>
+<div class="group" data-group="sponsor.source" data-title="片段来源"><i data-fields></i></div>
+<div class="group" data-group="sponsor.cats" data-title="分类"><div class="set block flush" id="sbCatsRow"><div class="sb-cats" id="sbCats"></div></div></div>
+<div class="group" data-group="sponsor.marks" data-title="你的标注"><i data-fields></i>
+<div class="set" data-kw="标注 导出 导入 清空 备份 本机"><div class="set-text"><span class="lbl">存在这台电脑上的标注</span><p class="hint" id="sbMarksCount" role="status">还没有标注。</p></div><div class="set-ctl"><button type="button" class="small" id="sbMarksExport">导出</button><button type="button" class="small" id="sbMarksImport">导入</button><button type="button" class="danger small" id="sbMarksClear">清空</button><input type="file" id="sbMarksFile" accept=".json,application/json" hidden></div></div>
+<div class="set block flush" id="sbMarksRow" hidden><ul class="marks" id="sbMarks" aria-label="你的标注"></ul><button type="button" class="quiet small marks-more" id="sbMarksMore" hidden>显示更多</button></div>
+</div>
+<div class="group" data-group="sponsor.server" data-title="社区服务器"><i data-fields></i>
+<div class="set block" data-kw="自定义服务器 地址 镜像 自建"><label class="lbl" for="sbServersText">自定义服务器</label><p class="hint" id="sbServersHint">每行一个 https 地址，最多 6 个，排在内置服务器前面先问。服务器要允许跨域请求。</p><textarea id="sbServersText" rows="3" spellcheck="false" autocomplete="off" placeholder="https://example.com" aria-describedby="sbServersTextErr sbServersHint"></textarea><span class="field-error" id="sbServersTextErr" role="alert" hidden></span></div>
+</div>
+<details class="adv"><summary>高级</summary><div class="group" data-group="sponsor.adv"></div></details>
+<p class="sec-foot">标注片段：在视频页按 <kbd>;</kbd> 标记开始，播放到结尾再按一次，选好分类。标注先存在本机，开了「同时提交到社区」才会上传；首次上传会在本机生成一个匿名 ID，只随提交发送。手动跳过的片段出现时按 <kbd>Enter</kbd> 跳过。分类沿用 <a href="https://github.com/hanydd/BilibiliSponsorBlock" target="_blank" rel="noopener">BilibiliSponsorBlock</a> 项目。</p>
+</section>
+
+<section class="sec" id="ai"><div class="sec-head"><h2>AI 助手</h2></div>
+<p class="sec-desc">接上你自己的大模型，在视频页先判断值不值得看，再给总结和分段大纲，还能围绕字幕提问。用的是你自己的 API Key，内容只发给你选的那一家。</p>
+<div class="group" data-group="ai.main">
+<div class="set" data-kw="模型 API Key 密钥 配置 服务商"><div class="set-text"><span class="lbl">模型与 API Key</span><p class="hint" id="aiStatus" role="status">正在读取…</p></div><div class="set-ctl"><a class="button-link primary" id="aiConfig" href="ai.html">配置模型与 API Key</a></div></div>
+<i data-fields></i>
+</div>
+<div class="group" data-group="ai.data" data-title="用量和缓存">
+<div class="set" data-kw="用量 token 清零"><div class="set-text"><span class="lbl">累计用量</span><p class="hint" id="aiUsage" role="status">还没有用过。</p></div><div class="set-ctl"><button type="button" class="small" id="aiUsageReset">清零</button></div></div>
+<div class="set" data-kw="缓存 清空"><div class="set-text"><span class="lbl">结果缓存</span><p class="hint">同一个视频、同一项、同一个模型只算一次，再打开直接显示。</p></div><div class="set-ctl"><button type="button" class="small" id="aiCacheClear">清空缓存</button></div></div>
+</div>
+<details class="adv"><summary>高级</summary><div class="group" data-group="ai.adv"></div></details>
+</section>
+
+<section class="sec" id="speed"><div class="sec-head"><h2>加载加速</h2></div>
+<p class="sec-desc">多 CDN、分段并发下载，只调整下载和缓冲。清晰度、字幕和弹幕仍由 B 站播放器决定，不会自动降画质。</p>
+<div class="group" data-group="speed.main"></div>
+<details class="adv"><summary>高级</summary><div class="group" data-group="speed.adv"><i data-fields></i>
+<div class="set" data-kw="缓冲 预缓冲 秒 自动"><div class="set-text"><label class="lbl" for="bufferAhead">预缓冲时长</label><p class="hint" id="bufferAheadHint">自动按观看策略和内存预算决定缓冲多少；选了具体秒数就按你选的来。</p></div><div class="set-ctl"><select id="bufferAhead" aria-describedby="bufferAheadHint"><option value="auto">自动</option><option value="30">30 秒</option><option value="45">45 秒</option><option value="90">90 秒</option><option value="180">180 秒</option></select></div></div>
+</div></details>
+<p class="sec-foot">缓冲很多却掉帧，瓶颈多半在解码：去 B 站播放器里换编码（HEVC / AVC），加线程没用。</p>
+</section>
+
+<section class="sec" id="quick"><div class="sec-head"><h2>外观与快捷键</h2></div>
+<div class="group" data-group="quick.look"></div>
+<div class="group" data-group="quick.keys" data-title="快捷键">
+<div class="set" data-kw="快捷键 热键 Alt+T 键盘"><div class="set-text"><span class="lbl">打开 / 关闭快捷面板</span><p class="hint">在浏览器的扩展快捷键页面里改。换成别的键以后，B 站页面上的 Alt+T 不再响应。</p></div><div class="set-ctl"><span id="hotkey" class="row" style="gap:4px"><kbd>Alt</kbd><kbd>T</kbd></span><button type="button" class="small" id="hotkeyEdit">修改</button></div></div>
+</div>
+<p class="sec-foot"><a href="welcome.html" target="_blank">打开使用指南</a></p>
+</section>
+
+<section class="sec" id="help"><div class="sec-head"><h2>检查与回退</h2></div>
+<div class="group" data-group="help.update" data-title="更新" id="updateGroup" hidden>
+<div class="set" id="updateRow" data-kw="更新 新版本 升级" hidden><div class="set-text"><span class="lbl" id="updateTitle"></span><p class="hint" id="updateNotes"></p></div><div class="set-ctl"><a class="button-link primary small" id="updateLink" target="_blank" rel="noopener">去下载</a></div></div>
+<i data-fields></i>
+<div class="set" data-kw="检查更新 立即检查 版本"><div class="set-text"><span class="lbl">当前版本 <span data-version></span></span><p class="hint" id="updateState" role="status"></p></div><div class="set-ctl"><button type="button" class="small" id="updateNow">立即检查</button></div></div>
+</div>
+<div class="group">
+<div class="set"><div class="set-text"><span class="lbl">视频黑屏、清晰度切换异常</span><p class="hint">先到「加载加速 → 高级」把播放内核切到兼容；还不行就关掉视频加速。旧版扩展和同类油猴脚本要停用，两套拦截会打架。</p></div></div>
+<div class="set"><div class="set-text"><span class="lbl">首页布局不对</span><p class="hint">关掉「首页 → 首页净化与操作栏」即恢复 B 站原生首页。</p></div></div>
+<div class="set"><div class="set-text"><span class="lbl">线程统计、自定义 CDN 节点</span><p class="hint">在 B 站视频页打开快捷面板，「油门」里有高级播放设置。</p></div></div>
+<div class="set"><div class="set-text"><span class="lbl">恢复默认设置</span><p class="hint">所有开关和选项回到默认值。推荐历史、用量记录、屏蔽规则、自定义服务器、你的标注和 AI 的模型配置不动。</p></div><div class="set-ctl"><button type="button" id="restore" class="small">恢复默认设置</button></div></div>
+</div>
+<p class="sec-foot">哔哩节流阀 BiliThrottle <span data-version></span> · GPL-3.0-or-later（2.4.0 及以前为 MIT）· 新版本见 <a href="https://github.com/ooooooomygosh/Better-Bilibili/releases" target="_blank" rel="noopener">GitHub Releases</a><br>基于 Bilibili-thread-ripper 的非官方衍生版，保留 Bilibili-thread-ripper、BilibiliSponsorBlock、SponsorBlock 原作者版权声明。与哔哩哔哩官方无关。</p>
+</section>
+
 </form>
-<section class="card" id="stats"><div class="row between"><h2>📊 观看统计 · 周报</h2><span class="pill">只存本机</span></div><p class="muted">记录每天真正播放的时长、看了几个视频、常看的 UP 和几点在看，每周汇成一份<a href="report.html" target="_blank">观看周报</a>，还能生成分享图。观看额度关着也照样记录（只记录，不拦）。数据只存在这台电脑的浏览器里，不会上传，保留最近 10 周。</p>
-<div class="stack mt"><label class="row"><span class="switch"><input type="checkbox" role="switch" id="statsEnabled" form="settings"><span></span></span>记录观看统计</label><label class="row"><span class="switch"><input type="checkbox" role="switch" id="statsWeeklyNotice" form="settings"><span></span></span>每周第一次打开 B 站时，提醒一次「上周观看报告出炉了」</label></div>
-<div class="actions"><a class="button-link" href="report.html" target="_blank">查看本周报告</a><button type="button" class="danger" id="statsClear">清空统计</button></div></section>
-<section class="card" id="sponsor"><div class="row between"><h2>🪂 空降助手：跳过恰饭和片头</h2><span class="pill">整合自 BilibiliSponsorBlock</span></div><p class="muted">片段由 <a href="https://github.com/hanydd/BilibiliSponsorBlock" target="_blank" rel="noopener">BilibiliSponsorBlock</a> 社区标注。查询时只发送 BV 号 SHA-256 哈希的前 4 位，由扩展在本机匹配当前视频的片段。请求省略 Cookie。</p>
-<div class="stack mt"><label class="row"><span class="switch"><input type="checkbox" role="switch" id="sbEnabled" form="settings"><span></span></span>启用空降助手（改动立即生效，无需刷新）</label><label class="row"><span class="switch"><input type="checkbox" role="switch" id="sbShowBar" form="settings"><span></span></span>在进度条上标出片段</label><label class="row"><span class="switch"><input type="checkbox" role="switch" id="sbMute" form="settings"><span></span></span>处理“静音”类片段（播放到时自动静音）</label></div>
-<div class="grid mt"><div class="field"><label for="sbToastSeconds">跳过提示停留 / 秒</label><input id="sbToastSeconds" type="number" min="1" max="30" step="1" inputmode="numeric" form="settings"><span class="hint">提示里有「撤销」，可退回片段开头。</span></div><div class="field"><label for="sbMinDuration">忽略短于 / 秒的片段</label><input id="sbMinDuration" type="number" min="0" max="60" step="1" inputmode="numeric" form="settings"><span class="hint">0 表示不忽略。</span></div></div>
-<div class="grid mt">
-  <div class="field"><label for="sbToastCompact">缩小跳过提示</label><select id="sbToastCompact" form="settings"><option value="never">关闭</option><option value="handled">自动跳过后</option><option value="all">所有提示</option></select></div>
-  <div class="field"><label for="sbToastFade">淡化跳过提示</label><select id="sbToastFade" form="settings"><option value="never">关闭</option><option value="handled">自动跳过后</option><option value="all">所有提示</option></select></div>
-</div>
-<h3 class="mt">分类</h3><div class="sb-cats mt" id="sbCats"></div>
-<p class="fine">提交新片段：在视频页按 <kbd>;</kbd> 标记开始，播放到结尾再按一次 <kbd>;</kbd>，选好分类后提交。首次提交会在本机生成一个匿名 ID（仅存本地、不同步），只随提交发送。手动跳过的片段出现时按 <kbd>Enter</kbd> 跳过。</p></section>
-<section class="card" id="quick"><h2>快捷面板与外观</h2><p class="muted">B 站每个页面右下角的油门按钮，点开就是常用开关；也可以按 Alt+T。</p><div class="stack mt"><label class="row"><span class="switch"><input type="checkbox" role="switch" id="quickFab" form="settings"><span></span></span>显示页面悬浮按钮（关闭后可从扩展图标打开快捷面板）</label></div><div class="field mt"><label for="uiTheme">扩展页面配色</label><select id="uiTheme" form="settings"><option value="bili">跟随 B 站（默认：按你最近在 B 站看到的深 / 浅色）</option><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select><span class="hint">作用于弹窗、设置页和使用指南；B 站页面上的面板始终跟随 B 站当前主题。</span></div><div class="actions"><a class="button-link" href="welcome.html" target="_blank">查看使用指南</a></div></section>
-<section class="card" id="help"><h2>检查与回退</h2><p>出现黑屏、清晰度切换异常时，先切到兼容模式，再尝试关闭加速。需要原版详细统计或自定义 CDN 时，在 B 站页面点击扩展图标 → 原版详细设置。</p><p class="fine">请禁用旧版扩展和同类油猴脚本，避免同时拦截播放器。本分支不会自动更新，新版本见 <a href="https://github.com/ooooooomygosh/Better-Bilibili/releases" target="_blank" rel="noopener">GitHub Releases</a>。安装说明和隐私说明随压缩包提供，测试脚本在 GitHub 仓库里。</p></section>
-<p class="fine">哔哩节流阀 BiliThrottle 2.8.0 · GPL-3.0-or-later（2.4.0 及以前为 MIT）· 保留 Bilibili-thread-ripper、BilibiliSponsorBlock、SponsorBlock 原作者版权声明。本软件非 Bilibili 官方产品。</p><div class="savebar" id="savebar"><span class="dot" aria-hidden="true"></span><p id="saved" class="status" role="status" aria-live="polite">改动会自动保存。</p><button type="button" id="restore" class="small">恢复默认设置</button></div></main><script src="../src/home-core.js"></script><script src="../src/focus-core.js"></script><script src="../src/lock-core.js"></script><script src="../src/filter-core.js"></script><script src="../src/clean-core.js"></script><script src="../src/sb-core.js"></script><script src="../src/stats-core.js"></script><script src="../src/scene-core.js"></script><script src="scene-controls.js"></script><script src="options.js"></script></body></html>
+<div class="no-hit" id="noHit" hidden><b></b><button type="button" id="searchClear" class="small">清除搜索</button></div>
+<div class="savebar" id="savebar"><span class="dot" aria-hidden="true"></span><p id="saved" class="status" role="status" aria-live="polite">改动会自动保存。</p></div></main>
+<script src="../src/home-core.js"></script><script src="../src/focus-core.js"></script><script src="../src/lock-core.js"></script><script src="../src/filter-core.js"></script><script src="../src/clean-core.js"></script><script src="../src/sb-core.js"></script><script src="../src/stats-core.js"></script><script src="../src/scene-core.js"></script><script src="../src/player-tweaks-core.js"></script><script src="scene-controls.js"></script><script src="options.js"></script></body></html>
