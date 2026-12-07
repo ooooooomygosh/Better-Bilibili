@@ -68,12 +68,12 @@ function boot({sync = {}, local = {}, granted = true, respond, tabReply} = {}) {
   };
   const log = (...a) => logs.push(a.map(x => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '));
   const fetch = async (url, init = {}) => {
-    calls.push({url, headers: init.headers || {}, body: init.body ? JSON.parse(init.body) : null, signal: init.signal, credentials: init.credentials, referrerPolicy: init.referrerPolicy});
+    calls.push({url, headers: init.headers || {}, body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body || null, signal: init.signal, credentials: init.credentials, referrerPolicy: init.referrerPolicy});
     if (init.signal?.aborted) throw Object.assign(new Error('aborted'), {name: 'AbortError'});
     return respond(url, init, calls.length);
   };
   const self = {chrome, fetch, location: {origin: ORIGIN}, console: {log, warn: log, error: log, info: log, debug: log},
-    setTimeout, clearTimeout, setInterval, clearInterval, AbortController, AbortSignal, TextDecoder, TextEncoder, URL, Promise, Date, JSON, Math, Map,
+    setTimeout, clearTimeout, setInterval, clearInterval, AbortController, AbortSignal, TextDecoder, TextEncoder, URL, Promise, Date, JSON, Math, Map, FormData, Blob, atob, btoa,
     importScripts: (...names) => { for (const n of names) vm.runInContext(fs.readFileSync(path.join(SRC, n), 'utf8'), ctx, {filename: n}); }};
   self.self = self; self.globalThis = self;
   const ctx = vm.createContext(self);
@@ -126,7 +126,7 @@ test('status reflects a fresh install: off, not configured, nothing granted', as
   const w = boot({granted: false, respond: () => { throw new Error('no request expected'); }});
   const st = await w.send({type: 'ai-status'});
   assert.equal(st.enabled, false); assert.equal(st.configured, false); assert.equal(st.granted, false);
-  assert.deepEqual(st.settings, {aiEnabled: false, aiButton: true, aiAutoRun: false, aiDefaultTab: 'verdict', aiBudget: 24000});
+  assert.deepEqual(st.settings, {aiEnabled: false, aiButton: true, aiAutoRun: false, aiDefaultTab: 'brief', aiBudget: 24000, aiOneClick: true, aiThinking: 'off', aiDetail: 'normal', aiAsrAuto: true, aiFeed: true});
   assert.equal(w.calls.length, 0);
 });
 
@@ -292,7 +292,8 @@ test('a video longer than the budget is read in pieces, then summarised from the
   assert.equal(done.usage.requests, maps + 1);
   assert.equal(done.usage.input, 1000 * (maps + 1));
   const stages = p.out.filter(m => m.type === 'stage').map(m => m.text);
-  assert.equal(stages[0], `视频很长，正在读第 1/${maps} 段…`);
+  assert.equal(stages[0], `视频很长，分 ${maps} 段同时读…`);
+  assert.ok(stages.includes(`视频很长，已读完 ${maps}/${maps} 段…`));
   assert.equal(stages.at(-1), '正在汇总…');
   for (const c of w.calls.slice(0, maps)) assert.ok(JSON.stringify(c.body).length < 2000 * 6, 'each piece respects the budget');
   const final = w.calls.at(-1).body.messages.at(-1).content;
@@ -407,4 +408,67 @@ test('ai-open-panel is relayed to the video tab', async () => {
   const none = boot({...on(), respond: () => sse([])});
   const r = await none.send({type: 'ai-open-panel'});
   assert.equal(r.ok, false); assert.equal(r.code, 'no-tab');
+});
+
+/* ---------- 2.10: theme feed and speech recognition ---------- */
+const json = (v, status = 200) => new Response(JSON.stringify(v), {status, headers: {'content-type': 'application/json'}});
+const chat = text => json({choices: [{message: {content: text}, finish_reason: 'stop'}], usage: {prompt_tokens: 50, completion_tokens: 10}});
+
+test('theme feed: a plan and the picks come back from one quick request each, without thinking', async () => {
+  const replies = ['{"label":"下饭","intent":"吃饭时看的轻松视频","keywords":["下饭视频","吐槽"],"order":"click","days":90,"duration":2,"avoid":[]}',
+    '{"picks":[{"i":1,"score":9,"why":"轻松吐槽"},{"i":0,"score":4,"why":"一般"}]}'];
+  const w = boot({...on(), respond: (url, init, n) => chat(replies[n - 1])});
+  const page = {id: ID, tab: {id: 7}, origin: 'https://www.bilibili.com', url: 'https://www.bilibili.com/'};
+  const plan = await w.send({type: 'ai-feed-plan', query: '想看下饭视频'}, page);
+  assert.equal(plan.ok, true); assert.deepEqual(plan.plan.keywords, ['下饭视频', '吐槽']); assert.equal(plan.plan.duration, 2);
+  assert.deepEqual(w.calls[0].body.thinking, {type: 'disabled'});
+  assert.ok(w.calls[0].body.messages.at(-1).content.includes('想看下饭视频'));
+  const rank = await w.send({type: 'ai-feed-rank', query: '想看下饭视频', plan: plan.plan, cards: [{title: 'a'}, {title: 'b'}]}, page);
+  assert.deepEqual(rank.picks.map(([i]) => i), [1, 0]);
+  assert.equal(rank.picks[0][1].why, '轻松吐槽');
+  assert.equal((await w.send({type: 'ai-feed-plan', query: '  '}, page)).ok, false);
+  assert.equal((await w.send({type: 'ai-feed-rank', query: 'x', cards: []}, page)).ok, false);
+});
+
+test('speech recognition: status, a slice sent as multipart with its own key, timed lines back, local cache', async () => {
+  const asr = {provider: 'groq', model: 'whisper-large-v3-turbo', apiKey: 'gsk-asr-key-0123456789'};
+  const w = boot({sync: {aiEnabled: true}, local: {aiConfig: {...CONFIG}, aiAsrConfig: asr},
+    respond: () => json({text: '你好 世界', segments: [{start: 0.5, end: 2, text: '你好'}, {start: 2, end: 3.5, text: '世界'}]})});
+  const page = {id: ID, tab: {id: 7}, origin: 'https://www.bilibili.com', url: 'https://www.bilibili.com/video/BV1SVkHzwEPF/'};
+  const st = await w.send({type: 'ai-asr-status'}, page);
+  assert.deepEqual({configured: st.configured, granted: st.granted, provider: st.provider, host: st.host, chunk: st.chunk}, {configured: true, granted: true, provider: 'groq', host: 'api.groq.com', chunk: 600});
+  assert.ok(!JSON.stringify(st).includes('gsk-asr'), 'status never carries the key');
+  const r = await w.send({type: 'ai-asr-chunk', b64: Buffer.from('fake m4a bytes').toString('base64'), mime: 'audio/mp4', offset: 600, duration: 600, title: '标题'}, page);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.lines, [[600.5, 602, '你好'], [602, 603.5, '世界']]);
+  const call = w.calls[0];
+  assert.equal(call.url, 'https://api.groq.com/openai/v1/audio/transcriptions');
+  assert.equal(call.headers.authorization, 'Bearer gsk-asr-key-0123456789');
+  assert.ok(!JSON.stringify(call.headers).includes(KEY), 'the chat key does not go to another service');
+  assert.ok(call.body instanceof FormData);
+  assert.equal(call.body.get('model'), 'whisper-large-v3-turbo');
+  assert.equal(call.body.get('response_format'), 'verbose_json');
+  assert.ok(call.body.get('file').size > 0);
+  // Cached on this computer by video and part.
+  assert.equal((await w.send({type: 'ai-asr-get', bvid: 'BV1SVkHzwEPF', cid: '44151537840'}, page)).ok, false);
+  assert.equal((await w.send({type: 'ai-asr-put', bvid: 'BV1SVkHzwEPF', cid: '44151537840', lines: r.lines, model: 'whisper-large-v3-turbo'}, page)).ok, true);
+  const hit = await w.send({type: 'ai-asr-get', bvid: 'BV1SVkHzwEPF', cid: '44151537840'}, page);
+  assert.equal(hit.ok, true); assert.equal(hit.lines.length, 2);
+  // The settings page's test button may not be called from a web page.
+  assert.equal(await w.send({type: 'ai-asr-test', config: asr}, page), undefined);
+});
+
+test('speech recognition: not set up, not granted, and a service that rejects the format', async () => {
+  const page = {id: ID, tab: {id: 7}, origin: 'https://www.bilibili.com', url: 'https://www.bilibili.com/video/BV1SVkHzwEPF/'};
+  const none = boot({...on(), respond: () => { throw new Error('no request expected'); }});
+  const st = await none.send({type: 'ai-asr-status'}, page);
+  assert.equal(st.configured, false);
+  const r = await none.send({type: 'ai-asr-chunk', b64: 'AAAA', mime: 'audio/mp4', offset: 0, duration: 10}, page);
+  assert.equal(r.ok, false); assert.equal(r.code, 'no-asr');
+  const asr = {provider: 'custom', baseUrl: 'https://asr.example.test/v1', model: 'whisper'};
+  const denied = boot({...on(), local: {aiConfig: {...CONFIG}, aiAsrConfig: asr}, granted: false, respond: () => { throw new Error('no request expected'); }});
+  assert.equal((await denied.send({type: 'ai-asr-chunk', b64: 'AAAA', mime: 'audio/mp4', offset: 0, duration: 10}, page)).code, 'no-permission');
+  const picky = boot({...on(), local: {aiConfig: {...CONFIG}, aiAsrConfig: asr}, respond: () => json({error: {message: 'Invalid file format. Supported formats: wav, mp3'}}, 400)});
+  const f = await picky.send({type: 'ai-asr-chunk', b64: 'AAAA', mime: 'audio/mp4', offset: 0, duration: 10}, page);
+  assert.equal(f.ok, false); assert.equal(f.code, 'format');
 });

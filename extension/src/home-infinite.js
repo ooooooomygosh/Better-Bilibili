@@ -129,6 +129,9 @@
 :is(#btr-flow-feed,[data-btr-fill]) .btr-skel .bili-video-card__skeleton--light{height:14px;width:40%;margin:8px 0 0;border-radius:4px;background:var(--graph_bg_thin,rgba(128,128,128,.08))}
 :is(#btr-flow-feed,[data-btr-fill]) .btr-skel{animation:btr-skel 1.4s ease-in-out infinite}
 @keyframes btr-skel{0%,100%{opacity:1}50%{opacity:.55}}
+#btr-flow-feed .btr-why{position:absolute;left:8px;top:8px;z-index:2;max-width:calc(100% - 52px);padding:2px 9px;border-radius:999px;background:rgba(24,25,28,.62);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:#fff;font-size:12px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+#btr-flow-feed .btr-why::before{content:"✦ ";color:#ff9cbb}
+#btr-flow-feed .bili-video-card:hover .btr-why{opacity:0;transition:opacity .15s ease}
 :is(#btr-flow-feed,[data-btr-fill]) .btr-flash{position:absolute;left:50%;top:50%;z-index:5;transform:translate(-50%,-50%);padding:6px 12px;border-radius:999px;background:rgba(24,25,28,.86);color:#fff;font-size:12px;white-space:nowrap;pointer-events:none}
 @media(prefers-reduced-motion:reduce){#btr-flow-feed *{animation:none!important;transition:none!important}#btr-flow-feed .bili-video-card__cover img{opacity:1}}
 
@@ -196,6 +199,9 @@
     const offs = []; // Page-level listeners, added when the feed mounts and removed when it stops.
     const listen = (target, type, fn, opts) => { target.addEventListener(type, fn, opts); offs.push(() => target.removeEventListener(type, fn, opts)); };
     let batches = 0, idx = 1, loading = false, paused = false, fails = 0, timer = 0, keys = null, buffer = [], blockedSince = 0;
+    // A theme feed (ai-feed.js) replaces B 站's recommendations: {label, next(n) → {cards, done, error}, more(), exit(), stage()}.
+    let source = null;
+    const base = () => (source ? 0 : 1); // The native grid is batch 1, except under a theme feed, which hides it.
     // Batches are a whole number of grid rows: 24 in a 5-column grid becomes 25, leftovers wait for the next batch.
     const cols = () => { const n = Number(host.columns()?.count); return n >= 1 && n <= 10 ? Math.floor(n) : 5; };
     const target = size => { const c = cols(); return Math.max(c, Math.round(size / c) * c); };
@@ -296,10 +302,12 @@
       return items.filter((n, i) => Math.abs(tops[i] - last) < 6);
     }
     function holes() {
+      if (source) return 0;
       const g = box && host.enabled() && !host.hidden() ? nativeGrid() : null, row = g && lastRow(g);
       return row ? Math.max(0, cols() - row.length) : 0;
     }
     function fillNative() {
+      if (source) return;
       const g = box && host.enabled() && !host.hidden() ? nativeGrid() : null;
       if (!g) return;
       const row = lastRow(g); if (!row) return;
@@ -322,6 +330,7 @@
       clearTimeout(timer);
       if (loading || paused || !box?.isConnected || !host.enabled() || !isNear()) return;
       await loadState();
+      if (source) { sourceRound(); return; }
       const s = host.settings(), size = target(s.homeInfiniteSize);
       const need = Math.max(1, Math.ceil(Math.max(0, size + holes() - buffer.length) / PAGE));
       const plan = ctl.plan(s.homeInfiniteThreads, Math.max(need, s.homeInfiniteThreads));
@@ -363,6 +372,45 @@
       timer = setTimeout(round, added || !fresh ? ctl.plan().gap || 700 : 120);
     }
 
+    /** A round of the theme feed: the source searches and ranks; batches, recycling and the rules work as usual. */
+    async function sourceRound() {
+      const src = source, want = target(host.settings().homeInfiniteSize);
+      loading = true; status('loading'); side?.classList.add('loading'); skeleton(true);
+      let r;
+      try { r = (await src.next(want)) || {}; } catch (e) { r = {error: e}; }
+      loading = false; side?.classList.remove('loading');
+      if (src !== source || !box?.isConnected || !host.enabled()) { skeleton(false); return; }
+      const got = (Array.isArray(r.cards) ? r.cards : []).filter(c => c?.bvid && !seen.has(c.bvid) && !dislikes.has(c.bvid));
+      for (const c of got) seen.add(c.bvid);
+      if (got.length && needsFacts()) {
+        await enrich(got);
+        if (src !== source || !box?.isConnected) { skeleton(false); return; }
+      }
+      for (const c of got) { if (hidden(c)) blockedSince++; else buffer.push(c); }
+      let added = 0;
+      while (buffer.length >= want) { append(buffer.splice(0, want)); added++; }
+      // A theme feed shows what it has as soon as it fills whole rows, rather than waiting for a full batch.
+      const c = cols();
+      if (!added && buffer.length >= c) { append(buffer.splice(0, Math.floor(buffer.length / c) * c)); added++; }
+      fails = got.length ? 0 : fails + 1;
+      if (r.done || r.error || fails >= 3) {
+        if (buffer.length) append(buffer.splice(0));
+        skeleton(false); status(r.error ? 'source-error' : 'end', r.error);
+        return;
+      }
+      status('idle');
+      timer = setTimeout(round, added ? 400 : 150);
+    }
+    function setSource(src) {
+      if ((src || null) === source) return;
+      stop();
+      source = src || null;
+      if (source) source.onStage = () => { if (loading && source === src) status('loading'); };
+      document.documentElement.toggleAttribute('data-btr-ai-feed', !!source);
+      sync();
+      if (source && box) round();
+    }
+
     let lastError = null, toast = null;
     /* Circuit open: no requests until the cooldown ends; a live countdown in the footer plus a toast in our
        style, both with 重试 (one probe request). When the cooldown is over, loading resumes by itself. */
@@ -388,9 +436,18 @@
     function status(kind, err, secs) {
       if (!foot) return;
       foot.replaceChildren();
+      const exitBtn = () => { const b = el('button', null, '回到推荐'); b.type = 'button'; b.onclick = () => source?.exit?.(); return b; };
       if (kind === 'loading') {
         const dots = el('span', 'dots'); dots.append(el('i'), el('i'), el('i'));
-        foot.append(dots, el('span', null, `正在加载第 ${batches + 2} 批推荐…`));
+        foot.append(dots, el('span', null, source ? source.stage?.() || `正在找「${source.label}」…` : `正在加载第 ${batches + 2} 批推荐…`));
+      } else if (kind === 'end' || kind === 'source-error') {
+        const msg = el('div', 'msg');
+        if (kind === 'end') msg.append(el('b', null, batches ? `「${source?.label || ''}」先找到这么多` : `没找到合适的「${source?.label || ''}」视频`), el('span', null, '可以让 AI 换一批搜索词接着找，或者换个说法。'));
+        else msg.append(el('b', null, err?.message || '没找到视频'), el('span', null, '可以重试，或者回到平常的推荐。'));
+        foot.append(msg);
+        const more = el('button', 'primary', kind === 'end' ? '换一批接着找' : '重试'); more.type = 'button';
+        more.onclick = () => { fails = 0; if (kind === 'end') source?.more?.(); round(); };
+        foot.append(more, exitBtn());
       } else if (kind === 'risk' || kind === 'error') {
         // Plain words first; B 站's raw answer is one click away for bug reports.
         const msg = el('div', 'msg'), b = el('b', null, kind === 'risk' ? '刷得有点快，B 站让我们先歇一会儿' : '暂时没取到新的推荐');
@@ -410,7 +467,8 @@
           d.append(sum, el('code', null, `B 站返回 ${err.code ?? ''} ${String(err.message || '').slice(0, 80)}`.trim()));
           foot.append(d);
         }
-      } else foot.append(el('span', null, batches ? `已加载 ${batches + 1} 批 · 继续下滑自动加载` : '继续下滑，自动加载更多推荐'));
+      } else if (source) foot.append(el('span', null, batches ? `「${source.label}」已加载 ${batches} 批 · 继续下滑自动加载` : `继续下滑，加载更多「${source.label}」`), exitBtn());
+      else foot.append(el('span', null, batches ? `已加载 ${batches + 1} 批 · 继续下滑自动加载` : '继续下滑，自动加载更多推荐'));
     }
 
     /* ---------- native look: borrow B 站's markup details from a real card ---------- */
@@ -465,6 +523,7 @@
       later.append(icon(h, 'later', 'bili-watch-later__icon', '0 0 20 20'), laterLab); lw.append(later);
       later.dataset.btrAct = 'later';
       iwrap.append(lw, picture(c, c.title, instant), el('div', 'v-inline-player'));
+      if (c.why) { const why = el('span', 'btr-why', c.why); why.title = `AI 推荐理由：${c.why}`; iwrap.append(why); }
       const mask = el('div', 'bili-video-card__mask'), stats = el('div', 'bili-video-card__stats'), left = el('div', 'bili-video-card__stats--left');
       for (const [name, val] of [['play', c.views], ['danmaku', c.danmaku]]) {
         const item = el('span', 'bili-video-card__stats--item'); item.append(icon(h, name, 'bili-video-card__stats--icon'), el('span', 'bili-video-card__stats--text', val)); left.append(item);
@@ -969,11 +1028,11 @@
     function append(cards) {
       cards = cards.filter(c => !hidden(c)); // Last check against the rules as they are right now.
       if (!cards.length) return;
-      const n = ++batches + 1; // The native grid is batch 1.
+      const n = ++batches + base();
       const sec = el('section', 'btr-batch'); sec.dataset.batch = String(n);
       const at = new Date();
       const rec = {n, sec, grid: null, size: cards.length, parked: false, cards: null,
-        note: `${cards.length} 个视频${blockedSince ? ` · 已屏蔽 ${blockedSince} 个` : ''} · ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`,
+        note: `${cards.length} 个${source ? `「${source.label}」` : ''}视频${blockedSince ? ` · 已屏蔽 ${blockedSince} 个` : ''} · ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`,
         tip: blockedSince ? '按你的屏蔽规则（关键词、UP 主、标签、时长、播放量等）过滤掉的视频数；在快捷面板「首页」里管理' : ''};
       blockedSince = 0;
       sec.__btrRec = rec;
@@ -1052,7 +1111,7 @@
         shown = n; const b = side.querySelector('b'); b.textContent = String(n);
         if (!reduced.matches) b.animate([{transform: 'translateY(5px)', opacity: .3}, {transform: 'none', opacity: 1}], {duration: 220, easing: EASE});
       }
-      total = batches + 1;
+      total = batches + base();
       side.querySelector('.total').textContent = `共 ${total} 批`;
       side.setAttribute('aria-label', `当前第 ${shown} 批，共 ${total} 批。按回车回到这一批开头`);
     }
@@ -1159,8 +1218,8 @@
       clearTimeout(cooldownT); clearInterval(tickT); hideToast();
     }
 
-    return {sync, stop, theme, refilter: () => { refilter().catch(() => {}); }, fill: () => { try { fillNative(); } catch (_) {} }, get batches() { return batches; },
-      get state() { return box ? {loaded: batches + 1, current: shown, paused, loading, rendered: records.filter(r => !r.parked).length, parked: records.filter(r => r.parked).length, dropped, adaptive: {...ctl.snapshot(), state: ctl.state()}} : null; },
+    return {sync, stop, theme, setSource, get source() { return source; }, kick: () => { if (!source) return; fails = 0; round(); }, refilter: () => { refilter().catch(() => {}); }, fill: () => { try { fillNative(); } catch (_) {} }, get batches() { return batches; },
+      get state() { return box ? {source: source?.label || '', loaded: batches + base(), current: shown, paused, loading, rendered: records.filter(r => !r.parked).length, parked: records.filter(r => r.parked).length, dropped, adaptive: {...ctl.snapshot(), state: ctl.state()}} : null; },
       get adaptive() { return ctl; }};
   }
 

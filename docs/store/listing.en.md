@@ -11,7 +11,7 @@ BiliThrottle for Bilibili
 **Short description** (132 characters max)
 
 ```
-A throttle and a brake for Bilibili: faster video loading, an endless home feed, cleanup, segment skipping, AI summaries, watch limits.
+A throttle and a brake for Bilibili: faster video loading, an endless home feed, cleanup, segment skipping, AI briefs and mind maps, watch limits.
 ```
 
 **Detailed description**
@@ -31,11 +31,13 @@ CLEANUP
 
 AI ASSISTANT (optional, off by default)
 Bring your own API key (presets for DeepSeek, OpenAI, Claude, Gemini, Qwen, GLM, Kimi, Doubao, SiliconFlow, OpenRouter and local Ollama). On a video page you can then:
-- get a verdict on whether the video is worth watching
-- read a summary with clickable timestamps
-- get a chaptered outline
+- with one click, see whether the video is worth watching, what it says and which parts to watch
+- get a chaptered outline or a collapsible mind map, with clickable timestamps
+- read a digest of the hot comments
 - ask follow-up questions about the video
-- search the transcript and export notes
+- transcribe videos that have no subtitles from their audio track (Groq, OpenAI, SiliconFlow, Gemini or your own Whisper server)
+- export notes as a standalone web page or Markdown
+On the homepage, type what you feel like watching ("something to watch over dinner", "true crime") and the feed turns into that theme: the model plans the searches, picks the videos that fit and says why.
 Your key stays in your browser. Requests go straight to the endpoint you entered; the extension has no server of its own.
 
 BRAKE
@@ -48,7 +50,7 @@ PLAYER EXTRAS
 Three autoplay modes, remembered playback speed, speed hotkeys, default wide or web-fullscreen player, study and cooking modes, and IP region labels on comments.
 
 PERMISSIONS AND PRIVACY
-Only the "storage" permission is required at install, and the extension runs only on bilibili.com. No data collection, no analytics, no server. Access to an AI endpoint is requested only when you save an AI configuration.
+Only the "storage" permission is required at install, and the extension runs only on bilibili.com. No data collection, no analytics, no server. Access to an AI or speech-recognition endpoint is requested only when you save that configuration.
 
 Open source (GPL-3.0): https://github.com/ooooooomygosh/Better-Bilibili
 Not affiliated with Bilibili.

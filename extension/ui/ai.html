@@ -2,7 +2,7 @@
 <header class="ai-top"><div class="ai-bar"><a class="ai-app" href="options.html"><img src="../icons/icon-48.png" alt="" width="24" height="24"><span>哔哩节流阀 <small>AI 助手</small></span></a><a class="button-link small quiet" href="options.html#ai">完整设置</a></div></header>
 <main class="ai-wrap">
 <section class="sec" id="intro"><div class="sec-head"><h1>AI 助手</h1></div>
-<p class="sec-desc">接上你自己的大模型，在视频页先帮你判断值不值得看，再给总结、分段大纲，还能围绕字幕提问。用的是你自己的 API Key，内容只发给你选的那一家。</p>
+<p class="sec-desc">接上你自己的大模型：视频页点一下就告诉你值不值得看、讲了什么，还能出分段大纲、思维导图、评论区总结，没字幕的视频可以直接听音轨。首页说一句想看什么，推荐流就换成那个主题。用的是你自己的 API Key，内容只发给你选的那一家。</p>
 <div class="group"><div class="set"><div class="set-text"><label class="lbl" for="aiEnabled">开启 AI 助手</label><span class="hint">关着的时候，视频页没有任何 AI 入口，也不会发出任何请求。</span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiEnabled"><span></span></span></div></div></div></section>
 
 <section class="sec" id="model"><div class="sec-head"><h2>模型</h2><span class="pill plain" id="grant" role="status"></span></div>
@@ -20,13 +20,36 @@
 <p class="status" id="result" role="status" aria-live="polite"></p>
 <div class="notice" id="grantNotice" hidden><span id="grantText"></span> <button type="button" class="small" id="grantBtn">重新授权</button></div></section>
 
-<section class="sec" id="use"><div class="sec-head"><h2>怎么用</h2></div>
-<p class="sec-desc">在 B 站视频页，播放器下方那排按钮的右边会多一个「AI 助手」。</p>
+<section class="sec" id="use"><div class="sec-head"><h2>视频页</h2></div>
+<p class="sec-desc">播放器下方那排按钮的右边会多一个「AI 助手」。面板右上角的滑杆图标可以随时换模型、调思考和详细程度。</p>
 <div class="group">
 <div class="set"><div class="set-text"><label class="lbl" for="aiButton">在视频页显示「AI 助手」按钮</label><span class="hint">关掉后仍然可以从快捷面板打开。</span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiButton"><span></span></span></div></div>
-<div class="set"><div class="set-text"><label class="lbl" for="aiDefaultTab">打开面板先看哪一项</label></div><div class="set-ctl"><select id="aiDefaultTab"><option value="verdict">值不值得看</option><option value="summary">总结</option><option value="outline">大纲</option></select></div></div>
-<div class="set"><div class="set-text"><label class="lbl" for="aiAutoRun">打开视频时自动分析</label><span class="hint">每打开一个视频就自动跑一次上面选的那一项，结论直接显示在按钮上。会多花 token；关着的时候，只有你点了才会发请求。</span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiAutoRun"><span></span></span></div></div>
-<div class="set"><div class="set-text"><label class="lbl" for="aiBudget">每次请求最多送多少字幕</label><span class="hint">超过这个量的长视频会分段读、再汇总。本地小模型建议 4000 左右。</span></div><div class="set-ctl"><input type="number" id="aiBudget" min="2000" max="400000" step="1000"><span class="unit">tokens</span></div></div>
+<div class="set"><div class="set-text"><label class="lbl" for="aiDefaultTab">打开面板先看哪一项</label></div><div class="set-ctl"><select id="aiDefaultTab"><option value="brief">速览</option><option value="outline">大纲</option><option value="mindmap">思维导图</option><option value="comments">评论区</option></select></div></div>
+<div class="set"><div class="set-text"><label class="lbl" for="aiOneClick">点开就生成</label><span class="hint">点「AI 助手」或切到一个还没生成的标签，直接开始，不用再点一次按钮。</span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiOneClick"><span></span></span></div></div>
+<div class="set"><div class="set-text"><label class="lbl" for="aiAutoRun">打开视频时自动分析</label><span class="hint">不用点，每打开一个视频就自动跑一次上面选的那一项，结论直接显示在按钮上。会多花 token。</span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiAutoRun"><span></span></span></div></div>
+<div class="set"><div class="set-text"><label class="lbl" for="aiThinking">思考</label><span class="hint">「不思考」最快，总结、大纲用它就够；难的追问可以调高。模型不支持时自动忽略。</span></div><div class="set-ctl"><select id="aiThinking"></select></div></div>
+<div class="set"><div class="set-text"><label class="lbl" for="aiDetail">详细程度</label><span class="hint">速览和导图写多少要点。</span></div><div class="set-ctl"><select id="aiDetail"></select></div></div>
+<div class="set"><div class="set-text"><label class="lbl" for="aiBudget">上下文：每次最多送多少字幕</label><span class="hint">超过这个量的长视频会分成几段同时读、再汇总。本地小模型建议 8000 左右，长上下文模型可以开到 200K，一次读完。</span></div><div class="set-ctl"><input type="number" id="aiBudget" min="2000" max="400000" step="1000" list="budgets"><span class="unit">tokens</span><datalist id="budgets"></datalist></div></div>
+</div></section>
+
+<section class="sec" id="asr"><div class="sec-head"><h2>语音识别</h2><span class="pill plain" id="asrGrant" role="status"></span></div>
+<p class="sec-desc">很多视频没有字幕。设置一个语音识别服务后，扩展会下载这个视频码率最低的音轨，切成几分钟一段同时识别，生成带时间的字幕，速览、大纲、导图和追问都能用上。识别结果存在本机，同一个视频不会识别第二次。</p>
+<div class="ai-presets" id="asrPresets" role="radiogroup" aria-label="语音识别服务"></div>
+<p class="ai-note" id="asrNote"></p>
+<div class="group">
+<div class="set block"><div class="field"><div class="row between"><label class="lbl" for="asrKey">API Key</label><a id="asrKeyLink" class="ai-link" target="_blank" rel="noopener noreferrer"></a></div><div class="ai-inline"><input type="password" id="asrKey" autocomplete="off" spellcheck="false" placeholder="粘贴到这里"><button type="button" class="small" id="asrReveal" aria-pressed="false">显示</button></div><span class="hint" id="asrKeyHint">只存在这台电脑的浏览器里。</span></div></div>
+<div class="set block"><div class="field"><label class="lbl" for="asrModel">模型</label><input type="text" id="asrModel" autocomplete="off" spellcheck="false" placeholder="模型名"><div class="ai-models" id="asrModels" aria-label="可选模型"></div></div></div>
+<div class="set block"><div class="field"><label class="lbl" for="asrBase">接口地址</label><input type="text" id="asrBase" autocomplete="off" spellcheck="false" inputmode="url" placeholder="https://…/v1"><span class="hint" id="asrUrlHint">OpenAI 兼容的接口填到 /v1 这一级，扩展会自己加 /audio/transcriptions。</span></div></div>
+<div class="set"><div class="set-text"><label class="lbl" for="aiAsrAuto">没有字幕时自动听写</label><span class="hint">点生成时如果视频没有字幕，先听写再总结。关掉的话，面板里会多一个「听写音轨」按钮，点了才听。</span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiAsrAuto"><span></span></span></div></div>
+</div>
+<p class="field-error" id="asrError" role="alert" hidden></p>
+<div class="actions ai-actions"><button type="button" class="primary" id="asrSave">保存并授权</button><button type="button" id="asrTest">测试</button><button type="button" class="quiet" id="asrForget">清除</button></div>
+<p class="status" id="asrResult" role="status" aria-live="polite"></p></section>
+
+<section class="sec" id="feed"><div class="sec-head"><h2>首页 AI 换推荐</h2></div>
+<p class="sec-desc">首页推荐上方多一个输入框：说一句想看什么（「下饭的」「悬疑破案」「睡前听的历史」），AI 会想好几组 B 站搜索词，去搜最新和最热的，再从结果里挑真正对味的，整个推荐流换成这个主题，一直往下刷都是。</p>
+<div class="group">
+<div class="set"><div class="set-text"><label class="lbl" for="aiFeed">在首页显示「AI 换推荐」</label><span class="hint">每换一次主题大约用一两千 tokens；往下刷时每 30 来个视频再挑一次。</span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiFeed"><span></span></span></div></div>
 </div></section>
 
 <section class="sec" id="data"><div class="sec-head"><h2>用量和缓存</h2></div>
@@ -38,8 +61,9 @@
 
 <section class="sec" id="privacy"><div class="sec-head"><h2>数据去哪了</h2></div>
 <div class="group"><div class="set block ai-privacy">
-<p>AI 助手默认关闭。开启并保存配置后，只有在你点了「帮我判断」「生成总结」「生成大纲」「发送」或空降助手的 AI 识别时（或者你自己打开了「打开视频时自动分析」），扩展才会把当前视频的<b>标题、简介、标签、分 P 标题、UP 主名字和字幕文本</b>，连同你的问题，发到你在上面填的那个接口地址。不会带上你的 B 站账号、Cookie、观看记录或其他网页内容。</p>
-<p>API Key 只保存在这台电脑的浏览器本地存储里，不同步，不写日志，只随请求发给你填的接口。生成的结果缓存在本机，最多 200 条，可以随时清空。</p>
+<p>AI 助手默认关闭。开启并保存配置后，只有在你打开 AI 助手面板、点了生成或发送、用空降助手的 AI 识别、在首页换推荐时（或者你自己打开了「打开视频时自动分析」），扩展才会把当前视频的<b>标题、简介、标签、分 P 标题、UP 主名字和字幕文本</b>，连同你的问题，发到你在上面填的那个接口地址。总结评论区时会加上<b>热门评论的文字和点赞数</b>（不含评论者的名字）；首页换推荐时发送的是你输入的那句话和搜到的视频标题、UP 主、时长、播放量。不会带上你的 B 站账号、Cookie、观看记录或其他网页内容。</p>
+<p>语音识别只在视频没有字幕、并且你设置了识别服务时才会用：扩展从 B 站下载这个视频码率最低的音轨，切段后发到你选的识别接口，识别出来的文字存在本机，最多 30 个视频。</p>
+<p>API Key 只保存在这台电脑的浏览器本地存储里，不同步，不写日志，只随请求发给你填的接口。生成的结果和识别出的字幕缓存在本机，可以随时清空。</p>
 <p>扩展没有自己的服务器，作者看不到你的 Key、字幕和回答。内容到了模型服务商那边怎么处理，以对方的隐私条款为准；想让字幕不出本机，可以用 Ollama 本地模型。</p>
 </div></div></section>
 </main>
