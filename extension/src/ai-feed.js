@@ -332,10 +332,9 @@
 :host{all:initial;display:block;min-width:0;margin:12px 0 16px}
 ${ui.scoped('.root')}
 *{box-sizing:border-box;margin:0}[hidden]{display:none!important}
-.root{--accent:#275e51;--tint:#eaf2ee;--ink:#234f43;--muted:#55615c;--line:#dfe6e2;
+.root{--accent:var(--btr-brand);--tint:var(--btr-brand-soft);--ink:var(--btr-brand-text);--muted:var(--btr-text2);--line:var(--btr-line);
   font:14px/1.45 var(--btr-font);color:var(--btr-text1);-webkit-font-smoothing:antialiased;container-type:inline-size}
-.root.dark{--accent:#a0dcc7;--tint:#233a33;--ink:#c3e9db;--muted:#abb9b3;--line:#383f3c}
-.surface{max-width:1480px;background:var(--btr-bg);border:1px solid var(--line);border-radius:15px;padding:14px 18px}
+.surface{max-width:1480px;background:var(--btr-bg);border:1px solid var(--line);border-radius:var(--btr-r-md);padding:14px 18px}
 .top,.context,.disclosure,.notice{width:100%}
 .top{display:grid;grid-template-columns:minmax(170px,.8fr) minmax(290px,2.2fr) auto;align-items:center;gap:12px 18px}
 .identity{display:flex;align-items:center;gap:10px;min-width:0}
@@ -353,9 +352,9 @@ button,.link{min-height:35px;display:inline-flex;align-items:center;justify-cont
 button:hover,.link:hover,button[aria-expanded=true]{color:var(--ink);background:var(--tint)}
 button:focus-visible,.link:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 button:disabled{opacity:.52;cursor:default}
-.primary{min-height:39px;padding-inline:15px;background:#2a6153;color:#fff;font-weight:650}
-.primary:hover{background:#1f4d41;color:#fff}
-.primary:disabled:hover{background:#2a6153}
+.primary{min-height:39px;padding-inline:15px;background:var(--btr-brand-fill);color:var(--btr-on-brand);font-weight:650}
+.primary:hover{background:var(--btr-brand-fill-hover);color:var(--btr-on-brand)}
+.primary:disabled:hover{background:var(--btr-brand-fill)}
 .outline{border:1px solid var(--line);min-height:39px;color:var(--btr-text1)}
 .context{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap;margin-top:9px;color:var(--muted);font-size:12px}
 .context button{min-height:28px;font-size:12px}

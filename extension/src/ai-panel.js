@@ -329,11 +329,7 @@
 :host([hidden]){display:none!important}
 ${ui.scoped('.root')}
 *{box-sizing:border-box;margin:0}
-.root{font:14px/1.65 var(--btr-font);color:var(--btr-text1);-webkit-font-smoothing:antialiased;
-  --btr-brand:var(--watch-accent,#397364);--btr-brand-text:var(--watch-accent,#24574b);--btr-brand-fill:#2c6355;--btr-brand-fill-hover:#214c41;
-  --btr-brand-ring:var(--watch-accent,#397364);--btr-brand-soft:var(--watch-tint,#edf3ef);--btr-on-brand:#fff;--btr-text3:#61666d}
-.root.dark{--btr-brand:var(--watch-accent,#a1d7c4);--btr-brand-text:var(--watch-accent,#a1d7c4);--btr-brand-ring:var(--watch-accent,#a1d7c4);--btr-brand-soft:var(--watch-tint,#25352f);
-  --btr-brand-fill:#39645a;--btr-brand-fill-hover:#44756a;--btr-text3:#a2a7ae}
+.root{font:14px/1.65 var(--btr-font);color:var(--btr-text1);-webkit-font-smoothing:antialiased}
 .panel{display:flex;flex-direction:column;min-height:0;min-width:0}
 :host([data-docked]) .panel{max-height:clamp(335px,62dvh,620px);border-top:1px solid var(--btr-line);margin-top:4px}
 .reader{inset:0;margin:auto;padding:0;width:min(740px,calc(100vw - 24px));height:min(680px,calc(100dvh - 28px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 28px);

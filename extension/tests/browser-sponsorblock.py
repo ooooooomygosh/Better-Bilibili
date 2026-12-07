@@ -67,7 +67,7 @@ with sync_playwright() as p:
         assert '赞助' in title, title
         # Styling comes from BiliThrottle tokens
         st = page.evaluate(f"(()=>{{const t={SR}.querySelector('.toast'),b={SR}.querySelector('.toast [data-act=undo]'),r={SR}.querySelector('.root');return {{tok:getComputedStyle(r).getPropertyValue('--btr-brand').trim(),font:getComputedStyle(t).fontFamily,radius:getComputedStyle(t).borderRadius}}}})()")
-        assert st['tok'] == '#fb7299' and 'PingFang SC' in st['font'] and st['radius'] == '12px', st
+        assert st['tok'] in ('#39745f', '#a2d2be') and 'PingFang SC' in st['font'] and st['radius'] == '12px', st
         ok(f'auto-skipped sponsor segment; toast "{title}" uses BiliThrottle tokens ({st["tok"]}, {st["radius"]})')
         page.evaluate(f"{SR}.querySelector('.toast [data-act=undo]').click()")
         page.wait_for_timeout(1500)

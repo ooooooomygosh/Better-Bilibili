@@ -69,9 +69,9 @@
 </tr>
 </table>
 
-按 <kbd>Alt</kbd>+<kbd>T</kbd>、点击右下角的粉色悬浮按钮或浏览器里的扩展图标，都可以打开快捷面板。视频页显示观看工作台时会隐藏悬浮按钮。五个标签：刹车、首页、净化、播放、油门。
+按 <kbd>Alt</kbd>+<kbd>T</kbd>、点击右下角的悬浮按钮或浏览器里的扩展图标，都可以打开快捷面板。视频页显示观看工作台时会隐藏悬浮按钮。五个标签：刹车、首页、净化、播放、油门。
 
-<p align="center"><img src="docs/media/quick-panel.png" width="100%" alt="快捷面板的五个标签"></p>
+<p align="center"><img src="docs/media/quick-panel.png" width="384" alt="快捷面板的五个标签"></p>
 
 <a id="home"></a>
 

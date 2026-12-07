@@ -29,7 +29,7 @@ BiliThrottle is a Chrome / Edge extension (Manifest V3) for bilibili.com. Its in
 | **Self-discipline lock** | Once locked, tightening applies at once; loosening waits out a cooldown of 1 hour to 7 days, or needs a password. Only a salted PBKDF2 hash is stored. |
 | **Weekly report** | Watch time this week against last week, a daily chart, the hours you watch, your top five uploaders, and a share card. Local only, kept for 10 weeks. |
 
-Open the quick panel with <kbd>Alt</kbd>+<kbd>T</kbd>, the pink floating button when available, or the extension icon. The video workspace takes over from the floating button on video pages.
+Open the quick panel with <kbd>Alt</kbd>+<kbd>T</kbd>, the floating button when available, or the extension icon. The video workspace takes over from the floating button on video pages.
 
 ## Install
 

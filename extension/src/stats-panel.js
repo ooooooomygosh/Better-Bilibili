@@ -23,20 +23,21 @@
   // The look is that of the player's own 视频统计信息 panel, as measured on the page: its
   // surface, its distance from the corner, its title bar, its rows of 12 px text with a column
   // of names 100 px wide. Everything has a fixed width and every row a fixed height, so a
-  // number that changes moves nothing. The pink is BTR's.
+  // number that changes moves nothing. The graphs use the extension accent.
   const CSS = `
     .layer { width: 100%; height: 100%; container-type: size; }
-    .panel { position: absolute; top: 10px; left: 10px; box-sizing: border-box; width: 596px; max-width: calc(100% - 20px); max-height: calc(100% - 80px); overflow: auto; padding-bottom: 15px; border-radius: 4px; background: rgba(33, 33, 33, .9); color: #fff; font: 12px/18px -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; text-align: left; pointer-events: auto; user-select: none; -webkit-user-select: none; scrollbar-width: thin; }
+    .panel { position: absolute; top: 10px; left: 10px; box-sizing: border-box; width: 596px; max-width: calc(100% - 20px); max-height: calc(100% - 80px); overflow: auto; padding-bottom: 15px; border: 1px solid #39453e; border-radius: 12px; background: rgba(32, 38, 35, .96); color: #edf0ee; font: 12px/18px -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; text-align: left; pointer-events: auto; user-select: none; -webkit-user-select: none; scrollbar-width: thin; }
     /* No room for it in the mini player. */
     @container (max-width: 480px) or (max-height: 260px) { .panel { display: none; } }
-    h2 { margin: 0; border-bottom: 1px solid rgba(255, 255, 255, .1); font-size: 16px; font-weight: 400; line-height: 40px; text-align: center; }
+    h2 { margin: 0; border-bottom: 1px solid rgba(255, 255, 255, .1); font-size: 16px; font-weight: 650; line-height: 40px; padding-inline-start: 18px; }
     .close { position: absolute; top: 10px; right: 10px; width: 22px; height: 22px; padding: 5px; border: 0; background: transparent; color: #fff; cursor: pointer; }
+    .close:focus-visible { outline: 2px solid #a2d2be; outline-offset: 2px; }
     .close svg { display: block; width: 12px; height: 12px; }
     .rows { padding: 15px 26px 0; }
     .row { display: flex; align-items: center; height: 18px; }
     [hidden] { display: none !important; }
     .name { flex: none; width: 100px; margin-right: 10px; font-weight: 500; text-align: right; }
-    .text, .node { overflow: hidden; color: #999; white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+    .text, .node { overflow: hidden; color: #b3c0b9; white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
     .graph, .meter, .cells { flex: none; width: ${WIDTH}px; margin-right: 10px; }
     /* The nodes side by side in two columns, which keeps the panel a rectangle like the
        player's own. */
@@ -47,10 +48,10 @@
     .node + .meter { width: 40px; margin-right: 6px; }
     .graph { height: ${HEIGHT}px; overflow: visible; }
     .graph line { stroke: rgba(255, 255, 255, .6); }
-    .graph polyline { fill: none; stroke: #fb7299; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+    .graph polyline { fill: none; stroke: #a2d2be; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
     /* A meter fills from the left, the cell of a thread from the bottom. */
     .meter, .cells i { position: relative; overflow: hidden; background: rgba(255, 255, 255, .16); }
-    .meter::after, .cells i::after { content: ""; position: absolute; bottom: 0; left: 0; background: #fb7299; }
+    .meter::after, .cells i::after { content: ""; position: absolute; bottom: 0; left: 0; background: #a2d2be; }
     .meter { height: 4px; border-radius: 2px; }
     .meter::after { width: calc(100% * var(--at, 0)); height: 100%; }
     .cells { display: flex; gap: 1px; height: 12px; overflow: hidden; }
