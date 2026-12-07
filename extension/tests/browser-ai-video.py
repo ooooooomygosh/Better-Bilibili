@@ -12,6 +12,7 @@ VIDEO = 'https://www.bilibili.com/video/BV1SVkHzwEPF/'
 AUDIO = 'https://upos-test.bilivideo.com/fixture.m4a'
 DATA = (ROOT / 'tests/fixtures/audio.mp4').read_bytes()
 MEDIA = 'https://www.bilibili.com/fixture.mp4'
+CAPTIONS = 'https://www.bilibili.com/fixture-captions.json'
 TITLE = '从河流到街巷，地图如何记录一座城市'
 CORS = {'access-control-allow-origin': 'https://www.bilibili.com', 'access-control-allow-credentials': 'true'}
 PAGE = '''<!doctype html><html lang="zh-CN" data-theme="dark"><meta charset="utf-8"><style>
@@ -152,13 +153,23 @@ def run():
         ctx.route('**/*', lambda route: route.abort())
         ctx.route(VIDEO, lambda route: route.fulfill(content_type='text/html', body=PAGE))
         ctx.route(MEDIA, lambda route: route.fulfill(content_type='video/mp4', path=ROOT / 'tests/fixtures/video.mp4'))
+        ctx.route(CAPTIONS, lambda route: route.fulfill(json={'body': [
+            {'from': 2, 'to': 4, 'content': '河流划出了边界'},
+            {'from': 6, 'to': 12, 'content': '桥把两边连在一起'},
+            {'from': 72, 'to': 79, 'content': '这句发生在更远的地方'},
+        ]}))
         requests = []
+        has_captions = False
 
         def api(route):
             path = route.request.url.split('?')[0]
             if path.endswith('/view') and 'web-interface' in path:
-                data = {'bvid': 'BV1SVkHzwEPF', 'aid': 1, 'cid': 3, 'title': TITLE, 'duration': 24,
+                data = {'bvid': 'BV1SVkHzwEPF', 'aid': 1, 'cid': 3, 'title': TITLE, 'duration': 90 if has_captions else 24,
                         'desc': '沿着一张旧地图，看看城市的生长痕迹。', 'owner': {'name': '城市图录'}}
+            elif path.endswith('/player/v2'):
+                data = {'view_points': [{'from': 0, 'content': '从老地图开始'}, {'from': 3, 'content': '边界与桥梁'}]}
+                if has_captions:
+                    data['subtitle'] = {'subtitles': [{'id': 1, 'lan': 'zh-CN', 'lan_doc': '简体中文', 'subtitle_url': CAPTIONS}]}
             elif path.endswith('/nav'):
                 data = {'wbi_img': {'img_url': 'https://i0.hdslb.com/7cd084941338484aae1ad9425b84077c.png',
                                     'sub_url': 'https://i0.hdslb.com/4932caff0ff746eab6f01bf08b70ac45.png'}}
@@ -188,7 +199,7 @@ def run():
             page.add_script_tag(path=ROOT / name)
         page.evaluate("""async () => {
           await chromeMock.storage.sync.set({aiEnabled: true, aiAsrAuto: false, aiWeb: true, quickFab: true});
-          window.audioParts = [];
+          window.audioParts = []; window.modelJobs = []; window.mockBrief = '';
           chromeMock.runtime.getManifest = () => ({version: 'fixture'});
           chromeMock.runtime.sendMessage = async m => {
             if (m.type === 'flow-shortcut') return {shortcut: 'Alt+T'};
@@ -207,15 +218,20 @@ def run():
                   audioParts.push({magic: atob(b64.slice(0, 8)).slice(0, 4), mime, offset, duration});
                   reply({type: 'done', id: m.id, result: {ok: true, lines: [[offset, offset + 1, '试验字幕']]}});
                 } else if (m.type === 'run') {
+                  modelJobs.push(m);
                   const map = '# 城市的剖面\\n' + ['河流与边界', '街道与地块', '车站与工厂', '图例与比例尺', '地图里的空白'].map((title, i) =>
                     '## ' + title + '\\n- 追踪地形变化 [0:0' + (i + 5) + ']\\n  - 比较不同年份的图层\\n   - 标记政策与交通的转折点').join('\\n');
                   const brief = '一句话：沿着一张旧地图，看一座城市如何生长。\\n\\n## 主要内容\\n' +
                     '- 河流先划出城市的自然边界，桥梁再把两岸连成生活圈。\\n' +
                     '- 旧街巷和铁路留下了不同时代的交通选择。\\n' +
-                    '- 两张不同时期的地图放在一起，才能看见填江、改路与迁建。';
-                  const result = {type: 'done', id: m.id, model: 'deepseek-flash', basis: 'meta', text: m.kind === 'mindmap' ? map : brief};
+                    '- 两张不同时期的地图放在一起，才能看见填江、改路与迁建。\\n' +
+                    '只看这几段：\\n- [0:03–0:09] 河流如何塑造边界\\n- [0:22] 地图里留下了什么';
+                  const text = m.kind === 'mindmap' ? map : m.kind === 'ask' ? '说话人说明了边界的来源 [0:02]。' : brief;
+                  const result = {type: 'done', id: m.id, model: 'deepseek-flash', basis: m.lines?.length ? 'subtitle' : 'meta', text};
                   if (m.kind === 'brief') Object.assign(result, {webStatus: 'cited', sources: [{url: 'https://news.example/article', title: '测试网页来源'}]});
-                  reply(result);
+                  if (m.kind === 'brief' && mockBrief === 'error') reply({type: 'error', id: m.id, code: 'web', message: '网页核查暂时不可用。'});
+                  else if (m.kind === 'brief' && mockBrief === 'defer') window.finishBrief = () => reply(result);
+                  else reply(result);
                 }
               }); },
             };
@@ -336,6 +352,13 @@ def run():
         first_option.press('Escape')
         expect(export).to_have_attribute('aria-expanded', 'false')
         expect(export).to_be_focused()
+        expect(panel.locator('.body button[data-t]')).to_have_count(0)
+        assert page.evaluate('!modelJobs.some(job => job.kind === "outline")')
+        panel.get_by_role('tab', name='大纲').click()
+        expect(panel.get_by_role('heading', name='UP 主章节')).to_be_visible()
+        panel.get_by_role('button', name='边界与桥梁').click()
+        page.wait_for_function("document.querySelector('video').currentTime >= 2.9")
+        assert page.evaluate('!modelJobs.some(job => job.kind === "outline")')
 
         panel.get_by_role('tab', name='导图').click()
         map_preview = panel.locator('.map')
@@ -368,11 +391,13 @@ def run():
         page.wait_for_function("document.querySelector('video').currentTime >= 4.9")
 
         panel.get_by_role('tab', name='字幕').click()
+        before_asr = page.evaluate('modelJobs.length')
         panel.get_by_role('button', name='用 DeepSeek 听写音轨').click()
         panel.get_by_role('button', name='复制字幕').wait_for(timeout=15000)
         parts = page.evaluate('audioParts')
         assert len(parts) >= 2 and all(a['magic'] == 'RIFF' and a['mime'] == 'audio/wav' and a['duration'] <= 7 for a in parts)
         assert requests[0] == (0, 915) and len(requests) == len(parts) + 1
+        assert page.evaluate('modelJobs.length') == before_asr, 'listening to audio must not buy new summaries or mind maps'
         print('PASS reader resizing, map/parameter/export keyboard focus, native seek, web results and WAV conversion', flush=True)
 
         for mode in ['wide', 'web', 'full']:
@@ -477,8 +502,64 @@ def run():
         page.keyboard.press('Alt+T')
         quick_dialog.get_by_role('button', name='显示悬浮按钮').click()
         expect(launcher).to_be_visible()
+        quick_dialog.get_by_role('button', name='关闭').click()
+        expect(quick_dialog).to_be_hidden()
         print('PASS video launcher/tip yield to workspace, Alt+T remains available, and launcher preference is retained', flush=True)
         print('PASS responsive 980/750/390/320; clean route transitions, restored preference, independent AI switch', flush=True)
+
+        has_captions = True
+        page.evaluate("path => history.pushState({}, '', path)", VIDEO + '?p=2')
+        expect(ai_entry).to_be_visible()
+        ai_entry.click()
+        panel.get_by_role('tab', name='速览').click()
+        picks = panel.get_by_role('region', name='值得看的片段')
+        expect(picks).to_be_visible()
+        expect(panel.get_by_text('依据视频字幕', exact=False)).to_be_visible()
+        picks.get_by_role('button', name='河流如何塑造边界').click()
+        page.wait_for_function("document.querySelector('video').currentTime >= 2.9")
+        page.evaluate("document.querySelector('video').pause(); window.scrollTo(0, 0)")
+        save_screenshot(page, 'Video-Brief.png')
+        page.evaluate("window.mockBrief = 'error'")
+        panel.get_by_role('button', name='重新生成').click()
+        expect(panel.get_by_role('status')).to_contain_text('已保留上一份结果')
+        expect(picks).to_be_visible()
+        expect(panel.get_by_role('link', name='测试网页来源')).to_be_visible()
+
+        page.evaluate("window.mockBrief = 'defer'")
+        panel.get_by_role('button', name='重新生成').click()
+        page.wait_for_function("typeof window.finishBrief === 'function'")
+        panel.get_by_role('tab', name='字幕').click()
+        search = panel.get_by_role('searchbox', name='搜索字幕')
+        search.fill('河流')
+        page.evaluate("window.finishBrief()")
+        expect(search).to_be_focused()
+        expect(search).to_have_value('河流')
+        panel.get_by_role('tab', name='速览').click()
+        expect(picks).to_be_visible()
+        panel.get_by_role('button', name='查看字幕').click()
+        expect(search).to_be_focused()
+        search.fill('杰作')
+        expect(panel.get_by_text('没有匹配的字幕。')).to_be_visible()
+        panel.get_by_role('button', name='清空搜索').click()
+        expect(search).to_have_value('')
+        expect(panel.get_by_text('河流划出了边界')).to_be_visible()
+
+        before_ask = page.evaluate('modelJobs.length')
+        panel.get_by_role('button', name='问当前片段').click()
+        draft = panel.get_by_role('textbox', name='向 AI 提问')
+        expect(draft).to_be_focused()
+        expect(draft).to_have_value('这段讲了什么？把重点和依据说清楚。')
+        expect(panel.get_by_text('仅发送这段字幕', exact=False)).to_be_visible()
+        assert page.evaluate('modelJobs.length') == before_ask
+        page.evaluate('window.scrollTo(0, 0)')
+        save_screenshot(page, 'Video-Clip.png')
+        draft.fill('哪里提到了桥？')
+        panel.get_by_role('button', name='发送', exact=True).click()
+        expect(panel.get_by_text('说话人说明了边界的来源', exact=False)).to_be_visible()
+        sent = page.evaluate('modelJobs.at(-1)')
+        assert sent['kind'] == 'ask' and sent['web'] is False and not sent['history'] and not sent['comments']
+        assert sent['question'].endswith('哪里提到了桥？') and len(sent['lines']) == 2 and max(line[1] for line in sent['lines']) == 12
+        print('PASS evidence links, no-cost chapters, audio-only transcription, retained results on failure, search focus and scoped questions', flush=True)
         assert not errors, errors
         ctx.close()
         browser.close()

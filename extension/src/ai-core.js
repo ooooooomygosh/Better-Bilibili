@@ -1126,7 +1126,7 @@
     const words = a => (Array.isArray(a) ? a : typeof a === 'string' ? a.split(/[,，、]/) : []).map(x => clip(String(x ?? '').replace(/[<>"]/g, ''), 30)).filter(Boolean);
     const keywords = [...new Set(words(v.keywords ?? v.keyword ?? v.queries))].slice(0, 8);
     if (!keywords.length) return null;
-    const days = [0, 7, 30, 90, 180, 365].includes(Number(v.days)) ? Number(v.days) : 180;
+    const days = [0, 7, 30, 90, 180, 365].includes(Number(v.days)) ? Number(v.days) : 0;
     const duration = [0, 1, 2, 3, 4].includes(Number(v.duration)) ? Number(v.duration) : 0;
     return {label: clip(v.label || keywords[0], 12), intent: clip(v.intent || '', 80), keywords, order: ['click', 'pubdate', 'totalrank'].includes(v.order) ? v.order : 'click', days, duration, avoid: words(v.avoid).slice(0, 12)};
   }
@@ -1138,7 +1138,7 @@
       '下面是搜到的候选视频，每行：编号｜标题｜UP 主｜时长｜播放量｜发布时间｜标签。',
       rows.join('\n'),
       '挑出真正符合用户需求的，输出 JSON：{"picks":[{"i":0,"score":8,"why":"推荐理由"}]}',
-      '要求：score 1 到 10，只输出 6 分以上的；why 12 字以内，说这个视频为什么合适（比如“轻松吐槽，边吃边看”），不要复述标题；标题党、广告、搬运、和需求无关的不要选。'
+      '要求：score 1 到 10，只输出 6 分以上的。why 12 字以内，只指出候选信息里能核对的匹配依据，例如“标题含实地探店”或“时长符合要求”。缺少依据时留空。没有观看视频，不能声称知道内容、质量、真假、地点或商品价格。明确不符合用户需求的候选不要选。'
     ].filter(Boolean).join('\n')}]};
   }
   /** Map of candidate index -> {score, why}. */

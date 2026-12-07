@@ -77,7 +77,8 @@ test('theme feed: the plan and the picks are parsed defensively', () => {
   assert.equal(p.order, 'pubdate'); assert.equal(p.days, 30); assert.equal(p.duration, 2);
   assert.deepEqual(p.avoid, ['教程', '广告']);
   assert.equal(ai.parseFeedPlan('{"keywords":[]}'), null);
-  assert.equal(ai.parseFeedPlan('{"keywords":["a"],"days":3,"duration":9,"order":"x"}').days, 180);
+  assert.equal(ai.parseFeedPlan('{"keywords":["a"],"days":3,"duration":9,"order":"x"}').days, 0);
+  assert.equal(ai.parseFeedPlan('{"keywords":["a"]}').days, 0);
   const picks = ai.parseFeedRank('{"picks":[{"i":2,"score":9,"why":"轻松吐槽，边吃边看<img>"},{"i":2,"score":1},{"i":99,"score":8},{"i":0,"score":7}]}', 5);
   assert.deepEqual([...picks.keys()], [2, 0]);
   assert.ok(!picks.get(2).why.includes('<'));

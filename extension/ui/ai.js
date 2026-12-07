@@ -1,330 +1,556 @@
-/* AI 助手 settings page: pick a provider, paste a key, grant the one origin, test it.
- * The key is written to chrome.storage.local only (`aiConfig`, plus `aiProfiles` so switching providers
- * keeps each one's key). The speech-recognition service has its own form (`aiAsrConfig`, local too).
- * Switches below the forms save on change to chrome.storage.sync. */
+/* AI setup: model and speech credentials stay in local storage. Only feature preferences sync. */
 'use strict';
 (function () {
   const core = globalThis.__BTR_AI_CORE__, ui = globalThis.__BTR_UI__;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const num = n => Number(n || 0).toLocaleString('en-US');
+  const SWITCHES = ['aiEnabled', 'aiButton', 'aiAutoRun', 'aiOneClick', 'aiAsrAuto', 'aiFeed', 'aiWeb'];
+  const SELECTS = ['aiDefaultTab', 'aiThinking', 'aiDetail'];
+  const ENDPOINT_ERROR = /接口地址|网址|https/;
+  let settings = core.settings(), busy = false;
+  let saved = null, profiles = {}, provider = 'deepseek', fetched = null, modelAccess = false;
+  let asrSaved = null, asrProfiles = {}, asrProvider = 'groq', asrAccess = false;
+  const drafts = {}, audioDrafts = {};
 
-  let saved = null, profiles = {}, provider = 'deepseek', fetched = null, busy = false;
-
-  /* ---------- form ---------- */
-  const preset = () => core.PROVIDER_BY_ID[provider] || core.PROVIDER_BY_ID.custom;
-  const formConfig = () => core.normalizeConfig({provider, format: $('format').value, baseUrl: $('baseUrl').value, model: $('modelName').value, apiKey: $('apiKey').value});
   const same = (a, b) => !!a && !!b && ['provider', 'format', 'baseUrl', 'model', 'apiKey'].every(k => a[k] === b[k]);
-  function say(text, kind) { ui.flash($('result'), text, kind); }
-  function formError(text) { const n = $('formError'); n.textContent = text || ''; n.hidden = !text; }
+  const formConfig = () => core.normalizeConfig({provider, format: $('format').value, baseUrl: $('baseUrl').value, model: $('modelName').value, apiKey: $('apiKey').value});
+  const asrForm = () => core.normalizeAsrConfig({provider: asrProvider, baseUrl: $('asrBase').value, model: $('asrModel').value, apiKey: $('asrKey').value});
+  const preset = () => core.PROVIDER_BY_ID[provider];
+  const asrPreset = () => core.ASR_BY_ID[asrProvider];
+  const say = (text, kind) => ui.flash($('result'), text, kind);
+  const asrSay = (text, kind) => ui.flash($('asrResult'), text, kind);
+  function problemAt(id, text) {
+    $(id).textContent = text || '';
+    $(id).hidden = !text;
+  }
+  const formError = text => problemAt('formError', text);
+  const asrErr = text => problemAt('asrError', text);
 
-  function paintPresets() {
-    const box = $('presets');
+  function choices(box, all, current, active) {
+    const focused = box.contains(document.activeElement);
     box.replaceChildren();
-    for (const p of core.PROVIDERS) {
-      const b = el('button', null, p.name); b.type = 'button'; b.dataset.id = p.id; b.setAttribute('role', 'radio');
-      b.setAttribute('aria-checked', String(p.id === provider)); b.tabIndex = p.id === provider ? 0 : -1;
-      // A dot marks the provider whose configuration is the saved, active one.
-      if (saved && saved.provider === p.id && core.configured(saved)) { const d = el('i', 'dot'); d.title = '正在使用'; b.append(d); }
+    for (const p of all) {
+      const b = el('button', null, p.name);
+      b.type = 'button';
+      b.dataset.id = p.id;
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(p.id === current));
+      b.tabIndex = p.id === current ? 0 : -1;
+      if (p.id === active) {
+        const d = el('i', 'dot');
+        d.title = '当前生效';
+        d.setAttribute('aria-hidden', 'true');
+        b.setAttribute('aria-description', '当前生效的服务商');
+        b.append(d);
+      }
       box.append(b);
     }
+    if (focused) box.querySelector('[aria-checked=true]')?.focus({preventScroll: true});
   }
-  function paintModels() {
-    const box = $('models'), list = fetched || preset().models, cur = $('modelName').value.trim();
+
+  function modelChoices(box, models, current) {
+    const focused = box.contains(document.activeElement);
     box.replaceChildren();
-    for (const id of list) { const b = el('button', null, id); b.type = 'button'; b.dataset.model = id; b.setAttribute('aria-pressed', String(id === cur)); box.append(b); }
+    for (const id of models) {
+      const b = el('button', null, id);
+      b.type = 'button';
+      b.dataset.model = id;
+      b.setAttribute('aria-pressed', String(id === current));
+      box.append(b);
+    }
+    if (focused) box.querySelector('[aria-pressed=true]')?.focus({preventScroll: true});
   }
+
+  function keyLink(id, p) {
+    const link = $(id);
+    if (!p.keyUrl) { link.removeAttribute('href'); link.textContent = ''; return; }
+    link.href = p.keyUrl;
+    link.textContent = p.id === 'ollama' ? 'Ollama 放行说明 ↗' : '获取 API Key ↗';
+    link.setAttribute('aria-label', p.id === 'ollama' ? '打开 Ollama 放行说明' : `在 ${p.name} 获取 API Key（打开新标签）`);
+  }
+
+  function keyVisibility(input, button, show, purpose) {
+    $(input).type = show ? 'text' : 'password';
+    const label = show ? '隐藏' : '显示';
+    $(button).textContent = label;
+    $(button).setAttribute('aria-label', `${label}${purpose} API Key`);
+    $(button).setAttribute('aria-pressed', String(show));
+  }
+  const reveal = show => keyVisibility('apiKey', 'reveal', show, '对话');
+  const asrReveal = show => keyVisibility('asrKey', 'asrReveal', show, '听写');
+
+  const paintModels = () => modelChoices($('models'), fetched || preset().models, $('modelName').value.trim());
+  const paintAsrModels = () => modelChoices($('asrModels'), asrPreset().models, $('asrModel').value.trim());
   function paintProvider() {
     const p = preset();
     $('presetNote').textContent = p.note || '';
-    const link = $('keyLink');
-    if (p.keyUrl) { link.href = p.keyUrl; link.textContent = p.id === 'ollama' ? '怎么放行扩展 ↗' : `去 ${p.name} 拿 Key ↗`; } else { link.removeAttribute('href'); link.textContent = ''; }
-    $('apiKey').placeholder = p.needsKey ? '粘贴到这里' : '不需要可以留空';
-    $('urlHint').textContent = {openai: '填到 /v1 这一级，不要带 /chat/completions。', anthropic: '填到域名这一级，扩展会自己加 /v1/messages。', gemini: '填到 /v1beta 这一级。'}[$('format').value] || '';
-    paintPresets(); paintModels(); paintDirty();
+    $('apiKey').placeholder = p.needsKey ? '填入服务商提供的密钥' : '可留空';
+    $('urlHint').textContent = {openai: '填写服务的基础地址，省略 /chat/completions。', anthropic: '填写域名，扩展会加上 /v1/messages。', gemini: '地址写到 /v1beta。'}[$('format').value] || '';
+    keyLink('keyLink', p);
+    choices($('presets'), core.PROVIDERS, provider, saved?.provider);
+    paintModels();
+    paintState();
   }
+
+  function paintAsr() {
+    const p = asrPreset();
+    $('asrModelRow').hidden = p.format === 'deepseek';
+    $('asrBase').readOnly = p.format === 'deepseek';
+    $('asrUrlHint').textContent = p.format === 'deepseek' ? '固定使用 DeepSeek 官方 /v1/tools/asr 转写接口。'
+      : p.format === 'gemini' ? '地址写到 /v1beta。' : '填写 OpenAI 兼容服务的基础地址，省略 /audio/transcriptions。';
+    $('asrNote').textContent = {
+      deepseek: '使用 DeepSeek 的语音转写接口。若对话模型也接入 DeepSeek 官方地址，可复用 Key。字幕时间按音频分段估算。',
+      groq: '使用 Whisper 听写。服务可返回分段时间，方便跳转。',
+      openai: '选 whisper-1 可保留分段时间。未返回时间的模型使用音频分段估算。',
+      siliconflow: '使用 SenseVoice 或 TeleSpeech。字幕时间按音频分段估算。',
+      gemini: '由 Gemini 根据音频生成带时间的逐字稿。',
+      custom: '填写支持 /audio/transcriptions 的服务。可接入本机的 Whisper 服务。'
+    }[p.id] || '';
+    keyLink('asrKeyLink', p);
+    choices($('asrPresets'), core.ASR_PROVIDERS, asrProvider, asrSaved?.provider);
+    paintAsrModels();
+    paintState();
+  }
+
   function fill(cfg) {
-    $('format').value = cfg.format; $('baseUrl').value = cfg.baseUrl; $('modelName').value = cfg.model; $('apiKey').value = cfg.apiKey;
+    $('format').value = cfg.format;
+    $('baseUrl').value = cfg.baseUrl;
+    $('modelName').value = cfg.model;
+    $('apiKey').value = cfg.apiKey;
   }
+  function asrFill(cfg) {
+    $('asrBase').value = cfg.baseUrl;
+    $('asrModel').value = cfg.model;
+    $('asrKey').value = cfg.apiKey;
+  }
+  const mainProfile = ({format, baseUrl, model, apiKey}) => ({format, baseUrl, model, apiKey});
+  const audioProfile = ({baseUrl, model, apiKey}) => ({baseUrl, model, apiKey});
   function selectProvider(id) {
-    if (!core.PROVIDER_BY_ID[id]) return;
-    // Keep what was typed for the provider we are leaving, so coming back does not lose a pasted key.
-    profiles[provider] = (({format, baseUrl, model, apiKey}) => ({format, baseUrl, model, apiKey}))(formConfig());
-    provider = id; fetched = null;
-    const p = core.PROVIDER_BY_ID[id], kept = profiles[id];
-    fill(core.normalizeConfig({provider: id, format: kept?.format || p.format, baseUrl: kept?.baseUrl || p.baseUrl, model: kept?.model || p.model, apiKey: kept?.apiKey || ''}));
-    formError(''); say('');
-    paintProvider(); paintGrant();
-    if (p.needsKey && !$('apiKey').value) $('apiKey').focus({preventScroll: true});
-  }
-  function paintDirty() {
-    const dirty = !same(formConfig(), saved);
-    $('save').textContent = dirty || !saved ? '保存并授权' : '已保存';
-    $('forget').hidden = !(saved?.apiKey || $('apiKey').value);
-    paintWebSupport();
-  }
-  function paintWebSupport() {
-    const supported = saved && core.webSearchTool(saved);
-    $('webSupport').textContent = supported ? '当前模型可联网。联网结果会在下次生成时重新查询。' : '可用于 DeepSeek 官方 deepseek-flash 和 Claude 官方接口。';
-    $('aiWeb').disabled = !supported && !$('aiWeb').checked;
+    if (busy || !core.PROVIDER_BY_ID[id] || provider === id) return;
+    drafts[provider] = mainProfile(formConfig());
+    provider = id;
+    fetched = null;
+    const p = preset();
+    fill(core.normalizeConfig({provider, format: p.format, baseUrl: p.baseUrl, model: p.model, ...profiles[provider], ...drafts[provider]}));
+    reveal(false);
+    $('modelAdvanced').open = id === 'custom';
+    formError('');
+    say('');
+    paintProvider();
   }
 
-  /* ---------- permission for the chosen origin only ---------- */
-  async function has(cfg) { const o = core.originPattern(cfg.baseUrl); if (!o) return false; try { return await chrome.permissions.contains({origins: [o]}); } catch (_) { return false; } }
-  /** Must be called straight from a click: Chrome only shows the prompt during a user gesture. */
-  async function request(cfg) {
-    const o = core.originPattern(cfg.baseUrl);
-    if (!o) return false;
-    try { return await chrome.permissions.request({origins: [o]}); } catch (_) { return false; }
-  }
-  async function paintGrant() {
-    const cfg = saved && core.configured(saved) ? saved : null, pill = $('grant'), notice = $('grantNotice');
-    if (!cfg) { pill.textContent = ''; notice.hidden = true; return; }
-    const ok = await has(cfg), host = core.hostOf(cfg.baseUrl);
-    pill.textContent = ok ? `已授权 ${host}` : `未授权 ${host}`;
-    pill.classList.toggle('ok', ok);
-    notice.hidden = ok;
-    $('grantText').textContent = `还没有授权访问 ${host}，所以请求发不出去。浏览器会弹出一个确认框，点「允许」就行。`;
+  function selectAsr(id) {
+    if (busy || !core.ASR_BY_ID[id] || asrProvider === id) return;
+    audioDrafts[asrProvider] = audioProfile(asrForm());
+    asrProvider = id;
+    const p = asrPreset();
+    asrFill(core.normalizeAsrConfig({provider: asrProvider, baseUrl: p.baseUrl, model: p.model, ...asrProfiles[asrProvider], ...audioDrafts[asrProvider]}));
+    asrReveal(false);
+    $('asrAdvanced').open = id === 'custom';
+    asrErr('');
+    asrSay('');
+    paintAsr();
   }
 
-  /* ---------- actions ---------- */
-  function checked() {
-    const cfg = formConfig(), problem = core.configError(cfg);
-    formError(problem);
-    return problem ? null : cfg;
+  const modelLabel = cfg => `${core.PROVIDER_BY_ID[cfg.provider]?.name || '自定义'} · ${cfg.model}`;
+  const asrLabel = cfg => core.ASR_BY_ID[cfg.provider]?.name || '自定义';
+  function capability(id, label, ready) {
+    $(id).textContent = label;
+    $(id).toggleAttribute('data-ready', ready);
   }
-  async function lock(btn, label, job) {
+
+  function paintState() {
+    const main = formConfig(), audio = asrForm();
+    const mainReady = !!(saved && core.configured(saved)), audioReady = !!(asrSaved && !core.asrConfigError(asrSaved, saved));
+    const modelChanged = !same(main, saved), audioChanged = !same(audio, asrSaved);
+    const sameKey = !audio.apiKey && !!core.asrKey(audio, saved);
+    const webSupported = !!(mainReady && core.webSearchTool(saved));
+    $('overviewState').textContent = settings.aiEnabled
+      ? mainReady && modelAccess ? '在视频页打开助手，或在首页按主题找视频。' : 'AI 开关已开启。对话模型可在保存并授权后使用。'
+      : '先配置服务，再开启视频助手和首页 AI 推荐。';
+    capability('overviewModel', mainReady ? modelAccess ? modelLabel(saved) : '待授权' : '待配置', mainReady && modelAccess);
+    capability('overviewAsr', audioReady ? asrAccess ? asrLabel(asrSaved) : '待授权' : asrSaved ? '请检查配置' : '可选', audioReady && asrAccess);
+    capability('overviewWeb', webSupported ? settings.aiWeb ? '已允许' : '可启用' : '需要兼容模型',
+      webSupported && settings.aiWeb);
+    $('webSupport').textContent = webSupported
+      ? `当前模型 ${saved.model} 支持网页搜索。`
+      : '支持 DeepSeek 官方 deepseek-flash 和支持网页搜索的 Claude 官方模型。';
+    $('aiWeb').disabled = !webSupported && !settings.aiWeb;
+    $('modelDraft').textContent = saved
+      ? modelChanged ? `当前仍使用 ${modelLabel(saved)}，修改保存后生效。` : `生效配置 · ${modelLabel(saved)}`
+      : '保存前，可先测试这份配置。';
+    $('asrDraft').textContent = asrSaved
+      ? audioChanged ? `当前听写服务仍是 ${asrLabel(asrSaved)}，修改保存后生效。` : `生效配置 · ${asrLabel(asrSaved)}`
+      : '按需接入，与对话模型分别设置。';
+    $('asrKey').placeholder = sameKey ? '留空复用对话模型的 Key' : audio.provider === 'custom' ? '可留空' : '填入听写服务的密钥';
+    const sharesOrigin = saved && core.originPattern(saved.baseUrl) && core.originPattern(saved.baseUrl) === core.originPattern(audio.baseUrl);
+    $('asrKeyHint').textContent = sharesOrigin
+      ? audio.apiKey ? '已填写独立的听写 Key。清空可复用已保存的对话 Key。'
+        : sameKey ? '将使用已保存的对话 Key。也可以单独填入这个服务的 Key。' : '同一接口可以复用对话 Key。请先保存对话模型的 Key。'
+      : '听写 Key 保存在此浏览器，与对话模型分开。';
+
+    if (!busy) {
+      $('save').textContent = modelChanged || !modelAccess ? '保存并授权' : '已保存';
+      $('asrSave').textContent = audioChanged || !asrAccess ? '保存并授权' : '已保存';
+      $('save').disabled = !modelChanged && modelAccess;
+      $('asrSave').disabled = !audioChanged && asrAccess;
+    }
+    $('forget').hidden = !(profiles[provider]?.apiKey || main.apiKey || (saved?.provider === provider && saved.apiKey));
+    $('asrForget').hidden = !(asrProfiles[asrProvider] || audio.apiKey || asrSaved?.provider === asrProvider);
+  }
+
+  /* Request only the currently selected service's host, and only in the button handler. */
+  const permission = cfg => ({origins: [core.originPattern(cfg.baseUrl)]});
+  const has = cfg => chrome.permissions.contains(permission(cfg)).catch(() => false);
+  const request = cfg => chrome.permissions.request(permission(cfg)).catch(() => false);
+  function paintGrant(pillId, noticeId, textId, cfg, authorized) {
+    const host = cfg && core.hostOf(cfg.baseUrl);
+    $(pillId).textContent = host ? (authorized ? `已授权 · ${host}` : `待授权 · ${host}`) : '';
+    $(pillId).classList.toggle('ok', !!host && authorized);
+    $(noticeId).hidden = !host || authorized;
+    $(textId).textContent = host ? `允许扩展访问 ${host} 后，此服务才能接收请求。` : '';
+  }
+
+  let grantRun = 0;
+  async function paintGrants() {
+    const run = ++grantRun;
+    const main = saved && core.configured(saved) ? saved : null;
+    const audio = asrSaved && !core.asrConfigError(asrSaved, saved) ? asrSaved : null;
+    const [canChat, canHear] = await Promise.all([main ? has(main) : false, audio ? has(audio) : false]);
+    if (run !== grantRun) return;
+    modelAccess = canChat;
+    asrAccess = canHear;
+    paintGrant('grant', 'grantNotice', 'grantText', main, modelAccess);
+    paintGrant('asrGrant', 'asrGrantNotice', 'asrGrantText', audio, asrAccess);
+    paintState();
+  }
+
+  function releaseOld(before, after, other) {
+    const prev = before && core.originPattern(before.baseUrl);
+    if (prev && prev !== core.originPattern(after?.baseUrl) && prev !== core.originPattern(other?.baseUrl)) {
+      chrome.permissions.remove({origins: [prev]}).catch(() => {});
+    }
+  }
+
+  const LOCK_BUTTONS = ['save', 'test', 'forget', 'grantBtn', 'asrSave', 'asrTest', 'asrForget', 'asrGrantBtn'];
+  async function lock(btn, label, report, job) {
     if (busy) return;
     busy = true;
-    const old = btn.textContent; btn.disabled = true; btn.textContent = label;
-    try { await job(); } finally { busy = false; btn.disabled = false; btn.textContent = old; paintDirty(); }
-  }
-  async function save() {
-    const cfg = checked();
-    if (!cfg) return;
-    const asked = request(cfg); // first, while the click still counts as a user gesture
-    await lock($('save'), '正在保存…', async () => {
-      const previous = saved;
-      profiles[cfg.provider] = {format: cfg.format, baseUrl: cfg.baseUrl, model: cfg.model, apiKey: cfg.apiKey};
-      // Store first: the configuration must not depend on how (or whether) the browser's prompt gets answered.
-      await chrome.storage.local.set({aiConfig: cfg, aiProfiles: profiles});
-      saved = cfg;
-      if (!(await has(cfg))) say(`已保存。浏览器会问你是否允许访问 ${core.hostOf(cfg.baseUrl)}，点「允许」。`);
-      const ok = await asked;
-      // Give back the previous endpoint's permission once nothing uses it.
-      const before = previous && core.originPattern(previous.baseUrl), now = core.originPattern(cfg.baseUrl);
-      if (before && before !== now && before !== core.originPattern(asrSaved?.baseUrl)) chrome.permissions.remove({origins: [before]}).catch(() => {});
-      paintPresets(); await paintGrant();
-      if (!ok) say(`已保存，但还没有授权访问 ${core.hostOf(cfg.baseUrl)}。点下面的「重新授权」。`, 'error');
-      else {
-        const {aiEnabled} = await chrome.storage.sync.get({aiEnabled: false});
-        say(aiEnabled ? '已保存。去 B 站打开一个视频试试。' : '已保存。记得打开最上面的「开启 AI 助手」。', 'ok');
+    const old = btn.textContent, focus = document.activeElement === btn;
+    for (const id of LOCK_BUTTONS) $(id).disabled = true;
+    $('modelFields').disabled = $('asrFields').disabled = true;
+    btn.textContent = label;
+    try { await job(); }
+    catch (_) { report('操作未完成。请重试。如果问题持续，请刷新设置页。', 'error'); }
+    finally {
+      busy = false;
+      btn.textContent = old;
+      $('modelFields').disabled = $('asrFields').disabled = false;
+      for (const id of LOCK_BUTTONS) $(id).disabled = false;
+      paintState();
+      if (focus && document.activeElement === document.body) {
+        const alt = btn.closest('#asr') ? $('asrTest') : $('test');
+        (btn.disabled || btn.hidden || !btn.getClientRects().length ? alt : btn).focus({preventScroll: true});
       }
+    }
+  }
+
+  function validate(cfg, error, advanced) {
+    const isAudio = advanced === 'asrAdvanced';
+    const problem = isAudio ? core.asrConfigError(cfg, saved) : core.configError(cfg);
+    error(problem);
+    if (ENDPOINT_ERROR.test(problem)) $(advanced).open = true;
+    return !problem;
+  }
+
+  async function send(msg) {
+    try { return await chrome.runtime.sendMessage(msg); }
+    catch (_) { return {ok: false, error: '扩展后台没有回应。请刷新设置页后重试。'}; }
+  }
+
+  function testError(result, key) {
+    const raw = core.redact(result?.error || '服务商没有返回错误详情。', key).slice(0, 500);
+    if (/\b401\b/.test(raw)) return `Key 未通过验证。请检查 Key 是否有效、是否属于这个服务商。\n${raw}`;
+    if (/\b403\b/.test(raw)) return `服务拒绝访问。请检查模型权限、账号状态或本地服务限制。\n${raw}`;
+    if (/\b404\b/.test(raw)) return `找不到接口或模型。请核对接口地址、格式和模型名。\n${raw}`;
+    if (/\b429\b/.test(raw)) return `请求受限。请检查服务商额度、余额或频率限制。\n${raw}`;
+    return raw;
+  }
+
+  async function save() {
+    const cfg = formConfig();
+    if (!validate(cfg, formError, 'modelAdvanced')) return;
+    await lock($('save'), '正在保存…', say, async () => {
+      const asked = request(cfg);
+      const next = {...profiles, [cfg.provider]: mainProfile(cfg)};
+      await chrome.storage.local.set({aiConfig: cfg, aiProfiles: next});
+      const before = saved;
+      saved = cfg;
+      profiles = next;
+      delete drafts[cfg.provider];
+      const authorized = await asked;
+      releaseOld(before, cfg, asrSaved);
+      paintProvider();
+      paintAsr();
+      await paintGrants();
+      say(authorized || modelAccess ? '对话配置已保存。' : '配置已保存，仍需授权访问接口。', authorized || modelAccess ? 'ok' : 'error');
     });
   }
+
   async function test() {
-    const cfg = checked();
-    if (!cfg) return;
-    const asked = request(cfg);
-    await lock($('test'), '正在测试…', async () => {
-      if (!(await asked)) { say(`需要先允许扩展访问 ${core.hostOf(cfg.baseUrl)}，才能发测试请求。`, 'error'); return; }
-      say('正在请求…');
-      let r; try { r = await chrome.runtime.sendMessage({type: 'ai-test', config: cfg}); } catch (e) { r = {ok: false, error: '扩展后台没有回应，刷新这个页面再试。'}; }
-      if (r?.ok) say(`连上了，${(r.ms / 1000).toFixed(1)} 秒。${r.model} 回答：${r.text || '（空）'}${same(cfg, saved) ? '' : '　别忘了点「保存并授权」。'}`, 'ok');
-      else say(`没连上：${r?.error || '未知错误'}`, 'error');
-      paintGrant();
+    const cfg = formConfig();
+    if (!validate(cfg, formError, 'modelAdvanced')) return;
+    await lock($('test'), '正在测试…', say, async () => {
+      if (!(await request(cfg))) { say('扩展还没有接口访问权限。允许后再测试。', 'error'); return; }
+      say('正在等待服务商回复…');
+      const r = await send({type: 'ai-test', config: cfg});
+      const model = core.redact(r?.model || cfg.model, cfg.apiKey);
+      if (r?.ok) say(`连接成功 · ${model} · ${(r.ms / 1000).toFixed(1)} 秒。${same(cfg, saved) ? '' : ' 保存后视频助手与首页推荐才会使用这份配置。'}`, 'ok');
+      else say(testError(r, cfg.apiKey), 'error');
+      await paintGrants();
     });
   }
+
   async function fetchModels() {
-    const cfg = formConfig(), origin = core.originPattern(cfg.baseUrl);
-    if (!origin) { formError('先填接口地址。'); return; }
+    const cfg = formConfig(), problem = core.configError(cfg);
+    if (ENDPOINT_ERROR.test(problem)) { formError(problem); $('modelAdvanced').open = true; return; }
     formError('');
-    const asked = request(cfg);
-    await lock($('fetchModels'), '正在拉取…', async () => {
-      if (!(await asked)) { say(`需要先允许扩展访问 ${core.hostOf(cfg.baseUrl)}。`, 'error'); return; }
-      let r; try { r = await chrome.runtime.sendMessage({type: 'ai-models', config: cfg}); } catch (e) { r = {ok: false, error: '扩展后台没有回应，刷新这个页面再试。'}; }
-      if (!r?.ok) { say(`没拉到：${r?.error || '未知错误'}`, 'error'); return; }
+    await lock($('fetchModels'), '正在获取…', say, async () => {
+      if (!(await request(cfg))) { say('扩展还没有接口访问权限。允许后再获取模型。', 'error'); return; }
+      const r = await send({type: 'ai-models', config: cfg});
+      if (!r?.ok) { say(testError(r, cfg.apiKey), 'error'); return; }
       fetched = r.models;
       if (!$('modelName').value.trim() && fetched[0]) $('modelName').value = fetched[0];
       paintModels();
-      say(`拉到 ${fetched.length} 个模型，点一个就填上。`, 'ok');
+      say(`已获取 ${fetched.length} 个模型。选择列表中的模型，或直接输入模型名。`, 'ok');
     });
   }
+
   async function forget() {
-    const origin = saved && core.originPattern(saved.baseUrl), wasActive = saved?.provider === provider;
-    delete profiles[provider];
-    $('apiKey').value = '';
-    if (wasActive) { await chrome.storage.local.remove('aiConfig'); saved = null; if (origin && origin !== core.originPattern(asrSaved?.baseUrl)) chrome.permissions.remove({origins: [origin]}).catch(() => {}); }
-    await chrome.storage.local.set({aiProfiles: profiles});
-    paintProvider(); await paintGrant();
-    say(wasActive ? '这个 Key 已经从本机删除，访问授权也收回了。' : '这个 Key 已经从本机删除。', 'ok');
+    await lock($('forget'), '正在清除…', say, async () => {
+      const old = saved?.provider === provider ? saved : null;
+      const next = {...profiles};
+      delete next[provider];
+      await chrome.storage.local.set({aiProfiles: next, ...(old ? {aiConfig: null} : {})});
+      profiles = next;
+      delete drafts[provider];
+      if (old) { saved = null; releaseOld(old, null, asrSaved); }
+      $('apiKey').value = '';
+      reveal(false);
+      paintProvider(); paintAsr();
+      await paintGrants();
+      say('已清除所选服务商的对话 Key。', 'ok');
+    });
   }
 
-  /* ---------- speech recognition ---------- */
-  let asrSaved = null, asrProvider = 'groq', asrProfiles = {};
-  const asrPreset = () => core.ASR_BY_ID[asrProvider] || core.ASR_BY_ID.custom;
-  const asrForm = () => core.normalizeAsrConfig({provider: asrProvider, baseUrl: $('asrBase').value, model: $('asrModel').value, apiKey: $('asrKey').value});
-  const asrSay = (text, kind) => ui.flash($('asrResult'), text, kind);
-  const asrErr = text => { const n = $('asrError'); n.textContent = text || ''; n.hidden = !text; };
-  function paintAsr() {
-    const box = $('asrPresets'), p = asrPreset();
-    $('asrModelRow').hidden = p.format === 'deepseek';
-    $('asrBase').readOnly = p.format === 'deepseek';
-    $('asrUrlHint').textContent = p.format === 'deepseek' ? '官方转写接口 /v1/tools/asr。' : p.format === 'gemini' ? '填到 /v1beta 这一级。' : 'OpenAI 兼容接口填到 /v1 这一级。';
-    box.replaceChildren();
-    for (const x of core.ASR_PROVIDERS) {
-      const b = el('button', null, x.name); b.type = 'button'; b.dataset.id = x.id; b.setAttribute('role', 'radio');
-      b.setAttribute('aria-checked', String(x.id === asrProvider)); b.tabIndex = x.id === asrProvider ? 0 : -1;
-      if (asrSaved && asrSaved.provider === x.id && !core.asrConfigError(asrSaved, saved)) { const d = el('i', 'dot'); d.title = '正在使用'; b.append(d); }
-      box.append(b);
-    }
-    $('asrNote').textContent = p.note || '';
-    const link = $('asrKeyLink');
-    if (p.keyUrl) { link.href = p.keyUrl; link.textContent = `去 ${p.name} 拿 Key ↗`; } else { link.removeAttribute('href'); link.textContent = ''; }
-    const shared = saved && core.originPattern(saved.baseUrl) && core.originPattern(saved.baseUrl) === core.originPattern($('asrBase').value.trim());
-    $('asrKey').placeholder = shared ? '留空就用上面模型的 Key' : p.id === 'custom' ? '不需要可以留空' : '粘贴到这里';
-    $('asrKeyHint').textContent = shared ? '和上面的模型是同一家，留空会直接用那边的 Key。' : '只存在这台电脑的浏览器里，不会同步。';
-    const models = $('asrModels'), cur = $('asrModel').value.trim();
-    models.replaceChildren();
-    for (const id of p.models) { const b = el('button', null, id); b.type = 'button'; b.dataset.model = id; b.setAttribute('aria-pressed', String(id === cur)); models.append(b); }
-    $('asrForget').hidden = !(asrSaved || $('asrKey').value);
-    const dirty = JSON.stringify(asrForm()) !== JSON.stringify(asrSaved);
-    $('asrSave').textContent = dirty || !asrSaved ? '保存并授权' : '已保存';
-  }
-  function asrFill(c) { $('asrBase').value = c.baseUrl; $('asrModel').value = c.model; $('asrKey').value = c.apiKey; }
-  function asrSelect(id) {
-    if (!core.ASR_BY_ID[id]) return;
-    asrProfiles[asrProvider] = (({baseUrl, model, apiKey}) => ({baseUrl, model, apiKey}))(asrForm());
-    asrProvider = id;
-    const p = core.ASR_BY_ID[id], kept = asrProfiles[id];
-    asrFill(core.normalizeAsrConfig({provider: id, baseUrl: kept?.baseUrl || p.baseUrl, model: kept?.model || p.model, apiKey: kept?.apiKey || ''}));
-    asrErr(''); asrSay(''); paintAsr(); paintAsrGrant();
-  }
-  async function paintAsrGrant() {
-    const pill = $('asrGrant');
-    if (!asrSaved || core.asrConfigError(asrSaved, saved)) { pill.textContent = ''; return; }
-    const ok = await has(asrSaved), host = core.hostOf(asrSaved.baseUrl);
-    pill.textContent = ok ? `已授权 ${host}` : `未授权 ${host}`; pill.classList.toggle('ok', ok);
-  }
-  function asrChecked() { const c = asrForm(), problem = core.asrConfigError(c, saved); asrErr(problem); return problem ? null : c; }
   async function asrSave() {
-    const c = asrChecked(); if (!c) return;
-    const asked = request(c);
-    await lock($('asrSave'), '正在保存…', async () => {
-      const before = asrSaved && core.originPattern(asrSaved.baseUrl), main = saved && core.originPattern(saved.baseUrl);
-      asrProfiles[c.provider] = {baseUrl: c.baseUrl, model: c.model, apiKey: c.apiKey};
-      await chrome.storage.local.set({aiAsrConfig: c, aiAsrProfiles: asrProfiles});
-      asrSaved = c;
-      asrProvider = c.provider; asrFill(c);
-      const ok = await asked, now = core.originPattern(c.baseUrl);
-      if (before && before !== now && before !== main) chrome.permissions.remove({origins: [before]}).catch(() => {});
-      paintAsr(); await paintAsrGrant();
-      asrSay(ok ? '已保存。去一个没字幕的视频试试。' : `已保存，但还没有授权访问 ${core.hostOf(c.baseUrl)}，再点一次「保存并授权」。`, ok ? 'ok' : 'error');
+    const cfg = asrForm();
+    if (!validate(cfg, asrErr, 'asrAdvanced')) return;
+    await lock($('asrSave'), '正在保存…', asrSay, async () => {
+      const asked = request(cfg);
+      const next = {...asrProfiles, [cfg.provider]: audioProfile(cfg)};
+      await chrome.storage.local.set({aiAsrConfig: cfg, aiAsrProfiles: next});
+      const before = asrSaved;
+      asrSaved = cfg;
+      asrProfiles = next;
+      delete audioDrafts[asrProvider];
+      asrProvider = cfg.provider;
+      asrFill(cfg);
+      const authorized = await asked;
+      releaseOld(before, cfg, saved);
+      paintAsr();
+      await paintGrants();
+      asrSay(authorized || asrAccess ? '听写配置已保存。' : '配置已保存，仍需授权访问接口。', authorized || asrAccess ? 'ok' : 'error');
     });
-  }
-  async function asrTest() {
-    const c = asrChecked(); if (!c) return;
-    const asked = request(c);
-    await lock($('asrTest'), '正在测试…', async () => {
-      if (!(await asked)) { asrSay(`需要先允许扩展访问 ${core.hostOf(c.baseUrl)}。`, 'error'); return; }
-      let r; try { r = await chrome.runtime.sendMessage({type: 'ai-asr-test', config: {...c, apiKey: core.asrKey(c, saved)}}); } catch (_) { r = {ok: false, error: '扩展后台没有回应，刷新这个页面再试。'}; }
-      if (r?.ok) asrSay(`连上了，${(r.ms / 1000).toFixed(1)} 秒，${r.model} 能用。${JSON.stringify(c) === JSON.stringify(asrSaved) ? '' : '　别忘了点「保存并授权」。'}`, 'ok');
-      else asrSay(`没连上：${r?.error || '未知错误'}`, 'error');
-      paintAsrGrant();
-    });
-  }
-  async function asrForgetIt() {
-    const origin = asrSaved && core.originPattern(asrSaved.baseUrl), main = saved && core.originPattern(saved.baseUrl);
-    delete asrProfiles[asrProvider];
-    await chrome.storage.local.remove('aiAsrConfig'); await chrome.storage.local.set({aiAsrProfiles: asrProfiles});
-    if (origin && origin !== main) chrome.permissions.remove({origins: [origin]}).catch(() => {});
-    asrSaved = null; $('asrKey').value = '';
-    paintAsr(); paintAsrGrant(); asrSay('语音识别的设置已经删除。', 'ok');
   }
 
-  /* ---------- switches (saved on change) ---------- */
-  const SWITCHES = ['aiEnabled', 'aiButton', 'aiAutoRun', 'aiOneClick', 'aiAsrAuto', 'aiFeed', 'aiWeb'];
-  function paintSettings(s) {
-    for (const k of SWITCHES) $(k).checked = s[k];
-    paintWebSupport();
-    $('aiDefaultTab').value = s.aiDefaultTab; $('aiBudget').value = s.aiBudget;
-    $('aiThinking').value = s.aiThinking; $('aiDetail').value = s.aiDetail;
+  async function asrTest() {
+    const cfg = asrForm();
+    if (!validate(cfg, asrErr, 'asrAdvanced')) return;
+    await lock($('asrTest'), '正在测试…', asrSay, async () => {
+      if (!(await request(cfg))) { asrSay('扩展还没有接口访问权限。允许后再测试。', 'error'); return; }
+      asrSay('正在发送一秒静音样本…');
+      const key = core.asrKey(cfg, saved);
+      const r = await send({type: 'ai-asr-test', config: {...cfg, apiKey: key}});
+      if (r?.ok) asrSay(`听写接口已响应 · ${(r.ms / 1000).toFixed(1)} 秒。${same(cfg, asrSaved) ? '' : ' 保存后才能用它听写视频。'}`, 'ok');
+      else asrSay(testError(r, key), 'error');
+      await paintGrants();
+    });
   }
+
+  async function asrForget() {
+    await lock($('asrForget'), '正在清除…', asrSay, async () => {
+      const old = asrSaved?.provider === asrProvider ? asrSaved : null;
+      const next = {...asrProfiles};
+      delete next[asrProvider];
+      await chrome.storage.local.set({aiAsrProfiles: next, ...(old ? {aiAsrConfig: null} : {})});
+      asrProfiles = next;
+      delete audioDrafts[asrProvider];
+      if (old) { asrSaved = null; releaseOld(old, null, saved); }
+      const p = asrPreset();
+      asrFill(core.normalizeAsrConfig({provider: asrProvider, baseUrl: p.baseUrl, model: p.model}));
+      asrReveal(false);
+      paintAsr();
+      await paintGrants();
+      asrSay('已清除所选服务商的听写配置。', 'ok');
+    });
+  }
+
+  async function reauthorize(cfg, id, report) {
+    if (!cfg) return;
+    await lock($(id), '等待授权…', report, async () => {
+      const ok = await request(cfg);
+      await paintGrants();
+      report(ok ? '已允许访问接口。' : '浏览器未授予访问权限。可再次点击「重新授权」。', ok ? 'ok' : 'error');
+    });
+  }
+
+  function paintSettings(sync) {
+    settings = core.settings(sync);
+    for (const key of SWITCHES) $(key).checked = settings[key];
+    for (const key of SELECTS) $(key).value = settings[key];
+    $('aiBudget').value = settings.aiBudget;
+    paintState();
+  }
+
+  async function setSetting(key, value) {
+    const prev = settings;
+    paintSettings({...settings, [key]: value});
+    try { await chrome.storage.sync.set({[key]: value}); }
+    catch (_) {
+      if (settings[key] === value) paintSettings({...settings, [key]: prev[key]});
+      ui.flash($('storageResult'), '未能保存设置，请重试。', 'error');
+      $(key).setAttribute('aria-invalid', 'true');
+      return;
+    }
+    $(key).removeAttribute('aria-invalid');
+  }
+
   async function paintData() {
     const {aiUsage, aiCache, aiAsrCache} = await chrome.storage.local.get(['aiUsage', 'aiCache', 'aiAsrCache']);
     const u = aiUsage && typeof aiUsage === 'object' ? aiUsage : null;
-    $('usage').textContent = u && u.requests ? `${num(u.requests)} 次请求，输入 ${num(u.input)}、输出 ${num(u.output)} tokens${u.since ? `（从 ${new Date(u.since).toLocaleDateString('zh-CN')} 算起）` : ''}` : '还没有用过。';
-    const n = Object.keys(aiCache?.items || {}).length, a = Object.keys(aiAsrCache?.items || {}).length;
-    $('cache').textContent = `${n || a ? `已缓存 ${n} 条结果${a ? `、${a} 个视频的听写字幕` : ''}。` : ''}同一个视频、同一项、同一个模型只算一次，再打开直接显示。`;
-    $('resetUsage').disabled = !(u && u.requests); $('clearCache').disabled = !(n || a);
+    $('usage').textContent = u?.requests ? `${num(u.requests)} 次请求 · 输入 ${num(u.input)} · 输出 ${num(u.output)} tokens${u.since ? `（自 ${new Date(u.since).toLocaleDateString('zh-CN')}）` : ''}` : '还没有用过。';
+    const results = Object.keys(aiCache?.items || {}).length, subtitles = Object.keys(aiAsrCache?.items || {}).length;
+    $('cache').textContent = results || subtitles ? `${results} 条生成结果 · ${subtitles} 个视频的听写字幕` : '还没有缓存。';
+    $('resetUsage').disabled = !u?.requests;
+    $('clearCache').disabled = !results && !subtitles;
+  }
+  async function clearData(id, type, good) {
+    const b = $(id);
+    b.disabled = true;
+    const r = await send({type});
+    ui.flash($('storageResult'), r?.ok ? good : '未能完成清理，请重试。', r?.ok ? 'ok' : 'error');
+    await paintData();
   }
 
-  /* ---------- wiring ---------- */
-  async function init() {
-    for (const f of core.FORMATS) { const o = el('option', null, core.FORMAT_LABEL[f]); o.value = f; $('format').append(o); }
-    for (const t of core.THINKING) { const o = el('option', null, core.THINKING_LABEL[t]); o.value = t; $('aiThinking').append(o); }
-    for (const d of core.DETAILS) { const o = el('option', null, core.DETAIL_LABEL[d]); o.value = d; $('aiDetail').append(o); }
-    for (const b of core.BUDGETS) { const o = el('option'); o.value = String(b); $('budgets').append(o); }
-    const [{aiConfig, aiProfiles, aiAsrConfig, aiAsrProfiles}, sync] = await Promise.all([chrome.storage.local.get(['aiConfig', 'aiProfiles', 'aiAsrConfig', 'aiAsrProfiles']), chrome.storage.sync.get(core.defaults)]);
-    asrProfiles = aiAsrProfiles && typeof aiAsrProfiles === 'object' ? {...aiAsrProfiles} : {};
-    asrSaved = aiAsrConfig ? core.normalizeAsrConfig(aiAsrConfig) : null;
-    if (asrSaved) { asrProvider = asrSaved.provider; asrFill(asrSaved); }
-    else { const p = core.ASR_BY_ID[asrProvider]; asrFill(core.normalizeAsrConfig({provider: asrProvider, baseUrl: p.baseUrl, model: p.model, ...(asrProfiles[asrProvider] || {})})); }
-    profiles = aiProfiles && typeof aiProfiles === 'object' ? {...aiProfiles} : {};
-    saved = aiConfig ? core.normalizeConfig(aiConfig) : null;
-    if (saved) { provider = saved.provider; fill(saved); }
-    else { const p = core.PROVIDER_BY_ID[provider]; fill(core.normalizeConfig({provider, ...(profiles[provider] || {}), format: p.format, baseUrl: profiles[provider]?.baseUrl || p.baseUrl, model: profiles[provider]?.model || p.model})); }
-    paintProvider(); paintSettings(core.settings(sync)); paintGrant(); paintData(); paintAsr(); paintAsrGrant();
-    // Opened from the video page's "设置语音识别": go straight there.
-    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({block: 'start'});
-    window.addEventListener('hashchange', () => document.getElementById(location.hash.slice(1))?.scrollIntoView({block: 'start', behavior: 'smooth'}));
+  function bindChoices(box, providers, select) {
+    box.addEventListener('click', e => {
+      const b = e.target.closest('button[data-id]');
+      if (b) select(b.dataset.id);
+    });
+    box.addEventListener('keydown', e => {
+      const b = e.target.closest('button[data-id]');
+      if (!b || busy) return;
+      const i = providers.findIndex(p => p.id === b.dataset.id);
+      const step = {ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1}[e.key];
+      const next = step ? (i + step + providers.length) % providers.length
+        : e.key === 'Home' ? 0 : e.key === 'End' ? providers.length - 1 : -1;
+      if (next < 0) return;
+      e.preventDefault();
+      select(providers[next].id);
+    });
+  }
+  function bindModels(id, input) {
+    $(id).addEventListener('click', e => {
+      const b = e.target.closest('button[data-model]');
+      if (!b) return;
+      $(input).value = b.dataset.model;
+      $(input).dispatchEvent(new Event('input'));
+    });
+  }
 
-    $('presets').addEventListener('click', e => { const b = e.target.closest('button[data-id]'); if (b) selectProvider(b.dataset.id); });
-    $('presets').addEventListener('keydown', e => {
-      if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
-      e.preventDefault();
-      const i = core.PROVIDERS.findIndex(p => p.id === provider), step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
-      selectProvider(core.PROVIDERS[(i + step + core.PROVIDERS.length) % core.PROVIDERS.length].id);
-      $('presets').querySelector('[aria-checked=true]')?.focus();
+  function paintNavigation() {
+    const id = location.hash || '#intro';
+    for (const link of document.querySelectorAll('.ai-nav a')) {
+      if (link.getAttribute('href') === id || link.getAttribute('href') === '#data' && id === '#privacy') link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    }
+    if (id === '#privacy') $('privacy').open = true;
+  }
+
+  async function init() {
+    function options(id, values, labels) {
+      for (const value of values) {
+        const option = el('option', null, labels?.[value]);
+        option.value = String(value);
+        $(id).append(option);
+      }
+    }
+    options('format', core.FORMATS, core.FORMAT_LABEL);
+    options('aiThinking', core.THINKING, core.THINKING_LABEL);
+    options('aiDetail', core.DETAILS, core.DETAIL_LABEL);
+    options('budgets', core.BUDGETS);
+    const [{aiConfig, aiProfiles, aiAsrConfig, aiAsrProfiles}, sync] = await Promise.all([
+      chrome.storage.local.get(['aiConfig', 'aiProfiles', 'aiAsrConfig', 'aiAsrProfiles']), chrome.storage.sync.get(core.defaults)
+    ]);
+    profiles = aiProfiles && typeof aiProfiles === 'object' ? {...aiProfiles} : {};
+    asrProfiles = aiAsrProfiles && typeof aiAsrProfiles === 'object' ? {...aiAsrProfiles} : {};
+    saved = aiConfig ? core.normalizeConfig(aiConfig) : null;
+    asrSaved = aiAsrConfig ? core.normalizeAsrConfig(aiAsrConfig) : null;
+    provider = saved?.provider || provider;
+    asrProvider = asrSaved?.provider || asrProvider;
+    const main = preset(), audio = asrPreset();
+    fill(saved || core.normalizeConfig({provider, format: main.format, baseUrl: main.baseUrl, model: main.model, ...profiles[provider]}));
+    asrFill(asrSaved || core.normalizeAsrConfig({provider: asrProvider, baseUrl: audio.baseUrl, model: audio.model, ...asrProfiles[asrProvider]}));
+    $('modelAdvanced').open = provider === 'custom';
+    $('asrAdvanced').open = asrProvider === 'custom';
+    paintSettings(sync); paintProvider(); paintAsr();
+    await Promise.all([paintGrants(), paintData()]);
+    paintNavigation();
+    if (location.hash) $(location.hash.slice(1))?.scrollIntoView({block: 'start'});
+    window.addEventListener('hashchange', paintNavigation);
+
+    bindChoices($('presets'), core.PROVIDERS, selectProvider);
+    bindChoices($('asrPresets'), core.ASR_PROVIDERS, selectAsr);
+    bindModels('models', 'modelName');
+    bindModels('asrModels', 'asrModel');
+    for (const id of ['apiKey', 'modelName', 'baseUrl']) $(id).addEventListener('input', () => {
+      formError(''); say('');
+      if (id === 'modelName') paintModels();
+      if (id === 'baseUrl' && fetched) { fetched = null; paintModels(); }
+      paintState();
     });
-    $('models').addEventListener('click', e => { const b = e.target.closest('button[data-model]'); if (b) { $('modelName').value = b.dataset.model; paintModels(); paintDirty(); } });
-    for (const id of ['apiKey', 'modelName', 'baseUrl']) $(id).addEventListener('input', () => { formError(''); paintDirty(); if (id === 'modelName') paintModels(); });
-    $('format').addEventListener('change', paintProvider);
-    $('reveal').addEventListener('click', () => { const show = $('apiKey').type === 'password'; $('apiKey').type = show ? 'text' : 'password'; $('reveal').textContent = show ? '隐藏' : '显示'; $('reveal').setAttribute('aria-pressed', String(show)); });
-    $('save').addEventListener('click', save);
-    $('test').addEventListener('click', test);
-    $('fetchModels').addEventListener('click', fetchModels);
-    $('forget').addEventListener('click', forget);
-    $('grantBtn').addEventListener('click', async () => { if (saved && await request(saved)) say('授权好了。', 'ok'); paintGrant(); });
-    for (const k of SWITCHES) $(k).addEventListener('change', () => chrome.storage.sync.set({[k]: $(k).checked}));
-    for (const k of ['aiDefaultTab', 'aiThinking', 'aiDetail']) $(k).addEventListener('change', () => chrome.storage.sync.set({[k]: $(k).value}));
-    $('asrPresets').addEventListener('click', e => { const b = e.target.closest('button[data-id]'); if (b) asrSelect(b.dataset.id); });
-    $('asrPresets').addEventListener('keydown', e => {
-      if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
-      e.preventDefault();
-      const list = core.ASR_PROVIDERS, i = list.findIndex(p => p.id === asrProvider), step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
-      asrSelect(list[(i + step + list.length) % list.length].id);
-      $('asrPresets').querySelector('[aria-checked=true]')?.focus();
+    for (const id of ['asrKey', 'asrModel', 'asrBase']) $(id).addEventListener('input', () => {
+      asrErr(''); asrSay('');
+      if (id === 'asrModel') paintAsrModels();
+      paintState();
     });
-    $('asrModels').addEventListener('click', e => { const b = e.target.closest('button[data-model]'); if (b) { $('asrModel').value = b.dataset.model; paintAsr(); } });
-    for (const id of ['asrKey', 'asrModel', 'asrBase']) $(id).addEventListener('input', () => { asrErr(''); paintAsr(); });
-    $('asrReveal').addEventListener('click', () => { const show = $('asrKey').type === 'password'; $('asrKey').type = show ? 'text' : 'password'; $('asrReveal').textContent = show ? '隐藏' : '显示'; $('asrReveal').setAttribute('aria-pressed', String(show)); });
-    $('asrSave').addEventListener('click', asrSave);
-    $('asrTest').addEventListener('click', asrTest);
-    $('asrForget').addEventListener('click', asrForgetIt);
+    $('format').addEventListener('change', () => { fetched = null; formError(''); say(''); paintProvider(); });
+    const actions = {save, test, forget, fetchModels, asrSave, asrTest, asrForget,
+      reveal: () => reveal($('apiKey').type === 'password'),
+      asrReveal: () => asrReveal($('asrKey').type === 'password'),
+      grantBtn: () => reauthorize(saved, 'grantBtn', say),
+      asrGrantBtn: () => reauthorize(asrSaved, 'asrGrantBtn', asrSay),
+      resetUsage: () => clearData('resetUsage', 'ai-usage-reset', '本机用量已清零。'),
+      clearCache: () => clearData('clearCache', 'ai-cache-clear', '本机结果和听写缓存已清空。')
+    };
+    for (const [id, action] of Object.entries(actions)) $(id).addEventListener('click', action);
+    for (const key of SWITCHES) $(key).addEventListener('change', () => setSetting(key, $(key).checked));
+    for (const key of SELECTS) $(key).addEventListener('change', () => setSetting(key, $(key).value));
     $('aiBudget').addEventListener('change', () => {
-      const v = Math.round(Number($('aiBudget').value)), ok = Number.isFinite(v) && v >= core.BUDGET_MIN && v <= core.BUDGET_MAX;
-      const next = ok ? v : core.defaults.aiBudget;
-      $('aiBudget').value = next; chrome.storage.sync.set({aiBudget: next});
+      const value = Number($('aiBudget').value);
+      setSetting('aiBudget', Number.isFinite(value) && value >= core.BUDGET_MIN && value <= core.BUDGET_MAX ? Math.round(value) : settings.aiBudget);
     });
-    $('resetUsage').addEventListener('click', async () => { await chrome.runtime.sendMessage({type: 'ai-usage-reset'}).catch(() => {}); paintData(); });
-    $('clearCache').addEventListener('click', async () => { await chrome.runtime.sendMessage({type: 'ai-cache-clear'}).catch(() => {}); paintData(); });
     chrome.storage.onChanged.addListener((ch, area) => {
       if (area === 'local' && (ch.aiUsage || ch.aiCache || ch.aiAsrCache)) paintData();
-      if (area === 'sync' && Object.keys(ch).some(k => k in core.defaults)) chrome.storage.sync.get(core.defaults).then(v => paintSettings(core.settings(v)));
+      if (area === 'sync' && Object.keys(ch).some(k => k in core.defaults)) {
+        const updates = Object.fromEntries(Object.entries(ch).map(([k, q]) => [k, q.newValue]));
+        paintSettings({...settings, ...updates});
+      }
     });
-    const grants = () => { paintGrant(); paintAsrGrant(); };
-    chrome.permissions.onAdded?.addListener(grants); chrome.permissions.onRemoved?.addListener(grants);
+    chrome.permissions.onAdded?.addListener(paintGrants);
+    chrome.permissions.onRemoved?.addListener(paintGrants);
   }
-  init().catch(e => { formError(`设置页没能读到存储：${e?.message || e}`); });
+  init().catch(() => { $('overviewState').textContent = '无法读取扩展设置。请刷新页面后重试。'; });
 })();

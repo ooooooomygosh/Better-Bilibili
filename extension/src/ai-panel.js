@@ -25,13 +25,14 @@
     mindmap: {go: '生成导图', idle: () => '把内容整理成一张思维导图，可以折叠、放大、导出成图片。', idleMeta: '这个视频没有字幕，导图只能根据标题和简介画个大概。'},
     comments: {go: '总结评论区', idle: () => '读热门评论：大家怎么看、在争什么、有没有人纠错。', idleMeta: ''}
   };
-  const SUGGEST = ['这个视频的核心观点是什么？', '里面有哪些具体的数据或例子？', '评论区对这个视频怎么看？'];
+  const SUGGEST = ['这个视频最有用的三点是什么？', '哪些观点有数据或例子支持？请给出时间。', '评论区有哪些补充或纠错？'];
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   let s = core.settings({}), status = null, asrSt = null, route = '', vid = null, gen = 0;
   let data = null, dataError = null, dataLoading = null;
   let open = false, readerRequested = false, tab = 'brief', query = '', paramsOpen = false, menuOpen = false;
   let results = freshResults(), chat = [], chatJob = null, chatUsage = null;
+  let askClip = null, clipMessage = '', briefDetails = false;
   let host = null, rootEl = null, els = null, dark = false;
   let entryHost = null, entryRoot = null, badge = null, verdict = null, panelSize = null;
   let port = null, autoTimer = 0, paintQueued = false, lastLine = -1, lastChapter = -1;
@@ -391,6 +392,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-vis
 .empty small{color:var(--btr-text3);font-size:12px;line-height:1.55}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .err{color:var(--btr-danger)}
+.refresh-error{padding:7px 9px;margin-bottom:10px;border-inline-start:2px solid var(--btr-danger);background:var(--btr-bg2);color:var(--btr-text2);font-size:12px}
 .stage{display:flex;align-items:center;gap:8px;color:var(--btr-text3);font-size:12px;padding:2px 0 8px}
 .dots{display:inline-flex;gap:3px}.dots i{width:4px;height:4px;border-radius:50%;background:var(--btr-brand);animation:pulse 1.1s ease-in-out infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
 @keyframes pulse{0%,80%,100%{opacity:.25}40%{opacity:1}}
@@ -404,6 +406,13 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-vis
 .rich .li::before{content:"";flex:none;width:4px;height:4px;border-radius:50%;background:var(--btr-text3);transform:translateY(-3px)}
 .rich .ol .n{flex:none;width:1.3em;color:var(--btr-brand-text);font-weight:600;font-variant-numeric:tabular-nums}
 .rich .li>span,.rich .ol>span:last-child{flex:1;min-width:0}
+.brief-lead{font-size:15px;line-height:1.7;font-weight:600;letter-spacing:.005em}
+.brief-bookmarks{margin:12px 0;padding:9px 10px;border:1px solid var(--btr-line);border-radius:9px;background:var(--btr-bg2)}
+.brief-bookmarks h3{margin:0 0 4px;font-size:12px;font-weight:650;color:var(--btr-text2)}
+.brief-bookmarks .chap{padding-inline:7px}
+.brief-bookmarks .chap b{font-weight:500}
+.brief-details>summary{margin:8px 0 5px;color:var(--btr-brand-text);cursor:pointer;font-size:12px}
+.brief-details>summary:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:2px}
 .chip{display:inline-block;padding:1px 10px;border-radius:999px;font-weight:600;font-size:13px;background:var(--btr-soft);color:var(--btr-text1)}
 .chip.full{background:color-mix(in srgb,var(--btr-ok) 16%,transparent);color:var(--btr-ok)}
 .chip.partial{background:var(--btr-brand-soft);color:var(--btr-brand-text)}
@@ -429,7 +438,9 @@ button.ts:hover{background:var(--btr-brand-fill);color:var(--btr-on-brand)}
 .resize svg{width:16px;height:16px}
 .sources{margin-top:14px;padding:9px 0 0;border-top:1px solid var(--btr-line);font-size:12px;color:var(--btr-text2)}
 .sources b{display:block;margin-bottom:4px;color:var(--btr-text1)}
-.sources ol{margin:0;padding-left:20px}.sources a{color:var(--btr-brand-text);overflow-wrap:anywhere}
+.sources ol{margin:0;padding-left:20px}.sources li+li{margin-top:6px}
+.sources a{color:var(--btr-brand-text);overflow-wrap:anywhere;text-underline-offset:2px}
+.sources small{display:block;color:var(--btr-text3);line-height:1.35;overflow-wrap:anywhere}
 .zoom{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;padding:0;border:0;margin:0;background:var(--btr-bg);color:inherit}
 .zoom[open]{display:flex;flex-direction:column}
 .zoom header{padding:12px 16px;gap:8px 16px;flex-wrap:wrap;border-bottom:1px solid var(--btr-line)}
@@ -443,7 +454,19 @@ button.ts:hover{background:var(--btr-brand-fill);color:var(--btr-on-brand)}
 .msg.user{align-self:flex-end;max-width:86%;padding:6px 11px;border-radius:12px 12px 3px 12px;background:var(--btr-brand-soft);white-space:pre-wrap;word-break:break-word}
 .msg.bot{align-self:stretch}
 .sugs{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-top:10px}
-.sugs .btn{font-size:12px;text-align:left;white-space:normal}
+.sugs .btn{font-size:12px;text-align:left;white-space:normal;border-color:var(--btr-line)}
+.ask-tools{justify-content:space-between;gap:2px;padding-inline:4px}
+.ask-tools .btn,.tools .btn{color:var(--btr-brand-text);padding-inline:6px}
+.clip-action{display:inline-flex;align-items:center;gap:5px;font-weight:600}
+.clip-action svg{width:15px;height:15px}
+.clip-preview{padding:8px 10px;background:var(--btr-bg2);border-radius:8px}
+.clip-preview h3{font-size:12px;color:var(--btr-text2);margin-bottom:4px}
+.clip-preview .line{line-height:1.5}
+.ask-context{display:flex;align-items:center;gap:4px;margin:0 8px 2px;padding:4px 6px 4px 9px;border-radius:8px;background:var(--btr-brand-soft);color:var(--btr-brand-text);font-size:12px}
+.ask-context span{flex:1}
+.ask-context .btn{line-height:1;min-height:24px}
+.clip-message{color:var(--btr-text3);font-size:12px}
+.reader .ask-tools{padding-inline:16px}
 .ask{flex:none;display:flex;gap:8px;align-items:flex-end;padding:8px 10px;border-top:1px solid var(--btr-line)}
 .ask textarea{flex:1;min-width:0;resize:none;height:34px;max-height:96px;padding:6px 10px;border:1px solid var(--btr-line);border-radius:10px;background:var(--btr-bg2);color:var(--btr-text1);font:inherit;line-height:1.5}
 .ask textarea::placeholder,.tools input::placeholder{color:var(--btr-text3)}
@@ -488,23 +511,24 @@ em[hidden]{display:none}
     gear: 'M12 15a3 3 0 100-6 3 3 0 000 6z|M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-2.8 1.2V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-2.9-1.2l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00-1.2-2.8H3a2 2 0 110-4h.1a1.7 1.7 0 001.2-2.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 002.8-1.2V3a2 2 0 114 0v.1a1.7 1.7 0 002.9 1.2l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 001.2 2.8H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z',
     sliders: 'M4 21v-7|M4 10V3|M12 21v-9|M12 8V3|M20 21v-5|M20 12V3|M1 14h6|M9 8h6|M17 16h6',
     close: 'M6 6l12 12|M18 6L6 18', resize: 'M6 18L18 6|M11 18l7-7|M16 18l2-2',
+    clip: 'M3 9V5h4M17 5h4v4M21 15v4h-4M7 19H3v-4M10 9l5 3-5 3z',
     expand: 'M14 4h6v6|M10 20H4v-6|M20 4l-7 7|M4 20l7-7', dock: 'M20 4l-7 7|M7 17h6v-6|M4 20l6-6'
   };
-  function inline(parent, text) {
+  function inline(parent, text, times = true) {
     for (const k of core.tokenize(text, data?.meta.duration || 0)) {
-      if (k.type === 'time') { const b = h('button', 'ts', k.text); b.type = 'button'; b.dataset.t = String(k.t); b.title = `跳到 ${core.fmtTime(k.t)}`; parent.append(b); }
+      if (k.type === 'time' && times) { const b = h('button', 'ts', k.text); b.type = 'button'; b.dataset.t = String(k.t); b.title = `跳到 ${core.fmtTime(k.t)}`; parent.append(b); }
       else if (k.type === 'bold') parent.append(h('b', null, k.text));
       else parent.append(k.text);
     }
     return parent;
   }
   /** A model reply as nodes: labelled rows, bullets, numbered lines, clickable times. Text only, no innerHTML. */
-  function rich(text) {
+  function rich(text, times = true) {
     const box = h('div', 'rich');
     for (const b of core.parseBlocks(text)) {
       if (b.type === 'h') box.append(h('div', 'h', b.text));
-      else if (b.type === 'li') { const r = h('div', 'li'); r.append(inline(h('span'), b.text)); box.append(r); }
-      else if (b.type === 'ol') { const r = h('div', 'ol'); r.append(h('span', 'n', String(b.n)), inline(h('span'), b.text)); box.append(r); }
+      else if (b.type === 'li') { const r = h('div', 'li'); r.append(inline(h('span'), b.text, times)); box.append(r); }
+      else if (b.type === 'ol') { const r = h('div', 'ol'); r.append(h('span', 'n', String(b.n)), inline(h('span'), b.text, times)); box.append(r); }
       else if (b.type === 'kv') {
         const r = h('div', b.text ? 'kv' : 'kv head'); r.append(h('span', 'k', b.key));
         if (b.key === '结论') {
@@ -514,10 +538,10 @@ em[hidden]{display:none}
           if (found) { v.append(h('span', `chip ${found[0]}`, found[1])); const rest = b.text.replace(found[1], '').replace(/^[\s，,。:：]+/, ''); if (rest) v.append(' ', rest); }
           else v.append(h('span', 'chip', b.text));
           r.append(v);
-        } else if (b.text) r.append(inline(h('span', 'v'), b.text));
+        } else if (b.text) r.append(inline(h('span', 'v'), b.text, times));
         box.append(r);
       }
-      else box.append(inline(h('p'), b.text));
+      else box.append(inline(h('p'), b.text, times));
     }
     return box;
   }
@@ -526,9 +550,32 @@ em[hidden]{display:none}
     for (const c of chapters) {
       const b = h('button', 'chap'); b.type = 'button'; b.dataset.t = String(c.t);
       const txt = h('span'); txt.append(h('b', null, c.title)); if (c.note) txt.append(h('small', null, c.note));
-      b.append(h('span', 'ts', core.fmtTime(c.t)), txt); list.append(b);
+      b.append(h('span', 'ts', c.end ? `${core.fmtTime(c.t)}–${core.fmtTime(c.end)}` : core.fmtTime(c.t)), txt); list.append(b);
     }
     return list;
+  }
+  function briefSummary(r) {
+    const usesSubtitles = r.basis === 'subtitle';
+    const text = rich(r.text, usesSubtitles), duration = data?.meta.duration || 0;
+    if (!usesSubtitles) return text;
+    const {oneLine, picks} = core.parseVerdict(r.text, duration);
+    const unique = new Map();
+    for (const {start, end, text: title} of picks) {
+      if (duration && start >= duration || unique.has(start)) continue;
+      unique.set(start, {t: start, end: end && (!duration || end <= duration) ? end : null, title: title || '查看这段'});
+    }
+    if (!unique.size) return text;
+    const container = h('div');
+    if (oneLine) container.append(h('p', 'brief-lead', oneLine));
+    const bookmarks = h('section', 'brief-bookmarks');
+    bookmarks.setAttribute('aria-label', '值得看的片段');
+    bookmarks.append(h('h3', null, '值得看的片段'), chapterList([...unique.values()].slice(0, 6), 'quick-chaps'));
+    const details = h('details', 'brief-details'); details.open = briefDetails;
+    const summary = h('summary', null, '完整速览'); summary.dataset.key = 'brief-details';
+    details.append(summary, text);
+    details.addEventListener('toggle', () => { if (details.isConnected) briefDetails = details.open; });
+    container.append(bookmarks, details);
+    return container;
   }
   /** Our own escaped SVG string (core.mindmapSvg) as nodes. */
   function svgNode(markup) {
@@ -590,16 +637,18 @@ em[hidden]{display:none}
       b.dataset.tab = t; b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'btr-ai-content'); tabs.append(b);
     }
     const notice = h('div', 'notice'), tools = h('div', 'tools'), body = h('div', 'body'), ask = h('form', 'ask'), foot = h('div', 'foot');
+    const context = h('div', 'ask-context'), contextText = h('span');
+    context.append(contextText, btn('移除', 'remove-clip'));
     body.id = 'btr-ai-content'; body.setAttribute('role', 'tabpanel'); body.tabIndex = 0;
-    const input = h('textarea'); input.rows = 1; input.placeholder = '围绕这个视频提问…'; input.setAttribute('aria-label', '向 AI 提问');
+    const input = h('textarea'); input.rows = 1; input.maxLength = 2000; input.placeholder = '围绕这个视频提问…'; input.setAttribute('aria-label', '向 AI 提问');
     const sendBtn = h('button', 'btn primary', '发送'); sendBtn.type = 'submit';
     ask.append(input, sendBtn);
     const resize = btn('', null, 'resize'); resize.append(icon(ICON.resize));
     resize.title = '拖动或按方向键调整窗口大小，双击恢复'; resize.setAttribute('aria-label', resize.title);
     wireResize(resize, panel);
-    panel.append(head, params, tabs, notice, tools, body, ask, foot, resize); rootEl.append(panel, reader); sh.append(st, rootEl);
+    panel.append(head, params, tabs, notice, tools, body, context, ask, foot, resize); rootEl.append(panel, reader); sh.append(st, rootEl);
     document.documentElement.append(host);
-    els = {panel, reader, view, model, tune, params, tabs, notice, tools, body, ask, input, sendBtn, foot};
+    els = {panel, reader, view, model, tune, params, tabs, notice, tools, body, ask, input, sendBtn, foot, context, contextText};
     ui.onTheme(d => { dark = d; rootEl.classList.toggle('dark', d); if (open && tab === 'mindmap') { repaint(); refreshZoom(); } });
 
     x.addEventListener('click', () => closePanel());
@@ -743,7 +792,7 @@ em[hidden]{display:none}
     }
     paint();
     refreshStatus().then(() => { if (open) { paint(); oneClick(tab); } });
-    ensureData().then(() => { if (open) paint(); }, () => { if (open) paint(); });
+    ensureData().then(() => { if (open) { paint(); oneClick(tab); } }, () => { if (open) paint(); });
     return true;
   }
   function closePanel() {
@@ -760,7 +809,7 @@ em[hidden]{display:none}
   /** One click: a result tab with nothing yet starts as soon as it is shown. */
   function oneClick(kind) {
     if (host?.hidden || !s.aiOneClick || !core.RESULT_KINDS.includes(kind) || results[kind].state !== 'idle' || !usable()) return;
-    if (kind === 'outline' && data && !data.lines.length && !(asrUsable() && s.aiAsrAuto)) return;
+    if (kind === 'outline' && (!data || data.meta.chapters.length || !data.lines.length && !(asrUsable() && s.aiAsrAuto))) return;
     run(kind, false);
   }
   function setTab(t) {
@@ -844,26 +893,30 @@ em[hidden]{display:none}
       .map(name => `[${name}="${CSS.escape(active.getAttribute(name))}"]`).join('');
   }
 
+  function paintTabs() {
+    for (const b of els.tabs.children) {
+      const t = b.dataset.tab, on = t === tab, busy = t === 'ask' ? !!chatJob : ['loading', 'streaming'].includes(results[t]?.state);
+      b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; b.toggleAttribute('data-busy', !!busy && !on);
+    }
+  }
+
   function paint() {
     clearTimeout(paintQueued); paintQueued = 0;
     if (!open || !els || host.hidden) return;
-    const {model, tabs, notice, tools, body, ask, foot, params} = els;
+    const {model, notice, tools, body, ask, foot, params} = els;
     const active = host.shadowRoot.activeElement;
     const region = [body, foot, params, notice, tools].find(node => node !== active && node.contains(active));
     const restore = region && focusSelector(active);
     const paramScroll = params.scrollTop;
     model.textContent = status?.configured ? `${status.providerName} · ${status.model}` : '';
     model.title = model.textContent;
-    for (const b of tabs.children) {
-      const t = b.dataset.tab, on = t === tab, busy = results[t] && ['loading', 'streaming'].includes(results[t].state);
-      b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; b.toggleAttribute('data-busy', !!busy && !on);
-    }
+    paintTabs();
     body.setAttribute('aria-labelledby', `btr-ai-tab-${tab}`);
     paintParams();
     const keepScroll = body.dataset.tab === tab ? body.scrollTop : 0, keepX = body.querySelector('.map')?.scrollLeft || 0, atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
     body.dataset.tab = tab;
     body.replaceChildren(); foot.replaceChildren(); tools.replaceChildren(); notice.replaceChildren();
-    notice.hidden = true; tools.hidden = true; ask.hidden = true; foot.hidden = true;
+    notice.hidden = true; notice.removeAttribute('style'); tools.hidden = true; tools.classList.remove('ask-tools'); ask.hidden = true; foot.hidden = true; els.context.hidden = true;
     if (tab === 'transcript') paintTranscript();
     else if (tab === 'ask') paintAsk();
     else paintResult(tab);
@@ -875,7 +928,11 @@ em[hidden]{display:none}
     if (restore && !active.isConnected) region.querySelector(restore)?.focus({preventScroll: true});
     lastLine = lastChapter = -1; follow();
   }
-  const repaint = () => { if (open && !host.hidden && !paintQueued) paintQueued = setTimeout(paint, 65); };
+  function repaint(changedTab) {
+    if (!open || host.hidden) return;
+    if (changedTab && changedTab !== tab) paintTabs();
+    else if (!paintQueued) paintQueued = setTimeout(paint, 65);
+  }
 
   function noticeText(text, action) {
     const {notice} = els;
@@ -893,7 +950,7 @@ em[hidden]{display:none}
       for (const source of sources) {
         const li = h('li'), link = h('a', null, source.title);
         link.href = source.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
-        li.append(link); list.append(li);
+        li.append(link, h('small', null, new URL(source.url).hostname)); list.append(li);
       }
       region.append(h('b', null, '网页来源'), list);
     }
@@ -906,10 +963,15 @@ em[hidden]{display:none}
     if (asrUsable()) { noticeText(`${noSubText()}下面的内容只基于标题和简介。`, btn(`用 ${asrSt.providerName} 听写音轨`, 'asr')); return; }
     noticeText(`${noSubText()}下面的内容只基于标题和简介。`, btn('设置语音识别', 'settings', 'btn', {hash: 'asr'}));
   }
+  function appendNativeChapters(body) {
+    if (!data?.meta.chapters.length) return;
+    body.append(h('h3', 'sub', 'UP 主章节'), chapterList(data.meta.chapters));
+  }
   function paintResult(kind) {
     const {body, foot} = els, r = results[kind], info = KIND_INFO[kind];
     const blocked = gate() || loadState();
     if (r.state === 'idle' || r.state === 'loading' && blocked) {
+      if (kind === 'outline') appendNativeChapters(body);
       if (blocked) { body.append(blocked); return; }
       const hasSub = data.lines.length > 0, box = h('div', 'empty');
       if (kind === 'comments') {
@@ -917,25 +979,32 @@ em[hidden]{display:none}
         box.append(h('small', null, `会读最多 60 条热门评论（不含用户名），连同标题发给 ${dest()}。${loggedIn() ? '' : '没登录 B 站时只能读到 3 条。'}`));
         body.append(box); return;
       }
-      if (!hasSub) metaNotice(kind);
-      box.append(h('p', null, hasSub ? info.idle(spend(data.meta.duration)) : info.idleMeta));
+      if (!hasSub && kind !== 'outline') metaNotice();
+      if (hasSub || kind !== 'outline' || !data.meta.chapters.length) box.append(h('p', null, hasSub ? info.idle(spend(data.meta.duration)) : info.idleMeta));
       if (kind !== 'outline' || hasSub) {
         box.append(btn(info.go, 'run', 'btn primary'));
         box.append(h('small', null, hasSub
           ? `会把标题、简介和${data.sub?.asr ? '听写的' : ''}字幕（约 ${num(data.tokens)} tokens${data.tokens > s.aiBudget ? '，视频很长，会分几段同时读' : ''}）发给 ${dest()}。`
           : `会把标题、简介和标签发给 ${dest()}。`));
-      } else if (asrUsable()) box.append(btn(`先用 ${asrSt.providerName} 听写，再分段`, 'asr', 'btn primary'));
+      } else if (asrUsable()) box.append(btn(`用 ${asrSt.providerName} 听写音轨`, 'asr', 'btn'));
+      else if (!data.meta.chapters.length) box.append(settingsButton('设置语音识别', 'asr'));
       body.append(box);
-      if (kind === 'outline' && data.meta.chapters.length) { body.append(h('div', 'sub', 'UP 主自己分的章节')); body.append(chapterList(data.meta.chapters)); }
       return;
     }
-    if (r.basis === 'meta') metaNotice(kind);
+    if (r.basis === 'meta') {
+      if (data?.lines.length) noticeText('这份内容生成于字幕可用之前。', btn('用字幕重新生成', 'regen'));
+      else metaNotice();
+    } else if (r.basis === 'subtitle' && r.state === 'done') {
+      const label = data?.sub?.asr ? '依据听写字幕' : data?.sub?.ai ? '依据 B 站自动字幕' : '依据视频字幕';
+      noticeText(label, btn('查看字幕', 'transcript'));
+    }
     if (kind === 'comments' && data?.comments) {
       const c = data.comments;
       noticeText(`读了 ${c.list.length} 条热门评论${c.total > c.list.length ? `（共 ${num(c.total)} 条）` : ''}。${c.limited ? '没登录 B 站时只给 3 条，登录后能读更多。' : ''}`);
       els.notice.style.cssText = c.limited ? '' : 'background:var(--btr-bg2);color:var(--btr-text2)';
     } else els.notice.style.cssText = '';
     if (r.state === 'error') {
+      if (kind === 'outline') appendNativeChapters(body);
       const box = h('div', 'empty'); box.append(h('p', 'err', r.error || '出错了。'));
       const row = h('div', 'row'); row.append(btn('重试', 'run'));
       if (r.code === 'web') row.append(btn('用视频资料生成', 'offline'));
@@ -946,10 +1015,17 @@ em[hidden]{display:none}
     const live = r.state === 'loading' || r.state === 'streaming';
     const stageText = r.stage || (data?.asr?.state === 'running' ? data.asr.stage : '');
     if (live && (stageText || !r.text)) body.append(stageRow(stageText || '正在请求…'));
+    if (r.refreshError) {
+      const warning = h('div', 'refresh-error', `已保留上一份结果。${r.refreshError.message}`);
+      warning.setAttribute('role', 'status');
+      if (r.refreshError.code === 'web') warning.append(btn('用视频资料生成', 'offline'));
+      body.append(warning);
+    }
     if (r.text) {
       if (kind === 'outline') { const chapters = core.parseOutline(r.text, data?.meta.duration || 0); body.append(chapters.length ? chapterList(chapters) : rich(r.text)); }
       else if (kind === 'mindmap') paintMindmap(r, live);
-      else body.append(rich(r.text));
+      else if (kind === 'brief' && !live) body.append(briefSummary(r));
+      else body.append(rich(r.text, kind === 'brief' ? r.basis === 'subtitle' : true));
       if (!live) showSources(body, r);
       if (r.truncated) body.append(h('p', 'err', '输出被模型的长度上限截断了，可能不完整。'));
     }
@@ -1072,19 +1148,56 @@ em[hidden]{display:none}
     if (open) els?.body.querySelector('.maptools button')?.focus({preventScroll: true});
   }
 
+  const clipRange = clip => `${core.fmtTime(clip.start)}–${core.fmtTime(clip.end)}`;
+  function clipButton() {
+    const b = btn('问当前片段', 'attach-clip', 'btn clip-action');
+    b.prepend(icon(ICON.clip)); b.disabled = !!chatJob;
+    return b;
+  }
+  function captionLine(line) {
+    const b = h('button', 'line'); b.type = 'button'; b.dataset.t = String(line.from);
+    b.append(h('span', 't', core.fmtTime(line.from)), h('span', null, line.text));
+    return b;
+  }
+  function attachPlayingClip() {
+    if (!data?.lines.length || chatJob) return;
+    const t = videoEl()?.currentTime;
+    if (!Number.isFinite(t)) return;
+    const lines = data.lines.filter(line => line.to >= t - 18 && line.from <= t + 18);
+    if (tab !== 'ask') setTab('ask');
+    clipMessage = lines.length ? '' : '附近没有字幕。可以跳到有对白的地方再试。';
+    askClip = lines.length ? {lines, start: lines[0].from, end: lines.at(-1).to} : null;
+    if (askClip && !els.input.value.trim()) els.input.value = '这段讲了什么？把重点和依据说清楚。';
+    paint();
+    if (askClip) els.input.focus({preventScroll: true});
+  }
+
   function paintAsk() {
-    const {body, ask, foot, input, sendBtn} = els;
+    const {body, ask, foot, input, sendBtn, tools, context, contextText} = els;
     const blocked = gate() || loadState();
     if (blocked) { body.append(blocked); return; }
-    if (!data.lines.length) metaNotice('ask');
+    if (!data.lines.length) metaNotice();
     ask.hidden = false;
     sendBtn.textContent = chatJob ? '停止' : '发送';
     input.disabled = false;
+    if (data.lines.length) {
+      tools.hidden = false; tools.classList.add('ask-tools');
+      tools.append(clipButton());
+      if (clipMessage) { const info = h('span', 'clip-message', clipMessage); info.setAttribute('role', 'status'); tools.append(info); }
+    }
+    context.hidden = !askClip;
+    if (askClip) contextText.textContent = `片段 ${clipRange(askClip)} · 仅发送这段字幕${s.aiWeb && status?.webSupported ? ' · 本次不搜网页' : ''}`;
+    if (askClip && !chat.length) {
+      const preview = h('section', 'clip-preview');
+      preview.append(h('h3', null, '片段字幕'), ...askClip.lines.slice(0, 2).map(captionLine));
+      body.append(preview);
+      return;
+    }
     if (!chat.length) {
       const box = h('div', 'empty');
-      box.append(h('p', null, data.lines.length ? '围绕这个视频的字幕提问，回答里的时间点可以直接点。问到评论区时会先读热门评论。' : '没有字幕，只能就标题和简介回答。'));
+      box.append(h('p', null, data.lines.length ? '找观点、查依据，或追问刚才没听懂的一段。' : '可以根据标题和简介提问，也可以先听写音轨。'));
       const sugs = h('div', 'sugs');
-      for (const q of SUGGEST) sugs.append(btn(q, 'suggest', 'btn', {q}));
+      if (data.lines.length) for (const q of SUGGEST) sugs.append(btn(q, 'suggest', 'btn', {q}));
       if (s.aiWeb && status?.webSupported) sugs.append(btn('联网核查近期事实', 'suggest', 'btn', {q: '请联网核查视频中与近期事件有关的说法，并标明事实的日期和来源。'}));
       if (data.lines.length || s.aiWeb && status?.webSupported) box.append(sugs);
       body.append(box);
@@ -1092,10 +1205,10 @@ em[hidden]{display:none}
     }
     const list = h('div', 'chat');
     for (const m of chat) {
-      if (m.role === 'user') { list.append(h('div', 'msg user', m.content)); continue; }
+      if (m.role === 'user') { list.append(h('div', 'msg user', m.clip ? `${m.clip}\n${m.content}` : m.content)); continue; }
       const b = h('div', 'msg bot');
       if (m.pending && (m.stage || !m.content)) b.append(stageRow(m.stage || '正在请求…'));
-      if (m.content) b.append(rich(m.content));
+      if (m.content) b.append(rich(m.content, m.basis === 'subtitle'));
       if (!m.pending) showSources(b, m);
       if (m.error) b.append(h('p', 'err', m.error));
       list.append(b);
@@ -1127,17 +1240,20 @@ em[hidden]{display:none}
         sel.addEventListener('change', async () => { const d = data; await loadSubtitle(d, sel.value); if (d === data) { resetResults(); paint(); } });
         tools.append(sel);
       }
+      if (usable() && videoEl()) tools.append(clipButton());
       const list = h('div', 'lines');
-      for (const l of data.lines) {
-        const b = h('button', 'line'); b.type = 'button'; b.dataset.t = String(l.from);
-        b.append(h('span', 't', core.fmtTime(l.from)), h('span', null, l.text)); list.append(b);
-      }
-      body.append(list);
+      for (const l of data.lines) list.append(captionLine(l));
+      const noMatches = h('div', 'empty');
+      const feedback = h('p', null, '没有匹配的字幕。'); feedback.setAttribute('role', 'status');
+      const clear = btn('清空搜索');
+      clear.addEventListener('click', () => { q.value = ''; query = ''; filter(); q.focus(); });
+      noMatches.append(feedback, clear); body.append(list, noMatches);
       const count = h('span', 'meta');
       const filter = () => {
         const k = query.trim().toLowerCase(); let n = 0;
         for (let i = 0; i < list.children.length; i++) { const hit = !k || data.lines[i].text.toLowerCase().includes(k); list.children[i].hidden = !hit; if (hit) n++; }
         count.textContent = k ? `找到 ${n} 句` : `${data.sub?.label || '字幕'} · ${data.lines.length} 句`;
+        noMatches.hidden = n !== 0;
       };
       q.addEventListener('input', () => { query = q.value; filter(); });
       filter();
@@ -1145,9 +1261,11 @@ em[hidden]{display:none}
       if (data.sub?.asr) noticeText(data.sub.label.endsWith('· DeepSeek') ? 'DeepSeek 听写字幕，时间点按音频分段估算。' : '这是语音识别出来的字幕，会有错别字和同音字。');
       else if (data.sub?.ai) noticeText('这是 B 站自动生成的字幕，会有错别字。');
     }
-    if (!foot.children.length) foot.append(h('span', 'meta', ''));
-    foot.hidden = false;
-    foot.append(exportButton());
+    if (core.RESULT_KINDS.some(kind => doneText(kind))) {
+      if (!foot.children.length) foot.append(h('span', 'meta', ''));
+      foot.hidden = false;
+      foot.append(exportButton());
+    }
   }
   function exportButton() {
     const trigger = btn('导出', 'menu'); trigger.setAttribute('aria-expanded', String(menuOpen));
@@ -1233,7 +1351,14 @@ em[hidden]{display:none}
     }
     else if (name === 'asr') startAsr();
     else if (name === 'asr-stop') data?.asrController?.abort();
-    else if (name === 'suggest') askNow(el.dataset.q);
+    else if (name === 'transcript') { setTab('transcript'); els.tools.querySelector('input')?.focus({preventScroll: true}); }
+    else if (name === 'attach-clip') attachPlayingClip();
+    else if (name === 'remove-clip') { askClip = null; clipMessage = ''; paint(); els.input.focus({preventScroll: true}); }
+    else if (name === 'suggest') {
+      if (!els.input.value.trim()) els.input.value = el.dataset.q;
+      els.input.dispatchEvent(new Event('input'));
+      els.input.focus({preventScroll: true});
+    }
     else if (name === 'clear-chat') { chat = []; chatUsage = null; paint(); }
     else if (name === 'zoom') openZoom();
     else if (name === 'unzoom') closeZoom();
@@ -1248,10 +1373,10 @@ em[hidden]{display:none}
     else if (name === 'png') { exportPng(); closeExport(); }
     else if (name === 'mm-md') { download(`${core.fileName(data.meta.title)} 思维导图.md`, core.mindmapMarkdown(core.parseMindmap(results.mindmap.text, data.meta.duration)), 'text/markdown;charset=utf-8'); closeExport(); }
   }
-  function resetResults() { for (const k of Object.keys(results)) { cancelJob(results[k].job); } results = freshResults(); stopChat(); chat = []; chatUsage = null; collapsed = new Set(); setBadge(null); }
+  function resetResults() { for (const k of Object.keys(results)) { cancelJob(results[k].job); } results = freshResults(); stopChat(); chat = []; chatUsage = null; askClip = null; clipMessage = ''; briefDetails = false; collapsed = new Set(); setBadge(null); }
   const payload = d => ({bvid: d.bvid, cid: d.cid, meta: d.meta, lan: d.sub?.lan || '', lines: core.packLines(d.lines), asr: !!d.sub?.asr});
 
-  /** Listen to the audio track, then redo whatever was generated from the title alone. */
+  /** Listen only; the user can decide which AI results to refresh with the new transcript. */
   async function startAsr() {
     const mine = gen;
     let d; try { d = await ensureData(); } catch (_) { return; }
@@ -1261,7 +1386,6 @@ em[hidden]{display:none}
     if (!asrUsable()) { send({type: 'ai-open-settings', hash: 'asr'}); return; }
     try { await transcribe(d); } catch (_) { repaint(); return; }
     if (mine !== gen || d !== data) return;
-    for (const k of ['brief', 'outline', 'mindmap']) if (results[k].state === 'done' && results[k].basis === 'meta' || k === tab && results[k].state === 'idle') run(k, true);
     paint();
   }
 
@@ -1269,12 +1393,17 @@ em[hidden]{display:none}
   async function run(kind, force, web) {
     if (!KIND_INFO[kind]) return;
     const mine = gen, t0 = Date.now();
-    cancelJob(results[kind].job);
-    const r = results[kind] = {state: 'loading', text: '', stage: '', job: null};
-    if (kind === 'mindmap') collapsed = new Set();
-    repaint();
+    const current = results[kind], previous = current.state === 'done' && current.text ? current : current.previous;
+    cancelJob(current.job);
+    const r = results[kind] = {state: 'loading', text: '', stage: '', job: null, previous};
+    repaint(kind);
     const alive = () => mine === gen && results[kind] === r;
-    const fail = (message, code, extra) => { if (!alive()) return; Object.assign(r, {state: 'error', error: message, code, job: null}, extra); repaint(); };
+    const fail = (message, code) => {
+      if (!alive()) return;
+      if (previous) results[kind] = {...previous, refreshError: {message, code}};
+      else Object.assign(r, {state: 'error', error: message, code, job: null});
+      repaint(kind);
+    };
     let d;
     try { d = await ensureData(); } catch (e) { if (e?.code !== 'stale') fail(e?.message || '读取视频信息时出错了。', e?.code); return; }
     if (!alive()) return;
@@ -1282,7 +1411,7 @@ em[hidden]{display:none}
     if (!alive()) return;
     let comments = '';
     if (kind === 'comments') {
-      r.stage = '正在读热门评论…'; repaint();
+      r.stage = '正在读热门评论…'; repaint(kind);
       try { comments = (await loadComments(d)).text; } catch (e) { fail(e?.message || '没读到评论。', e?.code); return; }
       if (!alive()) return;
       if (!comments) { fail('这个视频还没有评论。', 'no-comments'); return; }
@@ -1292,7 +1421,7 @@ em[hidden]{display:none}
       try { await transcribe(d); } catch (_) { /* fall back to the title and description; the banner says why */ }
       if (!alive()) return;
     }
-    if (kind === 'outline' && !d.lines.length) { results[kind] = {state: 'idle', text: '', stage: '', job: null}; repaint(); return; }
+    if (kind === 'outline' && !d.lines.length) { results[kind] = {state: 'idle', text: '', stage: '', job: null}; repaint(kind); return; }
     if (d.comments && kind !== 'comments') comments = d.comments.text;
     r.job = startJob({...payload(d), kind, web, force: !!force, comments: kind === 'comments' ? comments : ''}, m => {
       if (!alive()) return;
@@ -1301,54 +1430,62 @@ em[hidden]{display:none}
       else if (m.type === 'delta') { r.state = 'streaming'; r.stage = ''; r.text += m.text; }
       else if (m.type === 'done') {
         Object.assign(r, {state: 'done', text: m.text, usage: m.usage, cached: m.cached, at: m.at, model: m.model, basis: m.basis, truncated: m.truncated,
-          sources: m.sources, webStatus: m.webStatus, stage: '', job: null, ms: Date.now() - t0});
-        if (kind === 'brief') setBadge(core.parseVerdict(m.text).verdict);
+          sources: m.sources, webStatus: m.webStatus, stage: '', job: null, previous: null, ms: Date.now() - t0});
+        if (kind === 'brief') { briefDetails = false; setBadge(m.basis === 'subtitle' ? core.parseVerdict(m.text).verdict : null); }
+        if (kind === 'mindmap') collapsed = new Set();
       }
       else if (m.type === 'error') { fail(m.message, m.code); if (['no-permission', 'no-config', 'disabled', 'gone'].includes(m.code)) refreshStatus().then(repaint); return; }
-      repaint();
+      repaint(kind);
     });
   }
   function stop(kind) {
     const r = results[kind]; if (!r || !['loading', 'streaming'].includes(r.state)) return;
     if (!r.job) data?.asrController?.abort();
     cancelJob(r.job); r.job = null;
-    if (r.text) Object.assign(r, {state: 'done', stage: '', usage: null, cached: false, truncated: false}); else results[kind] = {state: 'idle', text: '', stage: '', job: null};
+    if (r.previous) results[kind] = r.previous;
+    else if (r.text) Object.assign(r, {state: 'done', stage: '', usage: null, cached: false, truncated: false});
+    else results[kind] = {state: 'idle', text: '', stage: '', job: null};
     paint();
   }
   const ABOUT_COMMENTS = /评论|弹幕|观众|网友|大家.{0,4}(怎么|如何)?(看|说|评价)|口碑|争议|吐槽/;
   async function askNow(question) {
     const q = String(question || '').trim();
     if (!q || chatJob || !usable()) return;
-    const mine = gen, pending = {};
+    const mine = gen, pending = {}, clip = askClip;
     chatJob = pending;
     let d; try { d = await ensureData(); } catch (_) { if (chatJob === pending) { chatJob = null; paint(); } return; }
     if (mine !== gen || chatJob !== pending) return;
-    const history = chat.filter(m => m.content && !m.error && !m.pending).map(m => ({role: m.role, content: m.content}));
+    const history = chat.filter(m => m.content && !m.error && !m.pending)
+      .map(m => ({role: m.role, content: m.clip ? `${m.clip} ${m.content}` : m.content}));
     const answer = {role: 'assistant', content: '', pending: true, stage: ''};
-    chat.push({role: 'user', content: q}, answer);
+    chat.push({role: 'user', content: q, clip: clip ? clipRange(clip) : ''}, answer);
+    askClip = null; clipMessage = '';
     if (els) { els.input.value = ''; els.input.style.height = '34px'; }
     chatUsage = null;
     paint();
     if (els) els.body.scrollTop = els.body.scrollHeight;
     // A question about the audience reads the hot comments first (once per video).
-    if (!d.comments && ABOUT_COMMENTS.test(q)) { answer.stage = '正在读热门评论…'; repaint(); try { await loadComments(d); } catch (_) {} answer.stage = ''; }
+    if (!clip && !d.comments && ABOUT_COMMENTS.test(q)) { answer.stage = '正在读热门评论…'; repaint('ask'); try { await loadComments(d); } catch (_) {} answer.stage = ''; }
     if (!d.lines.length && asrUsable() && s.aiAsrAuto && d.asr.state !== 'error' && chatJob === pending) {
       try { await transcribe(d); } catch (_) { /* title and description remain available */ }
     }
     if (mine !== gen || chatJob !== pending) return;
-    chatJob = startJob({...payload(d), kind: 'ask', question: q, history, comments: d.comments?.text || ''}, m => {
+    const args = clip
+      ? {lines: core.packLines(clip.lines), question: `请只依据 ${clipRange(clip)} 的这段字幕回答。${q}`, comments: '', history: [], web: false}
+      : {question: q, comments: d.comments?.text || '', history};
+    chatJob = startJob({...payload(d), kind: 'ask', ...args}, m => {
       if (mine !== gen) return;
       if (m.type === 'start') chatUsage = {model: m.model};
       else if (m.type === 'stage') answer.stage = m.text;
       else if (m.type === 'delta') { answer.stage = ''; answer.content += m.text; }
       else if (m.type === 'done') {
-        Object.assign(answer, {content: m.text, pending: false, sources: m.sources, webStatus: m.webStatus});
+        Object.assign(answer, {content: m.text, basis: m.basis, pending: false, sources: m.sources, webStatus: m.webStatus});
         chatJob = null; chatUsage = {usage: m.usage, model: m.model};
       }
       else if (m.type === 'error') { answer.pending = false; answer.error = m.message; chatJob = null; }
-      repaint();
+      repaint('ask');
     });
-    repaint();
+    repaint('ask');
   }
   function stopChat() {
     if (!chatJob) return;
@@ -1415,6 +1552,8 @@ em[hidden]{display:none}
     cancelAll();
     data = null; dataError = null; dataLoading = null; query = ''; lastLine = lastChapter = -1; menuOpen = false; closeZoom();
     results = freshResults(); chat = []; chatJob = null; chatUsage = null; collapsed = new Set(); setBadge(null);
+    askClip = null; clipMessage = ''; briefDetails = false;
+    if (els) { els.input.value = ''; els.input.style.height = '34px'; }
     if (!v) { closePanel(); mountEntry(); return; }
     mountEntry();
     if (open) { paint(); ensureData().then(() => { paint(); oneClick(tab); }, paint); }

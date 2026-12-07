@@ -35,26 +35,26 @@
 .foot .msg{flex-basis:100%}
 .foot .msg b{display:block;color:var(--btr-text,#18191c);font-size:14px;margin-bottom:2px}
 .foot button{font:inherit;padding:6px 16px;border-radius:999px;border:1px solid var(--btr-line,rgba(128,128,128,.3));background:transparent;color:inherit;cursor:pointer;transition:border-color .14s ease,color .14s ease,background-color .14s ease}
-.foot button:hover{border-color:#fb7299;color:#fb7299}
-.foot button.primary{background:#fb7299;border-color:#fb7299;color:#fff}
-.foot button.primary:hover{background:#e8618a;color:#fff}
-.foot button:focus-visible{outline:2px solid #fb7299;outline-offset:2px}
+.foot button:hover{border-color:var(--btr-feed-accent,#fb7299);color:var(--btr-feed-accent,#fb7299)}
+.foot button.primary{background:var(--btr-feed-button,#fb7299);border-color:var(--btr-feed-button,#fb7299);color:#fff}
+.foot button.primary:hover{background:var(--btr-feed-button-hover,#e8618a);color:#fff}
+.foot button:focus-visible{outline:2px solid var(--btr-feed-accent,#fb7299);outline-offset:2px}
 .foot details{flex-basis:100%;font-size:12px}
 .foot summary{cursor:pointer;display:inline-block;color:var(--btr-muted,#61666d)}
 .foot code{display:inline-block;margin-top:6px;font:11px ui-monospace,Menlo,monospace;padding:2px 6px;border-radius:4px;background:var(--btr-chip,rgba(251,114,153,.1));overflow-wrap:anywhere}
-.dots{display:inline-flex;gap:5px}.dots i{width:6px;height:6px;border-radius:50%;background:#fb7299;animation:btr-dot 1s ease-in-out infinite}
+.dots{display:inline-flex;gap:5px}.dots i{width:6px;height:6px;border-radius:50%;background:var(--btr-feed-accent,#fb7299);animation:btr-dot 1s ease-in-out infinite}
 .dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
 .side{position:fixed;right:18px;top:50%;z-index:1000;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:2px;min-width:64px;padding:10px 10px 9px;border-radius:16px;
   background:var(--btr-side,rgba(255,255,255,.92));box-shadow:0 6px 24px rgba(0,0,0,.14);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);cursor:pointer;user-select:none;
   transition:opacity .22s ease,transform .22s ${EASE}}
-.side:focus-visible{outline:2px solid #fb7299;outline-offset:2px}
+.side:focus-visible{outline:2px solid var(--btr-feed-accent,#fb7299);outline-offset:2px}
 .side.tight{right:4px;min-width:44px;padding:7px 5px;opacity:.88}.side.tight b{font-size:17px}.side.tight .total{display:none}
 .side:not(.tight){right:auto}
 .side.off{opacity:0;transform:translate(12px,-50%);pointer-events:none}
 .side small{font-size:12px;color:var(--btr-muted,#61666d)}
-.side b{font-size:22px;line-height:1.15;color:#fb7299;font-variant-numeric:tabular-nums}
+.side b{font-size:22px;line-height:1.15;color:var(--btr-feed-accent,#fb7299);font-variant-numeric:tabular-nums}
 .side .total{font-size:12px;color:var(--btr-muted,#61666d);font-variant-numeric:tabular-nums}
-.side .live{width:6px;height:6px;border-radius:50%;background:#fb7299;margin-top:3px;opacity:0;transition:opacity .2s ease}
+.side .live{width:6px;height:6px;border-radius:50%;background:var(--btr-feed-accent,#fb7299);margin-top:3px;opacity:0;transition:opacity .2s ease}
 .side.loading .live{opacity:1;animation:btr-dot 1s ease-in-out infinite}
 @keyframes btr-dot{0%,100%{opacity:.3;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -75,6 +75,7 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
 :is(#btr-flow-feed,[data-btr-fill]) .btr-divider::before,:is(#btr-flow-feed,[data-btr-fill]) .btr-divider::after{content:"";flex:1;height:1px;background:var(--btr-line,rgba(128,128,128,.22))}
 :is(#btr-flow-feed,[data-btr-fill]) .btr-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 12px;border-radius:999px;background:var(--btr-chip,rgba(251,114,153,.1));color:#fb7299;font-weight:600;font-variant-numeric:tabular-nums}
 :is(#btr-flow-feed,[data-btr-fill]) .btr-chip small{font-weight:400;font-size:12px;color:var(--btr-muted,#61666d)}
+html[data-btr-ai-feed] #btr-flow-feed .btr-chip{background:var(--btr-feed-tint);color:var(--btr-feed-accent)}
 :is(#btr-flow-feed,[data-btr-fill]) .btr-grid{display:grid;grid-template-columns:repeat(var(--btr-columns,5),minmax(0,1fr));column-gap:var(--btr-gap,20px);row-gap:var(--btr-row-gap,20px)}
 :is(#btr-flow-feed,[data-btr-fill]) .btr-grid>.feed-card{min-width:0;margin:0!important;display:block}
 :is(#btr-flow-feed,[data-btr-fill]) .bili-video-card__image--wrap{position:relative}
@@ -130,9 +131,7 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
 :is(#btr-flow-feed,[data-btr-fill]) .btr-skel .bili-video-card__skeleton--light{height:14px;width:40%;margin:8px 0 0;border-radius:4px;background:var(--graph_bg_thin,rgba(128,128,128,.08))}
 :is(#btr-flow-feed,[data-btr-fill]) .btr-skel{animation:btr-skel 1.4s ease-in-out infinite}
 @keyframes btr-skel{0%,100%{opacity:1}50%{opacity:.55}}
-#btr-flow-feed .btr-why{position:absolute;left:8px;top:8px;z-index:2;max-width:calc(100% - 52px);padding:2px 9px;border-radius:999px;background:rgba(24,25,28,.62);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:#fff;font-size:12px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
-#btr-flow-feed .btr-why::before{content:"✦ ";color:#ff9cbb}
-#btr-flow-feed .bili-video-card:hover .btr-why{opacity:0;transition:opacity .15s ease}
+#btr-flow-feed .btr-why{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:6px 0 0;border-inline-start:2px solid #6ba893;padding-inline-start:7px;color:var(--btr-muted,#61666d);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
 :is(#btr-flow-feed,[data-btr-fill]) .btr-flash{position:absolute;left:50%;top:50%;z-index:5;transform:translate(-50%,-50%);padding:6px 12px;border-radius:999px;background:rgba(24,25,28,.86);color:#fff;font-size:12px;white-space:nowrap;pointer-events:none}
 @media(prefers-reduced-motion:reduce){#btr-flow-feed *{animation:none!important;transition:none!important}#btr-flow-feed .bili-video-card__cover img{opacity:1}}
 
@@ -591,7 +590,6 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
       later.append(icon(h, 'later', 'bili-watch-later__icon', '0 0 20 20'), laterLab); lw.append(later);
       later.dataset.btrAct = 'later';
       iwrap.append(lw, picture(c, c.title, instant), el('div', 'v-inline-player'));
-      if (c.why) { const why = el('span', 'btr-why', c.why); why.title = `AI 推荐理由：${c.why}`; iwrap.append(why); }
       const mask = el('div', 'bili-video-card__mask'), stats = el('div', 'bili-video-card__stats'), left = el('div', 'bili-video-card__stats--left');
       for (const [name, val] of [['play', c.views], ['danmaku', c.danmaku]]) {
         const item = el('span', 'bili-video-card__stats--item'); item.append(icon(h, name, 'bili-video-card__stats--icon'), el('span', 'bili-video-card__stats--text', val)); left.append(item);
@@ -613,6 +611,7 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
       owner.append(icon(h, 'up', null), au); if (c.date) owner.append(el('span', 'bili-video-card__info--date', `· ${c.date}`));
       bottom.append(owner);
       right.append(more, tit, bottom); info.append(right);
+      if (c.why) { const why = el('p', 'btr-why', c.why); why.title = `匹配理由：${c.why}`; right.append(why); }
       wrap.append(link, info); v.append(wrap); inner.append(v); outer.append(inner); outer.__btrCard = c;
       return outer;
     }
@@ -702,6 +701,7 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
         node.append(b); return b;
       };
       item('添加至稍后再看', null, () => watchLater(c, later, laterLab));
+      if (source?.suggest && c.title && v.closest('#btr-flow-feed')) item('找相似视频', '编辑主题', () => source?.suggest(c.title));
       item('不感兴趣', '仅本插件', key => gone(c, v, 'video', key));
       if (c.mid && c.author) item(`屏蔽 UP 主「${c.author.length > 8 ? c.author.slice(0, 8) + '…' : c.author}」`, null, key => gone(c, v, 'up', key));
       if (globalThis.__BTR_TAGS__) {
@@ -1100,7 +1100,7 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
       const sec = el('section', 'btr-batch'); sec.dataset.batch = String(n);
       const at = new Date();
       const rec = {n, sec, grid: null, size: cards.length, parked: false, cards: null,
-        note: `${cards.length} 个${source ? `「${source.label}」` : ''}视频${blockedSince ? ` · 已屏蔽 ${blockedSince} 个` : ''} · ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`,
+        note: `${cards.length} 个视频${blockedSince ? ` · 已屏蔽 ${blockedSince} 个` : ''}${source ? '' : ` · ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`}`,
         tip: blockedSince ? '按你的屏蔽规则（关键词、UP 主、标签、时长、播放量等）过滤掉的视频数；在快捷面板「首页」里管理' : ''};
       blockedSince = 0;
       sec.__btrRec = rec;
@@ -1180,6 +1180,7 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
         if (!reduced.matches) b.animate([{transform: 'translateY(5px)', opacity: .3}, {transform: 'none', opacity: 1}], {duration: 220, easing: EASE});
       }
       total = batches + base();
+      side.hidden = !!source && (total < 2 || innerWidth <= 640);
       side.querySelector('.total').textContent = `共 ${total} 批`;
       side.setAttribute('aria-label', `当前第 ${shown} 批，共 ${total} 批。按回车回到这一批开头`);
     }
@@ -1204,6 +1205,7 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
       if (!side || !box) return;
       const right = box.getBoundingClientRect().right, room = innerWidth - right;
       side.classList.toggle('tight', room < 84);
+      side.hidden = !!source && (total < 2 || innerWidth <= 640);
       side.style.left = room >= 84 ? `${Math.round(right + Math.min(24, (room - 64) / 2))}px` : '';
     }
 
@@ -1270,6 +1272,12 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
         '--btr-chip': t.dark ? 'rgba(251,114,153,.16)' : 'rgba(251,114,153,.1)', '--btr-menu-bg': t.oled ? '#111' : t.dark ? '#232527' : '#fff', '--btr-menu-hover': t.dark ? 'rgba(255,255,255,.08)' : '#f1f2f3', '--btr-gone': t.oled ? 'rgba(0,0,0,.72)' : t.dark ? 'rgba(24,25,28,.72)' : 'rgba(255,255,255,.72)', '--btr-columns': String(count), '--btr-gap': grid.gap, '--btr-row-gap': grid.rowGap || '20px'};
       const g = nativeGrid();
       for (const [k, val] of Object.entries(v)) { box.style.setProperty(k, val); g?.style.setProperty(k, val); }
+      if (source) {
+        box.style.setProperty('--btr-feed-accent', t.dark ? '#a0dcc7' : '#275e51');
+        box.style.setProperty('--btr-feed-tint', t.dark ? '#233a33' : '#eaf2ee');
+        box.style.setProperty('--btr-feed-button', '#2a6153');
+        box.style.setProperty('--btr-feed-button-hover', '#1f4d41');
+      }
       box.style.colorScheme = t.dark ? 'dark' : 'light';
       const w = box.clientWidth;
       if ((w !== lastWidth || count !== lastCols) && w) { const first = !lastWidth; lastWidth = w; lastCols = count; if (!first && !reflowFrame) reflowFrame = requestAnimationFrame(reflow); }
