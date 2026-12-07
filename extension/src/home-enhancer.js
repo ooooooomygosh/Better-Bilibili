@@ -97,6 +97,8 @@ html[data-btr-home-ui] [data-btr-native-refresh],html[data-btr-home-ui] #__bilib
 html[data-btr-history-open] [data-btr-grid]{display:none!important}
 /* Infinite feed replaces the site's own lazy loader, so content never shifts above the reader. */
 html[data-btr-infinite] .load-more-anchor{display:none!important}
+/* AI theme feed (ai-feed.js): B 站's own recommendations and 换一批 step aside; the theme's batches follow below. */
+html[data-btr-ai-feed] :is([data-btr-grid],#btr-flow-toolbar,.load-more-anchor,.feed-roll-btn,.recommended-swipe){display:none!important}
 html[data-btr-oled]{--bg1:#000;--bg2:#000;--bg3:#000;--bg1_float:#000;--bg2_float:#000}
 html[data-btr-oled] :is(body,#i_cecream,#app,.bili-header__bar,.bili-header__channel,.header-channel,.channel-link,.channel-link__right,.channel-link__left,.bili-video-card,.bili-video-card__info,.feed-card,.v-popover-content,.search-panel,.nav-search-content,.nav-search-input){background-color:#000!important}
 `;
@@ -160,12 +162,20 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
   const infinite=globalThis.__BTR_HOME_INFINITE__?.create({
     anchor:()=>grid?.closest(FEED)||grid,
     nativeLinks:()=>grid?[...grid.querySelectorAll('a[href*="/video/BV"]')].map(a=>a.href):[],
-    enabled:()=>active()&&settings.homeInfinite&&!!grid?.isConnected,
+    enabled:()=>active()&&(settings.homeInfinite||!!infinite?.source)&&!!grid?.isConnected,
     settings:()=>settings,
     hidden:()=>root().hasAttribute('data-btr-history-open'),
     theme:()=>({dark:lastDark,oled:root().hasAttribute('data-btr-oled')}),
     columns:()=>lastColumns,
     filters:()=>filters
+  });
+  // The AI theme feed (ai-feed.js, same isolated world) borrows the infinite feed's batches and card renderer.
+  globalThis.__BTR_HOME_FEED__=Object.freeze({
+    available:()=>!!infinite&&active()&&!!grid?.isConnected,
+    place:()=>(bar?.isConnected?bar:grid?.isConnected?grid:null),
+    setSource:src=>{infinite?.setSource(src);},
+    kick:()=>{infinite?.kick();},
+    source:()=>infinite?.source||null
   });
   function theme() {
     if(!document.body)return;
@@ -372,8 +382,8 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
   }
   function columnCount() {
     if(!grid||!bar)return;
-    // While browsing history the native grid is hidden, so keep the last known count.
-    if(root().hasAttribute('data-btr-history-open'))return;
+    // While browsing history or an AI theme feed the native grid is hidden, so keep the last known count.
+    if(root().hasAttribute('data-btr-history-open')||root().hasAttribute('data-btr-ai-feed'))return;
     const cs=getComputedStyle(grid), parts=cs.gridTemplateColumns.split(/\s+/).filter(Boolean);
     const count=parts[0]==='none'?Math.max(1,Math.floor(grid.clientWidth/250)):parts.length;
     bar.style.setProperty('--btr-columns',String(Math.max(1,Math.min(10,count))));
@@ -646,7 +656,7 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
     gridObserver?.disconnect();mountObserver?.disconnect();resizeObserver?.disconnect();
     gridObserver=mountObserver=resizeObserver=null;closeHistory();bar?.remove();bar=shadow=null;refs={};grid=null;
     nativeRefresh?.removeAttribute('data-btr-native-refresh');nativeRefresh=nativeTarget=null;clearMarks();
-    toggle('data-btr-home-ui',false);toggle('data-btr-oled',false);infinite?.stop();
+    toggle('data-btr-home-ui',false);toggle('data-btr-oled',false);infinite?.setSource(null);infinite?.stop();
   }
   function syncRoute() {
     applySkin();

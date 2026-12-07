@@ -69,7 +69,7 @@ test('config: normalisation, validation and the origin that gets requested', () 
   assert.equal(ai.originPattern('https://api.deepseek.com'), 'https://api.deepseek.com/*');
   assert.equal(ai.originPattern('ftp://x'), '');
   assert.equal(ai.hostOf('http://localhost:11434/v1'), 'localhost:11434');
-  assert.deepEqual(ai.settings({}), {aiEnabled: false, aiButton: true, aiAutoRun: false, aiDefaultTab: 'verdict', aiBudget: 24000});
+  assert.deepEqual(ai.settings({}), {aiEnabled: false, aiButton: true, aiAutoRun: false, aiDefaultTab: 'brief', aiBudget: 24000, aiOneClick: true, aiThinking: 'off', aiDetail: 'normal', aiAsrAuto: true, aiFeed: true});
   assert.deepEqual(ai.settings({aiEnabled: 'yes', aiDefaultTab: 'ask', aiBudget: 5}), ai.settings({}));
   assert.equal(ai.settings({aiBudget: '4000'}).aiBudget, 4000);
 });

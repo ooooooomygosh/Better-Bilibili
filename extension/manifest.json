@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "哔哩节流阀 · BiliThrottle",
   "short_name": "BiliThrottle",
-  "version": "2.9.0",
-  "description": "B 站的油门和刹车：视频加载加速、无限下滑、屏蔽与净化、空降助手、AI 总结，加上观看额度和自律锁，想停的时候停得下来。",
+  "version": "2.10.0",
+  "description": "B 站的油门和刹车：视频加载加速、无限下滑、屏蔽与净化、空降助手、AI 速览与思维导图、一句话换推荐，加上观看额度和自律锁，想停的时候停得下来。",
   "minimum_chrome_version": "114",
   "permissions": [
     "storage"
@@ -304,7 +304,9 @@
       "js": [
         "src/ui-kit.js",
         "src/ai-core.js",
-        "src/ai-panel.js"
+        "src/sidx.js",
+        "src/ai-panel.js",
+        "src/ai-feed.js"
       ],
       "run_at": "document_idle",
       "world": "ISOLATED"
@@ -364,6 +366,6 @@
       "world": "ISOLATED"
     }
   ],
-  "version_name": "2.9.0 · AI 助手与空降助手重建",
+  "version_name": "2.10.0 · 一键速览、思维导图、语音听写、AI 换推荐",
   "options_page": "ui/options.html"
 }

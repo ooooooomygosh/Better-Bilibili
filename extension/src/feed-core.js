@@ -7,6 +7,7 @@
   const RCMD = 'https://api.bilibili.com/x/web-interface/wbi/index/top/feed/rcmd';
   const RCMD_LEGACY = 'https://api.bilibili.com/x/web-interface/index/top/feed/rcmd';
   const NAV = 'https://api.bilibili.com/x/web-interface/nav';
+  const SEARCH = 'https://api.bilibili.com/x/web-interface/wbi/search/type';
   const MIXIN = [46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35, 27, 43, 5, 49, 33, 9, 42, 19, 29, 28, 14, 39, 12, 38, 41, 13,
     37, 48, 7, 16, 24, 55, 40, 61, 26, 17, 0, 1, 60, 51, 30, 4, 22, 25, 54, 21, 56, 59, 6, 63, 57, 62, 11, 36, 20, 34, 44, 52];
 
@@ -141,6 +142,44 @@
     return out;
   }
 
+  /* ---- search (the AI theme feed): x/web-interface/wbi/search/type, search_type=video ---- */
+  /** One search page. days: only videos published within that many days (0 = any); duration 0–4 as on the site. */
+  function searchParams({keyword, page = 1, order = 'click', days = 0, duration = 0, now = Date.now()}) {
+    const p = {search_type: 'video', keyword: String(keyword || '').slice(0, 60), page: Math.max(1, Math.trunc(page) || 1), order: ['click', 'pubdate', 'totalrank', 'dm', 'stow'].includes(order) ? order : 'click',
+      duration: [0, 1, 2, 3, 4].includes(Number(duration)) ? Number(duration) : 0, tids: 0, platform: 'pc', web_location: 1430654};
+    if (days > 0) { const end = Math.floor(now / 1000); p.pubtime_begin_s = end - Math.trunc(days) * 86400; p.pubtime_end_s = end; }
+    return p;
+  }
+  const ENTITIES = {amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'"};
+  /** Search titles carry <em class="keyword"> marks and HTML entities: plain text out. */
+  function plain(s) {
+    return String(s || '').replace(/<[^>]*>/g, '').replace(/&(#x[0-9a-f]+|#\d+|[a-z]+\d*);/gi, (m, e) => {
+      if (ENTITIES[e.toLowerCase()] != null) return ENTITIES[e.toLowerCase()];
+      const n = e[0] === '#' ? (e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)) : NaN;
+      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;
+    });
+  }
+  /** Search results → the same card shape as cards(); extra: tags (comma list) and desc, for the ranker. */
+  function searchCards(items, seen = new Set(), now = Date.now()) {
+    const out = [];
+    for (const it of Array.isArray(items) ? items : []) {
+      if (!it || typeof it !== 'object' || (it.type && it.type !== 'video')) continue;
+      const bvid = String(it.bvid || '');
+      if (!/^BV[0-9A-Za-z]{10}$/.test(bvid) || seen.has(bvid)) continue;
+      const title = text(plain(it.title), 180);
+      if (!title) continue;
+      seen.add(bvid);
+      const pic = cover(it.pic), seconds = typeof it.duration === 'number' ? Math.max(0, Math.trunc(it.duration)) : parseDuration(it.duration);
+      out.push({bvid, cid: 0, aid: Math.max(0, Math.trunc(Number(it.aid ?? it.id)) || 0), mid: Math.max(0, Math.trunc(Number(it.mid)) || 0),
+        url: `https://www.bilibili.com/video/${bvid}`, title, cover: pic, coverBase: pic ? pic.split('@')[0] : '', duration: duration(seconds),
+        author: text(plain(it.author), 60), views: count(it.play), danmaku: count(it.video_review ?? it.danmaku),
+        date: date(it.pubdate, now), followed: false,
+        seconds, viewCount: whole(it.play), pubdate: Math.max(0, whole(it.pubdate)),
+        tags: text(plain(it.tag), 80), desc: text(plain(it.description), 120)});
+    }
+    return out;
+  }
+
   // -352 / -412 / -401 / -509 / -799 are B 站's risk-control answers: stop and back off instead of hammering.
   const RISK = new Set([-352, -412, -401, -509, -799]);
   function classify(json) {
@@ -149,7 +188,7 @@
     return RISK.has(Number(json.code)) ? 'risk' : 'error';
   }
 
-  const api = Object.freeze({RCMD, RCMD_LEGACY, NAV, md5, keysFromNav, mixinKey, signWbi, rcmdParams, duration, count, date, cover, cards, classify, parseDuration, parseCount, parseDate});
+  const api = Object.freeze({RCMD, RCMD_LEGACY, NAV, SEARCH, searchParams, plain, searchCards, md5, keysFromNav, mixinKey, signWbi, rcmdParams, duration, count, date, cover, cards, classify, parseDuration, parseCount, parseDate});
   root.__BTR_FEED_CORE__ = api;
   if (typeof module === 'object') module.exports = api;
 })(globalThis);

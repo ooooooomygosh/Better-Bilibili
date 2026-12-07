@@ -210,7 +210,7 @@ with sync_playwright() as p:
  # AI 助手: status line, the way to the model page, usage; 加载加速: one select over the two buffer keys.
  assert pg.locator('#aiStatus').inner_text()=='还没配置模型。' and pg.locator('#aiConfig').get_attribute('href')=='ai.html' and pg.locator('#aiButton').is_disabled()
  pg.locator('.set[data-key=aiEnabled] .switch').click();pg.wait_for_timeout(500)
- assert pg.evaluate(SYNC,'aiEnabled') is True and pg.locator('#aiButton').is_enabled() and pg.locator('#aiDefaultTab').input_value()=='verdict'
+ assert pg.evaluate(SYNC,'aiEnabled') is True and pg.locator('#aiButton').is_enabled() and pg.locator('#aiDefaultTab').input_value()=='brief'
  pg.locator('#aiDefaultTab').select_option('outline');pg.locator('#ai details.adv>summary').click();setnum(pg,'aiBudget',500)
  assert pg.evaluate(SYNC,'aiDefaultTab')=='outline' and pg.evaluate(SYNC,'aiBudget')==2000
  pg.evaluate("chrome.storage.local.set({aiUsage:{input:1200,output:300,requests:4,since:Date.now()}})");pg.wait_for_timeout(500)
@@ -227,7 +227,7 @@ with sync_playwright() as p:
 
  # Every new row can be found by typing its own label into the search box.
  NEW=['filterDurationMin','filterDurationMax','filterViewsMin','filterMaxAgeDays','filterHideVertical','autoplayMode','autoplayStopAtListEnd','speedRemember','speedSteps','sceneStudySpeed','playerDefaultMode',
-  'sbSrc_local','sbSrc_server','sbSrc_chapter','sbSrc_ai','sbSrc_danmaku','sbDanmakuVotes','sbSubmit','sbUseDefaultServers','aiEnabled','aiButton','aiDefaultTab','aiAutoRun','aiBudget','smoothQualitySwitch','floatingButton','updateCheck']
+  'sbSrc_local','sbSrc_server','sbSrc_chapter','sbSrc_ai','sbSrc_danmaku','sbDanmakuVotes','sbSubmit','sbUseDefaultServers','aiEnabled','aiButton','aiDefaultTab','aiOneClick','aiAutoRun','aiFeed','aiThinking','aiDetail','aiAsrAuto','aiBudget','smoothQualitySwitch','floatingButton','updateCheck']
  lost=[]
  for k in NEW:
   label=pg.evaluate("k=>document.querySelector(`.set[data-key=${k}] .lbl`).textContent",k)

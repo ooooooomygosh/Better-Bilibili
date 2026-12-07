@@ -47,7 +47,7 @@
 
   // ---- stats for the settings panel, in the live module's shape ----
   const stats = {
-    version: "2.9.0",
+    version: "2.10.0",
     architecture: "replay-segment-ripper",
     mode: "live",
     playerState: "waiting",
@@ -674,7 +674,7 @@
       }),
       getStats,
       getEvents: () => events.map((event) => ({ ...event })),
-      version: "2.9.0"
+      version: "2.10.0"
     })
   });
   publish();

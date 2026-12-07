@@ -78,9 +78,14 @@ const FIELDS=[
  // AI 助手 (the model and its key are set on ui/ai.html)
  {key:'aiEnabled',at:'ai.main',type:'switch',label:'开启 AI 助手',hint:'关着时视频页没有 AI 入口，也不发任何请求。',def:false},
  {key:'aiButton',at:'ai.main',type:'switch',label:'在视频页显示 AI 助手按钮',hint:'关掉后仍可从快捷面板打开。',def:true,enabled:s=>s.aiEnabled},
- {key:'aiDefaultTab',at:'ai.main',type:'select',label:'打开面板先看哪一项',options:[['verdict','值不值得看'],['summary','总结'],['outline','大纲']],def:'verdict',enabled:s=>s.aiEnabled},
+ {key:'aiDefaultTab',at:'ai.main',type:'select',label:'打开面板先看哪一项',options:[['brief','速览'],['outline','大纲'],['mindmap','思维导图'],['comments','评论区']],def:'brief',enabled:s=>s.aiEnabled},
+ {key:'aiOneClick',at:'ai.main',type:'switch',label:'点开就生成',hint:'点 AI 助手或切到没生成过的标签，直接开始。',def:true,enabled:s=>s.aiEnabled},
  {key:'aiAutoRun',at:'ai.main',type:'switch',label:'打开视频时自动分析',hint:'自动跑上面选的那一项，结论显示在按钮上，会多花 token。',def:false,enabled:s=>s.aiEnabled},
- {key:'aiBudget',at:'ai.main',adv:true,type:'number',label:'每次最多送多少字幕',hint:'超过就分段读再汇总。本地小模型建议 4000 左右。',min:2000,max:400000,step:1000,unit:'tokens',def:24000},
+ {key:'aiFeed',at:'ai.main',type:'switch',label:'首页 AI 换推荐',hint:'首页说一句想看什么，推荐流换成那个主题。',def:true,enabled:s=>s.aiEnabled},
+ {key:'aiThinking',at:'ai.main',adv:true,type:'select',label:'思考',hint:'不思考最快；难的追问可以调高。',options:[['off','不思考'],['low','少想'],['medium','适中'],['high','深想'],['auto','模型默认']],def:'off',enabled:s=>s.aiEnabled},
+ {key:'aiDetail',at:'ai.main',adv:true,type:'select',label:'详细程度',options:[['short','简要'],['normal','标准'],['long','详细']],def:'normal',enabled:s=>s.aiEnabled},
+ {key:'aiAsrAuto',at:'ai.main',adv:true,type:'switch',label:'没字幕时自动听写',hint:'需要先在 AI 助手设置里配好语音识别。',def:true,enabled:s=>s.aiEnabled},
+ {key:'aiBudget',at:'ai.main',adv:true,type:'number',label:'上下文：每次最多送多少字幕',hint:'超过就分几段同时读再汇总。本地小模型建议 8000 左右。',min:2000,max:400000,step:1000,unit:'tokens',def:24000},
  // 加载加速
  {key:'enabled',at:'speed.main',type:'switch',label:'启用视频加速',hint:'出现黑屏时先关掉这里试试。',reload:true},
  {key:'strategy',at:'speed.main',type:'select',label:'观看策略',hint:'自动会按时长、码率、倍速和卡顿调整。',options:[['auto','自动'],['smooth','稳播优先'],['fast','起播优先'],['economy','省流']]},
