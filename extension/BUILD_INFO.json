@@ -3,8 +3,8 @@
   "distribution": "Unofficial Chrome/Edge MV3 fork; not an upstream extension release",
   "input": "BTR-Flow-1.0.0(1).zip",
   "input_sha256": "f211255fce9a3c0f06147da1a401884a90a7293c5e6a34c0336e7a608e0c4ba2",
-  "version": "2.10.5",
-  "previous_version": "2.10.4",
+  "version": "2.11.0",
+  "previous_version": "2.10.5",
   "build_date": "2026-12-07",
   "license": "GPL-3.0-or-later; MIT upstream notices preserved",
   "upstream": {
@@ -17,7 +17,7 @@
   "automatic_updates": false,
   "testing": {
     "sources": "docs/UPSTREAM_MERGE.md",
-    "node_core_passed": 343,
+    "node_core_passed": 348,
     "release_gate": "scripts/browser-tests.py; unpacked MV3, routed fixtures and Chromium media decode"
   },
   "sponsorblock_version": "0.18.0",

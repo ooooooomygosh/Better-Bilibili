@@ -28,8 +28,9 @@ body.ai{--bar-h:58px;--ai-page:var(--btr-bg2);--ai-paper:var(--btr-bg);--ai-bord
 .ai-overview a::after{content:"›";grid-column:2;grid-row:1;line-height:1.25;font-size:18px;color:var(--ai-accent)}
 .ai-overview strong{font-size:15px;font-weight:660}
 .ai-overview span{grid-column:1/-1;color:var(--ai-sub);font-size:12.5px;line-height:1.5;overflow-wrap:anywhere}
-.ai-overview .cap-state{justify-self:start;margin-top:5px;padding:3px 7px;border-radius:6px;background:var(--btr-soft2);font-weight:600}
-.ai-overview .cap-state[data-ready]{background:var(--ai-tint);color:var(--ai-accent)}
+.ai-overview .cap-state{display:inline-flex;align-items:center;gap:6px;justify-self:start;margin-top:6px;padding:2px 10px 2px 8px;border-radius:999px;background:var(--btr-warn-bg);color:var(--btr-warn-fg);font-weight:600}
+.ai-overview .cap-state::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:currentColor}
+.ai-overview .cap-state[data-ready]{background:color-mix(in srgb,var(--btr-ok) 13%,transparent);color:var(--btr-ok)}
 .ai .sec-head{gap:10px;flex-wrap:wrap}
 .ai .sec-desc,.ai .sec-foot,.ai .hint{color:var(--ai-sub)}
 .ai .sec-desc{margin-top:5px}
@@ -40,8 +41,8 @@ body.ai{--bar-h:58px;--ai-page:var(--btr-bg2);--ai-paper:var(--btr-bg);--ai-bord
 .setup-sheet fieldset:disabled{opacity:.68}
 .setup-sheet .ai-note{margin:9px 0 16px;color:var(--ai-sub);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
 .setup-sheet .ai-note:empty{display:none}
-.ai-presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
-.ai-presets button{min-height:34px;padding:4px 10px;gap:6px;background:transparent;border-color:var(--ai-border);white-space:normal;text-align:left}
+.ai-presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:6px;margin-top:8px}
+.ai-presets button{min-height:38px;padding:4px 10px;gap:6px;justify-content:center;border-radius:10px;background:var(--ai-page);border-color:transparent;white-space:normal;text-align:center}
 .ai-presets button:hover,.ai-models button:hover{background:var(--ai-tint);border-color:var(--ai-accent)}
 .ai-presets button[aria-checked=true]{border-color:var(--ai-accent);background:var(--ai-tint);color:var(--ai-accent);font-weight:640}
 .ai-presets .dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--ai-accent)}

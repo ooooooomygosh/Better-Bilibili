@@ -173,6 +173,12 @@ def run():
             elif path.endswith('/nav'):
                 data = {'wbi_img': {'img_url': 'https://i0.hdslb.com/7cd084941338484aae1ad9425b84077c.png',
                                     'sub_url': 'https://i0.hdslb.com/4932caff0ff746eab6f01bf08b70ac45.png'}}
+            elif path.endswith('/dm/list.so'):
+                # Danmaku bunch up around 0:40 and 1:10; the strip and its peaks come from these alone.
+                times = [i * 0.9 for i in range(100)] + [40 + i % 5 for i in range(60)] + [70 + i % 4 for i in range(40)]
+                body = '<i>' + ''.join(f'<d p="{t:.1f},1,25,16777215,0,0,u{i},0">弹幕</d>' for i, t in enumerate(times)) + '</i>'
+                route.fulfill(headers=CORS, content_type='text/xml', body=body)
+                return
             elif path.endswith('/playurl'):
                 data = {'dash': {'audio': [{'bandwidth': 64000, 'baseUrl': AUDIO,
                                             'SegmentBase': {'Initialization': '0-731', 'indexRange': '732-915'}}]}}
@@ -221,12 +227,15 @@ def run():
                   modelJobs.push(m);
                   const map = '# 城市的剖面\\n' + ['河流与边界', '街道与地块', '车站与工厂', '图例与比例尺', '地图里的空白'].map((title, i) =>
                     '## ' + title + '\\n- 追踪地形变化 [0:0' + (i + 5) + ']\\n  - 比较不同年份的图层\\n   - 标记政策与交通的转折点').join('\\n');
-                  const brief = '一句话：沿着一张旧地图，看一座城市如何生长。\\n\\n## 主要内容\\n' +
-                    '- 河流先划出城市的自然边界，桥梁再把两岸连成生活圈。\\n' +
-                    '- 旧街巷和铁路留下了不同时代的交通选择。\\n' +
-                    '- 两张不同时期的地图放在一起，才能看见填江、改路与迁建。\\n' +
+                  const brief = '结论：挑着看\\n一句话：沿着一张旧地图，看一座城市如何生长。\\n' +
+                    '信息密度：中，干货集中在前半段\\n标题：属实，河流、街巷与地图三条线都讲到了\\n适合：喜欢城市史和老地图的人\\n要点：\\n' +
+                    '- [0:02] 河流先划出城市的自然边界，桥梁再把两岸连成生活圈。\\n' +
+                    '- [0:12] 旧街巷和铁路留下了不同时代的交通选择。\\n' +
+                    '- [0:20] 两张不同时期的地图放在一起，才能看见填江、改路与迁建。\\n' +
                     '只看这几段：\\n- [0:03–0:09] 河流如何塑造边界\\n- [0:22] 地图里留下了什么';
-                  const text = m.kind === 'mindmap' ? map : m.kind === 'ask' ? '说话人说明了边界的来源 [0:02]。' : brief;
+                  const quiz = 'Q：城市最早的边界是由什么划出来的？\\nA：河流，桥梁再把两岸连起来 [0:02]\\n提示：和水有关\\n\\n' +
+                    'Q：为什么要把两张不同年代的地图叠在一起看？\\nA：对照之后才看得出填江、改路和迁建 [0:20]\\n提示：变化要靠对比';
+                  const text = m.kind === 'mindmap' ? map : m.kind === 'quiz' ? quiz : m.kind === 'ask' ? '说话人说明了边界的来源 [0:02]。' : brief;
                   const result = {type: 'done', id: m.id, model: 'deepseek-flash', basis: m.lines?.length ? 'subtitle' : 'meta', text};
                   if (m.kind === 'brief') Object.assign(result, {webStatus: 'cited', sources: [{url: 'https://news.example/article', title: '测试网页来源'}]});
                   if (m.kind === 'brief' && mockBrief === 'error') reply({type: 'error', id: m.id, code: 'web', message: '网页核查暂时不可用。'});
@@ -239,7 +248,7 @@ def run():
         }""")
         baseline = os.environ.get('BTR_AI_BASELINE') == '1'
         if not baseline:
-            for name in ['home-core', 'focus-core', 'filter-core', 'clean-core', 'sb-core', 'scene-core']:
+            for name in ['home-core', 'focus-core', 'filter-core', 'clean-core', 'sb-core', 'sb-sources', 'scene-core']:
                 page.add_script_tag(path=ROOT / f'src/{name}.js')
             page.evaluate("code => new Function('chrome', code)(chromeMock)", (ROOT / 'src/quick-panel.js').read_text())
         for name in ['ai-client', 'watch-layout', 'ai-panel']:
@@ -519,6 +528,27 @@ def run():
         page.wait_for_function("document.querySelector('video').currentTime >= 2.9")
         page.evaluate("document.querySelector('video').pause(); window.scrollTo(0, 0)")
         save_screenshot(page, 'Video-Brief.png')
+        verdict = panel.get_by_role('region', name='值不值得看')
+        expect(verdict).to_contain_text('挑着看')
+        expect(verdict).to_contain_text('属实')
+        strip = panel.locator('.timeline').first
+        expect(strip.locator('.heat i')).to_have_count(18)
+        expect(strip.get_by_role('button', name='0:40')).to_be_visible()
+        strip.get_by_role('button', name='1:10').click()
+        page.wait_for_function("Math.abs(document.querySelector('video').currentTime - 70) < 1 || document.querySelector('video').duration < 70")
+        page.evaluate("document.querySelector('video').pause(); window.scrollTo(0, 0)")
+        save_screenshot(page, 'Video-Brief-Heat.png')
+        panel.get_by_role('tab', name='自测').click()
+        first_card = panel.locator('.card').first
+        expect(first_card).to_contain_text('城市最早的边界')
+        first_card.get_by_role('button', name='给个提示').click()
+        expect(first_card).to_contain_text('和水有关')
+        first_card.get_by_role('button', name='看答案').click()
+        first_card.get_by_role('button', name='记住了').click()
+        expect(first_card.get_by_role('button', name='记住了')).to_have_attribute('aria-pressed', 'true')
+        expect(panel.get_by_text('记住 1/2')).to_be_visible()
+        save_screenshot(page, 'Video-Quiz.png')
+        panel.get_by_role('tab', name='速览').click()
         page.evaluate("window.mockBrief = 'error'")
         panel.get_by_role('button', name='重新生成').click()
         expect(panel.get_by_role('status')).to_contain_text('已保留上一份结果')
@@ -543,6 +573,15 @@ def run():
         panel.get_by_role('button', name='清空搜索').click()
         expect(search).to_have_value('')
         expect(panel.get_by_text('河流划出了边界')).to_be_visible()
+
+        panel.get_by_role('tab', name='追问').click()
+        before_chip = page.evaluate('modelJobs.length')
+        panel.get_by_role('button', name='大白话讲一遍', exact=True).click()
+        expect(panel.get_by_text('说话人说明了边界的来源', exact=False)).to_be_visible()
+        assert page.evaluate('modelJobs.length') == before_chip + 1
+        assert '大白话' in page.evaluate('modelJobs.at(-1).question')
+        panel.get_by_role('button', name='清空对话').click()
+        expect(panel.get_by_role('button', name='大白话讲一遍', exact=True)).to_be_visible()
 
         before_ask = page.evaluate('modelJobs.length')
         panel.get_by_role('button', name='问当前片段').click()

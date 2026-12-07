@@ -56,10 +56,10 @@
   /* ---------- settings ---------- */
   // verdict and summary are 2.9's two separate requests; the panel now asks for both at once as `brief`.
   // They stay valid kinds so 2.9 callers and cached results keep working.
-  const KINDS = Object.freeze(['brief', 'verdict', 'summary', 'outline', 'mindmap', 'comments', 'ask']);
-  const RESULT_KINDS = Object.freeze(['brief', 'outline', 'mindmap', 'comments']);
-  const TABS = Object.freeze(['brief', 'outline', 'mindmap', 'comments', 'ask', 'transcript']);
-  const TAB_LABEL = Object.freeze({brief: '速览', verdict: '值不值得看', summary: '总结', outline: '大纲', mindmap: '导图', comments: '评论', ask: '追问', transcript: '字幕'});
+  const KINDS = Object.freeze(['brief', 'verdict', 'summary', 'outline', 'mindmap', 'quiz', 'comments', 'ask']);
+  const RESULT_KINDS = Object.freeze(['brief', 'outline', 'mindmap', 'quiz', 'comments']);
+  const TABS = Object.freeze(['brief', 'outline', 'mindmap', 'quiz', 'comments', 'ask', 'transcript']);
+  const TAB_LABEL = Object.freeze({brief: '速览', verdict: '值不值得看', summary: '总结', outline: '大纲', mindmap: '导图', quiz: '自测', comments: '评论', ask: '追问', transcript: '字幕'});
   const THINKING = Object.freeze(['off', 'low', 'medium', 'high', 'auto']);
   const THINKING_LABEL = Object.freeze({off: '不思考', low: '少想', medium: '适中', high: '深想', auto: '模型默认'});
   const DETAILS = Object.freeze(['short', 'normal', 'long']);
@@ -613,6 +613,17 @@
       '- 写具体内容（数字、名称、结论），不要写“背景介绍”“总结”这种空标题；',
       '- 只输出导图本身，不要代码块，不要别的文字。'
     ].join('\n'),
+    quiz: (sub, x) => [
+      `任务：根据视频内容出 ${x.detail === 'short' ? 4 : x.detail === 'long' ? 10 : 6} 道自测题，帮我检查看完记住了什么。每道题三行，格式：`,
+      'Q：（问题，40 字以内）',
+      'A：（标准答案，60 字以内）' + (sub ? ' [分:秒]' : ''),
+      '提示：（一句不直接说出答案的提示，20 字以内）',
+      '要求：',
+      '- 题目之间空一行，按视频顺序；只考视频里明确讲到的内容，不考视频之外的知识；',
+      '- 考理解和关键事实（原因、数字、步骤、对比、结论），不考无关细节，不出是非题；',
+      sub ? '- 答案末尾写出处在字幕里的时间，比如 [3:20]；' : '- 这个视频没有字幕，只能依据标题和简介，题目少一点，不要写时间；',
+      '- 只输出题目，不要编号以外的标题或别的文字。'
+    ].join('\n'),
     comments: () => [
       '任务：总结这个视频的评论区，让我不用翻评论也知道大家在说什么。按下面的格式输出，每项一行；圆括号里是填写说明。',
       '一句话：（评论区整体的态度，30 字以内）',
@@ -710,6 +721,48 @@
     const messages = [{role: 'user', content: `${material}\n\n${task}\n\n问题：${first.content}`}, ...history.slice(1)];
     if (history.length && ctx.question) messages.push({role: 'user', content: String(ctx.question)});
     return {system, messages};
+  }
+
+  /* ---------- self-test cards ---------- */
+  /** Cards from a quiz reply: [{q, a, hint, t}] (t = seconds or null). A half-streamed reply parses too. */
+  function parseQuiz(text, duration = 0) {
+    const out = [];
+    let cur = null;
+    for (const raw of String(text || '').split(/\r?\n/)) {
+      const line = raw.replace(/\*\*/g, '').trim();
+      const m = line.match(/^(?:\d+[.、)]\s*)?(Q|问题?|A|答案?|提示|Hint)\s*\d*\s*[:：]\s*(.*)$/i);
+      if (!m) { if (cur && line && !cur.a && cur.q) cur.q += line; continue; }
+      const key = m[1].toLowerCase(), value = m[2].trim();
+      if (key === 'q' || key.startsWith('问')) { cur = {q: value, a: '', hint: '', t: null}; out.push(cur); }
+      else if (!cur) continue;
+      else if (key === 'a' || key.startsWith('答')) {
+        const tm = value.match(new RegExp(String.raw`[\[【(（]\s*(${TIME})\s*[\]】)）]\s*$`));
+        const t = tm ? parseTime(tm[1]) : NaN;
+        cur.a = (tm ? value.slice(0, tm.index) : value).trim();
+        cur.t = Number.isFinite(t) && (!duration || t <= duration + 5) ? t : null;
+      } else cur.hint = value;
+    }
+    return out.filter(c => c.q);
+  }
+
+  /* ---------- danmaku heat ---------- */
+  /** Danmaku times → {bins (0..1 per bucket), peaks [{t, n}]} for a strip under the video's length. No model involved. */
+  function danmakuHeat(times, duration, {buckets = 60, peaks = 3} = {}) {
+    const d = Number(duration) || 0, list = (Array.isArray(times) ? times : []).filter(t => Number.isFinite(t) && t >= 0 && (!d || t <= d));
+    if (!d || list.length < 20) return null;
+    const n = Math.max(8, Math.min(buckets, Math.round(d / 5))), size = d / n, raw = new Array(n).fill(0);
+    for (const t of list) raw[Math.min(n - 1, Math.floor(t / size))]++;
+    // A light smoothing so one burst does not read as a spike; the first seconds carry "来了" danmaku, weigh them down.
+    const smooth = raw.map((v, i) => (raw[i - 1] || 0) * 0.25 + v * 0.5 + (raw[i + 1] || 0) * 0.25);
+    smooth[0] *= 0.4;
+    const max = Math.max(...smooth) || 1, mean = smooth.reduce((a, b) => a + b, 0) / n;
+    const order = smooth.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]), picked = [];
+    for (const [v, i] of order) {
+      if (picked.length >= peaks || v < mean * 1.6) break;
+      if (picked.some(p => Math.abs(p - i) < Math.max(2, n / 12))) continue;
+      picked.push(i);
+    }
+    return {bins: smooth.map(v => Math.round(v / max * 100) / 100), peaks: picked.sort((a, b) => a - b).map(i => ({t: Math.round(i * size), n: raw[i]})), total: list.length};
   }
 
   /* ---------- tolerant JSON ---------- */
@@ -941,10 +994,12 @@
     if (chapters.length) out.push('', '## 大纲', '', chapters.map(c => `- [${fmtTime(c.t)}](${link(c.t)}) **${c.title}**${c.note ? ` — ${c.note}` : ''}`).join('\n'));
     else if (sections.outline) out.push('', '## 大纲', '', withLinks(sections.outline));
     if (sections.mindmap) { const tree = parseMindmap(sections.mindmap, meta.duration); out.push('', '## 思维导图', '', mindmapMarkdown(tree).split('\n').slice(1).map(l => l.replace(/^## /, '- ').replace(/^(\s*)- /, (m, sp) => (l.startsWith('## ') ? '- ' : `  ${sp}- `))).join('\n')); }
+    const quiz = parseQuiz(sections.quiz, meta.duration);
+    if (quiz.length) out.push('', '## 自测', '', ...quiz.map((c, i) => `${i + 1}. ${c.q}\n   - 答案：${c.a}${c.t != null ? ` [${fmtTime(c.t)}](${videoUrl(bvid, p, c.t)})` : ''}`));
     if (sections.comments) out.push('', '## 评论区', '', withLinks(sections.comments).replace(/\n(?!- )/g, '  \n'));
     const refs = sourcesOf(sources);
     if (refs.length) out.push('', '## 网页来源', '', ...refs.map(s => `- ${s.title.replace(/[<>\[\]]/g, '')} · <${s.url}>`));
-    if (!sections.brief && !sections.verdict && !sections.summary && !sections.outline && !sections.mindmap && !sections.comments) out.push('', '（还没有生成总结或大纲。）');
+    if (!sections.brief && !sections.verdict && !sections.summary && !sections.outline && !sections.mindmap && !sections.quiz && !sections.comments) out.push('', '（还没有生成总结或大纲。）');
     out.push('', '## 我的笔记', '', '');
     return out.join('\n');
   }
@@ -1295,6 +1350,8 @@
     if (sections.brief) parts.push(`<section><h2>速览${verdict ? ` <em class="v ${verdict}">${VERDICTS[verdict]}</em>` : ''}</h2>${richHtml(sections.brief, link, d)}</section>`);
     if (sections.outline) parts.push(`<section><h2>大纲</h2>${chapters.length ? `<ol class="ch">${chapters.map(c => `<li><a class="t" href="${xml(link(c.t))}" target="_blank" rel="noopener">${fmtTime(c.t)}</a><div><b>${xml(c.title)}</b>${c.note ? `<small>${xml(c.note)}</small>` : ''}</div></li>`).join('')}</ol>` : richHtml(sections.outline, link, d)}</section>`);
     if (svgLight) parts.push(`<section><h2>思维导图</h2><div class="map light">${svgLight}</div>${svgDark ? `<div class="map dark">${svgDark}</div>` : ''}</section>`);
+    const quiz = parseQuiz(sections.quiz, d);
+    if (quiz.length) parts.push(`<section><h2>自测</h2><ol class="quiz">${quiz.map(c => `<li><b>${xml(c.q)}</b><details><summary>看答案</summary><p>${xml(c.a)}${c.t != null ? ` <a class="t" href="${xml(link(c.t))}" target="_blank" rel="noopener">${fmtTime(c.t)}</a>` : ''}</p></details></li>`).join('')}</ol></section>`);
     if (sections.comments) parts.push(`<section><h2>评论区</h2>${richHtml(sections.comments, link, d)}</section>`);
     const refs = sourcesOf(sources);
     if (refs.length) parts.push(`<section><h2>网页来源</h2><ol>${refs.map(s => `<li><a href="${xml(s.url)}" target="_blank" rel="noopener noreferrer">${xml(s.title)}</a></li>`).join('')}</ol></section>`);
@@ -1307,6 +1364,7 @@ p{margin:6px 0}.kv span{display:inline-block;min-width:5em;color:var(--sub);font
 a.t{display:inline-block;padding:0 7px;margin:0 2px;border-radius:6px;background:var(--brand-soft);color:var(--brand);font-size:13px;text-decoration:none;font-variant-numeric:tabular-nums}
 em.v{font-style:normal;font-size:13px;padding:1px 10px;border-radius:999px;background:var(--brand-soft);color:var(--brand)}em.full{background:rgba(22,163,74,.14);color:#16a34a}em.skip{background:var(--line);color:var(--sub)}
 ol.ch{list-style:none;padding:0}ol.ch li{display:flex;gap:12px;align-items:baseline;padding:6px 0;border-bottom:1px dashed var(--line)}ol.ch li:last-child{border:0}ol.ch small{display:block;color:var(--sub);font-size:13px}
+ol.quiz{padding-left:1.4em}ol.quiz li{padding:6px 0}ol.quiz details{margin-top:4px;color:var(--sub)}ol.quiz summary{cursor:pointer;width:fit-content}
 .map{overflow:auto;border-radius:12px}.map svg{display:block;max-width:none}.map.dark{display:none}footer{margin-top:28px;color:var(--sub);font-size:12px;text-align:center}`;
     return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(meta.title || bvid)}</title><style>${css}</style></head><body><main>
 <header><h1>${xml(meta.title || bvid)}</h1><p><a href="${xml(url)}" target="_blank" rel="noopener">${xml(url)}</a>${facts ? ` · ${facts}` : ''}</p></header>
@@ -1343,7 +1401,7 @@ ${parts.join('\n') || '<section><p>还没有生成内容。</p></section>'}
     subtitleUrl, subtitleBelongs, subtitleList, pickSubtitle, subtitleLines, packLines,
     estimateTokens, toBlocks, renderBlocks, chunkBlocks, selectRelevant,
     SYSTEM, metaText, buildPrompt,
-    parseJsonLoose, parseSponsor, mergeSegments, parseOutline, parseVerdict, tokenize, parseBlocks,
+    parseJsonLoose, parseSponsor, mergeSegments, parseOutline, parseVerdict, parseQuiz, danmakuHeat, tokenize, parseBlocks,
     buildNotes, transcriptText, fileName,
     CACHE_MAX, cacheKey, cachePut, cacheGet
   });
