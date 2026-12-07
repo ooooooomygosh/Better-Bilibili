@@ -1,6 +1,6 @@
 /* BiliThrottle AI 助手 — the panel on B 站 video pages (isolated world).
  *
- * A button next to the player's toolbar opens a panel with six tabs: 速览, 大纲, 导图, 评论, 追问, 字幕.
+ * The video workbench opens a panel with six tabs: 速览, 大纲, 导图, 评论, 追问, 字幕.
  * One click is enough: opening the panel (or switching to a tab that has nothing yet) starts that tab's request.
  * This script fetches the video's metadata, subtitles, hot comments and, for videos without subtitles, its audio
  * track in the page (with the user's own B 站 login state), hands them to the service worker, and renders the reply
@@ -30,10 +30,10 @@
 
   let s = core.settings({}), status = null, asrSt = null, route = '', vid = null, gen = 0;
   let data = null, dataError = null, dataLoading = null;
-  let open = false, tab = 'brief', query = '', paramsOpen = false, menuOpen = false;
+  let open = false, readerRequested = false, tab = 'brief', query = '', paramsOpen = false, menuOpen = false;
   let results = freshResults(), chat = [], chatJob = null, chatUsage = null;
-  let host = null, rootEl = null, els = null, stopTheme = null, dark = false;
-  let entryHost = null, entryRoot = null, badge = null, panelSize = null;
+  let host = null, rootEl = null, els = null, dark = false;
+  let entryHost = null, entryRoot = null, badge = null, verdict = null, panelSize = null;
   let port = null, autoTimer = 0, paintQueued = false, lastLine = -1, lastChapter = -1;
   let collapsed = new Set(), zoomEl = null;
   const jobs = new Map(), dataCache = new Map();
@@ -322,44 +322,62 @@
   }
 
   /* ---------- styles ---------- */
-  const CSS = `
+  const PANEL_CSS = `
 :host{all:initial}
+:host([data-docked]){display:block;min-width:0}
 :host([hidden]){display:none!important}
 ${ui.scoped('.root')}
 *{box-sizing:border-box;margin:0}
-.root{font:13px/1.65 var(--btr-font);color:var(--btr-text1);-webkit-font-smoothing:antialiased}
-.panel{position:fixed;z-index:1000;top:76px;right:16px;width:400px;max-width:calc(100vw - 24px);height:min(700px,calc(100dvh - 88px));display:flex;flex-direction:column;
-  background:var(--btr-bg);border:1px solid var(--btr-line);border-radius:14px;box-shadow:var(--btr-shadow);overflow:hidden}
-header{display:flex;align-items:center;gap:4px;padding:10px 8px 6px 14px;flex:none}
-header b{font-size:14px;font-weight:600;white-space:nowrap;margin-right:4px}
-.model{flex:1;min-width:0;padding:2px 6px;border:0;border-radius:6px;background:none;font-size:12px;color:var(--btr-text3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
-.model:hover{background:var(--btr-soft);color:var(--btr-text2)}
+.root{font:14px/1.65 var(--btr-font);color:var(--btr-text1);-webkit-font-smoothing:antialiased;
+  --btr-brand:var(--watch-accent,#397364);--btr-brand-text:var(--watch-accent,#24574b);--btr-brand-fill:#2c6355;--btr-brand-fill-hover:#214c41;
+  --btr-brand-ring:var(--watch-accent,#397364);--btr-brand-soft:var(--watch-tint,#edf3ef);--btr-on-brand:#fff;--btr-text3:#61666d}
+.root.dark{--btr-brand:var(--watch-accent,#a1d7c4);--btr-brand-text:var(--watch-accent,#a1d7c4);--btr-brand-ring:var(--watch-accent,#a1d7c4);--btr-brand-soft:var(--watch-tint,#25352f);
+  --btr-brand-fill:#39645a;--btr-brand-fill-hover:#44756a;--btr-text3:#a2a7ae}
+.panel{display:flex;flex-direction:column;min-height:0;min-width:0}
+:host([data-docked]) .panel{max-height:clamp(335px,62dvh,620px);border-top:1px solid var(--btr-line);margin-top:4px}
+.reader{inset:0;margin:auto;padding:0;width:min(740px,calc(100vw - 24px));height:min(680px,calc(100dvh - 28px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 28px);
+  overflow:auto;overscroll-behavior:contain;background:var(--btr-bg);color:inherit;border:1px solid var(--btr-line);border-radius:16px;box-shadow:0 18px 80px #0004}
+.reader::backdrop{background:#10151c70}
+.reader .panel{height:100%}
+header{display:flex;align-items:center;gap:3px;padding:8px 4px 4px;flex:none;min-width:0}
+header b{font-size:15px;font-weight:650;white-space:nowrap;margin-right:7px}
+.panel>header b{font-size:13px;padding-left:4px;margin-right:0}
+.reader .panel>header{padding:10px 12px 7px 20px}
+.reader .panel>header b{font-size:15px;padding-left:0;margin-right:5px}
+.model{flex:1;min-width:0;padding:0 4px;font-size:12px;color:var(--btr-text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:host([data-docked]) .panel .configure{display:none}
 button{font:inherit;color:inherit;cursor:pointer}
 button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:1px}
-.icon{flex:none;width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:8px;background:transparent;color:var(--btr-text2);transition:background-color var(--btr-fast) ease,color var(--btr-fast) ease}
+.icon{flex:none;width:33px;height:33px;display:grid;place-items:center;border:0;border-radius:7px;background:transparent;color:var(--btr-text2);transition:background-color var(--btr-fast) ease,color var(--btr-fast) ease}
 .icon:hover,.icon[aria-expanded=true]{background:var(--btr-soft);color:var(--btr-text1)}
 .icon svg{width:16px;height:16px;display:block}
-.params{flex:none;display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center;margin:2px 12px 8px;padding:10px 12px;border-radius:12px;background:var(--btr-bg2);font-size:12px}
+.params{flex:none;display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center;margin:2px 12px 8px;padding:10px 12px;border-radius:12px;background:var(--btr-bg2);font-size:12px;max-height:min(320px,38dvh);overflow:auto;overscroll-behavior:contain}
 .params>span{color:var(--btr-text2);white-space:nowrap}
 .params select{height:28px;min-width:0;max-width:100%;padding:0 8px;border:1px solid var(--btr-line);border-radius:8px;background:var(--btr-bg);color:var(--btr-text1);font:inherit}
 .params small{grid-column:1/-1;color:var(--btr-text3);line-height:1.5}
+.params>.more-settings{grid-column:1/-1;justify-self:start;padding-inline:0;color:var(--btr-brand-text)}
 .params label{display:inline-flex;align-items:center;gap:6px;color:var(--btr-text1)}
 .seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:2px;border-radius:9px;background:var(--btr-soft)}
 .seg button{border:0;padding:3px 9px;border-radius:7px;background:transparent;color:var(--btr-text2);font-size:12px;white-space:nowrap}
 .seg button[aria-pressed=true]{background:var(--btr-bg);color:var(--btr-brand-text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
-.tabs{display:flex;padding:0 6px;border-bottom:1px solid var(--btr-line);flex:none}
-.tabs button{flex:1 1 auto;position:relative;padding:7px 2px 9px;border:0;background:none;color:var(--btr-text2);white-space:nowrap;transition:color var(--btr-fast) ease}
+.tabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(40px,1fr);padding:0 2px;border-bottom:1px solid var(--btr-line);flex:none;overflow-x:auto;scrollbar-width:thin}
+.reader .tabs{grid-auto-columns:minmax(65px,auto);justify-content:start;padding:0 16px}
+.tabs button{position:relative;min-height:39px;padding:6px 4px 8px;border:0;background:none;color:var(--btr-text2);white-space:nowrap;transition:color var(--btr-fast) ease}
+.tabs button:focus-visible{outline-offset:-3px}
 .tabs button:hover{color:var(--btr-text1)}
 .tabs button[aria-selected=true]{color:var(--btr-brand-text);font-weight:600}
-.tabs button[aria-selected=true]::after{content:"";position:absolute;left:22%;right:22%;bottom:-1px;height:2px;border-radius:2px;background:var(--btr-brand)}
+.tabs button[aria-selected=true]::after{content:"";position:absolute;left:25%;right:25%;bottom:0;height:2px;border-radius:2px;background:var(--btr-brand)}
 .tabs button[data-busy]::before{content:"";position:absolute;top:6px;right:calc(50% - 18px);width:5px;height:5px;border-radius:50%;background:var(--btr-brand);animation:pulse 1.1s ease-in-out infinite}
-.notice{flex:none;margin:10px 12px 0;padding:7px 10px;border-radius:10px;background:var(--btr-warn-bg);color:var(--btr-warn-fg);font-size:12px;line-height:1.55}
+.notice{flex:none;margin:10px 3px 0;padding:7px 9px;border-radius:6px;background:var(--btr-soft);color:var(--btr-text2);font-size:12px;line-height:1.55}
 .notice button{border:0;padding:0;background:none;color:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px}
-.body{flex:1;min-height:0;overflow:auto;padding:12px 14px 14px;overscroll-behavior:contain;scrollbar-width:thin}
-.foot{flex:none;position:relative;display:flex;align-items:center;gap:6px;padding:7px 10px 7px 14px;border-top:1px solid var(--btr-line);font-size:12px;color:var(--btr-text3);min-height:40px}
+.body{flex:1;min-height:0;overflow:auto;padding:10px 4px 12px;scrollbar-width:thin;overflow-wrap:anywhere}
+.reader .body{min-height:64px;padding:18px 21px 20px;overscroll-behavior:contain}
+.reader .notice{margin-inline:18px}
+.foot{flex:none;position:relative;display:flex;align-items:center;gap:4px;padding:6px 3px;border-top:1px solid var(--btr-line);font-size:12px;color:var(--btr-text2);min-height:40px}
+.reader .foot{padding-inline:18px 30px}
 .foot .meta{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.btn{flex:none;padding:4px 11px;border-radius:999px;border:1px solid var(--btr-line);background:transparent;font-size:12px;color:var(--btr-text2);white-space:nowrap;transition:border-color var(--btr-fast) ease,color var(--btr-fast) ease,background-color var(--btr-fast) ease}
-.btn:hover,.btn[aria-expanded=true]{border-color:var(--btr-brand);color:var(--btr-brand-text)}
+.btn{flex:none;padding:4px 8px;min-height:30px;border-radius:7px;border:1px solid transparent;background:transparent;font-size:12px;color:var(--btr-text2);white-space:nowrap;transition:color var(--btr-fast) ease,background-color var(--btr-fast) ease}
+.btn:hover,.btn[aria-expanded=true]{background:var(--btr-soft);color:var(--btr-brand-text)}
 .btn.primary{background:var(--btr-brand-fill);border-color:var(--btr-brand-fill);color:var(--btr-on-brand);font-size:13px;font-weight:600;padding:6px 16px}
 .btn.primary:hover{background:var(--btr-brand-fill-hover);border-color:var(--btr-brand-fill-hover);color:var(--btr-on-brand)}
 .btn:disabled{opacity:.5;cursor:default}
@@ -376,8 +394,8 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-vis
 .stage{display:flex;align-items:center;gap:8px;color:var(--btr-text3);font-size:12px;padding:2px 0 8px}
 .dots{display:inline-flex;gap:3px}.dots i{width:4px;height:4px;border-radius:50%;background:var(--btr-brand);animation:pulse 1.1s ease-in-out infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
 @keyframes pulse{0%,80%,100%{opacity:.25}40%{opacity:1}}
-.rich>*+*{margin-top:6px}
-.rich .h{font-weight:600;font-size:13px;margin-top:12px}
+.rich>*+*{margin-top:8px}
+.rich .h{font-weight:650;font-size:14px;margin-top:14px}
 .rich .kv{display:flex;gap:8px;align-items:baseline}
 .rich .kv .k{flex:none;min-width:4.2em;color:var(--btr-text3);font-size:12px}
 .rich .kv .v{flex:1;min-width:0}
@@ -405,11 +423,11 @@ button.ts:hover{background:var(--btr-brand-fill);color:var(--btr-on-brand)}
 .map [data-t]:hover text,.zoom [data-t]:hover text{text-decoration:underline}
 .maptools,.zoom-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .maptools{margin-bottom:8px}
-.resize{position:absolute;bottom:2px;left:2px;width:24px;height:24px;border:0;border-radius:6px;background:transparent;color:var(--btr-text3);cursor:nesw-resize;touch-action:none}
+.resize{display:none;position:absolute;bottom:2px;right:2px;width:26px;height:26px;border:0;border-radius:6px;background:transparent;color:var(--btr-text2);cursor:nwse-resize;touch-action:none}
+.reader .resize{display:grid;place-items:center}
 .resize:hover{background:var(--btr-soft);color:var(--btr-brand-text)}
 .resize svg{width:16px;height:16px}
-.panel .foot:not([hidden]){padding-left:28px}
-.sources{margin-top:12px;padding:10px 12px;border:1px solid var(--btr-line);border-radius:10px;background:var(--btr-bg2);font-size:12px;color:var(--btr-text2)}
+.sources{margin-top:14px;padding:9px 0 0;border-top:1px solid var(--btr-line);font-size:12px;color:var(--btr-text2)}
 .sources b{display:block;margin-bottom:4px;color:var(--btr-text1)}
 .sources ol{margin:0;padding-left:20px}.sources a{color:var(--btr-brand-text);overflow-wrap:anywhere}
 .zoom{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;padding:0;border:0;margin:0;background:var(--btr-bg);color:inherit}
@@ -417,7 +435,7 @@ button.ts:hover{background:var(--btr-brand-fill);color:var(--btr-on-brand)}
 .zoom header{padding:12px 16px;gap:8px 16px;flex-wrap:wrap;border-bottom:1px solid var(--btr-line)}
 .zoom header b{flex:1 1 210px;overflow:hidden;text-overflow:ellipsis}
 .zoom-actions output{min-width:44px;text-align:center;font-variant-numeric:tabular-nums;color:var(--btr-text2)}
-.zoom .canvas{flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;cursor:grab}
+.zoom .canvas{flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;cursor:grab;background:var(--btr-bg2)}
 .zoom .canvas.dragging{cursor:grabbing;user-select:none}
 .zoom .paper{width:max-content;height:max-content;min-width:100%;min-height:100%;padding:24px;display:grid;place-items:center}
 .zoom svg{display:block;max-width:none}
@@ -438,26 +456,18 @@ button.ts:hover{background:var(--btr-brand-fill);color:var(--btr-on-brand)}
 .line[aria-current=true]{background:var(--btr-brand-soft)}
 .line .t{flex:none;width:3.6em;color:var(--btr-text3);font-size:12px;font-variant-numeric:tabular-nums;text-align:right}
 .line span:last-child{flex:1;min-width:0;word-break:break-word}
+@media(pointer:coarse){.icon,.tabs button,.btn{min-height:44px}.icon{min-width:44px}.tabs{grid-auto-columns:minmax(44px,1fr)}}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}`;
   const ENTRY_CSS = `
-:host{all:initial;display:inline-flex;align-items:center;margin-right:10px;vertical-align:middle}
-:host(.sidebar){display:block;margin:0 0 12px}
-:host(.floating){position:fixed;right:12px;bottom:84px;z-index:1000;margin:0}
+:host{all:initial;display:block;margin:6px 0 10px}
 ${ui.scoped('.root')}
 .root{display:flex;font:13px/1.4 var(--btr-font)}
-button{display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:4px 10px;border:1px solid var(--btr-line);border-radius:8px;background:var(--btr-bg);color:var(--btr-text1);font:inherit;cursor:pointer;white-space:nowrap;text-align:left;
+button{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:4px 9px;border:1px solid var(--btr-line);border-radius:7px;background:var(--btr-bg);color:var(--btr-text1);font:inherit;cursor:pointer;white-space:nowrap;text-align:left;
   transition:border-color var(--btr-fast) ease,color var(--btr-fast) ease,background-color var(--btr-fast) ease}
 button:hover,button[aria-expanded=true]{border-color:var(--btr-brand-ring);background:var(--btr-bg2)}
 button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:2px}
-svg{width:16px;height:16px;color:var(--btr-brand-text)}
-.entry-icon{flex:none;display:grid;place-items:center}
-.entry-copy{min-width:0;flex:1}.entry-copy b{font-weight:650}.entry-copy small,.arrow{display:none}
-:host(.sidebar) button{width:100%;min-height:58px;padding:8px 12px;gap:10px;border-radius:12px}
-:host(.sidebar) .entry-icon{width:34px;height:34px;border-radius:9px;background:var(--btr-brand-soft)}
-:host(.sidebar) .entry-copy b{font-size:14px}
-:host(.sidebar) .entry-copy small{display:block;color:var(--btr-text2);font-size:11px;overflow:hidden;text-overflow:ellipsis}
-:host(.sidebar) .arrow{display:block;width:7px;height:7px;margin:0 3px;border:solid var(--btr-text3);border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+svg{width:16px;height:16px}
 em{font-style:normal;font-size:12px;padding:2px 7px;border-radius:999px;background:var(--btr-soft);color:var(--btr-text1)}
 em.full{background:color-mix(in srgb,var(--btr-ok) 16%,transparent);color:var(--btr-ok)}em.partial{background:var(--btr-brand-soft);color:var(--btr-brand-text)}em.skip{background:var(--btr-soft2);color:var(--btr-text2)}
 em[hidden]{display:none}
@@ -477,7 +487,8 @@ em[hidden]{display:none}
     spark: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z|M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z',
     gear: 'M12 15a3 3 0 100-6 3 3 0 000 6z|M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-2.8 1.2V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-2.9-1.2l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00-1.2-2.8H3a2 2 0 110-4h.1a1.7 1.7 0 001.2-2.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 002.8-1.2V3a2 2 0 114 0v.1a1.7 1.7 0 002.9 1.2l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 001.2 2.8H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z',
     sliders: 'M4 21v-7|M4 10V3|M12 21v-9|M12 8V3|M20 21v-5|M20 12V3|M1 14h6|M9 8h6|M17 16h6',
-    close: 'M6 6l12 12|M18 6L6 18', resize: 'M4 18L18 4|M4 12v6h6|M12 4h6v6'
+    close: 'M6 6l12 12|M18 6L6 18', resize: 'M6 18L18 6|M11 18l7-7|M16 18l2-2',
+    expand: 'M14 4h6v6|M10 20H4v-6|M20 4l-7 7|M4 20l7-7', dock: 'M20 4l-7 7|M7 17h6v-6|M4 20l6-6'
   };
   function inline(parent, text) {
     for (const k of core.tokenize(text, data?.meta.duration || 0)) {
@@ -541,52 +552,71 @@ em[hidden]{display:none}
   async function copy(text, b) {
     let ok = false;
     try { await navigator.clipboard.writeText(text); ok = true; } catch (_) {
-      try { const ta = h('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0'; rootEl.append(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (_) { ok = false; }
+      try {
+        const ta = h('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0';
+        modalContent().append(ta); ta.select(); ok = document.execCommand('copy'); ta.remove();
+        if (b?.isConnected) b.focus({preventScroll: true});
+      } catch (_) { ok = false; }
     }
     if (b) { const old = b.dataset.label || b.textContent; b.dataset.label = old; b.textContent = ok ? '已复制' : '复制失败'; setTimeout(() => { if (b.isConnected) b.textContent = old; }, 1400); }
   }
+  const modalContent = () => zoomEl?.open ? zoomEl : els?.reader.open ? els.reader : rootEl;
   function download(name, content, type) {
     try {
       const url = URL.createObjectURL(content instanceof Blob ? content : new Blob([content], {type}));
-      const a = h('a'); a.href = url; a.download = name; rootEl.append(a); a.click(); a.remove();
+      const a = h('a'); a.href = url; a.download = name; modalContent().append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
     } catch (_) {}
   }
 
   /* ---------- panel ---------- */
   function ensurePanel() {
-    if (host?.isConnected) return;
-    host?.remove(); stopTheme?.();
-    host = document.createElement('div'); host.id = 'btr-ai'; host.dataset.btrFlowOwned = '';
-    const sh = host.attachShadow({mode: 'open'}), st = document.createElement('style'); st.textContent = CSS;
+    if (host) return;
+    host = document.createElement('btr-ai-panel'); host.id = 'btr-ai'; host.dataset.btrFlowOwned = ''; host.hidden = true;
+    const sh = host.attachShadow({mode: 'open'}), st = document.createElement('style'); st.textContent = PANEL_CSS;
     rootEl = h('div', 'root');
+    const reader = h('dialog', 'reader'); reader.setAttribute('aria-label', 'AI 阅读窗口');
     const panel = h('section', 'panel'); panel.setAttribute('role', 'complementary'); panel.setAttribute('aria-label', 'AI 助手'); panel.tabIndex = -1;
-    const head = h('header'), model = h('button', 'model'); model.type = 'button'; model.dataset.act = 'params'; model.title = '换模型、调思考和详细程度';
+    const head = h('header'), model = h('span', 'model');
     const tune = h('button', 'icon'); tune.type = 'button'; tune.dataset.act = 'params'; tune.title = '参数：模型、思考、详细程度、上下文'; tune.setAttribute('aria-label', '参数'); tune.append(icon(ICON.sliders));
-    const gear = h('button', 'icon'); gear.type = 'button'; gear.dataset.act = 'settings'; gear.title = 'AI 助手设置'; gear.setAttribute('aria-label', 'AI 助手设置'); gear.append(icon(ICON.gear));
-    const x = h('button', 'icon'); x.type = 'button'; x.title = '收起（Esc）'; x.setAttribute('aria-label', '收起'); x.append(icon(ICON.close));
-    head.append(h('b', null, 'AI 助手'), model, tune, gear, x);
+    const gear = h('button', 'icon configure'); gear.type = 'button'; gear.dataset.act = 'settings'; gear.title = 'AI 助手设置'; gear.setAttribute('aria-label', 'AI 助手设置'); gear.append(icon(ICON.gear));
+    const view = btn('', 'reader', 'icon');
+    const x = h('button', 'icon close'); x.type = 'button'; x.title = '收起（Esc）'; x.setAttribute('aria-label', '收起'); x.append(icon(ICON.close));
+    head.append(h('b', null, 'AI 助手'), model, tune, gear, view, x);
     const params = h('div', 'params'); params.hidden = true;
-    const tabs = h('nav', 'tabs'); tabs.setAttribute('role', 'tablist');
-    for (const t of core.TABS) { const b = h('button', null, core.TAB_LABEL[t]); b.type = 'button'; b.dataset.tab = t; b.setAttribute('role', 'tab'); tabs.append(b); }
+    const tabs = h('nav', 'tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', '视频内容');
+    for (const t of core.TABS) {
+      const b = h('button', null, core.TAB_LABEL[t]); b.type = 'button'; b.id = `btr-ai-tab-${t}`;
+      b.dataset.tab = t; b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'btr-ai-content'); tabs.append(b);
+    }
     const notice = h('div', 'notice'), tools = h('div', 'tools'), body = h('div', 'body'), ask = h('form', 'ask'), foot = h('div', 'foot');
-    body.setAttribute('role', 'tabpanel');
-    const input = h('textarea'); input.rows = 1; input.placeholder = '问问这个视频…（Enter 发送）'; input.setAttribute('aria-label', '向 AI 提问');
+    body.id = 'btr-ai-content'; body.setAttribute('role', 'tabpanel'); body.tabIndex = 0;
+    const input = h('textarea'); input.rows = 1; input.placeholder = '围绕这个视频提问…'; input.setAttribute('aria-label', '向 AI 提问');
     const sendBtn = h('button', 'btn primary', '发送'); sendBtn.type = 'submit';
     ask.append(input, sendBtn);
     const resize = btn('', null, 'resize'); resize.append(icon(ICON.resize));
     resize.title = '拖动或按方向键调整窗口大小，双击恢复'; resize.setAttribute('aria-label', resize.title);
     wireResize(resize, panel);
-    panel.append(head, params, tabs, notice, tools, body, ask, foot, resize); rootEl.append(panel); sh.append(st, rootEl);
+    panel.append(head, params, tabs, notice, tools, body, ask, foot, resize); rootEl.append(panel, reader); sh.append(st, rootEl);
     document.documentElement.append(host);
-    els = {panel, model, tune, params, tabs, notice, tools, body, ask, input, sendBtn, foot};
-    stopTheme = ui.onTheme(d => { dark = d; rootEl.classList.toggle('dark', d); if (open && tab === 'mindmap') { repaint(); refreshZoom(); } });
+    els = {panel, reader, view, model, tune, params, tabs, notice, tools, body, ask, input, sendBtn, foot};
+    ui.onTheme(d => { dark = d; rootEl.classList.toggle('dark', d); if (open && tab === 'mindmap') { repaint(); refreshZoom(); } });
 
     x.addEventListener('click', () => closePanel());
+    reader.addEventListener('cancel', e => { e.preventDefault(); closeReader(); });
     tabs.addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) setTab(b.dataset.tab); });
+    tabs.addEventListener('keydown', e => {
+      const i = core.TABS.indexOf(e.target?.dataset.tab), count = core.TABS.length;
+      if (i < 0) return;
+      const next = {ArrowLeft: (i + count - 1) % count, ArrowRight: (i + 1) % count, Home: 0, End: count - 1}[e.key];
+      if (next == null) return;
+      e.preventDefault();
+      tabs.children[next].focus({preventScroll: true});
+      tabs.children[next].scrollIntoView({block: 'nearest', inline: 'nearest'});
+    });
     // Keys typed in the panel must not reach the player's shortcuts (space, arrows, f, m…).
     for (const type of ['keydown', 'keyup', 'keypress']) sh.addEventListener(type, e => {
-      if (type === 'keydown' && e.key === 'Escape') { e.preventDefault(); if (zoomEl) closeZoom(); else if (menuOpen) { menuOpen = false; paint(); } else closePanel(); }
+      if (type === 'keydown' && e.key === 'Escape') { e.preventDefault(); if (zoomEl) closeZoom(); else if (menuOpen) closeExport(); else closeReader(); }
       if (type === 'keydown' && ['Enter', ' '].includes(e.key) && e.target.matches?.('svg [tabindex]')) {
         e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', {bubbles: true}));
       }
@@ -596,7 +626,12 @@ em[hidden]{display:none}
       const tg = e.target.closest('[data-toggle]');
       if (tg) { const id = tg.getAttribute('data-toggle'); if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id); paint(); refreshZoom(); return; }
       const t = e.target.closest('[data-t]');
-      if (t) { seek(Number(t.getAttribute('data-t'))); if (zoomEl?.contains(t)) closeZoom(); return; }
+      if (t) {
+        seek(Number(t.getAttribute('data-t')));
+        if (zoomEl?.contains(t)) closeZoom();
+        if (reader.open) closeReader();
+        return;
+      }
       const a = e.target.closest('[data-act]');
       if (a) { act(a.dataset.act, a); return; }
       if (menuOpen && !e.target.closest('.menu')) { menuOpen = false; paint(); }
@@ -606,7 +641,7 @@ em[hidden]{display:none}
     input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!chatJob) askNow(input.value); } });
     input.addEventListener('input', () => { input.style.height = '34px'; input.style.height = `${Math.min(96, input.scrollHeight + 2)}px`; });
   }
-  const rightColumn = () => globalThis.__BTR_WATCH__?.column();
+  const workspace = () => globalThis.__BTR_WATCH__;
   const clamp = (n, lo, hi) => Math.min(Math.max(lo, n), hi);
   const saveSize = () => chrome.storage.local.set({aiPanelSize: panelSize}).catch(() => {});
   function wireResize(grip, panel) {
@@ -617,51 +652,93 @@ em[hidden]{display:none}
       drag = {id: e.pointerId, x: e.clientX, y: e.clientY, width, height};
       grip.setPointerCapture(e.pointerId); e.preventDefault();
     });
-    const resizeTo = (width, height) => { panelSize = {width: Math.round(width), height: Math.round(height)}; place(); };
+    const resizeTo = (width, height) => {
+      panelSize = {width: Math.round(clamp(width, 280, 960)), height: Math.round(clamp(height, 280, 1200))};
+      sizeReader();
+    };
     grip.addEventListener('pointermove', e => {
       if (drag?.id !== e.pointerId) return;
-      resizeTo(clamp(drag.width + drag.x - e.clientX, 280, 960), clamp(drag.height + e.clientY - drag.y, 280, 1200));
+      // A centered dialog moves each edge by half of its size change.
+      resizeTo(drag.width + 2 * (e.clientX - drag.x), drag.height + 2 * (e.clientY - drag.y));
     });
     grip.addEventListener('lostpointercapture', () => { if (drag) { drag = null; saveSize(); } });
-    grip.addEventListener('dblclick', () => { panelSize = null; place(); saveSize(); });
+    grip.addEventListener('dblclick', () => { panelSize = null; sizeReader(); saveSize(); });
     grip.addEventListener('keydown', e => {
-      if (e.key === 'Home') { e.preventDefault(); panelSize = null; place(); saveSize(); return; }
-      const delta = {ArrowLeft: [24, 0], ArrowRight: [-24, 0], ArrowUp: [0, -24], ArrowDown: [0, 24]}[e.key];
+      if (e.key === 'Home') { e.preventDefault(); panelSize = null; sizeReader(); saveSize(); return; }
+      const delta = {ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, -24], ArrowDown: [0, 24]}[e.key];
       if (!delta) return;
       e.preventDefault();
       const {width, height} = panel.getBoundingClientRect();
-      resizeTo(clamp(width + delta[0], 280, 960), clamp(height + delta[1], 280, 1200)); saveSize();
+      resizeTo(width + delta[0], height + delta[1]); saveSize();
     });
   }
-  function place() {
+  function sizeReader() {
     if (!els) return;
-    const r = rightColumn()?.getBoundingClientRect(), p = els.panel.style;
-    const width = clamp(panelSize?.width || r?.width || 400, 280, Math.min(960, innerWidth - 24));
-    const right = Math.max(12, innerWidth - Math.round(r?.right ?? innerWidth - 12));
-    p.width = `${Math.round(width)}px`; p.right = `${Math.min(right, innerWidth - width - 12)}px`;
-    // The quick panel's floating button (and its first-run tip) sit above everything at the right edge:
-    // end the panel above them so the footer buttons stay reachable.
-    const maxHeight = Math.max(170, innerHeight - (parseInt(getComputedStyle(els.panel).top, 10) || 76) - 12);
-    p.height = `${Math.min(panelSize?.height || 700, maxHeight)}px`;
-    const box = els.panel.getBoundingClientRect();
-    let limit = box.bottom;
-    for (const n of document.getElementById('btr-quick')?.shadowRoot?.querySelectorAll('.fab,.tip') || []) {
-      const f = n.getBoundingClientRect();
-      if (f.width && f.right > box.left && f.left < box.right && f.top < limit && f.bottom > box.top) limit = f.top - 10;
+    const p = els.reader.style;
+    p.width = panelSize ? `${panelSize.width}px` : '';
+    p.height = panelSize ? `${panelSize.height}px` : '';
+  }
+  function place() {
+    if (!els || !open) return false;
+    const watch = workspace(), slot = watch?.assistantSlot(), {panel, reader, view} = els;
+    const immersive = watch?.isImmersive();
+    if (immersive || !slot && !readerRequested) {
+      if (immersive) readerRequested = false;
+      closeZoom();
+      if (reader.open) reader.close();
+      host.hidden = true;
+      watch?.setAssistantOpen(false);
+      return false;
     }
-    if (limit < box.bottom && limit - box.top >= 380) p.height = `${Math.round(limit - box.top)}px`;
+    const docked = !!slot && !readerRequested;
+    const target = docked ? slot : document.documentElement;
+    if (host.parentNode !== target) {
+      closeZoom();
+      if (reader.open) reader.close();
+      target.append(host);
+    }
+    host.toggleAttribute('data-docked', docked);
+    host.hidden = false;
+    watch?.setAssistantOpen(docked);
+    if (docked) {
+      if (reader.open) reader.close();
+      if (panel.parentNode !== rootEl) rootEl.prepend(panel);
+    } else {
+      if (panel.parentNode !== reader) reader.append(panel);
+      sizeReader();
+      if (!reader.open) reader.showModal();
+    }
+    view.hidden = !slot;
+    const label = docked ? '展开阅读' : '返回工作台';
+    if (view.title !== label) {
+      view.title = label; view.setAttribute('aria-label', label);
+      view.replaceChildren(icon(docked ? ICON.expand : ICON.dock));
+    }
+    return true;
+  }
+  function toggleReader() {
+    if (!workspace()?.assistantSlot()) return;
+    readerRequested = !readerRequested;
+    menuOpen = false;
+    if (place()) { paint(); els.view.focus({preventScroll: true}); }
+  }
+  function closeReader() {
+    if (els?.reader.open && workspace()?.assistantSlot()) toggleReader();
+    else closePanel();
   }
   function openPanel(want) {
-    if (!vid) return false;
+    if (!vid || workspace()?.isImmersive()) return false;
     ensurePanel();
     if (core.TABS.includes(want)) tab = want;
     else if (want === 'verdict' || want === 'summary') tab = 'brief';
     else if (!open) tab = results[tab]?.state !== 'idle' || tab === 'ask' || tab === 'transcript' ? tab : s.aiDefaultTab;
     const was = open;
-    open = true; host.hidden = false; place();
+    if (!was) readerRequested = !workspace()?.assistantSlot();
+    open = true;
+    if (!place()) return false;
     entryRoot?.querySelector('button')?.setAttribute('aria-expanded', 'true');
     if (!was) {
-      ui.animate(els.panel, [{opacity: 0, transform: 'translateY(-6px)'}, {opacity: 1, transform: 'none'}], {duration: ui.MOTION.mid});
+      ui.animate(els.panel, [{opacity: 0}, {opacity: 1}], {duration: ui.MOTION.fast});
       els.panel.focus({preventScroll: true});
     }
     paint();
@@ -671,15 +748,18 @@ em[hidden]{display:none}
   }
   function closePanel() {
     if (!open) return;
-    open = false; menuOpen = false; closeZoom();
+    open = false; readerRequested = false; paramsOpen = false; menuOpen = false; closeZoom();
     clearTimeout(paintQueued); paintQueued = 0;
     if (host) host.hidden = true;
+    if (els?.reader.open) els.reader.close();
+    workspace()?.setAssistantOpen(false);
     entryRoot?.querySelector('button')?.setAttribute('aria-expanded', 'false');
-    entryRoot?.querySelector('button')?.focus({preventScroll: true});
+    if (entryHost?.isConnected) entryRoot.querySelector('button')?.focus({preventScroll: true});
+    else workspace()?.focusAssistantTrigger();
   }
   /** One click: a result tab with nothing yet starts as soon as it is shown. */
   function oneClick(kind) {
-    if (!s.aiOneClick || !core.RESULT_KINDS.includes(kind) || results[kind].state !== 'idle' || !usable()) return;
+    if (host?.hidden || !s.aiOneClick || !core.RESULT_KINDS.includes(kind) || results[kind].state !== 'idle' || !usable()) return;
     if (kind === 'outline' && data && !data.lines.length && !(asrUsable() && s.aiAsrAuto)) return;
     run(kind, false);
   }
@@ -733,7 +813,7 @@ em[hidden]{display:none}
       const l = h('label'), c = h('input'); c.type = 'checkbox'; c.dataset.key = 'aiAsrAuto'; c.checked = s.aiAsrAuto;
       l.append(c, `没有字幕时自动用 ${asrSt.providerName} 听写`); p.append(h('span', null, '听写'), l);
     }
-    p.append(h('small', null, '「不思考」最快，适合总结；难的追问可以调高。上下文是每次最多送多少字幕，超过就分段读。改完点「重新生成」生效。'));
+    p.append(h('small', null, '重新生成时会使用这里的设置。'), btn('打开 AI 设置', 'settings', 'btn more-settings'));
   }
 
   const settingsButton = (label, hash) => btn(label, 'settings', 'btn primary', hash ? {hash} : undefined);
@@ -757,15 +837,28 @@ em[hidden]{display:none}
   const dest = () => (status.provider === 'custom' ? status.host : status.providerName);
   const noSubText = () => (data?.needLogin ? '这个视频的字幕要登录 B 站才能拿到。' : '这个视频没有字幕。');
 
+  function focusSelector(active) {
+    if (!active) return '';
+    return ['data-act', 'data-key', 'data-value', 'data-toggle', 'data-t']
+      .filter(name => active.hasAttribute(name))
+      .map(name => `[${name}="${CSS.escape(active.getAttribute(name))}"]`).join('');
+  }
+
   function paint() {
-    if (!open || !els) return;
     clearTimeout(paintQueued); paintQueued = 0;
-    const {model, tabs, notice, tools, body, ask, foot} = els;
+    if (!open || !els || host.hidden) return;
+    const {model, tabs, notice, tools, body, ask, foot, params} = els;
+    const active = host.shadowRoot.activeElement;
+    const region = [body, foot, params, notice, tools].find(node => node !== active && node.contains(active));
+    const restore = region && focusSelector(active);
+    const paramScroll = params.scrollTop;
     model.textContent = status?.configured ? `${status.providerName} · ${status.model}` : '';
+    model.title = model.textContent;
     for (const b of tabs.children) {
       const t = b.dataset.tab, on = t === tab, busy = results[t] && ['loading', 'streaming'].includes(results[t].state);
       b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; b.toggleAttribute('data-busy', !!busy && !on);
     }
+    body.setAttribute('aria-labelledby', `btr-ai-tab-${tab}`);
     paintParams();
     const keepScroll = body.dataset.tab === tab ? body.scrollTop : 0, keepX = body.querySelector('.map')?.scrollLeft || 0, atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
     body.dataset.tab = tab;
@@ -778,9 +871,11 @@ em[hidden]{display:none}
     const streaming = tab === 'ask' ? !!chatJob : results[tab]?.state === 'streaming';
     body.scrollTop = streaming && atEnd && tab !== 'mindmap' ? body.scrollHeight : keepScroll;
     const map = body.querySelector('.map'); if (map) map.scrollLeft = keepX;
+    params.scrollTop = paramScroll;
+    if (restore && !active.isConnected) region.querySelector(restore)?.focus({preventScroll: true});
     lastLine = lastChapter = -1; follow();
   }
-  const repaint = () => { if (open && !paintQueued) paintQueued = setTimeout(paint, 65); };
+  const repaint = () => { if (open && !host.hidden && !paintQueued) paintQueued = setTimeout(paint, 65); };
 
   function noticeText(text, action) {
     const {notice} = els;
@@ -863,7 +958,7 @@ em[hidden]{display:none}
     if (live) foot.append(btn('停止', 'stop'));
     else {
       foot.append(btn('复制', 'copy'));
-      const ex = btn('导出', 'menu'); ex.setAttribute('aria-expanded', String(menuOpen)); ex.setAttribute('aria-haspopup', 'menu'); foot.append(ex);
+      foot.append(exportButton());
       foot.append(btn('重新生成', 'regen'));
     }
   }
@@ -925,11 +1020,14 @@ em[hidden]{display:none}
     const layout = mindmapLayout(results.mindmap);
     if (!layout) return;
     const {canvas, paper} = viewer, x = canvas.scrollLeft, y = canvas.scrollTop;
+    const active = host.shadowRoot.activeElement;
+    const restore = paper.contains(active) && focusSelector(active);
     const svg = svgNode(core.mindmapSvg(layout, {dark, interactive: true}));
     Object.assign(viewer, {svg, width: Number(svg.getAttribute('width')), height: Number(svg.getAttribute('height'))});
     paper.replaceChildren(svg);
     if (viewer.fit) fitZoom();
     else { setZoom(viewer.scale); canvas.scrollLeft = x; canvas.scrollTop = y; }
+    if (restore) (paper.querySelector(restore) || canvas).focus({preventScroll: true});
   }
 
   function openZoom() {
@@ -1049,14 +1147,25 @@ em[hidden]{display:none}
     }
     if (!foot.children.length) foot.append(h('span', 'meta', ''));
     foot.hidden = false;
-    const ex = btn('导出', 'menu'); ex.setAttribute('aria-expanded', String(menuOpen)); foot.append(ex);
+    foot.append(exportButton());
+  }
+  function exportButton() {
+    const trigger = btn('导出', 'menu'); trigger.setAttribute('aria-expanded', String(menuOpen));
+    if (menuOpen) trigger.setAttribute('aria-controls', 'btr-ai-export');
+    return trigger;
   }
   function exportMenu() {
-    const m = h('div', 'menu'); m.setAttribute('role', 'menu');
-    const item = (label, act, hint) => { const b = btn('', act, ''); b.setAttribute('role', 'menuitem'); b.append(h('span', null, label)); if (hint) b.append(h('small', null, hint)); return b; };
+    const m = h('div', 'menu'); m.id = 'btr-ai-export'; m.setAttribute('role', 'group'); m.setAttribute('aria-label', '导出选项');
+    const item = (label, act, hint) => { const b = btn('', act, ''); b.append(h('span', null, label)); if (hint) b.append(h('small', null, hint)); return b; };
     m.append(item('网页笔记', 'html', '.html'), item('Markdown 笔记', 'md', '.md'), item('复制 Markdown', 'copy-notes'));
     if (results.mindmap.state === 'done' && mindmapLayout(results.mindmap)) m.append(h('hr'), item('思维导图图片', 'png', '.png'), item('思维导图矢量图', 'svg', '.svg'), item('导图大纲', 'mm-md', '.md'));
     return m;
+  }
+  function closeExport() {
+    if (!menuOpen) return;
+    const fromMenu = host.shadowRoot.activeElement?.closest('.menu');
+    menuOpen = false; paint();
+    if (fromMenu) els.foot.querySelector('[data-act="menu"]')?.focus({preventScroll: true});
   }
   /** Highlight the subtitle line / chapter being played. */
   function follow() {
@@ -1108,8 +1217,8 @@ em[hidden]{display:none}
 
   /* ---------- actions ---------- */
   function act(name, el) {
-    const closeMenu = () => { if (menuOpen) { menuOpen = false; paint(); } };
     if (name === 'settings') send({type: 'ai-open-settings', hash: el?.dataset.hash || ''});
+    else if (name === 'reader') toggleReader();
     else if (name === 'params') { paramsOpen = !paramsOpen; paint(); }
     else if (name === 'pref') setPref(el.dataset.key, el.dataset.value);
     else if (name === 'reload') { dataError = null; dataCache.delete(route); paint(); ensureData().then(paint, paint); }
@@ -1118,7 +1227,10 @@ em[hidden]{display:none}
     else if (name === 'offline') run(tab, true, false);
     else if (name === 'stop') stop(tab);
     else if (name === 'copy') copy(results[tab]?.text || '', el);
-    else if (name === 'menu') { menuOpen = !menuOpen; paint(); }
+    else if (name === 'menu') {
+      if (menuOpen) closeExport();
+      else { menuOpen = true; paint(); els.foot.querySelector('.menu button')?.focus({preventScroll: true}); }
+    }
     else if (name === 'asr') startAsr();
     else if (name === 'asr-stop') data?.asrController?.abort();
     else if (name === 'suggest') askNow(el.dataset.q);
@@ -1129,12 +1241,12 @@ em[hidden]{display:none}
     else if (name === 'collapse-all') { const l = fullLayout(); collapsed = new Set((l?.nodes || []).filter(n => n.depth === 1 && n.count).map(n => n.id)); paint(); refreshZoom(); }
     else if (!data) return;
     else if (name === 'copy-transcript') copy(`${data.meta.title}\n${core.videoUrl(data.bvid, data.p)}\n\n${core.transcriptText(data.lines)}`, el);
-    else if (name === 'copy-notes') { copy(notes(), el); setTimeout(closeMenu, 900); }
-    else if (name === 'md') { download(`${core.fileName(data.meta.title)}.md`, notes(), 'text/markdown;charset=utf-8'); closeMenu(); }
-    else if (name === 'html') { download(`${core.fileName(data.meta.title)}.html`, htmlNotes(), 'text/html;charset=utf-8'); closeMenu(); }
-    else if (name === 'svg') { const l = fullLayout(); if (l) download(`${core.fileName(data.meta.title)} 思维导图.svg`, core.mindmapSvg(l, {dark}), 'image/svg+xml'); closeMenu(); }
-    else if (name === 'png') { exportPng(); closeMenu(); }
-    else if (name === 'mm-md') { download(`${core.fileName(data.meta.title)} 思维导图.md`, core.mindmapMarkdown(core.parseMindmap(results.mindmap.text, data.meta.duration)), 'text/markdown;charset=utf-8'); closeMenu(); }
+    else if (name === 'copy-notes') { copy(notes(), el); setTimeout(closeExport, 900); }
+    else if (name === 'md') { download(`${core.fileName(data.meta.title)}.md`, notes(), 'text/markdown;charset=utf-8'); closeExport(); }
+    else if (name === 'html') { download(`${core.fileName(data.meta.title)}.html`, htmlNotes(), 'text/html;charset=utf-8'); closeExport(); }
+    else if (name === 'svg') { const l = fullLayout(); if (l) download(`${core.fileName(data.meta.title)} 思维导图.svg`, core.mindmapSvg(l, {dark}), 'image/svg+xml'); closeExport(); }
+    else if (name === 'png') { exportPng(); closeExport(); }
+    else if (name === 'mm-md') { download(`${core.fileName(data.meta.title)} 思维导图.md`, core.mindmapMarkdown(core.parseMindmap(results.mindmap.text, data.meta.duration)), 'text/markdown;charset=utf-8'); closeExport(); }
   }
   function resetResults() { for (const k of Object.keys(results)) { cancelJob(results[k].job); } results = freshResults(); stopChat(); chat = []; chatUsage = null; collapsed = new Set(); setBadge(null); }
   const payload = d => ({bvid: d.bvid, cid: d.cid, meta: d.meta, lan: d.sub?.lan || '', lines: core.packLines(d.lines), asr: !!d.sub?.asr});
@@ -1247,41 +1359,35 @@ em[hidden]{display:none}
     if (open) paint();
   }
 
-  /* ---------- sidebar entry, with a compact fallback on narrow layouts ---------- */
+  /* ---------- compact fallback for pages without a workbench anchor ---------- */
   const hydrated = () => document.documentElement.hasAttribute('data-btr-hydrated');
   const started = Date.now();
   function setBadge(v) {
+    verdict = v;
+    workspace()?.setAssistantVerdict?.(v);
     if (!badge) return;
     badge.hidden = !v; badge.className = v || ''; badge.textContent = v ? core.VERDICTS[v] : '';
   }
   function mountEntry() {
-    const want = !!vid && s.aiEnabled && s.aiButton;
+    const want = !!vid && s.aiEnabled && s.aiButton && !workspace()?.ownsEntry();
     if (!want) { entryHost?.remove(); return; }
     // Never touch Vue's tree before it has hydrated (see hydration-signal.js); give up waiting after 8 s.
     if (!hydrated() && Date.now() - started < 8000) return;
-    const slot = globalThis.__BTR_WATCH__?.slot(), column = rightColumn();
-    const bar = document.querySelector('.video-toolbar-right');
+    const bar = document.querySelector('.video-toolbar-container');
+    if (!bar) { entryHost?.remove(); return; }
     if (!entryHost) {
       entryHost = document.createElement('btr-ai-entry'); entryHost.id = 'btr-ai-entry'; entryHost.dataset.btrFlowOwned = '';
       const sh = entryHost.attachShadow({mode: 'open'}), st = document.createElement('style'); st.textContent = ENTRY_CSS;
       entryRoot = h('div', 'root');
       const b = h('button'); b.type = 'button'; b.title = 'AI 助手：速览、大纲、思维导图、评论区、追问'; b.setAttribute('aria-expanded', String(open));
-      b.setAttribute('aria-label', 'AI 助手'); b.setAttribute('aria-controls', 'btr-ai');
-      badge = h('em'); badge.hidden = true;
-      const glyph = h('span', 'entry-icon'); glyph.append(icon(ICON.spark));
-      const copy = h('span', 'entry-copy'); copy.append(h('b', null, 'AI 助手'), h('small', null, '速览、思维导图与字幕'));
-      b.append(glyph, copy, badge, h('span', 'arrow'));
+      b.setAttribute('aria-label', 'AI 助手');
+      badge = h('em'); setBadge(verdict);
+      b.append(icon(ICON.spark), h('b', null, 'AI 助手'), badge);
       b.addEventListener('click', () => (open ? closePanel() : openPanel()));
-      // Reading the video's data costs B 站 three small requests and no tokens: start it while the pointer is on the way.
-      b.addEventListener('pointerenter', () => { if (!data && !dataLoading && vid) ensureData().catch(() => {}); if (!status) refreshStatus(); });
       entryRoot.append(b); sh.append(st, entryRoot);
       ui.onTheme(d => entryRoot.classList.toggle('dark', d));
     }
-    const sidebar = slot || column, target = sidebar || bar || (Date.now() - started > 5000 ? document.documentElement : null);
-    if (!target) return;
-    entryHost.classList.toggle('sidebar', !!sidebar);
-    entryHost.classList.toggle('floating', target === document.documentElement);
-    if (entryHost.parentElement !== target) target.prepend(entryHost);
+    if (bar.nextElementSibling !== entryHost) bar.after(entryHost);
   }
 
   /* ---------- route ---------- */
@@ -1317,7 +1423,14 @@ em[hidden]{display:none}
   function tick() {
     if (!alive()) { clearInterval(timer); return; }
     syncRoute(); mountEntry();
-    if (open) { place(); follow(); }
+    if (open && place()) follow();
+  }
+
+  function layoutChanged() {
+    mountEntry();
+    if (!open) return;
+    const hidden = host.hidden;
+    if (place() && hidden) paint();
   }
 
   /* ---------- wiring ---------- */
@@ -1338,6 +1451,7 @@ em[hidden]{display:none}
     chrome.storage.onChanged.addListener((ch, area) => {
       if (area === 'sync' && Object.keys(ch).some(k => k in core.defaults)) {
         s = core.settings({...s, ...Object.fromEntries(Object.keys(core.defaults).filter(k => ch[k]).map(k => [k, ch[k].newValue]))});
+        if (!s.aiEnabled) closePanel();
         mountEntry(); scheduleAuto();
         if (open) refreshStatus().then(paint);
       } else if (area === 'local' && (ch.aiConfig || ch.aiAsrConfig) && open) refreshStatus().then(paint);
@@ -1352,7 +1466,8 @@ em[hidden]{display:none}
   } catch (_) { /* extension context already gone */ }
   if (window.navigation) navigation.addEventListener('currententrychange', () => setTimeout(syncRoute, 0));
   else window.addEventListener('popstate', syncRoute);
-  window.addEventListener('resize', () => { mountEntry(); if (open) place(); });
+  window.addEventListener('btr-watch-layout', layoutChanged);
+  window.addEventListener('resize', layoutChanged, {passive: true});
   window.addEventListener('pagehide', () => { data?.asrController?.abort(); cancelAll(); });
   const timer = setInterval(tick, 1000);
 

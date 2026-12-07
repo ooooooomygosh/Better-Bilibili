@@ -631,13 +631,19 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
 
   function renderFab() {
     ensureHost();
-    if (!s.quickFab) { fab?.remove(); fab = null; return; }
+    if (!s.quickFab || globalThis.__BTR_WATCH__?.ownsEntry()) {
+      clearTimeout(tipTimer);
+      tip?.remove(); tip = null;
+      fab?.remove(); fab = null;
+      return;
+    }
     if (!fab) {
       fab = btn('', 'fab'); fab.innerHTML = ICON + '<svg class="ring" viewBox="0 0 58 58" aria-hidden="true"><circle class="track" cx="29" cy="29" r="26"/><circle class="bar" cx="29" cy="29" r="26"/></svg>';
       fab.setAttribute('aria-label', '哔哩节流阀快捷面板'); fab.setAttribute('aria-haspopup', 'dialog');
       fab.addEventListener('click', e => { if (fab.dataset.dragged) { delete fab.dataset.dragged; return; } toggle(); });
       drag(fab);
       root().append(fab); placeFab();
+      if (tipPending) tipTimer = setTimeout(showTip, 1200);
     }
     fab.setAttribute('aria-expanded', String(open));
     const ring = fab.querySelector('.ring'), bar = ring.querySelector('.bar'), C = 2 * Math.PI * 26;
@@ -826,7 +832,7 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
       el('span', 'grow'),
       btn(s.quickFab ? '隐藏悬浮按钮' : '显示悬浮按钮', 'fabtoggle', () => {
         const next = !s.quickFab; save({quickFab: next});
-        toast(next ? '悬浮按钮已显示' : '已隐藏，可从扩展图标再打开快捷面板'); if (!next) close();
+        toast(next ? (globalThis.__BTR_WATCH__?.ownsEntry() ? '已开启悬浮按钮，视频页可使用观看工作台' : '悬浮按钮已显示') : '已隐藏，可从扩展图标再打开快捷面板'); if (!next) close();
       }));
     panel.append(head, tabs, body, foot);
     root().append(panel);
@@ -839,10 +845,14 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
     try { const r = await chrome.runtime.sendMessage({type: 'lock-state'}); if (r && !r.error) lock = r; } catch (_) {}
   }
 
-  let opening = false, cancelOpen = false;
+  let opening = false, cancelOpen = false, returnFocus = null;
   async function openPanel(which) {
     ensureHost();
     if (opening) return;
+    if (!open) {
+      returnFocus = document.activeElement;
+      while (returnFocus?.shadowRoot?.activeElement) returnFocus = returnFocus.shadowRoot.activeElement;
+    }
     opening = true; cancelOpen = false;
     try { await openNow(which); } finally { opening = false; }
   }
@@ -873,7 +883,9 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
     const p = panel; panel = null; controls = []; structure = '';
     ui.fadeOut(p, MOTION.mid, [{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'translateY(8px) scale(.97)'}]);
     renderFab();
-    fab?.focus({preventScroll: true});
+    const target = returnFocus?.isConnected && returnFocus !== document.body ? returnFocus : fab;
+    target?.focus({preventScroll: true});
+    returnFocus = null;
   }
   function toggle(which) { if (open && (!which || which === tab)) close(); else openPanel(which || tab); }
 
@@ -889,7 +901,7 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
   }
 
   // One-time hint next to the button for new users.
-  let tip = null;
+  let tip = null, tipTimer, tipPending = false;
   function showTip() {
     if (!fab || tip || open) return;
     tip = el('div', 'tip'); tip.setAttribute('role', 'status');
@@ -902,6 +914,7 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
   function dismissTip() {
     if (!tip) return;
     const t = tip; tip = null; fab?.classList.remove('pulse');
+    tipPending = false;
     ui.fadeOut(t, MOTION.mid, [{opacity: 1}, {opacity: 0, transform: 'translateX(8px)'}]);
     chrome.storage.local.set({flowQuickTipSeen: true}).catch(() => {});
   }
@@ -966,6 +979,12 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
   }, {passive: true});
   addEventListener('scrollend', () => { if (followsDock()) placeFab(); }, {passive: true});
   document.addEventListener('fullscreenchange', () => { if (open) positionPanel(); });
+  addEventListener('btr-watch-layout', () => {
+    if (!started) return;
+    const before = fab;
+    renderFab();
+    if (open && before !== fab) positionPanel();
+  });
   // The shortcut may have been changed on the browser's page while this tab was in the background.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) readBoundKey(); });
 
@@ -995,6 +1014,7 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
     renderFab();
   });
 
+  let started = false;
   async function start() {
     try {
       const [sync, local, rules] = await Promise.all([chrome.storage.sync.get(DEFAULTS), chrome.storage.local.get(['flowQuickY', 'flowQuickTab', 'flowQuickTipSeen']),
@@ -1003,9 +1023,10 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
       if (Number.isFinite(local.flowQuickY)) posY = local.flowQuickY;
       tab = isHome() ? 'home' : isPlayer() ? 'play' : TABS.some(([id]) => id === local.flowQuickTab) ? local.flowQuickTab : 'brake';
       await refreshUsage();
+      tipPending = !local.flowQuickTipSeen;
+      started = true;
       renderFab();
       readBoundKey();
-      if (!local.flowQuickTipSeen) setTimeout(showTip, 1200);
     } catch (_) {}
     setInterval(() => { if (!document.hidden && s.focusEnabled) refreshUsage().then(() => { renderFab(); if (open && tab === 'brake') rebuildOrPatch(); }); }, 30000);
   }
