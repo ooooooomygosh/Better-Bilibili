@@ -61,6 +61,12 @@
     const dirty = !same(formConfig(), saved);
     $('save').textContent = dirty || !saved ? '保存并授权' : '已保存';
     $('forget').hidden = !(saved?.apiKey || $('apiKey').value);
+    paintWebSupport();
+  }
+  function paintWebSupport() {
+    const supported = saved && core.webSearchTool(saved);
+    $('webSupport').textContent = supported ? '当前模型可联网。联网结果会在下次生成时重新查询。' : '可用于 DeepSeek 官方 deepseek-flash 和 Claude 官方接口。';
+    $('aiWeb').disabled = !supported && !$('aiWeb').checked;
   }
 
   /* ---------- permission for the chosen origin only ---------- */
@@ -107,7 +113,7 @@
       const ok = await asked;
       // Give back the previous endpoint's permission once nothing uses it.
       const before = previous && core.originPattern(previous.baseUrl), now = core.originPattern(cfg.baseUrl);
-      if (before && before !== now) chrome.permissions.remove({origins: [before]}).catch(() => {});
+      if (before && before !== now && before !== core.originPattern(asrSaved?.baseUrl)) chrome.permissions.remove({origins: [before]}).catch(() => {});
       paintPresets(); await paintGrant();
       if (!ok) say(`已保存，但还没有授权访问 ${core.hostOf(cfg.baseUrl)}。点下面的「重新授权」。`, 'error');
       else {
@@ -148,7 +154,7 @@
     const origin = saved && core.originPattern(saved.baseUrl), wasActive = saved?.provider === provider;
     delete profiles[provider];
     $('apiKey').value = '';
-    if (wasActive) { await chrome.storage.local.remove('aiConfig'); saved = null; if (origin) chrome.permissions.remove({origins: [origin]}).catch(() => {}); }
+    if (wasActive) { await chrome.storage.local.remove('aiConfig'); saved = null; if (origin && origin !== core.originPattern(asrSaved?.baseUrl)) chrome.permissions.remove({origins: [origin]}).catch(() => {}); }
     await chrome.storage.local.set({aiProfiles: profiles});
     paintProvider(); await paintGrant();
     say(wasActive ? '这个 Key 已经从本机删除，访问授权也收回了。' : '这个 Key 已经从本机删除。', 'ok');
@@ -162,6 +168,9 @@
   const asrErr = text => { const n = $('asrError'); n.textContent = text || ''; n.hidden = !text; };
   function paintAsr() {
     const box = $('asrPresets'), p = asrPreset();
+    $('asrModelRow').hidden = p.format === 'deepseek';
+    $('asrBase').readOnly = p.format === 'deepseek';
+    $('asrUrlHint').textContent = p.format === 'deepseek' ? '官方转写接口 /v1/tools/asr。' : p.format === 'gemini' ? '填到 /v1beta 这一级。' : 'OpenAI 兼容接口填到 /v1 这一级。';
     box.replaceChildren();
     for (const x of core.ASR_PROVIDERS) {
       const b = el('button', null, x.name); b.type = 'button'; b.dataset.id = x.id; b.setAttribute('role', 'radio');
@@ -206,6 +215,7 @@
       asrProfiles[c.provider] = {baseUrl: c.baseUrl, model: c.model, apiKey: c.apiKey};
       await chrome.storage.local.set({aiAsrConfig: c, aiAsrProfiles: asrProfiles});
       asrSaved = c;
+      asrProvider = c.provider; asrFill(c);
       const ok = await asked, now = core.originPattern(c.baseUrl);
       if (before && before !== now && before !== main) chrome.permissions.remove({origins: [before]}).catch(() => {});
       paintAsr(); await paintAsrGrant();
@@ -233,9 +243,10 @@
   }
 
   /* ---------- switches (saved on change) ---------- */
-  const SWITCHES = ['aiEnabled', 'aiButton', 'aiAutoRun', 'aiOneClick', 'aiAsrAuto', 'aiFeed'];
+  const SWITCHES = ['aiEnabled', 'aiButton', 'aiAutoRun', 'aiOneClick', 'aiAsrAuto', 'aiFeed', 'aiWeb'];
   function paintSettings(s) {
     for (const k of SWITCHES) $(k).checked = s[k];
+    paintWebSupport();
     $('aiDefaultTab').value = s.aiDefaultTab; $('aiBudget').value = s.aiBudget;
     $('aiThinking').value = s.aiThinking; $('aiDetail').value = s.aiDetail;
   }

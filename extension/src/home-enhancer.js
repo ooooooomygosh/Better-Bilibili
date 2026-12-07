@@ -98,7 +98,7 @@ html[data-btr-history-open] [data-btr-grid]{display:none!important}
 /* Infinite feed replaces the site's own lazy loader, so content never shifts above the reader. */
 html[data-btr-infinite] .load-more-anchor{display:none!important}
 /* AI theme feed (ai-feed.js): B 站's own recommendations and 换一批 step aside; the theme's batches follow below. */
-html[data-btr-ai-feed] :is([data-btr-grid],#btr-flow-toolbar,.load-more-anchor,.feed-roll-btn,.recommended-swipe){display:none!important}
+html[data-btr-ai-feed] :is([data-btr-grid],#btr-flow-toolbar,.load-more-anchor,${AREA} .feed-roll-btn){display:none!important}
 html[data-btr-oled]{--bg1:#000;--bg2:#000;--bg3:#000;--bg1_float:#000;--bg2_float:#000}
 html[data-btr-oled] :is(body,#i_cecream,#app,.bili-header__bar,.bili-header__channel,.header-channel,.channel-link,.channel-link__right,.channel-link__left,.bili-video-card,.bili-video-card__info,.feed-card,.v-popover-content,.search-panel,.nav-search-content,.nav-search-input){background-color:#000!important}
 `;
@@ -160,7 +160,7 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
   }
   let lastDark=false, lastColumns={count:5,gap:'20px'};
   const infinite=globalThis.__BTR_HOME_INFINITE__?.create({
-    anchor:()=>grid?.closest(FEED)||grid,
+    anchor:()=>infinite?.source?grid:grid?.closest(FEED)||grid,
     nativeLinks:()=>grid?[...grid.querySelectorAll('a[href*="/video/BV"]')].map(a=>a.href):[],
     enabled:()=>active()&&(settings.homeInfinite||!!infinite?.source)&&!!grid?.isConnected,
     settings:()=>settings,
@@ -170,11 +170,19 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
     filters:()=>filters
   });
   // The AI theme feed (ai-feed.js, same isolated world) borrows the infinite feed's batches and card renderer.
+  const feedAvailable=()=>!!infinite&&active()&&!!grid?.isConnected;
   globalThis.__BTR_HOME_FEED__=Object.freeze({
-    available:()=>!!infinite&&active()&&!!grid?.isConnected,
+    available:feedAvailable,
     place:()=>(bar?.isConnected?bar:grid?.isConnected?grid:null),
-    setSource:src=>{infinite?.setSource(src);},
-    kick:()=>{infinite?.kick();},
+    prepare:src=>infinite.prepareSource(src),
+    setSource:(src,first)=>{
+      if(src&&!feedAvailable())return false;
+      if(src){resetWatchdog();closeHistory();}
+      infinite?.setSource(src,first);
+      if(!src&&feedAvailable())armWatchdog();
+      return true;
+    },
+    kick:more=>{infinite?.kick(more);},
     source:()=>infinite?.source||null
   });
   function theme() {
@@ -613,15 +621,18 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
      markup changed under our CSS), every homepage change of ours is undone for this page so whatever B 站
      rendered is visible, and a toast in our style offers a reload. */
   let watchdog = 0, watchdogArmed = false;
-  const nativeVisible = () => [...document.querySelectorAll('.bili-video-card a[href*="/video/"],.feed-card a[href*="/video/"]')]
-    .filter(a => !owns(a) && a.getClientRects().length && a.offsetWidth > 20).length;
+  const nativeVisible = () => [...document.querySelectorAll('.bili-video-card a[href*="/video/"],.feed-card a[href*="/video/"],.video-card-reco a[href*="/video/"]')]
+    .some(a => !owns(a) && ((a.getClientRects().length && a.offsetWidth > 20) || a.closest('[data-btr-filtered],[data-btr-dup]')));
+  function resetWatchdog() {clearTimeout(watchdog);watchdogArmed=false;}
   function armWatchdog() {
-    if (watchdogArmed) return; watchdogArmed = true;
+    if (watchdogArmed || infinite?.source) return; watchdogArmed = true;
     let checks = 0;
     const check = () => {
-      if (!isHome() || fallback) return;
-      if (busy || view || root().hasAttribute('data-btr-history-open') || document.hidden) { watchdog = setTimeout(check, 3000); return; } // History shown on purpose / tab hidden: look again later.
-      if (nativeVisible() > 0) return; // Healthy: one look is enough; later changes are B 站's own.
+      if (!active() || infinite?.source) { resetWatchdog(); return; }
+      if (busy || view || document.hidden || globalThis.__BTR_AI_FEED__?.state === 'planning') {
+        checks = 0; watchdog = setTimeout(check, 3000); return;
+      }
+      if (nativeVisible() || infinite?.batches) return; // Healthy: one look is enough; later changes are B 站's own.
       if (++checks < 3) { watchdog = setTimeout(check, 3000); return; }
       // Vue rendered the grid into a node of ours (a late hydration mismatch): only a reload can fix it.
       const swallowed = !!bar && [...bar.children].some(n => !owns(n) || n.matches?.(CARD) || n.querySelector?.(CARD));
@@ -652,6 +663,7 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
     for(let n=scope.parentElement;n&&n!==document.documentElement;n=n.parentElement)mountObserver.observe(n,{childList:true});
   }
   function stopHome() {
+    resetWatchdog();
     clearTimeout(settleTimer);clearTimeout(mountTimer);clearTimeout(paintTimer);finishTransaction();
     gridObserver?.disconnect();mountObserver?.disconnect();resizeObserver?.disconnect();
     gridObserver=mountObserver=resizeObserver=null;closeHistory();bar?.remove();bar=shadow=null;refs={};grid=null;
@@ -748,8 +760,8 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
     if (lastPath === location.pathname) return;
     lastPath = location.pathname;
     if (!booted) { boot(); return; }
-    liveReady = fallback = watchdogArmed = false;
-    clearTimeout(watchdog);
+    liveReady = fallback = false;
+    resetWatchdog();
     root()?.removeAttribute('data-btr-home-fallback');
     syncRoute();
   }
