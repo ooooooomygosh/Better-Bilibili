@@ -160,7 +160,7 @@
     const pct = Math.round(delta / b * 100);
     if (!a) return {delta, pct: -100, mood: 'down', text: '这段时间没有记录；关闭统计或未安装时不会补记'};
     if (Math.abs(pct) < 5) return {delta, pct, mood: 'flat', text: `和${span}差不多，节奏很稳 👌`};
-    if (delta < 0) return {delta, pct, mood: 'down', text: pct <= -50 ? `比${span}少了一半多，刹车踩得漂亮 🎉` : `比${span}少刷 ${fmt(-delta)}，节流成功 🎉`};
+    if (delta < 0) return {delta, pct, mood: 'down', text: pct <= -50 ? `比${span}少了一半多` : `比${span}少刷 ${fmt(-delta)}，节流成功`};
     if (pct <= 20) return {delta, pct, mood: 'up', text: `比${span}多了 ${pct}%，油门稍微松了点`};
     if (pct <= 100) return {delta, pct, mood: 'up', text: `比${span}多了 ${pct}%，刹车该踩了 🛑`};
     return {delta, pct, mood: 'up', text: `比${span}翻了 ${Math.round(a / b * 10) / 10} 倍，油门踩到底了 🛑`};

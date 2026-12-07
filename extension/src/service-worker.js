@@ -5,7 +5,7 @@ importScripts("focus-core.js", "lock-core.js", "stats-core.js");
 importScripts("filter-core.js");
 importScripts('commands-background.js');
 
-const BADGE_COLOR = "#fb7299";
+const BADGE_COLOR = "#2b6152";
 
 function setThreadBadge(tabId, enabled, activeThreads) {
   if (!Number.isInteger(tabId)) return Promise.resolve();

@@ -14,13 +14,12 @@ main h2{margin-bottom:4px}
 .w-lead{color:var(--btr-text2);font-size:var(--btr-fs-hint)}
 .w-fine{margin-top:12px;color:var(--btr-text2);font-size:var(--btr-fs-hint)}
 
-/* Four choices, numbered: what it is on the left, the choice on the right */
-.w-steps{list-style:none;counter-reset:s;padding:0;margin:16px 0 0;background:var(--btr-bg);border-radius:var(--btr-r-md);border:1px solid var(--btr-line)}
-.w-card{counter-increment:s;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);column-gap:32px;align-items:center;padding:20px}
+/* Choices on the right and their labels on the left. */
+.w-steps{list-style:none;padding:0;margin:16px 0 0;background:var(--btr-bg);border-radius:var(--btr-r-md);border:1px solid var(--btr-line)}
+.w-card{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);column-gap:32px;align-items:center;padding:20px}
 .w-card+.w-card{border-top:1px solid var(--btr-line)}
 .w-card h3{grid-column:1;display:flex;align-items:center;gap:10px;margin-bottom:6px}
-.w-card h3::before{content:counter(s);flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--btr-brand-soft);color:var(--btr-brand-text);font-size:var(--btr-fs-hint);font-weight:700}
-.w-card p{grid-column:1;padding-left:34px;color:var(--btr-text2);font-size:var(--btr-fs-hint);line-height:1.6}
+.w-card p{grid-column:1;color:var(--btr-text2);font-size:var(--btr-fs-hint);line-height:1.6}
 .w-modes,.w-presets{grid-column:2;grid-row:1/span 2;display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #presets{grid-template-columns:repeat(4,1fr)}
 .w-modes button,.w-presets button{flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:2px;text-align:left;padding:10px 12px;border-radius:var(--btr-r-sm);font-size:var(--btr-fs-cap);font-weight:400;line-height:1.5;color:var(--btr-text2)}

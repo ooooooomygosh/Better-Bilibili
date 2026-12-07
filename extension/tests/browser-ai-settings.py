@@ -178,16 +178,23 @@ def run():
         expect(asr.get_by_role('radio', name='DeepSeek', exact=True)).to_have_attribute('aria-checked', 'true')
         expect(page.get_by_role('switch', name='启用 AI 功能')).to_be_checked()
         fallback = Path(preview) if preview else None
+        theme_colors = {}
         for theme, width in [('light', 1360), ('dark', 1360), ('dark', 360), ('light', 320)]:
             page.emulate_media(color_scheme=theme)
             page.set_viewport_size({'width': width, 'height': 900})
             page.evaluate("window.scrollTo(0, 0)")
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-            hint = page.locator('h1').evaluate('(node) => getComputedStyle(node).color')
-            assert hint == ('rgb(227, 229, 231)' if theme == 'dark' else 'rgb(24, 25, 28)')
+            heading, token = page.locator('h1').evaluate("""node => {
+              const paint = document.createElement('span');
+              paint.style.color = getComputedStyle(document.documentElement).getPropertyValue('--btr-text1').trim();
+              return [getComputedStyle(node).color, paint.style.color];
+            }""")
+            assert heading == token
+            theme_colors[theme] = heading
             if fallback:
                 fallback.mkdir(parents=True, exist_ok=True)
                 page.screenshot(path=fallback / f'AI-Settings-{theme}-{width}.png')
+        assert theme_colors['light'] != theme_colors['dark']
         assert not errors, errors
         print('PASS saved settings reload, direct link, light/dark and 320px layout, no runtime errors', flush=True)
         browser.close()

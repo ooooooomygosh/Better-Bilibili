@@ -26,17 +26,13 @@
 ${ui.scoped('.root')}
 *{box-sizing:border-box}
 .root{
-  --watch-paper:var(--bg1,#fff);--watch-line:#e2e6e4;--watch-hover:#f3f6f4;
-  --watch-accent:#24574b;--watch-tint:#edf3ef;--watch-text:#202725;--watch-muted:#54605c;
+  --watch-paper:var(--btr-bg);--watch-line:var(--btr-line);--watch-hover:var(--btr-soft);
+  --watch-accent:var(--btr-brand-text);--watch-tint:var(--btr-brand-soft);--watch-text:var(--btr-text1);--watch-muted:var(--btr-text2);
   font:14px/1.45 var(--btr-font);color:var(--watch-text)
 }
-.root.dark{
-  --watch-paper:var(--bg1,#18191b);--watch-line:#373c3a;--watch-hover:#242a28;
-  --watch-accent:#a1d7c4;--watch-tint:#25352f;--watch-text:#edf0ee;--watch-muted:#acb8b2
-}
-.deck{background:var(--watch-paper);border:1px solid var(--watch-line);border-radius:12px}
+.deck{background:var(--watch-paper);border:1px solid var(--watch-line);border-radius:var(--btr-r-md)}
 button{width:100%;border:0;color:inherit;background:transparent;font:inherit;cursor:pointer;text-align:left}
-button:focus-visible{outline:2px solid var(--watch-accent);outline-offset:-2px}
+button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:-2px}
 .icon,.chevron{display:block;flex:none;width:18px;height:18px}
 .chevron{width:15px;height:15px;color:var(--watch-muted);transition:transform var(--btr-fast) ease}
 .deck-head{display:flex;align-items:center}

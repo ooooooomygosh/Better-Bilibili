@@ -6,27 +6,25 @@
   'use strict';
   if (root.__BTR_UI__) return;
 
-  // Colours follow Bilibili's own palette (text1/2/3, brand pink) so injected UI blends in.
-  // `brand` is the accent (rings, borders, bars, tints); it is too light to carry white text (2.6:1).
-  // Anything filled that holds white text or a white knob uses `brand-fill` (4.6:1); pink text on a
-  // surface uses `brand-text`. `ok` / `danger` are text-safe (≥ 4.5:1) on bg and bg2 in both themes.
+  // Extension controls share a muted green accent. Use `brand-fill` behind white text and
+  // `brand-text` for text on panel surfaces. Native Bilibili controls keep the site's own palette.
   const LIGHT = {
-    'brand': '#fb7299', 'brand-hover': '#e8618a', 'brand-soft': 'rgba(251,114,153,.12)', 'brand-ring': 'rgba(251,114,153,.35)',
-    'brand-fill': '#d2376f', 'brand-fill-hover': '#bd2d61', 'on-brand': '#ffffff', 'brand-text': '#c22a60',
-    'blue': '#00aeec',
-    'text1': '#18191c', 'text2': '#61666d', 'text3': '#9499a0',
-    'bg': '#ffffff', 'bg-float': 'rgba(255,255,255,.96)', 'bg2': '#f6f7f8', 'soft': '#f1f2f3', 'soft2': '#e3e5e7',
-    'line': '#e3e5e7', 'line2': '#c9ccd0', 'danger': '#d0353a', 'danger-fill': '#c9343a', 'warn-bg': '#fff4e0', 'warn-fg': '#7a5212', 'ok': '#1a7d44',
-    'shadow': '0 18px 50px rgba(0,0,0,.18)'
+    'brand': '#39745f', 'brand-hover': '#2c5d4c', 'brand-soft': '#e6f0ea', 'brand-ring': '#39745f',
+    'brand-fill': '#2b6152', 'brand-fill-hover': '#214c40', 'on-brand': '#ffffff', 'brand-text': '#275748',
+    'blue': '#146284',
+    'text1': '#1f2824', 'text2': '#4e6057', 'text3': '#5b6c63',
+    'bg': '#ffffff', 'bg-float': 'rgba(255,255,255,.97)', 'bg2': '#f5f7f5', 'soft': '#edf1ee', 'soft2': '#e5ebe7',
+    'line': '#dce5df', 'line2': '#b6c5bc', 'danger': '#b12f3a', 'danger-fill': '#af303a', 'warn-bg': '#fff2db', 'warn-fg': '#734c12', 'ok': '#226948',
+    'shadow': '0 16px 46px rgba(27,43,34,.16)'
   };
   const DARK = {
-    'brand': '#fb7299', 'brand-hover': '#ff8cae', 'brand-soft': 'rgba(251,114,153,.18)', 'brand-ring': 'rgba(251,114,153,.45)',
-    'brand-fill': '#d2376f', 'brand-fill-hover': '#bd2d61', 'on-brand': '#ffffff', 'brand-text': '#ff8cae',
-    'blue': '#00aeec',
-    'text1': '#e3e5e7', 'text2': '#a2a7ae', 'text3': '#7d8188',
-    'bg': '#1f2026', 'bg-float': 'rgba(31,32,38,.96)', 'bg2': '#17181c', 'soft': '#2a2b31', 'soft2': '#34363d',
-    'line': '#2f3035', 'line2': '#45474e', 'danger': '#ff6b6f', 'danger-fill': '#c9343a', 'warn-bg': '#2b2312', 'warn-fg': '#e7cf9c', 'ok': '#5ccf8a',
-    'shadow': '0 18px 50px rgba(0,0,0,.5)'
+    'brand': '#a2d2be', 'brand-hover': '#b9e2d1', 'brand-soft': '#2a3b33', 'brand-ring': '#a2d2be',
+    'brand-fill': '#386555', 'brand-fill-hover': '#30584b', 'on-brand': '#ffffff', 'brand-text': '#b4dfcd',
+    'blue': '#8dcae1',
+    'text1': '#edf0ee', 'text2': '#b3c0b9', 'text3': '#a3b1a8',
+    'bg': '#202623', 'bg-float': 'rgba(32,38,35,.97)', 'bg2': '#181d1a', 'soft': '#292f2b', 'soft2': '#333d36',
+    'line': '#39453e', 'line2': '#627368', 'danger': '#ff9fa4', 'danger-fill': '#a6323f', 'warn-bg': '#332918', 'warn-fg': '#efd3a0', 'ok': '#9ad7b2',
+    'shadow': '0 16px 46px rgba(0,0,0,.46)'
   };
   // Type scale: page title / section title / group title / field label & body / description / caption.
   // A label is never smaller than the text that explains it.
@@ -177,17 +175,18 @@
      toast({title, text, kind: 'info'|'warn'|'error'|'ok', actions: [{label, fn, primary}], timeout, key})
      A toast with the same key replaces the previous one. Returns {close}. Content scripts only. */
   const TOAST_CSS = `${scoped('.root')}
-.root{position:fixed;left:50%;bottom:28px;z-index:2147483000;transform:translateX(-50%);display:flex;align-items:flex-start;gap:12px;max-width:min(520px,calc(100vw - 32px));
-  padding:12px 14px 12px 16px;border-radius:14px;background:var(--btr-bg-float);color:var(--btr-text1);box-shadow:var(--btr-shadow);border:1px solid var(--btr-line);
+.root{position:fixed;left:50%;bottom:24px;z-index:2147483000;transform:translateX(-50%);display:flex;align-items:flex-start;gap:12px;max-width:min(520px,calc(100vw - 32px));
+  padding:12px 14px 12px 16px;border-radius:var(--btr-r-md);background:var(--btr-bg-float);color:var(--btr-text1);box-shadow:var(--btr-shadow);border:1px solid var(--btr-line);
   font:13px/1.5 var(--btr-font);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
 .dot{flex:none;width:8px;height:8px;margin-top:6px;border-radius:50%;background:var(--btr-brand)}
 .root.warn .dot{background:#f5a623}.root.error .dot{background:var(--btr-danger)}.root.ok .dot{background:var(--btr-ok)}
 .body{flex:1;min-width:0}.body b{display:block;font-size:14px;font-weight:600}.body span{display:block;color:var(--btr-text2);font-size:12px;margin-top:1px}
 .acts{display:flex;gap:8px;align-items:center;flex:none;margin-left:4px}
-button{font:inherit;font-size:12px;padding:5px 12px;border-radius:999px;border:1px solid var(--btr-line);background:transparent;color:inherit;cursor:pointer;white-space:nowrap;transition:border-color var(--btr-fast) ease,color var(--btr-fast) ease,background-color var(--btr-fast) ease}
+button{font:inherit;font-size:12px;padding:5px 12px;border-radius:var(--btr-r-sm);border:1px solid var(--btr-line);background:transparent;color:inherit;cursor:pointer;white-space:nowrap;transition:border-color var(--btr-fast) ease,color var(--btr-fast) ease,background-color var(--btr-fast) ease}
 button:hover{border-color:var(--btr-brand);color:var(--btr-brand-text)}button.primary{background:var(--btr-brand-fill);border-color:var(--btr-brand-fill);color:var(--btr-on-brand)}button.primary:hover{background:var(--btr-brand-fill-hover);border-color:var(--btr-brand-fill-hover);color:var(--btr-on-brand)}
 button.x{border:0;padding:2px 6px;font-size:16px;line-height:1;color:var(--btr-text2)}
-button:focus-visible{outline:2px solid var(--btr-brand);outline-offset:2px}
+button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:2px}
+@media(max-width:420px){.root{flex-wrap:wrap}.body{flex-basis:calc(100% - 24px)}.acts{margin-left:20px;flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}`;
   const toasts = new Map();
   function toast({title = '', text = '', kind = 'info', actions = [], timeout = 0, key = 'default'} = {}) {
