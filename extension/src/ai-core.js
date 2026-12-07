@@ -1020,8 +1020,7 @@
     for (const c of root.children) walk(c, 1);
     return out.join('\n');
   }
-  const BRANCH_COLORS = Object.freeze(['#39745f', '#27678b', '#92600f', '#7253a0', '#a34765', '#846540', '#286874', '#5758a3']);
-  const BRANCH_DARK = Object.freeze(['#9ad4ba', '#7abddd', '#e3ba72', '#bc9cef', '#e694b0', '#d4ad85', '#89c6d2', '#a8aaff']);
+  const BRANCH_COLORS = Object.freeze(['#fb7299', '#00a1d6', '#f59e0b', '#16a34a', '#8b5cf6', '#ef4444', '#0d9488', '#6366f1']);
   const charW = (c, size) => (CJK.test(c) ? size : /[A-Z0-9@#%&mwMW]/.test(c) ? size * 0.62 : size * 0.52);
   function wrap(text, max, size) {
     const lines = []; let cur = '', w = 0;
@@ -1068,9 +1067,8 @@
   const xml = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   /** The layout as a standalone SVG document (also parsed by the panel, so every value is escaped). */
   function mindmapSvg(layout, {dark = false, pad = 24, interactive = false} = {}) {
-    const c = dark ? {bg: '#181d1a', text: '#edf0ee', sub: '#b3c0b9'} : {bg: '#ffffff', text: '#1f2824', sub: '#4e6057'};
-    const branches = dark ? BRANCH_DARK : BRANCH_COLORS;
-    const color = b => branches[Math.max(0, b) % branches.length];
+    const c = dark ? {bg: '#18191c', text: '#e3e5e7', sub: '#c9ccd0', soft: '#2a2c30'} : {bg: '#ffffff', text: '#18191c', sub: '#3c3f44', soft: '#f4f5f7'};
+    const color = b => BRANCH_COLORS[(b < 0 ? 0 : b) % BRANCH_COLORS.length];
     const W = layout.width + pad * 2, H = layout.height + pad * 2;
     const out = [`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif">`,
       `<rect width="${W}" height="${H}" fill="${c.bg}"/>`, `<g transform="translate(${pad} ${pad})">`];
@@ -1081,7 +1079,7 @@
     for (const n of layout.nodes) {
       const col = color(n.branch), attrs = interactive ? ` data-node="${xml(n.id)}"${n.t != null ? ` data-t="${n.t}" tabindex="0" role="button" aria-label="跳到 ${xml(n.time)}"` : ''}` : '';
       out.push(`<g${attrs}${interactive && n.t != null ? ' style="cursor:pointer"' : ''}>`);
-      if (n.depth === 0) out.push(`<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="12" fill="#2b6152"/>`);
+      if (n.depth === 0) out.push(`<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="12" fill="#d2376f"/>`);
       else if (n.depth === 1) out.push(`<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="10" fill="${col}" fill-opacity="${dark ? 0.2 : 0.1}" stroke="${col}" stroke-width="1.5"/>`);
       else out.push(`<rect x="${n.x}" y="${n.y + n.h - 1.5}" width="${n.w}" height="1.5" rx="1" fill="${col}" fill-opacity=".55"/>`);
       const lh = Math.round(n.fs * 1.45) + (n.depth === 0 ? 2 : 0), x0 = n.x + (n.depth <= 1 ? 12 : 7), y0 = n.y + (n.depth <= 1 ? 7 : 4) + lh * 0.75;
@@ -1300,14 +1298,14 @@
     if (sections.comments) parts.push(`<section><h2>评论区</h2>${richHtml(sections.comments, link, d)}</section>`);
     const refs = sourcesOf(sources);
     if (refs.length) parts.push(`<section><h2>网页来源</h2><ol>${refs.map(s => `<li><a href="${xml(s.url)}" target="_blank" rel="noopener noreferrer">${xml(s.title)}</a></li>`).join('')}</ol></section>`);
-    const css = `:root{color-scheme:light dark;--bg:#f5f7f5;--card:#fff;--text:#1f2824;--sub:#4e6057;--line:#dce5df;--brand:#275748;--brand-soft:#e6f0ea}
-@media(prefers-color-scheme:dark){:root{--bg:#181d1a;--card:#202623;--text:#edf0ee;--sub:#b3c0b9;--line:#39453e;--brand:#b4dfcd;--brand-soft:#2a3b33}.map.light{display:none}.map.dark{display:block!important}}
+    const css = `:root{color-scheme:light dark;--bg:#f6f7f8;--card:#fff;--text:#18191c;--sub:#61666d;--line:#e3e5e7;--brand:#fb7299;--brand-soft:#ffecf1}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1012;--card:#18191c;--text:#e3e5e7;--sub:#9499a0;--line:#2f3134;--brand-soft:rgba(251,114,153,.16)}.map.light{display:none}.map.dark{display:block!important}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.75 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
 main{max-width:860px;margin:0 auto;padding:40px 20px 64px}header h1{font-size:26px;line-height:1.35;margin:0 0 8px}header p{margin:0;color:var(--sub);font-size:13px}header a{color:var(--brand)}
 section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 24px;margin-top:18px}h2{font-size:17px;margin:0 0 10px;display:flex;align-items:center;gap:10px}h3{font-size:14px;margin:14px 0 4px;color:var(--sub)}
 p{margin:6px 0}.kv span{display:inline-block;min-width:5em;color:var(--sub);font-size:13px}ul,ol{margin:6px 0;padding-left:1.3em}li{margin:4px 0}
 a.t{display:inline-block;padding:0 7px;margin:0 2px;border-radius:6px;background:var(--brand-soft);color:var(--brand);font-size:13px;text-decoration:none;font-variant-numeric:tabular-nums}
-em.v{font-style:normal;font-size:13px;padding:1px 10px;border-radius:7px;background:var(--brand-soft);color:var(--brand)}em.skip{background:var(--line);color:var(--sub)}
+em.v{font-style:normal;font-size:13px;padding:1px 10px;border-radius:999px;background:var(--brand-soft);color:var(--brand)}em.full{background:rgba(22,163,74,.14);color:#16a34a}em.skip{background:var(--line);color:var(--sub)}
 ol.ch{list-style:none;padding:0}ol.ch li{display:flex;gap:12px;align-items:baseline;padding:6px 0;border-bottom:1px dashed var(--line)}ol.ch li:last-child{border:0}ol.ch small{display:block;color:var(--sub);font-size:13px}
 .map{overflow:auto;border-radius:12px}.map svg{display:block;max-width:none}.map.dark{display:none}footer{margin-top:28px;color:var(--sub);font-size:12px;text-align:center}`;
     return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(meta.title || bvid)}</title><style>${css}</style></head><body><main>

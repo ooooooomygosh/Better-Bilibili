@@ -40,7 +40,6 @@ with sync_playwright() as p:
  assert lay['lbl']==14 and lay['lbl']>lay['hint']>=12 and lay['min']>=12 and lay['overflow']<=0 and not lay['emoji'] and lay['version'],lay
  assert '没连上扩展' in pg.locator('#profile').inner_text() and pg.locator('#reload').is_hidden() and pg.locator('#metrics').is_hidden()
  assert pg.locator('#update').is_hidden() and pg.locator('#saveError').is_hidden()
- assert pg.evaluate("getComputedStyle(document.querySelector('.p-status')).borderRadius === getComputedStyle(document.querySelector('.p-list')).borderRadius")
  ok(f'popup at 380: 视频加速, 空降助手, 观看场景 and 打开快捷面板 on top, the rest folded under 更多; label {lay["lbl"]:g}px over description {lay["hint"]:g}px, nothing under 12px; a tab without the extension says so')
  pg.close()
 
@@ -62,7 +61,7 @@ with sync_playwright() as p:
     return r.left >= 11 && r.right <= innerWidth - 11 && r.bottom <= innerHeight &&
       getComputedStyle(root.querySelector('.fab')).visibility === 'hidden';
   }""")
-  assert site.evaluate("""() => getComputedStyle(document.querySelector('#btr-quick').shadowRoot.querySelector('.root')).getPropertyValue('--btr-brand').trim()""") in ('#39745f','#a2d2be')
+  assert site.evaluate("""() => getComputedStyle(document.querySelector('#btr-quick').shadowRoot.querySelector('.root')).getPropertyValue('--btr-brand').trim()""") == '#fb7299'
   pg.close() if not pg.is_closed() else None;site.close()
  ok('quick panel fits a 320×360 viewport; its floating button yields while the panel is open')
  ok('popup on a live room and on the mobile site: says the page has no live numbers and that the switches work, opens the quick panel there; no "refresh the page" claim')

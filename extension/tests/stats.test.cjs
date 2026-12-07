@@ -83,7 +83,7 @@ test('week summary: totals, longest day, peak hour, top 5 UP, same-span cut',()=
 
 test('comparison one-liners tease or cheer',()=>{
  const W=s=>({seconds:s});
- const down=st.compare(W(24000),W(33000));assert.equal(down.pct,-27);assert.equal(down.mood,'down');assert.equal(down.text,'比上周少刷 2 小时 30 分，节流成功');
+ const down=st.compare(W(24000),W(33000));assert.equal(down.pct,-27);assert.equal(down.mood,'down');assert.equal(down.text,'比上周少刷 2 小时 30 分，节流成功 🎉');
  assert.match(st.compare(W(1000),W(33000)).text,/少了一半多/);
  assert.equal(st.compare(W(0),W(3000)).mood,'down');
  assert.equal(st.compare(W(10200),W(10000)).mood,'flat');

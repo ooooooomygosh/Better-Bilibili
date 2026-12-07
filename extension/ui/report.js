@@ -6,8 +6,9 @@ const ui=globalThis.__BTR_UI__,st=globalThis.__BTR_STATS_CORE__;
 const SVG='http://www.w3.org/2000/svg',WD='一二三四五六日';
 let loadSequence=0;
 let raw={},data=null,cfg=st.settings({}),offset=0,view=null,shareView=null;
-// Labels on bars must stay compact and use the same units as the report.
-const short=sec=>{const m=Math.round(sec/60);return m<60?`${m} 分`:`${Math.floor(m/60)} 时${m%60?`${m%60} 分`:''}`;};
+const pad=n=>String(n).padStart(2,'0');
+// "1h05m" / "38m": compact labels for bars and tiles; full sentences use st.fmt.
+const short=sec=>{const m=Math.round(sec/60);return m<60?`${m}m`:`${Math.floor(m/60)}h${m%60?pad(m%60)+'m':''}`;};
 const bigHTML=sec=>{const m=Math.floor(sec/60),h=Math.floor(m/60);return h?`${h}<small>小时</small>${m%60}<small>分</small>`:`${m}<small>分钟</small>`;};
 const md=key=>{const[,mo,d]=key.split('-').map(Number);return `${mo}月${d}日`;};
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;};
@@ -74,7 +75,7 @@ function bars({W,Pfull,cur,today}){
  const top=Math.max(3600,...W.days.map(d=>d.seconds),...Pfull.days.map(d=>d.seconds));
  const hrs=Math.ceil(top/3600),step=hrs>6?2:1,maxS=Math.ceil(hrs/step)*step*3600,y=s=>T+(h-T-B)*(1-s/maxS);
  const s=svg('svg',{viewBox:`0 0 ${w} ${h}`,role:'img','aria-label':`每天观看时长：${W.days.map((d,i)=>`周${WD[i]} ${st.fmt(d.seconds)}`).join('，')}`});
- const defs=svg('defs'),gr=svg('linearGradient',{id:'r-grad',x1:0,y1:0,x2:0,y2:1});gr.append(svg('stop',{offset:0,'stop-color':'var(--btr-brand-hover)'}),svg('stop',{offset:1,'stop-color':'var(--btr-brand)'}));defs.append(gr);s.append(defs);
+ const defs=svg('defs'),gr=svg('linearGradient',{id:'r-grad',x1:0,y1:0,x2:0,y2:1});gr.append(svg('stop',{offset:0,'stop-color':'#ff8cae'}),svg('stop',{offset:1,'stop-color':'#fb7299'}));defs.append(gr);s.append(defs);
  const g=svg('g',{class:'grid'});
  for(let k=0;k<=maxS/3600;k+=step){g.append(svg('line',{x1:L,x2:w,y1:y(k*3600),y2:y(k*3600)}),svg('text',{x:L-8,y:y(k*3600)+4,'text-anchor':'end'},`${k}h`));}
  s.append(g);
@@ -110,59 +111,60 @@ function ups(W){
  });
 }
 
+const MOODS=[[0,6,'深夜党 🌙'],[6,12,'早起党 ☀️'],[12,18,'午后摸鱼 🐟'],[18,22,'晚饭后时光 🍜'],[22,24,'夜猫子 🦉']];
 function hours(W){
  const box=$('hours'),max=Math.max(...W.hours)||1;box.replaceChildren();
  W.hours.forEach((v,h)=>{const i=el('i'),b=el('b');b.style.opacity=v?String(Math.max(.12,v/max)):'0';i.title=`${h}:00–${h+1}:00 · ${st.fmt(v)}`;i.append(b);box.append(i);});
- const p=W.peakHour;$('peak').textContent=p>=0?`看得最多的时段 ${p}:00–${p+1}:00`:'';
+ const p=W.peakHour;$('peak').textContent=p>=0?`最常在 ${p}:00–${p+1}:00 看 · ${MOODS.find(([a,b])=>p>=a&&p<b)[2]}`:'';
  box.setAttribute('aria-label',p>=0?`观看最多的时段：${p} 点到 ${p+1} 点`:'没有记录');
 }
 
 /* ---------- share card: 1080 × 1440 PNG ---------- */
 function drawCard(cv,hide){
- const {W,P,Pfull,cmp,cur,today,wk}=shareView||view,c=cv.getContext('2d'),w=1080,h=1440,F=ui.FONT,palette=ui.LIGHT;
+ const {W,P,Pfull,cmp,cur,today,wk}=shareView||view,c=cv.getContext('2d'),w=1080,h=1440,F=ui.FONT;
  const font=(wt,px)=>{c.font=`${wt} ${px}px ${F}`;};
  const rr=(x,y,ww,hh,r)=>{c.beginPath();c.roundRect(x,y,ww,hh,r);};
  c.clearRect(0,0,w,h);c.letterSpacing='0px';c.textAlign='left';c.textBaseline='alphabetic';
- const g=c.createLinearGradient(0,0,w*.6,h);g.addColorStop(0,'#2e5e4e');g.addColorStop(1,'#183830');c.fillStyle=g;c.fillRect(0,0,w,h);
+ const g=c.createLinearGradient(0,0,w*.6,h);g.addColorStop(0,'#ff9dbb');g.addColorStop(.42,'#fb7299');g.addColorStop(1,'#b54a84');c.fillStyle=g;c.fillRect(0,0,w,h);
  c.fillStyle='rgba(255,255,255,.1)';for(const[x,y,r]of[[960,90,250],[60,1400,190],[1040,1250,90]]){c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();}
- c.fillStyle='#cce5da';font(800,26);c.letterSpacing='5px';c.fillText('BILITHROTTLE · 哔哩节流阀',90,126);c.letterSpacing='0px';
+ c.fillStyle='#ffe3ec';font(800,26);c.letterSpacing='5px';c.fillText('BILITHROTTLE · 哔哩节流阀',90,126);c.letterSpacing='0px';
  c.fillStyle='#fff';font(800,74);c.fillText('我的 B 站观看周报',86,222);
  c.fillStyle='rgba(255,255,255,.9)';font(500,34);c.fillText(`${st.range(wk)}${cur&&today<6?' · 截至今天':''}`,90,282);
  // White card
- c.save();c.shadowColor='rgba(12,24,19,.24)';c.shadowBlur=60;c.shadowOffsetY=24;c.fillStyle='#fff';rr(60,336,960,994,48);c.fill();c.restore();
+ c.save();c.shadowColor='rgba(110,30,70,.28)';c.shadowBlur=60;c.shadowOffsetY=24;c.fillStyle='#fff';rr(60,336,960,994,48);c.fill();c.restore();
  const X=120,R=960;
- c.fillStyle=palette.text3;font(600,32);c.fillText(cur?(today<6?'本周到目前为止':'本周看了'):'这一周看了',X,430);
- // Big total, units use the accent
+ c.fillStyle='#9499a0';font(600,32);c.fillText(cur?(today<6?'本周到目前为止':'本周看了'):'这一周看了',X,430);
+ // Big total, numbers dark, units pink
  const m=Math.floor(W.seconds/60),parts=m>=60?[[String(Math.floor(m/60)),1],['小时',0],[String(m%60),1],['分',0]]:[[String(m),1],['分钟',0]];
- let x=X-6;for(const[t,num]of parts){c.fillStyle=num?palette.text1:palette.brand;font(num?800:700,num?176:56);c.fillText(t,x,602);x+=c.measureText(t).width+(num?6:22);}
+ let x=X-6;for(const[t,num]of parts){c.fillStyle=num?'#18191c':'#fb7299';font(num?800:700,num?176:56);c.fillText(t,x,602);x+=c.measureText(t).width+(num?6:22);}
  // Delta pill
  if(P.seconds){
   const t=`${cmp.mood==='flat'?'≈':cmp.delta<0?'↓':'↑'} ${Math.abs(cmp.pct)}%   ${cur?'上周同期（不含今天）':'上周'} ${st.fmt(P.seconds)}`;
-  font(700,30);const tw=c.measureText(t).width;c.fillStyle=palette['brand-soft'];rr(X,640,tw+48,58,29);c.fill();c.fillStyle=palette['brand-text'];c.fillText(t,X+24,680);
+  font(700,30);const tw=c.measureText(t).width;c.fillStyle='rgba(251,114,153,.13)';rr(X,640,tw+48,58,29);c.fill();c.fillStyle='#e8618a';c.fillText(t,X+24,680);
  }
  // One-liner, shrunk to fit
  let px=38;font(800,px);while(c.measureText(cmp.text).width>R-X&&px>20){px-=2;font(800,px);}
- c.fillStyle=palette.text1;c.fillText(cmp.text,X,786);
- // Mini bar chart: this week with an accent next to last week
+ c.fillStyle='#18191c';c.fillText(cmp.text,X,786);
+ // Mini bar chart: this week (pink) next to last week (grey)
  const top=Math.max(1,...W.days.map(d=>d.seconds),...Pfull.days.map(d=>d.seconds)),bt=850,bb=1040,gw=(R-X)/7,bw=34;
- c.strokeStyle=palette.line;c.lineWidth=2;c.beginPath();c.moveTo(X,bb+1);c.lineTo(R,bb+1);c.stroke();
+ c.strokeStyle='#eceef0';c.lineWidth=2;c.beginPath();c.moveTo(X,bb+1);c.lineTo(R,bb+1);c.stroke();
  W.days.forEach((d,i)=>{
   const cx=X+gw*i+gw/2,pd=Pfull.days[i],hb=s=>Math.max(s>0?8:0,(bb-bt)*s/top);
-  if(pd.seconds){c.fillStyle=palette.soft2;const hh=hb(pd.seconds);rr(cx-bw-3,bb-hh,bw,hh,[8,8,0,0]);c.fill();}
-  if(d.seconds&&!(cur&&i>today)){const gg=c.createLinearGradient(0,bb-hb(d.seconds),0,bb);gg.addColorStop(0,palette['brand-hover']);gg.addColorStop(1,palette.brand);c.fillStyle=gg;const hh=hb(d.seconds);rr(cx+3,bb-hh,bw,hh,[8,8,0,0]);c.fill();}
-  c.fillStyle=cur&&i===today?palette.brand:palette.text2;font(cur&&i===today?800:500,28);c.textAlign='center';c.fillText(cur&&i===today?'今天':WD[i],cx,1088);c.textAlign='left';
+  if(pd.seconds){c.fillStyle='#e9ebee';const hh=hb(pd.seconds);rr(cx-bw-3,bb-hh,bw,hh,[8,8,0,0]);c.fill();}
+  if(d.seconds&&!(cur&&i>today)){const gg=c.createLinearGradient(0,bb-hb(d.seconds),0,bb);gg.addColorStop(0,'#ff8cae');gg.addColorStop(1,'#fb7299');c.fillStyle=gg;const hh=hb(d.seconds);rr(cx+3,bb-hh,bw,hh,[8,8,0,0]);c.fill();}
+  c.fillStyle=cur&&i===today?'#fb7299':'#61666d';font(cur&&i===today?800:500,28);c.textAlign='center';c.fillText(cur&&i===today?'今天':WD[i],cx,1088);c.textAlign='left';
  });
- font(500,22);c.fillStyle=palette.text3;c.textAlign='right';c.fillText('上周',R,bt-14);let lx=R-c.measureText('上周').width-30;c.fillStyle=palette.soft2;rr(lx,bt-32,18,18,4);c.fill();
- c.fillStyle=palette.text3;c.fillText('本周',lx-14,bt-14);lx-=14+c.measureText('本周').width+28;c.fillStyle=palette.brand;rr(lx,bt-32,18,18,4);c.fill();c.textAlign='left';
+ font(500,22);c.fillStyle='#9499a0';c.textAlign='right';c.fillText('上周',R,bt-14);let lx=R-c.measureText('上周').width-30;c.fillStyle='#e9ebee';rr(lx,bt-32,18,18,4);c.fill();
+ c.fillStyle='#9499a0';c.fillText('本周',lx-14,bt-14);lx-=14+c.measureText('本周').width+28;c.fillStyle='#fb7299';rr(lx,bt-32,18,18,4);c.fill();c.textAlign='left';
  // Stats row
- c.fillStyle=palette.line;c.fillRect(X,1124,R-X,2);
+ c.fillStyle='#eceef0';c.fillRect(X,1124,R-X,2);
  const li=W.longest?W.days.findIndex(d=>d.key===W.longest.key):-1;
  const cells=[[`${W.videos}`,' 个','看了视频'],[li>=0?`周${WD[li]}`:'—','',li>=0?`最长一天 · ${short(W.longest.seconds)}`:'最长一天'],[`${W.brakes}`,' 次','踩刹车']];
- cells.forEach(([v,u,l],i)=>{const cx=X+(R-X)/3*i;c.fillStyle=palette.text1;font(800,52);c.fillText(v,cx,1200);const vw=c.measureText(v).width;c.fillStyle=palette.text2;font(600,28);c.fillText(u,cx+vw,1200);c.fillStyle=palette.text3;font(500,24);c.fillText(l,cx,1240);});
+ cells.forEach(([v,u,l],i)=>{const cx=X+(R-X)/3*i;c.fillStyle='#18191c';font(800,52);c.fillText(v,cx,1200);const vw=c.measureText(v).width;c.fillStyle='#61666d';font(600,28);c.fillText(u,cx+vw,1200);c.fillStyle='#9499a0';font(500,24);c.fillText(l,cx,1240);});
  // Top UP
- const up=W.ups[0];c.fillStyle=palette['brand-soft'];rr(X-4,1262,R-X+8,48,24);c.fill();
- font(600,26);c.fillStyle=palette['brand-text'];const lead='最常看的 UP';c.fillText(lead,X+18,1295);const lw=c.measureText(lead).width;
- c.fillStyle=palette.text1;font(700,26);let name=hide?'已隐藏 🙈':up?up.name:'暂无';
+ const up=W.ups[0];c.fillStyle='#fff4f8';rr(X-4,1262,R-X+8,48,24);c.fill();
+ font(600,26);c.fillStyle='#e8618a';const lead='最常看的 UP';c.fillText(lead,X+18,1295);const lw=c.measureText(lead).width;
+ c.fillStyle='#18191c';font(700,26);let name=hide?'已隐藏 🙈':up?up.name:'暂无';
  const tail=!hide&&up?`  ·  ${st.fmt(up.seconds)}`:'',room=R-X-lw-60;while(c.measureText(name+tail).width>room&&name.length>1)name=name.slice(0,-2)+'…';
  c.fillText(name+tail,X+lw+42,1295);
  // Footer

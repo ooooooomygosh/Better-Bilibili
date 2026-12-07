@@ -335,6 +335,7 @@ ${ui.scoped('.root')}
 .root{--accent:var(--btr-brand);--tint:var(--btr-brand-soft);--ink:var(--btr-brand-text);--muted:var(--btr-text2);--line:var(--btr-line);
   font:14px/1.45 var(--btr-font);color:var(--btr-text1);-webkit-font-smoothing:antialiased;container-type:inline-size}
 .surface{max-width:1480px;background:var(--btr-bg);border:1px solid var(--line);border-radius:var(--btr-r-md);padding:14px 18px}
+.surface[data-active]{border-color:var(--accent);background:linear-gradient(90deg,var(--tint),var(--btr-bg) 60%)}
 .top,.context,.disclosure,.notice{width:100%}
 .top{display:grid;grid-template-columns:minmax(170px,.8fr) minmax(290px,2.2fr) auto;align-items:center;gap:12px 18px}
 .identity{display:flex;align-items:center;gap:10px;min-width:0}
@@ -342,6 +343,7 @@ ${ui.scoped('.root')}
 svg{width:17px;height:17px;flex:none}
 .identity-text{display:grid;min-width:0}
 .identity-text h2{font-size:15px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.surface[data-active] h2{color:var(--ink)}
 .identity-text small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 form{min-width:0;display:flex;gap:6px}
 input,select{min-width:0;background:var(--btr-bg2);color:var(--btr-text1);font:inherit;border:1px solid var(--line);border-radius:8px;padding:0 10px}
@@ -565,6 +567,7 @@ button:disabled{opacity:.52;cursor:default}
     const {title, caption, input, examples, meta, summary, history, exit, intent, openNative, problem, error, setup, fallback, detail, cancel} = els;
     const focus = rootEl.getRootNode().activeElement;
     const hasTopic = !!active;
+    els.surface.toggleAttribute('data-active', hasTopic);
     title.textContent = active?.label || 'AI 找视频';
     title.title = active?.query || '';
     caption.textContent = hasTopic ? '当前专题' : ''; caption.hidden = !hasTopic;
