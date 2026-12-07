@@ -5,6 +5,9 @@
   const INSTALL_FLAG = "__biliThreadRipper0901Installed";
   const BILIBILI_API_ORIGIN = "https://api.bilibili.com";
   const THREAD_OPTIONS = Object.freeze([4, 8, 16, 32, 64, 128]);
+  // Used by the segment notice in onSegment; without it every finished segment threw and
+  // ended the takeover.
+  const KIND_LABELS = Object.freeze({ video: "画面", audio: "声音", meta: "视频信息" });
   const SETTINGS_ID = "__bilibili_thread_ripper_native_settings__";
   const SETTINGS_STYLE_ID = "__bilibili_thread_ripper_native_settings_style__";
   if (root[INSTALL_FLAG]) return;
