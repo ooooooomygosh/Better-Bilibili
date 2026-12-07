@@ -65,6 +65,7 @@
    * exactly like the native feed. Only layout glue and our extras are defined here. */
   const LIGHT_CSS = `
 #btr-flow-feed{display:block;margin-top:8px;color:var(--text1,#18191c)}
+html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
 :is(#btr-flow-feed,[data-btr-fill]) [hidden]{display:none!important}
 :is(#btr-flow-feed,[data-btr-fill]) .btr-batch{display:flow-root} /* its box includes the divider's margins, so an emptied batch can hold the exact height */
 :is(#btr-flow-feed,[data-btr-fill]) .btr-feed-list>.btr-batch:first-child .btr-divider{margin-top:10px}
@@ -198,12 +199,15 @@
     let records = [], dropped = 0, feedInflight = 0;
     const offs = []; // Page-level listeners, added when the feed mounts and removed when it stops.
     const listen = (target, type, fn, opts) => { target.addEventListener(type, fn, opts); offs.push(() => target.removeEventListener(type, fn, opts)); };
-    let batches = 0, idx = 1, loading = false, paused = false, fails = 0, timer = 0, keys = null, buffer = [], blockedSince = 0;
-    // A theme feed (ai-feed.js) replaces B 站's recommendations: {label, next(n) → {cards, done, error}, more(), exit(), stage()}.
+    let batches = 0, idx = 1, loading = false, paused = false, fails = 0, timer = 0, keys = null, keyJob = null, buffer = [], blockedSince = 0;
+    // A theme feed (ai-feed.js) replaces B 站's recommendations after its first playable batch is ready.
     let source = null;
     const base = () => (source ? 0 : 1); // The native grid is batch 1, except under a theme feed, which hides it.
     // Batches are a whole number of grid rows: 24 in a 5-column grid becomes 25, leftovers wait for the next batch.
-    const cols = () => { const n = Number(host.columns()?.count); return n >= 1 && n <= 10 ? Math.floor(n) : 5; };
+    const cols = () => {
+      const n = Number(host.columns()?.count), count = n >= 1 && n <= 10 ? Math.floor(n) : 5;
+      return source && box?.clientWidth ? Math.max(1, Math.min(count, Math.floor((box.clientWidth + 20) / 194))) : count;
+    };
     const target = size => { const c = cols(); return Math.max(c, Math.round(size / c) * c); };
     const seen = new Set();
     /* ---------- adaptive request control (see adaptive-core.js), persisted across page loads ---------- */
@@ -216,8 +220,13 @@
     }).catch(() => {}));
     const saveAdapt = () => { clearTimeout(saveT); saveT = setTimeout(() => chrome.storage.local.set({[ADAPT_KEY]: ctl.snapshot()}).catch(() => {}), 300); };
 
-    async function wbiKeys(force) {
+    function wbiKeys(force) {
+      if (keyJob) return keyJob;
       if (keys && !force) return keys;
+      keyJob = readKeys(force).finally(() => { keyJob = null; });
+      return keyJob;
+    }
+    async function readKeys(force) {
       try {
         const {flowWbiKeys: c} = await chrome.storage.local.get('flowWbiKeys');
         if (!force && c && Date.now() - c.at < KEY_TTL && /^[0-9a-f]{32}$/.test(c.img) && /^[0-9a-f]{32}$/.test(c.sub)) return (keys = {img: c.img, sub: c.sub});
@@ -267,21 +276,27 @@
       for (const a of host.nativeLinks()) { const m = String(a).match(/BV[0-9A-Za-z]{10}/); if (m) seen.add(m[0]); }
     }
 
-    // Run `count` requests with at most `lanes` in flight, starts staggered like a person scrolling.
-    async function pool(count, lanes) {
+    // Stop scheduling new requests as soon as any lane encounters a rate-limit response.
+    async function pool(count, lanes, current) {
       const ids = Array.from({length: count}, () => idx++), out = new Array(count);
       let next = 0;
       const worker = async (w) => {
         await new Promise(r => setTimeout(r, w * STAGGER_MS));
-        while (next < count) {
+        while (next < count && current() && ctl.state() !== 'open') {
           const i = next++;
           feedInflight++;
-          try { out[i] = {ok: true, items: await request(ids[i])}; } catch (e) { out[i] = {ok: false, error: e}; }
+          try { out[i] = {ok: true, items: await request(ids[i])}; }
+          catch (e) {
+            out[i] = {ok: false, error: e};
+            if (e.kind === 'risk' && (ctl.state() !== 'open' || e.wait > ctl.remaining())) {
+              ctl.failure('risk', Date.now(), e.wait); saveAdapt();
+            }
+          }
           finally { feedInflight--; previewGate.kick(); }
         }
       };
       await Promise.all(Array.from({length: Math.min(lanes, count)}, (_, w) => worker(w)));
-      return out;
+      return out.filter(Boolean);
     }
 
     const isNear = () => !!sentinel?.isConnected && sentinel.getBoundingClientRect().top < innerHeight * 2.5;
@@ -326,89 +341,134 @@
       }
     }
 
-    async function round() {
+    async function round(force = false) {
       clearTimeout(timer);
-      if (loading || paused || !box?.isConnected || !host.enabled() || !isNear()) return;
+      if (loading || paused || document.hidden || !box?.isConnected || !host.enabled() || host.hidden() || (!force && !isNear())) return;
+      const mounted = box;
+      const current = () => box === mounted && box.isConnected && host.enabled();
+      loading = true;
+      try { await loadRound(current); }
+      catch (error) {
+        if (current()) { paused = true; status(source ? 'source-error' : 'stalled', error); }
+      }
+      finally {
+        if (box === mounted) { loading = false; side?.classList.remove('loading'); skeleton(false, true); }
+      }
+    }
+
+    async function loadRound(current) {
       await loadState();
-      if (source) { sourceRound(); return; }
+      if (!current()) return;
+      if (source) return sourceRound(current);
       const s = host.settings(), size = target(s.homeInfiniteSize);
       const need = Math.max(1, Math.ceil(Math.max(0, size + holes() - buffer.length) / PAGE));
       const plan = ctl.plan(s.homeInfiniteThreads, Math.max(need, s.homeInfiniteThreads));
       if (!plan.allowed) { cooling(plan.wait); return; }
-      if (loading) return;
-      loading = true; status('loading'); side?.classList.add('loading'); skeleton(true);
+      status('loading'); side?.classList.add('loading'); skeleton(true);
       const lanes = plan.lanes, count = plan.probe ? 1 : Math.max(1, Math.min(plan.requests, Math.max(need, lanes)));
       nativeSeen();
-      const results = await pool(count, lanes);
-      for (const r of results) { if (r.ok) ctl.success(); else ctl.failure(r.error?.kind || 'transient', Date.now(), r.error?.wait); }
+      const results = await pool(count, lanes, current);
+      if (!current()) return;
+      for (const r of results) {
+        if (ctl.state() === 'open') break;
+        if (r.ok) ctl.success(); else ctl.failure(r.error?.kind || 'transient', Date.now(), r.error?.wait);
+      }
       saveAdapt();
-      loading = false; side?.classList.remove('loading');
-      if (!box?.isConnected || !host.enabled()) { skeleton(false); return; }
-      let fresh = 0, risk = null, error = null;
+      if (!current()) return;
+      let risk = null, error = null;
       const got = [];
       for (const r of results) {
-        if (r.ok) { const cards = feed.cards(r.items, seen).filter(c => !dislikes.has(c.bvid)); fresh += cards.length; got.push(...cards); }
+        if (r.ok) got.push(...feed.cards(r.items, seen));
         else if (r.error?.kind === 'risk') risk = r.error;
         else error = r.error;
       }
       // The user's rules run before a card is ever shown; tag and portrait rules wait for those facts.
       if (got.length && needsFacts()) {
         await enrich(got);
-        if (!box?.isConnected || !host.enabled()) { skeleton(false); return; }
+        if (!current()) return;
       }
-      for (const c of got) { if (hidden(c)) blockedSince++; else buffer.push(c); }
+      let usable = 0;
+      for (const c of got) { if (hidden(c)) blockedSince++; else { buffer.push(c); usable++; } }
       buffer = buffer.filter(c => !hidden(c)); // Rules may have changed while this round was out.
       fillNative();
       let added = 0;
       const want = target(host.settings().homeInfiniteSize); // The window may have been resized meanwhile.
       while (buffer.length >= want) { append(buffer.splice(0, want)); added++; }
-      // The skeleton row stays under the newest batch as long as more can come, so reaching the
-      // bottom always shows "more is on its way", never a blank hole. It goes only when loading pauses.
-      const open = ctl.state() === 'open';
-      if (open) { skeleton(false); lastError = risk || error; cooling(ctl.remaining(), risk ? 'risk' : 'error'); return; }
-      if (!fresh) fails++; else fails = 0;
+      if (ctl.state() === 'open') { lastError = risk || error; cooling(ctl.remaining(), risk ? 'risk' : 'error'); return; }
+      fails = usable ? 0 : fails + 1;
+      if (fails >= 3) {
+        if (buffer.length) append(buffer.splice(0));
+        paused = true; status('stalled', error); return;
+      }
       status('idle');
-      // Still near the end without a full batch: fetch the rest after the controller's gap (skeletons stay up).
-      timer = setTimeout(round, added || !fresh ? ctl.plan().gap || 700 : 120);
+      timer = setTimeout(round, added || !usable ? ctl.plan().gap || 700 : 120);
     }
 
-    /** A round of the theme feed: the source searches and ranks; batches, recycling and the rules work as usual. */
-    async function sourceRound() {
-      const src = source, want = target(host.settings().homeInfiniteSize);
-      loading = true; status('loading'); side?.classList.add('loading'); skeleton(true);
-      let r;
-      try { r = (await src.next(want)) || {}; } catch (e) { r = {error: e}; }
-      loading = false; side?.classList.remove('loading');
-      if (src !== source || !box?.isConnected || !host.enabled()) { skeleton(false); return; }
-      const got = (Array.isArray(r.cards) ? r.cards : []).filter(c => c?.bvid && !seen.has(c.bvid) && !dislikes.has(c.bvid));
-      for (const c of got) seen.add(c.bvid);
-      if (got.length && needsFacts()) {
-        await enrich(got);
-        if (src !== source || !box?.isConnected) { skeleton(false); return; }
+    async function sourceCards(cards) {
+      if (cards.length && needsFacts()) await enrich(cards);
+      const visible = cards.filter(c => !dislikes.has(c.bvid) && !hidden(c));
+      return {cards: visible, blocked: cards.length - visible.length};
+    }
+
+    async function prepareSource(src) {
+      await loadState();
+      const want = target(host.settings().homeInfiniteSize);
+      let blocked = 0;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        src.signal.throwIfAborted();
+        const r = await src.next(want);
+        const result = await sourceCards(r.cards);
+        src.signal.throwIfAborted();
+        blocked += result.blocked;
+        if (result.cards.length || r.done) return {...result, blocked, done: r.done};
       }
-      for (const c of got) { if (hidden(c)) blockedSince++; else buffer.push(c); }
-      let added = 0;
-      while (buffer.length >= want) { append(buffer.splice(0, want)); added++; }
-      // A theme feed shows what it has as soon as it fills whole rows, rather than waiting for a full batch.
-      const c = cols();
-      if (!added && buffer.length >= c) { append(buffer.splice(0, Math.floor(buffer.length / c) * c)); added++; }
-      fails = got.length ? 0 : fails + 1;
+      return {cards: [], blocked, done: true};
+    }
+
+    async function sourceRound(current) {
+      const src = source, want = target(host.settings().homeInfiniteSize);
+      status('loading'); side?.classList.add('loading'); skeleton(true);
+      let r;
+      try {
+        const result = await src.next(want);
+        if (!current()) return;
+        const got = result.cards.filter(c => !seen.has(c.bvid));
+        r = {...await sourceCards(got), done: result.done};
+      } catch (error) { r = {cards: [], blocked: 0, error}; }
+      if (!current()) return;
+      blockedSince += r.blocked;
+      for (const c of r.cards) seen.add(c.bvid);
+      append(r.cards);
+      fails = r.cards.length ? 0 : fails + 1;
       if (r.done || r.error || fails >= 3) {
-        if (buffer.length) append(buffer.splice(0));
-        skeleton(false); status(r.error ? 'source-error' : 'end', r.error);
+        paused = true;
+        status(r.error ? 'source-error' : 'end', r.error);
         return;
       }
       status('idle');
-      timer = setTimeout(round, added ? 400 : 150);
+      timer = setTimeout(round, r.cards.length ? 400 : 150);
     }
-    function setSource(src) {
+    function setSource(src, first) {
       if ((src || null) === source) return;
+      if (source) { source.onStage = null; source.stop(); }
       stop();
       source = src || null;
       if (source) source.onStage = () => { if (loading && source === src) status('loading'); };
       document.documentElement.toggleAttribute('data-btr-ai-feed', !!source);
       sync();
-      if (source && box) round();
+      if (!source || !box || !first) return;
+      blockedSince = first.blocked;
+      for (const c of first.cards) seen.add(c.bvid);
+      append(first.cards);
+      paused = !!first.done;
+      status(paused ? 'end' : 'idle');
+    }
+    function kick(more = false) {
+      if (!source || loading) return;
+      if (more) source.more();
+      fails = 0;
+      paused = false;
+      round(true);
     }
 
     let lastError = null, toast = null;
@@ -432,7 +492,7 @@
         actions: [{label: '现在重试', primary: true, fn: retry}], timeout: 8000});
     }
     function hideToast() { toast?.close?.(); toast = null; }
-    function retry() { clearTimeout(cooldownT); clearInterval(tickT); hideToast(); paused = false; fails = 0; ctl.force(); saveAdapt(); round(); }
+    function retry() { clearTimeout(cooldownT); clearInterval(tickT); hideToast(); paused = false; fails = 0; ctl.force(); saveAdapt(); round(true); }
     function status(kind, err, secs) {
       if (!foot) return;
       foot.replaceChildren();
@@ -446,8 +506,13 @@
         else msg.append(el('b', null, err?.message || '没找到视频'), el('span', null, '可以重试，或者回到平常的推荐。'));
         foot.append(msg);
         const more = el('button', 'primary', kind === 'end' ? '换一批接着找' : '重试'); more.type = 'button';
-        more.onclick = () => { fails = 0; if (kind === 'end') source?.more?.(); round(); };
+        more.onclick = () => kick(kind === 'end');
         foot.append(more, exitBtn());
+      } else if (kind === 'stalled') {
+        const msg = el('div', 'msg');
+        msg.append(el('b', null, '暂时没有新的推荐'), el('span', null, err ? 'B 站的推荐请求失败，已保留看过的批次。' : '最近几次返回的是重复视频，或被你的屏蔽规则过滤了。'));
+        const again = el('button', 'primary', '再加载一批'); again.type = 'button'; again.onclick = retry;
+        foot.append(msg, again);
       } else if (kind === 'risk' || kind === 'error') {
         // Plain words first; B 站's raw answer is one click away for bug reports.
         const msg = el('div', 'msg'), b = el('b', null, kind === 'risk' ? '刷得有点快，B 站让我们先歇一会儿' : '暂时没取到新的推荐');
@@ -467,8 +532,11 @@
           d.append(sum, el('code', null, `B 站返回 ${err.code ?? ''} ${String(err.message || '').slice(0, 80)}`.trim()));
           foot.append(d);
         }
-      } else if (source) foot.append(el('span', null, batches ? `「${source.label}」已加载 ${batches} 批 · 继续下滑自动加载` : `继续下滑，加载更多「${source.label}」`), exitBtn());
-      else foot.append(el('span', null, batches ? `已加载 ${batches + 1} 批 · 继续下滑自动加载` : '继续下滑，自动加载更多推荐'));
+      } else {
+        const next = el('button', null, '加载更多'); next.type = 'button'; next.onclick = () => round(true);
+        if (source) foot.append(el('span', null, `「${source.label}」已加载 ${batches} 批`), next, exitBtn());
+        else foot.append(el('span', null, `已加载 ${batches + 1} 批 · 下滑时自动加载`), next);
+      }
     }
 
     /* ---------- native look: borrow B 站's markup details from a real card ---------- */
@@ -1139,7 +1207,16 @@
       side.style.left = room >= 84 ? `${Math.round(right + Math.min(24, (room - 64) / 2))}px` : '';
     }
 
-    let bottomIO = null;
+    let bottomIO = null, bottomHeight = 0;
+    function observeBottom() {
+      if (!sentinel || innerHeight === bottomHeight) return;
+      bottomHeight = innerHeight;
+      bottomIO?.disconnect();
+      // CSS percentages in rootMargin resolve against width. Use pixels to match isNear() at any aspect ratio.
+      bottomIO = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) round(); },
+        {rootMargin: `0px 0px ${Math.ceil(bottomHeight * 1.5)}px 0px`});
+      bottomIO.observe(sentinel);
+    }
     function mount() {
       const anchor = host.anchor();
       if (!anchor) return;
@@ -1162,7 +1239,7 @@
         shadow.append(foot, side);
         box.append(style, list, uiHost, sentinel);
 
-        bottomIO = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) round(); }, {rootMargin: '0px 0px 150% 0px'}); bottomIO.observe(sentinel);
+        observeBottom();
         current = new IntersectionObserver(track, {rootMargin: '-45% 0px -45% 0px'});
         nearIO = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) unpark(e.target.__btrRec); }, {rootMargin: `${NEAR * 100}% 0px`});
         farIO = new IntersectionObserver(es => { for (const e of es) if (!e.isIntersecting) park(e.target.__btrRec); }, {rootMargin: `${FAR * 100}% 0px`});
@@ -1171,12 +1248,12 @@
         listen(document, 'pointerdown', menuAway, true);
         listen(window, 'scroll', () => closeMenu(), {passive: true});
         for (const t of ['wheel', 'touchmove', 'keydown', 'pointerdown']) listen(window, t, userInput, {capture: true, passive: true});
-        listen(window, 'resize', () => place(), {passive: true});
+        listen(window, 'resize', () => { theme(); place(); observeBottom(); }, {passive: true});
         listen(document, 'pointerover', onOver, {passive: true});
         listen(document, 'pointerout', onOut, {passive: true});
         listen(document, 'pointermove', onMove, {passive: true});
         listen(document, 'click', onLinkClick, true);
-        listen(document, 'visibilitychange', () => { if (document.hidden) leave(true); });
+        listen(document, 'visibilitychange', () => { if (document.hidden) leave(true); else round(); });
         listen(document, 'load', onImage, true);
         listen(document, 'error', onImage, true);
         status('idle');
@@ -1187,15 +1264,15 @@
 
     function theme() {
       if (!box) return;
-      const t = host.theme(), cols = host.columns();
+      const t = host.theme(), grid = host.columns(), count = cols();
       const v = {'--btr-text': t.dark ? '#e3e5e7' : '#18191c', '--btr-muted': t.dark ? '#a2a7ae' : '#61666d', '--btr-line': t.dark ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,.08)',
         '--btr-placeholder': t.oled ? '#000' : t.dark ? '#222' : '#f1f2f3', '--btr-side': t.oled ? 'rgba(0,0,0,.85)' : t.dark ? 'rgba(36,37,42,.92)' : 'rgba(255,255,255,.92)',
-        '--btr-chip': t.dark ? 'rgba(251,114,153,.16)' : 'rgba(251,114,153,.1)', '--btr-menu-bg': t.oled ? '#111' : t.dark ? '#232527' : '#fff', '--btr-menu-hover': t.dark ? 'rgba(255,255,255,.08)' : '#f1f2f3', '--btr-gone': t.oled ? 'rgba(0,0,0,.72)' : t.dark ? 'rgba(24,25,28,.72)' : 'rgba(255,255,255,.72)', '--btr-columns': String(cols.count), '--btr-gap': cols.gap, '--btr-row-gap': cols.rowGap || '20px'};
+        '--btr-chip': t.dark ? 'rgba(251,114,153,.16)' : 'rgba(251,114,153,.1)', '--btr-menu-bg': t.oled ? '#111' : t.dark ? '#232527' : '#fff', '--btr-menu-hover': t.dark ? 'rgba(255,255,255,.08)' : '#f1f2f3', '--btr-gone': t.oled ? 'rgba(0,0,0,.72)' : t.dark ? 'rgba(24,25,28,.72)' : 'rgba(255,255,255,.72)', '--btr-columns': String(count), '--btr-gap': grid.gap, '--btr-row-gap': grid.rowGap || '20px'};
       const g = nativeGrid();
       for (const [k, val] of Object.entries(v)) { box.style.setProperty(k, val); g?.style.setProperty(k, val); }
       box.style.colorScheme = t.dark ? 'dark' : 'light';
       const w = box.clientWidth;
-      if ((w !== lastWidth || cols.count !== lastCols) && w) { const first = !lastWidth; lastWidth = w; lastCols = cols.count; if (!first && !reflowFrame) reflowFrame = requestAnimationFrame(reflow); }
+      if ((w !== lastWidth || count !== lastCols) && w) { const first = !lastWidth; lastWidth = w; lastCols = count; if (!first && !reflowFrame) reflowFrame = requestAnimationFrame(reflow); }
     }
 
     function sync() {
@@ -1209,16 +1286,18 @@
       if (!box) return;
       leave(true); closeMenu(); guarding = false;
       for (const off of offs.splice(0)) off();
+      for (const n of rendered()) revealer?.unobserve(n);
       for (const r of records) for (const ph of r.grid?.querySelectorAll('.btr-gone-card') || []) ph.__btrFold?.();
       for (const n of document.querySelectorAll('[data-btr-fill]')) { n.__btrFold?.(); n.remove(); }
       box.remove(); box = shadow = list = foot = side = sentinel = skel = older = null;
       for (const io of [current, nearIO, farIO, bottomIO]) io?.disconnect();
+      bottomHeight = 0;
       current = nearIO = farIO = bottomIO = null; cancelAnimationFrame(reflowFrame); reflowFrame = lastWidth = lastCols = 0;
       records = []; dropped = 0; shown = 1; visible.clear(); seen.clear(); buffer = []; batches = 0; paused = false; fails = 0; loading = false;
       clearTimeout(cooldownT); clearInterval(tickT); hideToast();
     }
 
-    return {sync, stop, theme, setSource, get source() { return source; }, kick: () => { if (!source) return; fails = 0; round(); }, refilter: () => { refilter().catch(() => {}); }, fill: () => { try { fillNative(); } catch (_) {} }, get batches() { return batches; },
+    return {sync, stop, theme, prepareSource, setSource, kick, get source() { return source; }, refilter: () => { refilter().catch(() => {}); }, fill: () => { try { fillNative(); } catch (_) {} }, get batches() { return batches; },
       get state() { return box ? {source: source?.label || '', loaded: batches + base(), current: shown, paused, loading, rendered: records.filter(r => !r.parked).length, parked: records.filter(r => r.parked).length, dropped, adaptive: {...ctl.snapshot(), state: ctl.state()}} : null; },
       get adaptive() { return ctl; }};
   }

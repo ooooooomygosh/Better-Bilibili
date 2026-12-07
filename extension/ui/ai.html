@@ -21,13 +21,14 @@
 <div class="notice" id="grantNotice" hidden><span id="grantText"></span> <button type="button" class="small" id="grantBtn">重新授权</button></div></section>
 
 <section class="sec" id="use"><div class="sec-head"><h2>视频页</h2></div>
-<p class="sec-desc">播放器下方那排按钮的右边会多一个「AI 助手」。面板右上角的滑杆图标可以随时换模型、调思考和详细程度。</p>
+<p class="sec-desc">视频右栏可以打开 AI 助手。窄窗口时，入口移到播放器下方。打开后可从面板左下角拖动调整大小。</p>
 <div class="group">
 <div class="set"><div class="set-text"><label class="lbl" for="aiButton">在视频页显示「AI 助手」按钮</label><span class="hint">关掉后仍然可以从快捷面板打开。</span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiButton"><span></span></span></div></div>
 <div class="set"><div class="set-text"><label class="lbl" for="aiDefaultTab">打开面板先看哪一项</label></div><div class="set-ctl"><select id="aiDefaultTab"><option value="brief">速览</option><option value="outline">大纲</option><option value="mindmap">思维导图</option><option value="comments">评论区</option></select></div></div>
 <div class="set"><div class="set-text"><label class="lbl" for="aiOneClick">点开就生成</label><span class="hint">点「AI 助手」或切到一个还没生成的标签，直接开始，不用再点一次按钮。</span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiOneClick"><span></span></span></div></div>
 <div class="set"><div class="set-text"><label class="lbl" for="aiAutoRun">打开视频时自动分析</label><span class="hint">不用点，每打开一个视频就自动跑一次上面选的那一项，结论直接显示在按钮上。会多花 token。</span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiAutoRun"><span></span></span></div></div>
 <div class="set"><div class="set-text"><label class="lbl" for="aiThinking">思考</label><span class="hint">「不思考」最快，总结、大纲用它就够；难的追问可以调高。模型不支持时自动忽略。</span></div><div class="set-ctl"><select id="aiThinking"></select></div></div>
+<div class="set"><div class="set-text"><label class="lbl" for="aiWeb">允许模型联网搜索</label><span class="hint">速览和追问可用网页核实近期事实，并附上来源。开启后，服务商可能用视频信息生成搜索词。</span><span class="hint" id="webSupport"></span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiWeb" aria-describedby="webSupport"><span></span></span></div></div>
 <div class="set"><div class="set-text"><label class="lbl" for="aiDetail">详细程度</label><span class="hint">速览和导图写多少要点。</span></div><div class="set-ctl"><select id="aiDetail"></select></div></div>
 <div class="set"><div class="set-text"><label class="lbl" for="aiBudget">上下文：每次最多送多少字幕</label><span class="hint">超过这个量的长视频会分成几段同时读、再汇总。本地小模型建议 8000 左右，长上下文模型可以开到 200K，一次读完。</span></div><div class="set-ctl"><input type="number" id="aiBudget" min="2000" max="400000" step="1000" list="budgets"><span class="unit">tokens</span><datalist id="budgets"></datalist></div></div>
 </div></section>
@@ -38,8 +39,8 @@
 <p class="ai-note" id="asrNote"></p>
 <div class="group">
 <div class="set block"><div class="field"><div class="row between"><label class="lbl" for="asrKey">API Key</label><a id="asrKeyLink" class="ai-link" target="_blank" rel="noopener noreferrer"></a></div><div class="ai-inline"><input type="password" id="asrKey" autocomplete="off" spellcheck="false" placeholder="粘贴到这里"><button type="button" class="small" id="asrReveal" aria-pressed="false">显示</button></div><span class="hint" id="asrKeyHint">只存在这台电脑的浏览器里。</span></div></div>
-<div class="set block"><div class="field"><label class="lbl" for="asrModel">模型</label><input type="text" id="asrModel" autocomplete="off" spellcheck="false" placeholder="模型名"><div class="ai-models" id="asrModels" aria-label="可选模型"></div></div></div>
-<div class="set block"><div class="field"><label class="lbl" for="asrBase">接口地址</label><input type="text" id="asrBase" autocomplete="off" spellcheck="false" inputmode="url" placeholder="https://…/v1"><span class="hint" id="asrUrlHint">OpenAI 兼容的接口填到 /v1 这一级，扩展会自己加 /audio/transcriptions。</span></div></div>
+<div class="set block" id="asrModelRow"><div class="field"><label class="lbl" for="asrModel">模型</label><input type="text" id="asrModel" autocomplete="off" spellcheck="false" placeholder="模型名"><div class="ai-models" id="asrModels" aria-label="可选模型"></div></div></div>
+<div class="set block"><div class="field"><label class="lbl" for="asrBase">接口地址</label><input type="text" id="asrBase" autocomplete="off" spellcheck="false" inputmode="url" placeholder="https://…/v1"><span class="hint" id="asrUrlHint"></span></div></div>
 <div class="set"><div class="set-text"><label class="lbl" for="aiAsrAuto">没有字幕时自动听写</label><span class="hint">点生成时如果视频没有字幕，先听写再总结。关掉的话，面板里会多一个「听写音轨」按钮，点了才听。</span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiAsrAuto"><span></span></span></div></div>
 </div>
 <p class="field-error" id="asrError" role="alert" hidden></p>

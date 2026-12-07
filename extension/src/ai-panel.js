@@ -15,8 +15,8 @@
  */
 (function () {
   'use strict';
-  const core = globalThis.__BTR_AI_CORE__, ui = globalThis.__BTR_UI__;
-  if (!core || !ui || window.top !== window || globalThis.__BTR_AI__) return;
+  const core = globalThis.__BTR_AI_CORE__, ui = globalThis.__BTR_UI__, client = globalThis.__BTR_AI_CLIENT__;
+  if (!core || !ui || !client || window.top !== window || globalThis.__BTR_AI__) return;
 
   const GONE = '扩展刚更新过，刷新一下页面再用。';
   const KIND_INFO = {
@@ -33,7 +33,7 @@
   let open = false, tab = 'brief', query = '', paramsOpen = false, menuOpen = false;
   let results = freshResults(), chat = [], chatJob = null, chatUsage = null;
   let host = null, rootEl = null, els = null, stopTheme = null, dark = false;
-  let entryHost = null, entryRoot = null, stopEntryTheme = null, badge = null;
+  let entryHost = null, entryRoot = null, badge = null, panelSize = null;
   let port = null, autoTimer = 0, paintQueued = false, lastLine = -1, lastChapter = -1;
   let collapsed = new Set(), zoomEl = null;
   const jobs = new Map(), dataCache = new Map();
@@ -86,7 +86,7 @@
   class LoadError extends Error { constructor(code, message) { super(message); this.code = code; } }
   async function api(url) {
     let r;
-    try { r = await fetch(url, {credentials: 'include'}); } catch (_) { throw new LoadError('network', '没连上 B 站，检查一下网络。'); }
+    try { r = await fetch(url, {credentials: 'include', signal: AbortSignal.timeout(12000)}); } catch (_) { throw new LoadError('network', '没连上 B 站，检查一下网络。'); }
     // Risk control: stop here, no retries and no workarounds.
     if (r.status === 412 || r.status === 429) throw new LoadError('blocked', 'B 站暂时拒绝了请求，过一会儿再试。');
     let j; try { j = await r.json(); } catch (_) { throw new LoadError('bad', 'B 站返回的内容看不懂。'); }
@@ -151,7 +151,7 @@
     }
     let lines = [];
     try {
-      const r = await fetch(pick.url, {credentials: 'omit'});
+      const r = await fetch(pick.url, {credentials: 'omit', signal: AbortSignal.timeout(12000)});
       if (r.ok) lines = core.subtitleLines(await r.json());
     } catch (_) { /* treated as "no subtitles" below */ }
     setLines(d, lines);
@@ -206,14 +206,43 @@
   }
 
   /* ---------- speech recognition: the audio track, cut along its sidx index, sent slice by slice ---------- */
-  async function fetchRange(urls, from, to) {
+  function byteRange(raw) {
+    const m = /^(\d+)-(\d+)$/.exec(String(raw || ''));
+    if (!m) return null;
+    const start = Number(m[1]), end = Number(m[2]);
+    return Number.isSafeInteger(end) && start <= end ? {start, end} : null;
+  }
+  function audioTrack(a) {
+    const base = a?.segment_base || a?.segmentBase || a?.SegmentBase;
+    const init = byteRange(base?.initialization || base?.Initialization);
+    const index = byteRange(base?.index_range || base?.indexRange || base?.IndexRange);
+    if (!init || !index || init.end >= index.start || index.end > 2 * 1024 * 1024) return null;
+    const backup = a.backup_url || a.backupUrl;
+    const urls = [a.base_url || a.baseUrl, ...(Array.isArray(backup) ? backup : [])]
+      .filter(u => typeof u === 'string').map(u => u.replace(/^\/\//, 'https://')).filter(u => /^https:\/\//.test(u));
+    return urls.length ? {init, index, urls: [...new Set(urls)].slice(0, 3), bandwidth: Number(a.bandwidth) || Infinity} : null;
+  }
+  async function fetchRange(urls, from, to, signal) {
     let last = null;
     for (const url of urls) {
+      signal.throwIfAborted();
+      const ctl = new AbortController(), abort = () => ctl.abort(signal.reason);
+      const timer = setTimeout(() => ctl.abort(), 15000);
+      signal.addEventListener('abort', abort, {once: true});
       try {
-        const r = await fetch(url, {headers: {Range: `bytes=${from}-${to}`}, credentials: 'omit'});
-        if (r.status === 206 || r.ok) return new Uint8Array(await r.arrayBuffer());
-        last = new LoadError('audio', `下载音轨失败（${r.status}）。`);
-      } catch (_) { last = new LoadError('audio', '下载音轨失败，检查一下网络。'); }
+        const r = await fetch(url, {headers: {Range: `bytes=${from}-${to}`}, credentials: 'omit', signal: ctl.signal});
+        const range = r.headers.get('content-range');
+        if (r.status !== 206 || range && !range.startsWith(`bytes ${from}-${to}/`)) {
+          r.body?.cancel().catch(() => {});
+          throw new LoadError('audio', `音轨服务器未返回指定分段（HTTP ${r.status}）。`);
+        }
+        const bytes = new Uint8Array(await r.arrayBuffer());
+        if (bytes.length !== to - from + 1) throw new LoadError('audio', '下载的音轨分段不完整。');
+        return bytes;
+      } catch (error) {
+        signal.throwIfAborted();
+        last = error instanceof LoadError ? error : new LoadError('audio', '音轨下载失败，请检查网络后重试。');
+      } finally { clearTimeout(timer); signal.removeEventListener('abort', abort); }
     }
     throw last || new LoadError('audio', '下载音轨失败。');
   }
@@ -227,9 +256,12 @@
   }
   function transcribe(d) {
     if (d.asrJob) return d.asrJob;
+    const ctl = d.asrController = new AbortController(), {signal} = ctl;
     const stage = text => { d.asr = {state: 'running', stage: text, error: ''}; repaint(); };
+    stage('正在检查听写服务…');
     d.asrJob = (async () => {
       const st = await send({type: 'ai-asr-status'});
+      signal.throwIfAborted();
       if (!st?.configured) throw new LoadError('no-asr', st?.problem || '还没有设置语音识别。');
       if (!st.granted) throw new LoadError('no-asr', `还没有授权访问 ${st.host}，到设置里点「保存并授权」。`);
       const sidx = globalThis.__BILI_SIDX__;
@@ -237,44 +269,47 @@
       stage('正在找音轨…');
       const pu = await api(await signed('https://api.bilibili.com/x/player/wbi/playurl', {bvid: d.bvid, cid: d.cid, fnval: 16, fnver: 0, fourk: 0}));
       const audios = Array.isArray(pu?.data?.dash?.audio) ? pu.data.dash.audio : [];
-      const a = [...audios].filter(x => x?.segment_base?.index_range).sort((x, y) => (x.bandwidth || 0) - (y.bandwidth || 0))[0];
+      const a = audios.map(audioTrack).filter(Boolean).sort((x, y) => x.bandwidth - y.bandwidth)[0];
       if (!a) throw new LoadError('audio', pu?.code && pu.code !== 0 ? `拿不到音轨：${pu.message || pu.code}` : '这个视频没有单独的音轨，没法听写。');
-      const urls = [a.base_url || a.baseUrl, ...(a.backup_url || a.backupUrl || [])].filter(u => /^https:\/\//.test(String(u)));
-      const [, initEnd] = String(a.segment_base.initialization).split('-').map(Number), [, idxEnd] = String(a.segment_base.index_range).split('-').map(Number);
-      const head = await fetchRange(urls, 0, idxEnd);
-      const index = sidx.parseSidx(head.subarray(initEnd + 1), initEnd + 1);
+      const {urls, init: initRange, index: indexRange} = a;
+      const head = await fetchRange(urls, initRange.start, indexRange.end, signal);
+      const index = sidx.parseSidx(head.subarray(indexRange.start - initRange.start), indexRange.start);
       if (!index?.segments?.length) throw new LoadError('audio', '音轨的索引读不出来。');
-      const init = head.slice(0, initEnd + 1), wav = st.format === 'gemini';
+      const init = head.slice(0, initRange.end - initRange.start + 1), wav = ['gemini', 'deepseek'].includes(st.format);
       const chunks = core.asrChunks(index.segments, {seconds: st.chunk || 600});
       const lines = [];
-      let next = 0, done = 0, failed = null;
+      let next = 0, done = 0;
       stage(`正在听写 0/${chunks.length}…`);
       const lane = async () => {
-        while (next < chunks.length && !failed) {
+        while (next < chunks.length && !signal.aborted) {
           const c = chunks[next++];
-          const body = await fetchRange(urls, c.byteStart, c.byteEnd);
+          const body = await fetchRange(urls, c.byteStart, c.byteEnd, signal);
           let file = new Uint8Array(init.length + body.length); file.set(init); file.set(body, init.length);
           let mime = 'audio/mp4';
           if (wav) { file = await toWav(file); mime = 'audio/wav'; }
           const msg = {type: 'ai-asr-chunk', mime, offset: c.startTime, duration: c.endTime - c.startTime, title: d.meta.title};
-          let r = await send({...msg, b64: core.toBase64(file)});
-          if (!r?.ok && r?.code === 'format' && !wav) r = await send({...msg, mime: 'audio/wav', b64: core.toBase64(await toWav(file))});
+          signal.throwIfAborted();
+          let r = await client.request({...msg, b64: core.toBase64(file)}, signal, 240000);
+          if (!r?.ok && r?.code === 'format' && !wav) r = await client.request({...msg, mime: 'audio/wav', b64: core.toBase64(await toWav(file))}, signal, 240000);
+          signal.throwIfAborted();
           if (!r?.ok) throw new LoadError(r?.code || 'asr', r?.error || '语音识别失败了。');
           lines.push(...r.lines);
           stage(`正在听写 ${++done}/${chunks.length}…`);
         }
       };
-      try { await Promise.all(Array.from({length: Math.min(3, chunks.length)}, lane)); }
-      catch (e) { failed = e; throw e; }
+      await Promise.all(Array.from({length: Math.min(3, chunks.length)}, lane));
+      signal.throwIfAborted();
       const sorted = core.subtitleLines(lines);
       if (!sorted.length) throw new LoadError('asr', '没听出内容，这个视频可能只有音乐。');
       const packed = core.packLines(sorted);
       useAsr(d, packed, st.model);
       send({type: 'ai-asr-put', bvid: d.bvid, cid: d.cid, lines: packed, model: st.model});
     })().catch(e => {
-      d.asr = {state: 'error', stage: '', error: e?.message || '语音识别失败了。'};
+      const cancelled = signal.aborted;
+      ctl.abort();
+      d.asr = {state: cancelled ? 'idle' : 'error', stage: '', error: cancelled ? '' : e?.message || '语音识别失败了。'};
       throw e;
-    }).finally(() => { d.asrJob = null; repaint(); });
+    }).finally(() => { d.asrJob = null; d.asrController = null; repaint(); });
     return d.asrJob;
   }
 
@@ -293,7 +328,7 @@
 ${ui.scoped('.root')}
 *{box-sizing:border-box;margin:0}
 .root{font:13px/1.65 var(--btr-font);color:var(--btr-text1);-webkit-font-smoothing:antialiased}
-.panel{position:fixed;z-index:1000;top:76px;right:16px;width:400px;max-width:calc(100vw - 24px);height:min(700px,calc(100vh - 96px));display:flex;flex-direction:column;
+.panel{position:fixed;z-index:1000;top:76px;right:16px;width:400px;max-width:calc(100vw - 24px);height:min(700px,calc(100dvh - 88px));display:flex;flex-direction:column;
   background:var(--btr-bg);border:1px solid var(--btr-line);border-radius:14px;box-shadow:var(--btr-shadow);overflow:hidden}
 header{display:flex;align-items:center;gap:4px;padding:10px 8px 6px 14px;flex:none}
 header b{font-size:14px;font-weight:600;white-space:nowrap;margin-right:4px}
@@ -365,15 +400,27 @@ button.ts:hover{background:var(--btr-brand-fill);color:var(--btr-on-brand)}
 .chap b{display:block;font-weight:600}
 .chap small{display:block;color:var(--btr-text2);font-size:12px;line-height:1.5}
 .sub{font-size:12px;font-weight:600;color:var(--btr-text3);margin:14px 0 4px}
-.map{margin:0 -14px;padding:0 6px;overflow:auto;scrollbar-width:thin}
+.map{margin:0 -6px;padding:8px;overflow:auto;scrollbar-width:thin;border:1px solid var(--btr-line);border-radius:10px;background:var(--btr-bg2)}
 .map svg{display:block;max-width:none}
 .map [data-t]:hover text,.zoom [data-t]:hover text{text-decoration:underline}
-.maptools{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
-.zoom{position:fixed;inset:0;z-index:2;display:flex;flex-direction:column;background:color-mix(in srgb,var(--btr-bg) 96%,transparent);backdrop-filter:blur(6px)}
-.zoom header{padding:12px 16px;border-bottom:1px solid var(--btr-line)}
-.zoom header b{flex:1}
-.zoom .canvas{flex:1;overflow:auto;padding:24px;display:flex}
-.zoom .canvas svg{margin:auto;flex:none}
+.maptools,.zoom-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.maptools{margin-bottom:8px}
+.resize{position:absolute;bottom:2px;left:2px;width:24px;height:24px;border:0;border-radius:6px;background:transparent;color:var(--btr-text3);cursor:nesw-resize;touch-action:none}
+.resize:hover{background:var(--btr-soft);color:var(--btr-brand-text)}
+.resize svg{width:16px;height:16px}
+.panel .foot:not([hidden]){padding-left:28px}
+.sources{margin-top:12px;padding:10px 12px;border:1px solid var(--btr-line);border-radius:10px;background:var(--btr-bg2);font-size:12px;color:var(--btr-text2)}
+.sources b{display:block;margin-bottom:4px;color:var(--btr-text1)}
+.sources ol{margin:0;padding-left:20px}.sources a{color:var(--btr-brand-text);overflow-wrap:anywhere}
+.zoom{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;padding:0;border:0;margin:0;background:var(--btr-bg);color:inherit}
+.zoom[open]{display:flex;flex-direction:column}
+.zoom header{padding:12px 16px;gap:8px 16px;flex-wrap:wrap;border-bottom:1px solid var(--btr-line)}
+.zoom header b{flex:1 1 210px;overflow:hidden;text-overflow:ellipsis}
+.zoom-actions output{min-width:44px;text-align:center;font-variant-numeric:tabular-nums;color:var(--btr-text2)}
+.zoom .canvas{flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;cursor:grab}
+.zoom .canvas.dragging{cursor:grabbing;user-select:none}
+.zoom .paper{width:max-content;height:max-content;min-width:100%;min-height:100%;padding:24px;display:grid;place-items:center}
+.zoom svg{display:block;max-width:none}
 .chat{display:flex;flex-direction:column;gap:10px}
 .msg.user{align-self:flex-end;max-width:86%;padding:6px 11px;border-radius:12px 12px 3px 12px;background:var(--btr-brand-soft);white-space:pre-wrap;word-break:break-word}
 .msg.bot{align-self:stretch}
@@ -394,15 +441,23 @@ button.ts:hover{background:var(--btr-brand-fill);color:var(--btr-on-brand)}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}`;
   const ENTRY_CSS = `
-:host{all:initial;display:inline-flex;align-items:center;margin-right:16px;vertical-align:middle}
-:host(.floating){position:fixed;right:22px;top:50%;z-index:1000;margin:0}
+:host{all:initial;display:inline-flex;align-items:center;margin-right:10px;vertical-align:middle}
+:host(.sidebar){display:block;margin:0 0 12px}
+:host(.floating){position:fixed;right:12px;bottom:84px;z-index:1000;margin:0}
 ${ui.scoped('.root')}
-.root{display:inline-flex;font:13px/1 var(--btr-font)}
-button{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px 0 10px;border:1px solid var(--btr-line);border-radius:999px;background:var(--btr-bg);color:var(--btr-text2);font:inherit;cursor:pointer;white-space:nowrap;
+.root{display:flex;font:13px/1.4 var(--btr-font)}
+button{display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:4px 10px;border:1px solid var(--btr-line);border-radius:8px;background:var(--btr-bg);color:var(--btr-text1);font:inherit;cursor:pointer;white-space:nowrap;text-align:left;
   transition:border-color var(--btr-fast) ease,color var(--btr-fast) ease,background-color var(--btr-fast) ease}
-button:hover,button[aria-expanded=true]{border-color:var(--btr-brand);color:var(--btr-brand-text)}
+button:hover,button[aria-expanded=true]{border-color:var(--btr-brand-ring);background:var(--btr-bg2)}
 button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:2px}
-svg{width:15px;height:15px;color:var(--btr-brand)}
+svg{width:16px;height:16px;color:var(--btr-brand-text)}
+.entry-icon{flex:none;display:grid;place-items:center}
+.entry-copy{min-width:0;flex:1}.entry-copy b{font-weight:650}.entry-copy small,.arrow{display:none}
+:host(.sidebar) button{width:100%;min-height:58px;padding:8px 12px;gap:10px;border-radius:12px}
+:host(.sidebar) .entry-icon{width:34px;height:34px;border-radius:9px;background:var(--btr-brand-soft)}
+:host(.sidebar) .entry-copy b{font-size:14px}
+:host(.sidebar) .entry-copy small{display:block;color:var(--btr-text2);font-size:11px;overflow:hidden;text-overflow:ellipsis}
+:host(.sidebar) .arrow{display:block;width:7px;height:7px;margin:0 3px;border:solid var(--btr-text3);border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
 em{font-style:normal;font-size:12px;padding:2px 7px;border-radius:999px;background:var(--btr-soft);color:var(--btr-text1)}
 em.full{background:color-mix(in srgb,var(--btr-ok) 16%,transparent);color:var(--btr-ok)}em.partial{background:var(--btr-brand-soft);color:var(--btr-brand-text)}em.skip{background:var(--btr-soft2);color:var(--btr-text2)}
 em[hidden]{display:none}
@@ -422,7 +477,7 @@ em[hidden]{display:none}
     spark: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z|M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z',
     gear: 'M12 15a3 3 0 100-6 3 3 0 000 6z|M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-2.8 1.2V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-2.9-1.2l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00-1.2-2.8H3a2 2 0 110-4h.1a1.7 1.7 0 001.2-2.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 002.8-1.2V3a2 2 0 114 0v.1a1.7 1.7 0 002.9 1.2l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 001.2 2.8H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z',
     sliders: 'M4 21v-7|M4 10V3|M12 21v-9|M12 8V3|M20 21v-5|M20 12V3|M1 14h6|M9 8h6|M17 16h6',
-    close: 'M6 6l12 12|M18 6L6 18'
+    close: 'M6 6l12 12|M18 6L6 18', resize: 'M4 18L18 4|M4 12v6h6|M12 4h6v6'
   };
   function inline(parent, text) {
     for (const k of core.tokenize(text, data?.meta.duration || 0)) {
@@ -519,23 +574,29 @@ em[hidden]{display:none}
     const input = h('textarea'); input.rows = 1; input.placeholder = '问问这个视频…（Enter 发送）'; input.setAttribute('aria-label', '向 AI 提问');
     const sendBtn = h('button', 'btn primary', '发送'); sendBtn.type = 'submit';
     ask.append(input, sendBtn);
-    panel.append(head, params, tabs, notice, tools, body, ask, foot); rootEl.append(panel); sh.append(st, rootEl);
+    const resize = btn('', null, 'resize'); resize.append(icon(ICON.resize));
+    resize.title = '拖动或按方向键调整窗口大小，双击恢复'; resize.setAttribute('aria-label', resize.title);
+    wireResize(resize, panel);
+    panel.append(head, params, tabs, notice, tools, body, ask, foot, resize); rootEl.append(panel); sh.append(st, rootEl);
     document.documentElement.append(host);
     els = {panel, model, tune, params, tabs, notice, tools, body, ask, input, sendBtn, foot};
-    stopTheme = ui.onTheme(d => { dark = d; rootEl.classList.toggle('dark', d); if (open && tab === 'mindmap') repaint(); });
+    stopTheme = ui.onTheme(d => { dark = d; rootEl.classList.toggle('dark', d); if (open && tab === 'mindmap') { repaint(); refreshZoom(); } });
 
     x.addEventListener('click', () => closePanel());
     tabs.addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) setTab(b.dataset.tab); });
     // Keys typed in the panel must not reach the player's shortcuts (space, arrows, f, m…).
     for (const type of ['keydown', 'keyup', 'keypress']) sh.addEventListener(type, e => {
       if (type === 'keydown' && e.key === 'Escape') { e.preventDefault(); if (zoomEl) closeZoom(); else if (menuOpen) { menuOpen = false; paint(); } else closePanel(); }
+      if (type === 'keydown' && ['Enter', ' '].includes(e.key) && e.target.matches?.('svg [tabindex]')) {
+        e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+      }
       e.stopPropagation();
     });
     rootEl.addEventListener('click', e => {
       const tg = e.target.closest('[data-toggle]');
-      if (tg) { const id = tg.getAttribute('data-toggle'); if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id); paint(); if (zoomEl) openZoom(); return; }
+      if (tg) { const id = tg.getAttribute('data-toggle'); if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id); paint(); refreshZoom(); return; }
       const t = e.target.closest('[data-t]');
-      if (t) { seek(Number(t.getAttribute('data-t'))); return; }
+      if (t) { seek(Number(t.getAttribute('data-t'))); if (zoomEl?.contains(t)) closeZoom(); return; }
       const a = e.target.closest('[data-act]');
       if (a) { act(a.dataset.act, a); return; }
       if (menuOpen && !e.target.closest('.menu')) { menuOpen = false; paint(); }
@@ -545,16 +606,43 @@ em[hidden]{display:none}
     input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!chatJob) askNow(input.value); } });
     input.addEventListener('input', () => { input.style.height = '34px'; input.style.height = `${Math.min(96, input.scrollHeight + 2)}px`; });
   }
+  const rightColumn = () => globalThis.__BTR_WATCH__?.column();
+  const clamp = (n, lo, hi) => Math.min(Math.max(lo, n), hi);
+  const saveSize = () => chrome.storage.local.set({aiPanelSize: panelSize}).catch(() => {});
+  function wireResize(grip, panel) {
+    let drag = null;
+    grip.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      const {width, height} = panel.getBoundingClientRect();
+      drag = {id: e.pointerId, x: e.clientX, y: e.clientY, width, height};
+      grip.setPointerCapture(e.pointerId); e.preventDefault();
+    });
+    const resizeTo = (width, height) => { panelSize = {width: Math.round(width), height: Math.round(height)}; place(); };
+    grip.addEventListener('pointermove', e => {
+      if (drag?.id !== e.pointerId) return;
+      resizeTo(clamp(drag.width + drag.x - e.clientX, 280, 960), clamp(drag.height + e.clientY - drag.y, 280, 1200));
+    });
+    grip.addEventListener('lostpointercapture', () => { if (drag) { drag = null; saveSize(); } });
+    grip.addEventListener('dblclick', () => { panelSize = null; place(); saveSize(); });
+    grip.addEventListener('keydown', e => {
+      if (e.key === 'Home') { e.preventDefault(); panelSize = null; place(); saveSize(); return; }
+      const delta = {ArrowLeft: [24, 0], ArrowRight: [-24, 0], ArrowUp: [0, -24], ArrowDown: [0, 24]}[e.key];
+      if (!delta) return;
+      e.preventDefault();
+      const {width, height} = panel.getBoundingClientRect();
+      resizeTo(clamp(width + delta[0], 280, 960), clamp(height + delta[1], 280, 1200)); saveSize();
+    });
+  }
   function place() {
     if (!els) return;
-    // Sit over the page's right column when there is one, so the video itself stays uncovered.
-    const col = document.querySelector('.right-container'), r = col?.getBoundingClientRect();
-    const p = els.panel.style;
-    if (r && r.width >= 300 && r.left > 400 && r.left + 340 <= innerWidth) { p.left = `${Math.round(r.left)}px`; p.right = 'auto'; p.width = `${Math.round(Math.min(Math.max(r.width, 380), innerWidth - r.left - 8))}px`; }
-    else { p.left = ''; p.right = ''; p.width = ''; }
+    const r = rightColumn()?.getBoundingClientRect(), p = els.panel.style;
+    const width = clamp(panelSize?.width || r?.width || 400, 280, Math.min(960, innerWidth - 24));
+    const right = Math.max(12, innerWidth - Math.round(r?.right ?? innerWidth - 12));
+    p.width = `${Math.round(width)}px`; p.right = `${Math.min(right, innerWidth - width - 12)}px`;
     // The quick panel's floating button (and its first-run tip) sit above everything at the right edge:
     // end the panel above them so the footer buttons stay reachable.
-    p.height = '';
+    const maxHeight = Math.max(170, innerHeight - (parseInt(getComputedStyle(els.panel).top, 10) || 76) - 12);
+    p.height = `${Math.min(panelSize?.height || 700, maxHeight)}px`;
     const box = els.panel.getBoundingClientRect();
     let limit = box.bottom;
     for (const n of document.getElementById('btr-quick')?.shadowRoot?.querySelectorAll('.fab,.tip') || []) {
@@ -572,7 +660,10 @@ em[hidden]{display:none}
     const was = open;
     open = true; host.hidden = false; place();
     entryRoot?.querySelector('button')?.setAttribute('aria-expanded', 'true');
-    if (!was) ui.animate(els.panel, [{opacity: 0, transform: 'translateY(-6px)'}, {opacity: 1, transform: 'none'}], {duration: ui.MOTION.mid});
+    if (!was) {
+      ui.animate(els.panel, [{opacity: 0, transform: 'translateY(-6px)'}, {opacity: 1, transform: 'none'}], {duration: ui.MOTION.mid});
+      els.panel.focus({preventScroll: true});
+    }
     paint();
     refreshStatus().then(() => { if (open) { paint(); oneClick(tab); } });
     ensureData().then(() => { if (open) paint(); }, () => { if (open) paint(); });
@@ -581,8 +672,10 @@ em[hidden]{display:none}
   function closePanel() {
     if (!open) return;
     open = false; menuOpen = false; closeZoom();
+    clearTimeout(paintQueued); paintQueued = 0;
     if (host) host.hidden = true;
     entryRoot?.querySelector('button')?.setAttribute('aria-expanded', 'false');
+    entryRoot?.querySelector('button')?.focus({preventScroll: true});
   }
   /** One click: a result tab with nothing yet starts as soon as it is shown. */
   function oneClick(kind) {
@@ -618,6 +711,9 @@ em[hidden]{display:none}
     const p = els.params;
     p.hidden = !paramsOpen; els.tune.setAttribute('aria-expanded', String(paramsOpen));
     if (!paramsOpen) return;
+    const key = JSON.stringify([status?.provider, status?.model, status?.webSupported, s.aiThinking, s.aiDetail, s.aiBudget, s.aiWeb, s.aiAsrAuto, asrSt?.model]);
+    if (p.dataset.key === key) return;
+    p.dataset.key = key;
     p.replaceChildren();
     if (status?.configured) {
       const models = [...new Set([status.model, ...(core.PROVIDER_BY_ID[status.provider]?.models || [])].filter(Boolean))];
@@ -630,6 +726,9 @@ em[hidden]{display:none}
     const ctx = h('select'); ctx.dataset.key = 'aiBudget'; ctx.dataset.num = '1'; ctx.setAttribute('aria-label', '每次送多少字幕');
     for (const n of [...new Set([...core.BUDGETS, s.aiBudget])].sort((a, b) => a - b)) { const o = h('option', null, `${n >= 1000 ? `${Math.round(n / 1000)}K` : n} tokens${n === 24000 ? '（默认）' : ''}`); o.value = String(n); o.selected = n === s.aiBudget; ctx.append(o); }
     p.append(h('span', null, '上下文'), ctx);
+    const web = h('label'), online = h('input'); online.type = 'checkbox'; online.dataset.key = 'aiWeb'; online.checked = s.aiWeb;
+    online.disabled = !status?.webSupported && !s.aiWeb;
+    web.append(online, status?.webSupported ? '速览和追问可联网' : '当前模型不支持联网'); p.append(h('span', null, '联网'), web);
     if (asrSt?.configured) {
       const l = h('label'), c = h('input'); c.type = 'checkbox'; c.dataset.key = 'aiAsrAuto'; c.checked = s.aiAsrAuto;
       l.append(c, `没有字幕时自动用 ${asrSt.providerName} 听写`); p.append(h('span', null, '听写'), l);
@@ -660,7 +759,7 @@ em[hidden]{display:none}
 
   function paint() {
     if (!open || !els) return;
-    paintQueued = false;
+    clearTimeout(paintQueued); paintQueued = 0;
     const {model, tabs, notice, tools, body, ask, foot} = els;
     model.textContent = status?.configured ? `${status.providerName} · ${status.model}` : '';
     for (const b of tabs.children) {
@@ -681,12 +780,29 @@ em[hidden]{display:none}
     const map = body.querySelector('.map'); if (map) map.scrollLeft = keepX;
     lastLine = lastChapter = -1; follow();
   }
-  const repaint = () => { if (open && !paintQueued) { paintQueued = true; requestAnimationFrame(paint); } };
+  const repaint = () => { if (open && !paintQueued) paintQueued = setTimeout(paint, 65); };
 
   function noticeText(text, action) {
     const {notice} = els;
     notice.hidden = false; notice.replaceChildren(text);
     if (action) notice.append(' ', action);
+  }
+  function showSources(target, result) {
+    const sources = core.sourcesOf(result.sources);
+    if (!sources.length && !result.webStatus) return;
+    const region = h('aside', 'sources');
+    if (!sources.length) {
+      region.textContent = result.webStatus === 'unsupported' ? '当前模型没有联网能力，此次使用了视频资料。' : '这次回答没有引用网页。';
+    } else {
+      const list = h('ol');
+      for (const source of sources) {
+        const li = h('li'), link = h('a', null, source.title);
+        link.href = source.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+        li.append(link); list.append(li);
+      }
+      region.append(h('b', null, '网页来源'), list);
+    }
+    target.append(region);
   }
   /** The banner for a video without subtitles: offer speech recognition where it can help. */
   function metaNotice() {
@@ -727,6 +843,7 @@ em[hidden]{display:none}
     if (r.state === 'error') {
       const box = h('div', 'empty'); box.append(h('p', 'err', r.error || '出错了。'));
       const row = h('div', 'row'); row.append(btn('重试', 'run'));
+      if (r.code === 'web') row.append(btn('用视频资料生成', 'offline'));
       if (['no-permission', 'no-config', 'disabled'].includes(r.code) || r.status === 401) row.append(btn('去设置', 'settings'));
       box.append(row); body.append(box);
       return;
@@ -738,6 +855,7 @@ em[hidden]{display:none}
       if (kind === 'outline') { const chapters = core.parseOutline(r.text, data?.meta.duration || 0); body.append(chapters.length ? chapterList(chapters) : rich(r.text)); }
       else if (kind === 'mindmap') paintMindmap(r, live);
       else body.append(rich(r.text));
+      if (!live) showSources(body, r);
       if (r.truncated) body.append(h('p', 'err', '输出被模型的长度上限截断了，可能不完整。'));
     }
     foot.hidden = false;
@@ -756,32 +874,105 @@ em[hidden]{display:none}
   }
   function paintMindmap(r, live) {
     const layout = mindmapLayout(r);
-    if (!layout) { if (!live) els.body.append(rich(r.text)); return; }
+    if (!layout) { els.body.append(rich(r.text)); return; }
     if (!live) {
       const bar = h('div', 'maptools');
-      bar.append(btn('放大查看', 'zoom'), btn('全部展开', 'expand-all'), btn('只看一级', 'collapse-all'));
+      bar.append(btn('放大查看', 'zoom', 'btn primary'), btn('全部展开', 'expand-all'), btn('只看一级', 'collapse-all'));
       els.body.append(bar);
     }
     const box = h('div', 'map'), svg = svgNode(core.mindmapSvg(layout, {dark, interactive: true, pad: 12}));
-    // A map a little wider than the panel is shrunk to fit; a much wider one keeps its size and scrolls sideways.
-    const room = els.body.clientWidth + 12, need = layout.width + 24;
-    if (need > room && room / need >= 0.7) { svg.setAttribute('width', String(room)); svg.setAttribute('height', String(Math.round((layout.height + 24) * room / need))); }
-    box.append(svg);
-    els.body.append(box);
+    box.tabIndex = 0; box.setAttribute('aria-label', '思维导图预览，可横向滚动');
+    const room = els.body.clientWidth - 18, need = layout.width + 24;
+    if (need > room && room / need >= 0.75) {
+      svg.setAttribute('width', String(room)); svg.setAttribute('height', String(Math.round((layout.height + 24) * room / need)));
+    }
+    box.append(svg); els.body.append(box);
   }
+
+  let viewer = null;
+  function setZoom(value, point) {
+    if (!viewer?.svg) return;
+    const {canvas, svg, width, height, level} = viewer;
+    const before = svg.getBoundingClientRect(), next = clamp(value, 0.1, 3);
+    svg.setAttribute('width', String(Math.round(width * next)));
+    svg.setAttribute('height', String(Math.round(height * next)));
+    viewer.scale = next;
+    level.textContent = Math.round(next * 100) + '%';
+    if (point && before.width && before.height) {
+      const after = svg.getBoundingClientRect();
+      canvas.scrollLeft += after.left + (point.x - before.left) * (after.width / before.width) - point.x;
+      canvas.scrollTop += after.top + (point.y - before.top) * (after.height / before.height) - point.y;
+    }
+  }
+
+  function fitZoom() {
+    if (!viewer?.svg) return;
+    const {canvas, width, height} = viewer;
+    viewer.fit = true;
+    setZoom(Math.min(1.4, (canvas.clientWidth - 48) / width, (canvas.clientHeight - 48) / height));
+    canvas.scrollLeft = canvas.scrollTop = 0;
+  }
+
+  function zoomAround(factor, point) {
+    if (!viewer) return;
+    const rect = viewer.canvas.getBoundingClientRect();
+    viewer.fit = false;
+    setZoom(viewer.scale * factor, point || {x: rect.left + rect.width / 2, y: rect.top + rect.height / 2});
+  }
+
+  function refreshZoom() {
+    if (!viewer) return;
+    const layout = mindmapLayout(results.mindmap);
+    if (!layout) return;
+    const {canvas, paper} = viewer, x = canvas.scrollLeft, y = canvas.scrollTop;
+    const svg = svgNode(core.mindmapSvg(layout, {dark, interactive: true}));
+    Object.assign(viewer, {svg, width: Number(svg.getAttribute('width')), height: Number(svg.getAttribute('height'))});
+    paper.replaceChildren(svg);
+    if (viewer.fit) fitZoom();
+    else { setZoom(viewer.scale); canvas.scrollLeft = x; canvas.scrollTop = y; }
+  }
+
   function openZoom() {
-    const r = results.mindmap, layout = r.text ? mindmapLayout(r) : null;
-    if (!layout || !rootEl) return;
-    closeZoom();
-    zoomEl = h('div', 'zoom'); zoomEl.setAttribute('role', 'dialog'); zoomEl.setAttribute('aria-label', '思维导图');
-    const head = h('header'), x = h('button', 'icon'); x.type = 'button'; x.dataset.act = 'unzoom'; x.setAttribute('aria-label', '关闭'); x.append(icon(ICON.close));
-    head.append(h('b', null, data?.meta.title || '思维导图'), btn('下载 PNG', 'png'), btn('下载 SVG', 'svg'), x);
-    const canvas = h('div', 'canvas'); canvas.append(svgNode(core.mindmapSvg(layout, {dark, interactive: true})));
-    zoomEl.append(head, canvas); rootEl.append(zoomEl);
-    x.focus({preventScroll: true}); // Esc closes it from here
-    ui.animate(zoomEl, [{opacity: 0}, {opacity: 1}], {duration: ui.MOTION.fast});
+    if (!mindmapLayout(results.mindmap) || !rootEl) return;
+    if (zoomEl) { refreshZoom(); return; }
+    zoomEl = h('dialog', 'zoom'); zoomEl.setAttribute('aria-label', '思维导图大视图');
+    const head = h('header'), actions = h('div', 'zoom-actions'), x = h('button', 'icon'); x.type = 'button'; x.dataset.act = 'unzoom'; x.setAttribute('aria-label', '关闭大视图'); x.append(icon(ICON.close));
+    const fit = btn('适应窗口', null, 'btn primary'), less = btn('−'), level = h('output'), more = btn('+'), reset = btn('100%');
+    less.setAttribute('aria-label', '缩小导图'); more.setAttribute('aria-label', '放大导图');
+    fit.addEventListener('click', fitZoom); less.addEventListener('click', () => zoomAround(1 / 1.25)); more.addEventListener('click', () => zoomAround(1.25));
+    reset.addEventListener('click', () => zoomAround(1 / viewer.scale));
+    actions.append(fit, less, level, more, reset, btn('只看一级', 'collapse-all'), btn('全部展开', 'expand-all'), btn('下载 PNG', 'png'), x);
+    head.append(h('b', null, data?.meta.title || '思维导图'), actions);
+    const canvas = h('div', 'canvas'), paper = h('div', 'paper');
+    canvas.tabIndex = 0; canvas.setAttribute('aria-label', '拖动平移，按住 Ctrl 或 Command 滚动缩放');
+    canvas.append(paper); zoomEl.append(head, canvas); rootEl.append(zoomEl);
+    const observer = new ResizeObserver(() => { if (viewer?.fit) fitZoom(); });
+    viewer = {canvas, paper, level, observer, fit: true, scale: 1};
+    zoomEl.addEventListener('cancel', e => { e.preventDefault(); closeZoom(); });
+    zoomEl.showModal(); refreshZoom(); observer.observe(canvas);
+    canvas.addEventListener('wheel', e => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault(); zoomAround(e.deltaY > 0 ? 1 / 1.12 : 1.12, {x: e.clientX, y: e.clientY});
+    }, {passive: false});
+    let drag = null;
+    canvas.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('[data-toggle],[data-t]')) return;
+      drag = {x: e.clientX, y: e.clientY, left: canvas.scrollLeft, top: canvas.scrollTop};
+      canvas.setPointerCapture(e.pointerId); canvas.classList.add('dragging'); e.preventDefault();
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (!drag) return;
+      canvas.scrollLeft = drag.left + drag.x - e.clientX; canvas.scrollTop = drag.top + drag.y - e.clientY;
+    });
+    canvas.addEventListener('lostpointercapture', () => { drag = null; canvas.classList.remove('dragging'); });
+    fit.focus({preventScroll: true});
   }
-  function closeZoom() { if (!zoomEl) return; zoomEl.remove(); zoomEl = null; els?.body.querySelector('.maptools button')?.focus({preventScroll: true}); }
+  function closeZoom() {
+    if (!zoomEl) return;
+    viewer?.observer.disconnect(); viewer = null;
+    zoomEl.close(); zoomEl.remove(); zoomEl = null;
+    if (open) els?.body.querySelector('.maptools button')?.focus({preventScroll: true});
+  }
 
   function paintAsk() {
     const {body, ask, foot, input, sendBtn} = els;
@@ -796,7 +987,8 @@ em[hidden]{display:none}
       box.append(h('p', null, data.lines.length ? '围绕这个视频的字幕提问，回答里的时间点可以直接点。问到评论区时会先读热门评论。' : '没有字幕，只能就标题和简介回答。'));
       const sugs = h('div', 'sugs');
       for (const q of SUGGEST) sugs.append(btn(q, 'suggest', 'btn', {q}));
-      if (data.lines.length) box.append(sugs);
+      if (s.aiWeb && status?.webSupported) sugs.append(btn('联网核查近期事实', 'suggest', 'btn', {q: '请联网核查视频中与近期事件有关的说法，并标明事实的日期和来源。'}));
+      if (data.lines.length || s.aiWeb && status?.webSupported) box.append(sugs);
       body.append(box);
       return;
     }
@@ -806,6 +998,7 @@ em[hidden]{display:none}
       const b = h('div', 'msg bot');
       if (m.pending && (m.stage || !m.content)) b.append(stageRow(m.stage || '正在请求…'));
       if (m.content) b.append(rich(m.content));
+      if (!m.pending) showSources(b, m);
       if (m.error) b.append(h('p', 'err', m.error));
       list.append(b);
     }
@@ -818,7 +1011,7 @@ em[hidden]{display:none}
     if (blocked) { body.append(blocked); return; }
     if (!data.lines.length) {
       const box = h('div', 'empty'), a = data.asr;
-      if (a.state === 'running') box.append(stageRow(a.stage || '正在听写…'), h('small', null, '音轨按几分钟一段切开，几段同时识别。一小时的视频通常一两分钟内听完。'));
+      if (a.state === 'running') box.append(stageRow(a.stage || '正在听写…'), btn('停止听写', 'asr-stop'));
       else {
         box.append(h('p', null, noSubText()));
         if (a.state === 'error') box.append(h('p', 'err', a.error));
@@ -851,7 +1044,7 @@ em[hidden]{display:none}
       q.addEventListener('input', () => { query = q.value; filter(); });
       filter();
       foot.hidden = false; foot.append(count, btn('复制字幕', 'copy-transcript'));
-      if (data.sub?.asr) noticeText('这是语音识别出来的字幕，会有错别字和同音字。');
+      if (data.sub?.asr) noticeText(data.sub.label.endsWith('· DeepSeek') ? 'DeepSeek 听写字幕，时间点按音频分段估算。' : '这是语音识别出来的字幕，会有错别字和同音字。');
       else if (data.sub?.ai) noticeText('这是 B 站自动生成的字幕，会有错别字。');
     }
     if (!foot.children.length) foot.append(h('span', 'meta', ''));
@@ -889,7 +1082,7 @@ em[hidden]{display:none}
   const today = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
   const usedModel = () => core.RESULT_KINDS.map(k => results[k].model).find(Boolean) || '';
   const sections = () => ({brief: doneText('brief'), outline: doneText('outline'), mindmap: doneText('mindmap'), comments: doneText('comments')});
-  function notes() { return core.buildNotes({meta: data.meta, bvid: data.bvid, p: data.p, sections: sections(), model: usedModel(), date: today()}); }
+  function notes() { return core.buildNotes({meta: data.meta, bvid: data.bvid, p: data.p, sections: sections(), sources: results.brief.sources, model: usedModel(), date: today()}); }
   function fullLayout() {
     const tree = core.parseMindmap(results.mindmap.text, data?.meta.duration || 0);
     if (!tree.text) tree.text = (data?.meta.title || '视频').slice(0, 24);
@@ -897,7 +1090,7 @@ em[hidden]{display:none}
   }
   function htmlNotes() {
     const layout = results.mindmap.state === 'done' ? fullLayout() : null;
-    return core.buildHtmlNotes({meta: data.meta, bvid: data.bvid, p: data.p, sections: sections(), model: usedModel(), date: today(),
+    return core.buildHtmlNotes({meta: data.meta, bvid: data.bvid, p: data.p, sections: sections(), sources: results.brief.sources, model: usedModel(), date: today(),
       svgLight: layout ? core.mindmapSvg(layout, {dark: false}) : '', svgDark: layout ? core.mindmapSvg(layout, {dark: true}) : ''});
   }
   async function exportPng() {
@@ -922,16 +1115,18 @@ em[hidden]{display:none}
     else if (name === 'reload') { dataError = null; dataCache.delete(route); paint(); ensureData().then(paint, paint); }
     else if (name === 'run') run(tab, false);
     else if (name === 'regen') run(tab, true);
+    else if (name === 'offline') run(tab, true, false);
     else if (name === 'stop') stop(tab);
     else if (name === 'copy') copy(results[tab]?.text || '', el);
     else if (name === 'menu') { menuOpen = !menuOpen; paint(); }
     else if (name === 'asr') startAsr();
+    else if (name === 'asr-stop') data?.asrController?.abort();
     else if (name === 'suggest') askNow(el.dataset.q);
     else if (name === 'clear-chat') { chat = []; chatUsage = null; paint(); }
     else if (name === 'zoom') openZoom();
     else if (name === 'unzoom') closeZoom();
-    else if (name === 'expand-all') { collapsed = new Set(); paint(); }
-    else if (name === 'collapse-all') { const l = fullLayout(); collapsed = new Set((l?.nodes || []).filter(n => n.depth === 1 && n.count).map(n => n.id)); paint(); }
+    else if (name === 'expand-all') { collapsed = new Set(); paint(); refreshZoom(); }
+    else if (name === 'collapse-all') { const l = fullLayout(); collapsed = new Set((l?.nodes || []).filter(n => n.depth === 1 && n.count).map(n => n.id)); paint(); refreshZoom(); }
     else if (!data) return;
     else if (name === 'copy-transcript') copy(`${data.meta.title}\n${core.videoUrl(data.bvid, data.p)}\n\n${core.transcriptText(data.lines)}`, el);
     else if (name === 'copy-notes') { copy(notes(), el); setTimeout(closeMenu, 900); }
@@ -946,11 +1141,12 @@ em[hidden]{display:none}
 
   /** Listen to the audio track, then redo whatever was generated from the title alone. */
   async function startAsr() {
+    const mine = gen;
     let d; try { d = await ensureData(); } catch (_) { return; }
     if (d.lines.length) return;
     await refreshStatus();
+    if (mine !== gen) return;
     if (!asrUsable()) { send({type: 'ai-open-settings', hash: 'asr'}); return; }
-    const mine = gen;
     try { await transcribe(d); } catch (_) { repaint(); return; }
     if (mine !== gen || d !== data) return;
     for (const k of ['brief', 'outline', 'mindmap']) if (results[k].state === 'done' && results[k].basis === 'meta' || k === tab && results[k].state === 'idle') run(k, true);
@@ -958,7 +1154,7 @@ em[hidden]{display:none}
   }
 
   /** Start (or restart) 速览 / 大纲 / 导图 / 评论 for the current video. */
-  async function run(kind, force) {
+  async function run(kind, force, web) {
     if (!KIND_INFO[kind]) return;
     const mine = gen, t0 = Date.now();
     cancelJob(results[kind].job);
@@ -971,6 +1167,7 @@ em[hidden]{display:none}
     try { d = await ensureData(); } catch (e) { if (e?.code !== 'stale') fail(e?.message || '读取视频信息时出错了。', e?.code); return; }
     if (!alive()) return;
     if (!status) await refreshStatus();
+    if (!alive()) return;
     let comments = '';
     if (kind === 'comments') {
       r.stage = '正在读热门评论…'; repaint();
@@ -985,13 +1182,14 @@ em[hidden]{display:none}
     }
     if (kind === 'outline' && !d.lines.length) { results[kind] = {state: 'idle', text: '', stage: '', job: null}; repaint(); return; }
     if (d.comments && kind !== 'comments') comments = d.comments.text;
-    r.job = startJob({...payload(d), kind, force: !!force, comments: kind === 'comments' ? comments : ''}, m => {
+    r.job = startJob({...payload(d), kind, web, force: !!force, comments: kind === 'comments' ? comments : ''}, m => {
       if (!alive()) return;
       if (m.type === 'start') { r.model = m.model; r.basis = m.basis; }
       else if (m.type === 'stage') r.stage = m.text;
       else if (m.type === 'delta') { r.state = 'streaming'; r.stage = ''; r.text += m.text; }
       else if (m.type === 'done') {
-        Object.assign(r, {state: 'done', text: m.text, usage: m.usage, cached: m.cached, at: m.at, model: m.model, basis: m.basis, truncated: m.truncated, stage: '', job: null, ms: Date.now() - t0});
+        Object.assign(r, {state: 'done', text: m.text, usage: m.usage, cached: m.cached, at: m.at, model: m.model, basis: m.basis, truncated: m.truncated,
+          sources: m.sources, webStatus: m.webStatus, stage: '', job: null, ms: Date.now() - t0});
         if (kind === 'brief') setBadge(core.parseVerdict(m.text).verdict);
       }
       else if (m.type === 'error') { fail(m.message, m.code); if (['no-permission', 'no-config', 'disabled', 'gone'].includes(m.code)) refreshStatus().then(repaint); return; }
@@ -999,7 +1197,8 @@ em[hidden]{display:none}
     });
   }
   function stop(kind) {
-    const r = results[kind]; if (!r?.job) return;
+    const r = results[kind]; if (!r || !['loading', 'streaming'].includes(r.state)) return;
+    if (!r.job) data?.asrController?.abort();
     cancelJob(r.job); r.job = null;
     if (r.text) Object.assign(r, {state: 'done', stage: '', usage: null, cached: false, truncated: false}); else results[kind] = {state: 'idle', text: '', stage: '', job: null};
     paint();
@@ -1008,26 +1207,32 @@ em[hidden]{display:none}
   async function askNow(question) {
     const q = String(question || '').trim();
     if (!q || chatJob || !usable()) return;
-    const mine = gen;
-    let d; try { d = await ensureData(); } catch (_) { paint(); return; }
-    if (mine !== gen) return;
+    const mine = gen, pending = {};
+    chatJob = pending;
+    let d; try { d = await ensureData(); } catch (_) { if (chatJob === pending) { chatJob = null; paint(); } return; }
+    if (mine !== gen || chatJob !== pending) return;
     const history = chat.filter(m => m.content && !m.error && !m.pending).map(m => ({role: m.role, content: m.content}));
     const answer = {role: 'assistant', content: '', pending: true, stage: ''};
     chat.push({role: 'user', content: q}, answer);
     if (els) { els.input.value = ''; els.input.style.height = '34px'; }
     chatUsage = null;
-    chatJob = 'pending';
     paint();
     if (els) els.body.scrollTop = els.body.scrollHeight;
     // A question about the audience reads the hot comments first (once per video).
     if (!d.comments && ABOUT_COMMENTS.test(q)) { answer.stage = '正在读热门评论…'; repaint(); try { await loadComments(d); } catch (_) {} answer.stage = ''; }
-    if (mine !== gen) return;
+    if (!d.lines.length && asrUsable() && s.aiAsrAuto && d.asr.state !== 'error' && chatJob === pending) {
+      try { await transcribe(d); } catch (_) { /* title and description remain available */ }
+    }
+    if (mine !== gen || chatJob !== pending) return;
     chatJob = startJob({...payload(d), kind: 'ask', question: q, history, comments: d.comments?.text || ''}, m => {
       if (mine !== gen) return;
       if (m.type === 'start') chatUsage = {model: m.model};
       else if (m.type === 'stage') answer.stage = m.text;
       else if (m.type === 'delta') { answer.stage = ''; answer.content += m.text; }
-      else if (m.type === 'done') { answer.content = m.text; answer.pending = false; chatJob = null; chatUsage = {usage: m.usage, model: m.model}; }
+      else if (m.type === 'done') {
+        Object.assign(answer, {content: m.text, pending: false, sources: m.sources, webStatus: m.webStatus});
+        chatJob = null; chatUsage = {usage: m.usage, model: m.model};
+      }
       else if (m.type === 'error') { answer.pending = false; answer.error = m.message; chatJob = null; }
       repaint();
     });
@@ -1035,14 +1240,14 @@ em[hidden]{display:none}
   }
   function stopChat() {
     if (!chatJob) return;
-    if (chatJob !== 'pending') cancelJob(chatJob);
+    if (typeof chatJob === 'string') cancelJob(chatJob); else data?.asrController?.abort();
     chatJob = null;
     const last = chat.at(-1);
     if (last?.pending) { last.pending = false; if (!last.content) chat.splice(-2, 2); }
     if (open) paint();
   }
 
-  /* ---------- entry button next to the player toolbar ---------- */
+  /* ---------- sidebar entry, with a compact fallback on narrow layouts ---------- */
   const hydrated = () => document.documentElement.hasAttribute('data-btr-hydrated');
   const started = Date.now();
   function setBadge(v) {
@@ -1054,22 +1259,29 @@ em[hidden]{display:none}
     if (!want) { entryHost?.remove(); return; }
     // Never touch Vue's tree before it has hydrated (see hydration-signal.js); give up waiting after 8 s.
     if (!hydrated() && Date.now() - started < 8000) return;
+    const slot = globalThis.__BTR_WATCH__?.slot(), column = rightColumn();
     const bar = document.querySelector('.video-toolbar-right');
     if (!entryHost) {
-      entryHost = document.createElement('div'); entryHost.id = 'btr-ai-entry'; entryHost.dataset.btrFlowOwned = '';
+      entryHost = document.createElement('btr-ai-entry'); entryHost.id = 'btr-ai-entry'; entryHost.dataset.btrFlowOwned = '';
       const sh = entryHost.attachShadow({mode: 'open'}), st = document.createElement('style'); st.textContent = ENTRY_CSS;
       entryRoot = h('div', 'root');
       const b = h('button'); b.type = 'button'; b.title = 'AI 助手：速览、大纲、思维导图、评论区、追问'; b.setAttribute('aria-expanded', String(open));
+      b.setAttribute('aria-label', 'AI 助手'); b.setAttribute('aria-controls', 'btr-ai');
       badge = h('em'); badge.hidden = true;
-      b.append(icon(ICON.spark), h('span', null, 'AI 助手'), badge);
+      const glyph = h('span', 'entry-icon'); glyph.append(icon(ICON.spark));
+      const copy = h('span', 'entry-copy'); copy.append(h('b', null, 'AI 助手'), h('small', null, '速览、思维导图与字幕'));
+      b.append(glyph, copy, badge, h('span', 'arrow'));
       b.addEventListener('click', () => (open ? closePanel() : openPanel()));
       // Reading the video's data costs B 站 three small requests and no tokens: start it while the pointer is on the way.
       b.addEventListener('pointerenter', () => { if (!data && !dataLoading && vid) ensureData().catch(() => {}); if (!status) refreshStatus(); });
       entryRoot.append(b); sh.append(st, entryRoot);
-      stopEntryTheme?.(); stopEntryTheme = ui.onTheme(d => entryRoot.classList.toggle('dark', d));
+      ui.onTheme(d => entryRoot.classList.toggle('dark', d));
     }
-    if (bar) { if (entryHost.parentElement !== bar) { entryHost.classList.remove('floating'); bar.prepend(entryHost); } }
-    else if (Date.now() - started > 5000 && entryHost.parentElement !== document.documentElement) { entryHost.classList.add('floating'); document.documentElement.append(entryHost); }
+    const sidebar = slot || column, target = sidebar || bar || (Date.now() - started > 5000 ? document.documentElement : null);
+    if (!target) return;
+    entryHost.classList.toggle('sidebar', !!sidebar);
+    entryHost.classList.toggle('floating', target === document.documentElement);
+    if (entryHost.parentElement !== target) target.prepend(entryHost);
   }
 
   /* ---------- route ---------- */
@@ -1093,6 +1305,7 @@ em[hidden]{display:none}
     const v = core.parseVideoUrl(location.href), next = v ? `${v.bvid || `av${v.aid}`}:${v.p}` : '';
     if (next === route) return;
     route = next; vid = v; gen++;
+    data?.asrController?.abort();
     cancelAll();
     data = null; dataError = null; dataLoading = null; query = ''; lastLine = lastChapter = -1; menuOpen = false; closeZoom();
     results = freshResults(); chat = []; chatJob = null; chatUsage = null; collapsed = new Set(); setBadge(null);
@@ -1130,10 +1343,17 @@ em[hidden]{display:none}
       } else if (area === 'local' && (ch.aiConfig || ch.aiAsrConfig) && open) refreshStatus().then(paint);
     });
     chrome.storage.sync.get(core.defaults).then(v => { s = core.settings(v); syncRoute(); mountEntry(); scheduleAuto(); }).catch(() => {});
+    chrome.storage.local.get('aiPanelSize').then(({aiPanelSize: size}) => {
+      if (!panelSize && Number.isFinite(size?.width) && Number.isFinite(size?.height)) {
+        panelSize = {width: clamp(size.width, 280, 960), height: clamp(size.height, 280, 1200)};
+        if (open) place();
+      }
+    }).catch(() => {});
   } catch (_) { /* extension context already gone */ }
   if (window.navigation) navigation.addEventListener('currententrychange', () => setTimeout(syncRoute, 0));
   else window.addEventListener('popstate', syncRoute);
-  window.addEventListener('resize', () => { if (open) place(); });
+  window.addEventListener('resize', () => { mountEntry(); if (open) place(); });
+  window.addEventListener('pagehide', () => { data?.asrController?.abort(); cancelAll(); });
   const timer = setInterval(tick, 1000);
 
   // Other BiliThrottle content scripts share this isolated world: the quick panel can open the assistant directly.

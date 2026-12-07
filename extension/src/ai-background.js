@@ -47,7 +47,8 @@
     const [cfg, s] = await Promise.all([loadConfig(), loadSettings()]);
     const problem = core.configError(cfg);
     return {ok: true, enabled: s.aiEnabled, configured: !problem, problem, granted: problem ? false : await granted(cfg),
-      provider: cfg.provider, providerName: core.PROVIDER_BY_ID[cfg.provider]?.name || '自定义', model: cfg.model, host: core.hostOf(cfg.baseUrl), settings: s};
+      provider: cfg.provider, providerName: core.PROVIDER_BY_ID[cfg.provider]?.name || '自定义', model: cfg.model, host: core.hostOf(cfg.baseUrl),
+      webSupported: !!core.webSearchTool(cfg), settings: s};
   }
 
   /* ---------- keep the worker alive while a request is in flight ---------- */
@@ -76,7 +77,7 @@
   }
   /** Send one prompt and collect the reply. onText gets each streamed piece; onThinking fires while a
    * reasoning model is still thinking. Resolves {text, usage:{input, output, estimated}, reason}. */
-  async function callModel(cfg, prompt, {signal, onText, onThinking, maxTokens = 0, thinking = 'auto'} = {}) {
+  async function callModel(cfg, prompt, {signal, onText, onThinking, onSearch, maxTokens = 0, thinking = 'auto', web = false} = {}) {
     const ctl = new AbortController();
     const onAbort = () => ctl.abort(signal.reason);
     if (signal) { if (signal.aborted) throw new AiError('aborted', '已取消'); signal.addEventListener('abort', onAbort, {once: true}); }
@@ -85,7 +86,7 @@
     const release = hold();
     try {
       arm();
-      let req = core.buildRequest(cfg, {...prompt, stream: true, maxTokens, thinking});
+      let req = core.buildRequest(cfg, {...prompt, stream: true, maxTokens, thinking, web});
       let res = await send(req, ctl.signal, cfg);
       // A strict server may reject the optional extras (usage in the stream, refusal fallback, the thinking
       // switch): retry once without them.
@@ -95,12 +96,18 @@
         arm();
         res = await send(req, ctl.signal, cfg);
       }
-      if (!res.ok) throw httpError(res, await res.text().catch(() => ''), cfg);
-      let text = '', reason = null, usage = null;
+      if (!res.ok) {
+        const e = httpError(res, await res.text().catch(() => ''), cfg);
+        if (web && [400, 403, 404, 422].includes(res.status)) throw new AiError('web', `联网请求失败：${e.message}`);
+        throw e;
+      }
+      let text = '', reason = null, usage = null, sources = [];
       const take = evs => {
         for (const e of evs) {
           if (e.type === 'text') { text += e.text; onText?.(e.text); }
           else if (e.type === 'thinking') onThinking?.();
+          else if (e.type === 'search' && web) onSearch?.();
+          else if (e.type === 'sources' && web) sources = core.sourcesOf([...sources, ...e.sources]);
           else if (e.type === 'usage') usage = {input: e.input, output: e.output};
           else if (e.type === 'done') reason = e.reason;
           else if (e.type === 'error') throw new AiError('api', core.redact(e.message || '接口返回了错误', cfg.apiKey));
@@ -118,6 +125,7 @@
           if (r.text) { text += r.text; onText?.(r.text); }
           if (r.usage) usage = r.usage;
           if (r.reason) reason = r.reason;
+          if (web && r.sources) sources = core.sourcesOf([...sources, ...r.sources]);
         }
       } else {
         const reader = res.body.getReader(), dec = new TextDecoder(), parser = core.createStreamParser(cfg.format);
@@ -134,7 +142,7 @@
       if (reason === 'refusal') throw new AiError('refusal', '模型拒绝了这次请求（内容被它的安全策略拦下了）。可以换一个模型再试。');
       const real = usage && (usage.input || usage.output);
       const promptText = (prompt.system || '') + prompt.messages.map(m => m.content).join('');
-      return {text, reason, usage: real ? {...usage, estimated: false} : {input: core.estimateTokens(promptText), output: core.estimateTokens(text), estimated: true}};
+      return {text, reason, sources, usage: real ? {...usage, estimated: false} : {input: core.estimateTokens(promptText), output: core.estimateTokens(text), estimated: true}};
     } catch (e) {
       if (timedOut) throw new AiError('timeout', `等了 ${IDLE_MS / 1000} 秒没有回应，先停下了。`);
       if (ctl.signal.aborted || e?.name === 'AbortError') throw new AiError('aborted', '已取消');
@@ -186,7 +194,7 @@
 
   /** Notes for a video too long to send whole: each chunk is condensed once and the result is cached per model. */
   async function longNotes(cfg, job, blocks, budget, usage, emit, signal) {
-    const key = core.cacheKey({bvid: job.bvid, cid: job.cid, kind: 'notes', model: cfg.model, basis: String(budget)});
+    const key = core.cacheKey({bvid: job.bvid, cid: job.cid, kind: 'notes', model: cfg.model, basis: `${budget}:${job.lan}:${job.asr}:${core.hostOf(cfg.baseUrl)}`});
     const hit = job.force ? null : await cacheGet(key);
     if (hit) return hit.text;
     const chunks = core.chunkBlocks(blocks, Math.max(1500, Math.floor(budget * 0.8)));
@@ -216,7 +224,8 @@
     if (!core.KINDS.includes(kind)) throw new AiError('bad-request', '不认识的任务。');
     if (!idOk(raw.bvid, raw.cid)) throw new AiError('bad-request', '没拿到视频信息。');
     const {cfg, s} = await ready();
-    const job = {kind, bvid: raw.bvid, cid: String(raw.cid), force: raw.force === true, meta: cleanMeta(raw.meta), thinking: s.aiThinking, asr: raw.asr === true};
+    const lan = /^[\w-]{1,20}$/.test(raw.lan || '') ? raw.lan : '';
+    const job = {kind, bvid: raw.bvid, cid: String(raw.cid), force: raw.force === true, meta: cleanMeta(raw.meta), thinking: s.aiThinking, asr: raw.asr === true, lan};
     const lines = core.subtitleLines(Array.isArray(raw.lines) ? raw.lines.slice(0, 20000) : []);
     const comments = text(raw.comments, 60000).trim();
     const basis = kind === 'comments' ? 'comments' : lines.length ? 'subtitle' : 'meta';
@@ -225,14 +234,16 @@
     if (kind === 'outline' && basis === 'meta') throw new AiError('no-subtitle', '这个视频没有字幕，没法分段。');
     if (kind === 'comments' && !comments) throw new AiError('no-comments', '没读到评论。');
     // Results differ per subtitle language and per detail level, so both are part of the cache key.
-    const lan = /^[\w-]{1,20}$/.test(raw.lan || '') ? raw.lan : '';
+    const wantWeb = s.aiWeb && raw.web !== false && ['brief', 'summary', 'verdict', 'ask'].includes(kind);
+    const web = wantWeb && !!core.webSearchTool(cfg);
+    const webStatus = wantWeb && !web ? 'unsupported' : '';
     const detail = ['brief', 'mindmap', 'summary'].includes(kind) && s.aiDetail !== 'normal' ? `:${s.aiDetail}` : '';
     const key = core.cacheKey({bvid: job.bvid, cid: job.cid, kind, model: cfg.model, basis: `${lan && basis !== 'comments' ? `${basis}:${lan}` : basis}${detail}`});
-    if (kind !== 'ask' && !job.force) {
+    if (kind !== 'ask' && !job.force && !web) {
       const hit = await cacheGet(key);
       if (hit) {
         emit({type: 'start', model: hit.model || cfg.model, basis, cached: true});
-        emit({type: 'done', text: hit.text, usage: hit.usage || null, cached: true, at: hit.at, model: hit.model || cfg.model, basis, truncated: !!hit.truncated});
+        emit({type: 'done', text: hit.text, usage: hit.usage || null, cached: true, at: hit.at, model: hit.model || cfg.model, basis, truncated: !!hit.truncated, webStatus});
         return;
       }
     }
@@ -246,16 +257,17 @@
     }
     const history = (Array.isArray(raw.history) ? raw.history : []).slice(-8).map(m => ({role: m?.role === 'assistant' ? 'assistant' : 'user', content: text(m?.content, 6000)}));
     let thinking = false;
-    const r = await callModel(cfg, core.buildPrompt(kind, {...ctx, question, history}), {signal, thinking: s.aiThinking,
+    const r = await callModel(cfg, core.buildPrompt(kind, {...ctx, question, history, web}), {signal, thinking: s.aiThinking, web,
       onText: t => emit({type: 'delta', text: t}),
+      onSearch: () => emit({type: 'stage', text: '正在联网核查…'}),
       onThinking: () => { if (!thinking) { thinking = true; emit({type: 'stage', text: '模型正在思考…'}); } }});
     usage.add(r.usage);
     addUsage(usage.t);
     const out = r.text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
     if (!out) throw new AiError('empty', r.reason === 'length' ? '模型把输出额度都用在思考上了，没有给出回答。换一个模型，或再试一次。' : '模型没有返回内容。');
     const done = {text: out, usage: usage.t, model: cfg.model, basis, truncated: r.reason === 'length'};
-    if (kind !== 'ask') cachePut(key, done);
-    emit({type: 'done', ...done, cached: false, at: Date.now()});
+    if (kind !== 'ask' && !web && !done.truncated) cachePut(key, done);
+    emit({type: 'done', ...done, sources: r.sources, webStatus: web ? (r.sources.length ? 'cited' : 'no-sources') : webStatus, cached: false, at: Date.now()});
   }
 
   /** 找广告: [{start, end, category, reason, confidence}] in seconds, from the subtitles of one video. */
@@ -332,23 +344,26 @@
     addUsage({...r.usage, requests: 1});
     return r.text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
   }
-  async function feedPlan(msg) {
+  async function feedPlan(msg, signal = AbortSignal.timeout(60000)) {
     const query = text(msg.query, 200).trim();
     if (!query) throw new AiError('bad-request', '先说说想看什么。');
-    const {cfg} = await ready();
+    const {cfg, s} = await ready();
+    if (!s.aiFeed) throw new AiError('disabled', '首页 AI 换推荐已关闭。');
     const used = (Array.isArray(msg.used) ? msg.used : []).slice(-40).map(w => text(w, 30)).filter(Boolean);
-    const plan = core.parseFeedPlan(await quick(cfg, core.feedPlanPrompt(query, {used, date: today()}), AbortSignal.timeout(60000)));
+    const plan = core.parseFeedPlan(await quick(cfg, core.feedPlanPrompt(query, {used, date: today()}), signal));
     if (!plan) throw new AiError('parse', '模型没有按要求给出搜索计划，换个说法或换个模型再试。');
     return {ok: true, plan, model: cfg.model};
   }
-  async function feedRank(msg) {
+  async function feedRank(msg, signal = AbortSignal.timeout(90000)) {
     const query = text(msg.query, 200).trim();
     const cards = (Array.isArray(msg.cards) ? msg.cards : []).slice(0, 60).map(c => ({title: text(c?.title, 120), author: text(c?.author, 40), duration: text(c?.duration, 12),
       views: text(c?.views, 12), date: text(c?.date, 16), tags: text(c?.tags, 80)}));
     if (!query || !cards.length) throw new AiError('bad-request', '没有候选视频。');
-    const {cfg} = await ready();
+    const {cfg, s} = await ready();
+    if (!s.aiFeed) throw new AiError('disabled', '首页 AI 换推荐已关闭。');
     const plan = msg.plan && typeof msg.plan === 'object' ? {intent: text(msg.plan.intent, 80)} : null;
-    const picks = core.parseFeedRank(await quick(cfg, core.feedRankPrompt(query, plan, cards), AbortSignal.timeout(90000)), cards.length);
+    const picks = core.parseFeedRank(await quick(cfg, core.feedRankPrompt(query, plan, cards), signal), cards.length);
+    if (!picks) throw new AiError('parse', '模型没有返回有效的排序。');
     return {ok: true, picks: [...picks]};
   }
 
@@ -366,20 +381,37 @@
     const problem = core.asrConfigError(asr, main), p = core.ASR_BY_ID[asr.provider];
     const {aiAsrConfig} = await chrome.storage.local.get('aiAsrConfig');
     return {ok: true, set: !!aiAsrConfig, configured: !problem, problem, granted: problem ? false : await granted(asr), provider: asr.provider, providerName: p?.name || '自定义',
-      model: asr.model, host: core.hostOf(asr.baseUrl), format: asr.format, chunk: p?.chunk || 600, auto: s.aiAsrAuto};
+      model: asr.model || p?.name || '语音识别', host: core.hostOf(asr.baseUrl), format: asr.format, chunk: p?.chunk || 600, auto: s.aiAsrAuto};
   }
   const asrHttpError = (res, body, key) => {
     const msg = core.redact(core.errorMessage(res.status, body), key);
     const format = (res.status === 400 || res.status === 415 || res.status === 422) && /format|decode|codec|invalid.*(file|audio)|unsupported|格式|mime/i.test(body);
     return new AiError(format ? 'format' : 'http', msg, {status: res.status});
   };
-  async function asrChunk(msg, override) {
+  async function asrChunk(msg, override, signal = AbortSignal.timeout(240000)) {
     const {asr, key} = await asrReady(override);
     if (typeof msg.b64 !== 'string' || !msg.b64 || msg.b64.length > 40 * 1024 * 1024) throw new AiError('bad-request', '音频片段不对。');
     const mime = msg.mime === 'audio/wav' ? 'audio/wav' : 'audio/mp4';
     const offset = Math.max(0, Number(msg.offset) || 0), duration = Math.max(0, Number(msg.duration) || 0);
-    const release = hold(), signal = AbortSignal.timeout(240000);
+    signal.throwIfAborted();
+    const release = hold();
     try {
+      if (asr.format === 'deepseek') {
+        const bytes = core.fromBase64(msg.b64);
+        if (mime !== 'audio/wav' || duration > 120 || bytes.length > 8 * 1024 * 1024) {
+          throw new AiError('format', 'DeepSeek 听写需要不超过 120 秒、8 MiB 的 WAV 分段。');
+        }
+        const body = new FormData();
+        body.append('file', new Blob([bytes], {type: mime}), 'audio.wav');
+        const res = await send({url: `${asr.baseUrl}/v1/tools/asr`, method: 'POST', headers: {authorization: `Bearer ${key}`}, body}, signal, asr);
+        const raw = await res.text();
+        if (!res.ok) throw asrHttpError(res, raw, key);
+        const json = core.parseJsonLoose(raw);
+        if (typeof json?.text !== 'string') throw new AiError('api', 'DeepSeek 没有返回有效的听写结果。');
+        const seconds = Number(json.duration_ms) / 1000;
+        const length = seconds > 0 ? Math.min(seconds, duration || seconds) : duration;
+        return {ok: true, lines: core.packLines(core.parseAsr(json, {offset, duration: length}))};
+      }
       if (asr.format === 'gemini') {
         const model = encodeURIComponent(asr.model.replace(/^models\//, ''));
         const body = {contents: [{role: 'user', parts: [{inlineData: {mimeType: mime, data: msg.b64}}, {text: core.ASR_PROMPT}]}]};
@@ -437,7 +469,7 @@
     const cfg = config ? core.normalizeAsrConfig(config) : await loadAsr();
     const wav = core.wavBytes(new Float32Array(16000), 16000);
     await asrChunk({b64: core.toBase64(wav), mime: 'audio/wav', offset: 0, duration: 1}, cfg);
-    return {ok: true, ms: Date.now() - t0, model: cfg.model};
+    return {ok: true, ms: Date.now() - t0, model: cfg.model || core.ASR_BY_ID[cfg.provider]?.name || '语音识别'};
   }
 
   /** The panel's model picker: only the model name of the saved configuration changes. */
@@ -502,7 +534,16 @@
 
   /* ---------- streaming port ----------
      page -> worker: {type:'run', id, kind, bvid, cid, meta, lines, question?, history?, force?} | {type:'cancel', id}
+                  | {type:'request', id, request:{type:'ai-feed-plan'|'ai-feed-rank'|'ai-asr-chunk', …}}
      worker -> page: {type:'start'|'stage'|'delta'|'done'|'error', id, …} */
+  async function oneShot(msg, signal) {
+    switch (msg?.type) {
+      case 'ai-feed-plan': return feedPlan(msg, signal);
+      case 'ai-feed-rank': return feedRank(msg, signal);
+      case 'ai-asr-chunk': return asrChunk(msg, undefined, signal);
+      default: throw new AiError('bad-request', '不认识的任务。');
+    }
+  }
   // Optional chaining: a host without ports (unit-test harnesses) still gets the message API above.
   chrome.runtime.onConnect?.addListener(port => {
     if (port.name !== 'ai-stream' || !own(port.sender)) return;
@@ -513,12 +554,15 @@
       const id = typeof msg?.id === 'string' ? msg.id.slice(0, 64) : '';
       if (!id) return;
       if (msg.type === 'cancel') { jobs.get(id)?.abort(); jobs.delete(id); return; }
-      if (msg.type !== 'run' || jobs.has(id)) return;
+      if (!['run', 'request'].includes(msg.type) || jobs.has(id)) return;
       const ctl = new AbortController();
       jobs.set(id, ctl);
-      runJob(msg, m => post({...m, id}), ctl.signal)
-        .catch(e => { if (e?.code !== 'aborted') post({type: 'error', id, code: e?.code || 'error', message: String(e?.message || e), origin: e?.origin}); })
-        .finally(() => jobs.delete(id));
+      const emit = m => { if (!ctl.signal.aborted) post({...m, id}); };
+      const job = msg.type === 'request'
+        ? oneShot(msg.request, ctl.signal).then(result => emit({type: 'done', result}))
+        : runJob(msg, emit, ctl.signal);
+      job.catch(e => emit({type: 'error', code: e?.code || 'error', message: String(e?.message || e), origin: e?.origin}))
+        .finally(() => { if (jobs.get(id) === ctl) jobs.delete(id); });
     });
     port.onDisconnect.addListener(() => {
       open = false;

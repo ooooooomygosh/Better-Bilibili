@@ -126,7 +126,7 @@ test('status reflects a fresh install: off, not configured, nothing granted', as
   const w = boot({granted: false, respond: () => { throw new Error('no request expected'); }});
   const st = await w.send({type: 'ai-status'});
   assert.equal(st.enabled, false); assert.equal(st.configured, false); assert.equal(st.granted, false);
-  assert.deepEqual(st.settings, {aiEnabled: false, aiButton: true, aiAutoRun: false, aiDefaultTab: 'brief', aiBudget: 24000, aiOneClick: true, aiThinking: 'off', aiDetail: 'normal', aiAsrAuto: true, aiFeed: true});
+  assert.deepEqual(st.settings, {aiEnabled: false, aiButton: true, aiAutoRun: false, aiDefaultTab: 'brief', aiBudget: 24000, aiOneClick: true, aiThinking: 'off', aiDetail: 'normal', aiAsrAuto: true, aiFeed: true, aiWeb: false});
   assert.equal(w.calls.length, 0);
 });
 
@@ -424,10 +424,84 @@ test('theme feed: a plan and the picks come back from one quick request each, wi
   assert.deepEqual(w.calls[0].body.thinking, {type: 'disabled'});
   assert.ok(w.calls[0].body.messages.at(-1).content.includes('想看下饭视频'));
   const rank = await w.send({type: 'ai-feed-rank', query: '想看下饭视频', plan: plan.plan, cards: [{title: 'a'}, {title: 'b'}]}, page);
-  assert.deepEqual(rank.picks.map(([i]) => i), [1, 0]);
+  assert.deepEqual(rank.picks.map(([i]) => i), [1]);
   assert.equal(rank.picks[0][1].why, '轻松吐槽');
   assert.equal((await w.send({type: 'ai-feed-plan', query: '  '}, page)).ok, false);
   assert.equal((await w.send({type: 'ai-feed-rank', query: 'x', cards: []}, page)).ok, false);
+});
+
+test('malformed model ranking differs from a valid empty set', async () => {
+  const w = boot({...on(), respond: (_url, _init, n) => chat(n === 1 ? '让我们看看这些视频' : '{"picks":[]}')});
+  const request = {type: 'ai-feed-rank', query: '历史', cards: [{title: '候选'}]};
+  assert.equal((await w.send(request)).code, 'parse');
+  assert.deepEqual(await w.send(request), {ok: true, picks: []});
+});
+
+test('a replaced homepage topic can abort the actual worker request', async () => {
+  const w = boot({...on(), respond: (_url, {signal}) => new Promise((_, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), {once: true});
+  })});
+  const p = w.connect();
+  p.post({type: 'request', id: 'topic', request: {type: 'ai-feed-plan', query: '悬疑'}});
+  for (let i = 0; !w.calls.length && i < 20; i++) await tick(5);
+  assert.equal(w.calls.length, 1);
+  p.disconnect();
+  assert.equal(w.calls[0].signal.aborted, true);
+  await tick(10);
+  assert.deepEqual(p.out, []);
+});
+
+test('DeepSeek listens through the native ASR endpoint and migrates old official URLs', async () => {
+  const w = boot({...on(), local: {aiConfig: CONFIG,
+    aiAsrConfig: {provider: 'custom', baseUrl: 'https://api.deepseek.com/v1/audio/transcriptions', model: 'deepseek-flash'}},
+  respond: () => json({text: '第一句。第二句。', duration_ms: 2000})});
+  const status = await w.send({type: 'ai-asr-status'});
+  assert.equal(status.format, 'deepseek');
+  assert.equal(status.chunk, 110);
+  assert.equal(status.configured, true);
+  const ai = require('../src/ai-core.js');
+  const audio = ai.toBase64(ai.wavBytes(new Float32Array(32000), 16000));
+  const chunk = {type: 'ai-asr-chunk', b64: audio, mime: 'audio/wav', offset: 110, duration: 2};
+  const r = await w.send(chunk);
+  assert.deepEqual(r.lines, [[110, 111, '第一句。'], [111, 112, '第二句。']]);
+  assert.equal(w.calls[0].url, 'https://api.deepseek.com/v1/tools/asr');
+  assert.equal(w.calls[0].headers.authorization, `Bearer ${KEY}`);
+  assert.deepEqual([...w.calls[0].body.keys()], ['file']);
+  assert.equal(w.calls[0].body.get('file').type, 'audio/wav');
+  assert.equal((await w.send({...chunk, mime: 'audio/mp4'})).code, 'format');
+  assert.equal((await w.send({...chunk, duration: 121})).code, 'format');
+  assert.equal(w.calls.length, 1);
+});
+
+test('web is opt-in, attaches official citations, and avoids stale cached summaries', async () => {
+  const sources = [
+    {type: 'url_citation', url_citation: {url: 'https://news.example/article', title: '来源'}},
+    {type: 'url_citation', url_citation: {url: 'javascript:alert(1)', title: '不安全链接'}},
+  ];
+  const reply = body => 'data: ' + JSON.stringify(body) + '\n\n';
+  const w = boot({...on(), respond: (_url, init) => {
+    if (!JSON.parse(init.body).tools) return chat('基于字幕的速览');
+    return sse([
+      reply({choices: [{server_tool_event: {type: 'call_started'}, delta: {}}]}),
+      reply({choices: [{delta: {content: '联网核查'}}]}),
+      reply({choices: [{delta: {annotations: sources}, finish_reason: 'stop'}]}),
+    ]);
+  }});
+  const p = w.connect();
+  p.post({...RUN, kind: 'brief'});
+  assert.equal((await p.finished('j1')).text, '基于字幕的速览');
+  assert.equal(w.calls[0].body.tools, undefined);
+  w.store.sync.aiWeb = true;
+  p.post({...RUN, id: 'web', kind: 'brief'});
+  const done = await p.finished('web');
+  assert.equal(done.cached, false);
+  assert.equal(done.webStatus, 'cited');
+  assert.deepEqual(done.sources, [{url: 'https://news.example/article', title: '来源'}]);
+  assert.deepEqual(w.calls[1].body.tools, [{type: 'deepseek_web_search'}]);
+  assert.ok(p.out.some(m => m.id === 'web' && m.type === 'stage' && m.text.includes('联网')));
+  p.post({...RUN, id: 'offline', kind: 'brief', web: false});
+  assert.equal((await p.finished('offline')).text, '基于字幕的速览');
+  assert.equal(w.calls.length, 2);
 });
 
 test('speech recognition: status, a slice sent as multipart with its own key, timed lines back, local cache', async () => {
