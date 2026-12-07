@@ -285,6 +285,7 @@ def test_responsive(browser):
     topic(page, '美食探店')
     wait_for_topic(page, '美食探店')
     assert bar.bounding_box()['height'] < 150
+    assert bar.locator('.surface').evaluate("e => getComputedStyle(e).backgroundImage.startsWith('linear-gradient(') && getComputedStyle(e).getPropertyValue('--btr-brand').trim() === '#fb7299'")
     save_preview(page, 'AI-Feed-Active.png')
     expect(bar.locator('.root')).to_have_class('root dark')
     page.evaluate("document.documentElement.classList.remove('dark')")

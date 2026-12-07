@@ -103,7 +103,7 @@ with sync_playwright() as p:
     assert '社区' in toast()['sub'], toast()
     # Styling comes from BiliThrottle tokens
     st = page.evaluate(f"(()=>{{const t={SR}.querySelector('.toast'),b={SR}.querySelector('.toast [data-act=undo]'),r={SR}.querySelector('.root');return {{tok:getComputedStyle(r).getPropertyValue('--btr-brand').trim(),font:getComputedStyle(t).fontFamily,radius:getComputedStyle(t).borderRadius}}}})()")
-    assert st['tok'] in ('#39745f', '#a2d2be') and 'PingFang SC' in st['font'] and st['radius'] == '12px', st
+    assert st['tok'] == '#fb7299' and 'PingFang SC' in st['font'] and st['radius'] == '12px', st
     ok(f'playing into the segment skips it on time without a polling timer (landed at {landed:.2f}s); toast "{title}" names the source and uses BiliThrottle tokens')
     page.evaluate(f"{SR}.querySelector('.toast [data-act=undo]').click()")
     page.wait_for_timeout(1500)
