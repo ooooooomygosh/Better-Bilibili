@@ -78,7 +78,7 @@ const FIELDS=[
  // AI 助手 (the model and its key are set on ui/ai.html)
  {key:'aiEnabled',at:'ai.main',type:'switch',label:'开启 AI 助手',hint:'关着时视频页没有 AI 入口，也不发任何请求。',def:false},
  {key:'aiButton',at:'ai.main',type:'switch',label:'在视频页显示 AI 助手按钮',hint:'关掉后仍可从快捷面板打开。',def:true,enabled:s=>s.aiEnabled},
- {key:'aiDefaultTab',at:'ai.main',type:'select',label:'打开面板先看哪一项',options:[['brief','速览'],['outline','大纲'],['mindmap','思维导图'],['comments','评论区']],def:'brief',enabled:s=>s.aiEnabled},
+ {key:'aiDefaultTab',at:'ai.main',type:'select',label:'打开面板先看哪一项',options:[['brief','速览'],['outline','大纲'],['mindmap','思维导图'],['quiz','自测'],['comments','评论区']],def:'brief',enabled:s=>s.aiEnabled},
  {key:'aiOneClick',at:'ai.main',type:'switch',label:'点开就生成',hint:'点 AI 助手或切到没生成过的标签，直接开始。',def:true,enabled:s=>s.aiEnabled},
  {key:'aiAutoRun',at:'ai.main',type:'switch',label:'打开视频时自动分析',hint:'自动跑上面选的那一项，结论显示在按钮上，会多花 token。',def:false,enabled:s=>s.aiEnabled},
  {key:'aiFeed',at:'ai.main',type:'switch',label:'首页 AI 找视频',hint:'用一句话找视频，按发布时间和时长等条件筛选。',def:true,enabled:s=>s.aiEnabled},

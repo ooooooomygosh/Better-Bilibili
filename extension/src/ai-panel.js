@@ -23,16 +23,27 @@
     brief: {go: '生成速览', idle: d => `值不值得花这 ${d}、讲了什么、哪几段值得看，一次给全。`, idleMeta: '这个视频没有字幕，只能根据标题和简介粗略判断。'},
     outline: {go: '生成大纲', idle: () => '按内容分成几个章节，点时间直接跳过去。', idleMeta: '这个视频没有字幕，没法分段。'},
     mindmap: {go: '生成导图', idle: () => '把内容整理成一张思维导图，可以折叠、放大、导出成图片。', idleMeta: '这个视频没有字幕，导图只能根据标题和简介画个大概。'},
+    quiz: {go: '出几道题', idle: () => '看完考考自己：按视频内容出题，翻开答案能跳回讲到的地方。', idleMeta: '这个视频没有字幕，只能根据标题和简介出几道粗略的题。'},
     comments: {go: '总结评论区', idle: () => '读热门评论：大家怎么看、在争什么、有没有人纠错。', idleMeta: ''}
   };
-  const SUGGEST = ['这个视频最有用的三点是什么？', '哪些观点有数据或例子支持？请给出时间。', '评论区有哪些补充或纠错？'];
+  // One click sends: the label is what the user sees, q is what the model gets.
+  const SUGGEST = [
+    {label: '最有用的三点', q: '这个视频最有用的三点是什么？每点给出时间。'},
+    {label: '大白话讲一遍', q: '用初中生也能听懂的大白话，把这个视频的核心内容讲一遍，200 字以内。'},
+    {label: '提到的资源', q: '列出视频里提到的书、工具、网站、产品和人名，每项一行，附时间和一句用途说明。没有就直说。'},
+    {label: '哪里可能说错', q: '视频里有没有不准确、过时或有争议的说法？逐条写出时间、原话大意和问题所在；没有就直说。'},
+    {label: '照着做的步骤', q: '如果我想照着视频去做，给我一份按顺序的行动清单，每一步附上视频里的时间。'},
+    {label: '英文要点', q: 'Summarize this video in English: five bullet points, each with its timestamp.'}
+  ];
+  const SUGGEST_META = [{label: '这个视频大概讲什么', q: '根据标题和简介，这个视频大概讲什么？适合什么人看？'}];
+  const COMMENT_SUGGEST = {label: '评论区怎么看', q: '评论区有哪些主流看法、补充或纠错？'};
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   let s = core.settings({}), status = null, asrSt = null, route = '', vid = null, gen = 0;
   let data = null, dataError = null, dataLoading = null;
   let open = false, readerRequested = false, tab = 'brief', query = '', paramsOpen = false, menuOpen = false;
   let results = freshResults(), chat = [], chatJob = null, chatUsage = null;
-  let askClip = null, clipMessage = '', briefDetails = false;
+  let askClip = null, clipMessage = '', briefDetails = false, quizMarks = new Map();
   let host = null, rootEl = null, els = null, dark = false;
   let entryHost = null, entryRoot = null, badge = null, verdict = null, panelSize = null;
   let port = null, autoTimer = 0, paintQueued = false, lastLine = -1, lastChapter = -1;
@@ -338,10 +349,13 @@ ${ui.scoped('.root')}
 .reader .panel{height:100%}
 header{display:flex;align-items:center;gap:3px;padding:8px 4px 4px;flex:none;min-width:0}
 header b{font-size:15px;font-weight:650;white-space:nowrap;margin-right:7px}
-.panel>header b{font-size:13px;padding-left:4px;margin-right:0}
+.panel>header b{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;padding-left:4px;margin-right:2px}
+header b svg{width:16px;height:16px;color:var(--btr-brand)}
+.reader header b svg{width:18px;height:18px}
 .reader .panel>header{padding:10px 12px 7px 20px}
 .reader .panel>header b{font-size:15px;padding-left:0;margin-right:5px}
-.model{flex:1;min-width:0;padding:0 4px;font-size:12px;color:var(--btr-text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.model{flex:0 1 auto;min-width:0;margin-right:auto;padding:1px 8px;border-radius:999px;background:var(--btr-soft);font-size:11.5px;line-height:1.6;color:var(--btr-text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.model:empty{display:none}
 :host([data-docked]) .panel .configure{display:none}
 button{font:inherit;color:inherit;cursor:pointer}
 button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:1px}
@@ -357,23 +371,28 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-vis
 .seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:2px;border-radius:9px;background:var(--btr-soft)}
 .seg button{border:0;padding:3px 9px;border-radius:7px;background:transparent;color:var(--btr-text2);font-size:12px;white-space:nowrap}
 .seg button[aria-pressed=true]{background:var(--btr-bg);color:var(--btr-brand-text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
-.tabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(40px,1fr);padding:0 2px;border-bottom:1px solid var(--btr-line);flex:none;overflow-x:auto;scrollbar-width:thin}
-.reader .tabs{grid-auto-columns:minmax(65px,auto);justify-content:start;padding:0 16px}
-.tabs button{position:relative;min-height:39px;padding:6px 4px 8px;border:0;background:none;color:var(--btr-text2);white-space:nowrap;transition:color var(--btr-fast) ease}
-.tabs button:focus-visible{outline-offset:-3px}
+.tabs{--seg-on:var(--btr-bg);display:grid;grid-auto-flow:column;grid-auto-columns:minmax(36px,1fr);gap:2px;margin:2px 4px 0;padding:3px;border-radius:11px;background:var(--btr-soft);flex:none;overflow-x:auto;scrollbar-width:none}
+.dark .tabs{--seg-on:var(--btr-soft2)}
+.reader .tabs{grid-auto-columns:minmax(58px,auto);justify-content:start;margin:2px 18px 0}
+.tabs button{position:relative;min-height:30px;padding:3px 6px;border:0;border-radius:8px;background:none;color:var(--btr-text2);font-size:13px;white-space:nowrap;transition:color var(--btr-fast) ease,background-color var(--btr-fast) ease,box-shadow var(--btr-fast) ease}
+.tabs button:focus-visible{outline-offset:-2px}
 .tabs button:hover{color:var(--btr-text1)}
-.tabs button[aria-selected=true]{color:var(--btr-brand-text);font-weight:600}
-.tabs button[aria-selected=true]::after{content:"";position:absolute;left:25%;right:25%;bottom:0;height:2px;border-radius:2px;background:var(--btr-brand)}
-.tabs button[data-busy]::before{content:"";position:absolute;top:6px;right:calc(50% - 18px);width:5px;height:5px;border-radius:50%;background:var(--btr-brand);animation:pulse 1.1s ease-in-out infinite}
-.notice{flex:none;margin:10px 3px 0;padding:7px 9px;border-radius:6px;background:var(--btr-soft);color:var(--btr-text2);font-size:12px;line-height:1.55}
+.tabs button[aria-selected=true]{background:var(--seg-on);color:var(--btr-brand-text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08),0 0 0 .5px rgba(0,0,0,.04)}
+.tabs button[data-busy]::before{content:"";position:absolute;top:4px;right:4px;width:5px;height:5px;border-radius:50%;background:var(--btr-brand);animation:pulse 1.1s ease-in-out infinite}
+.notice{flex:none;display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;margin:10px 4px 0;padding:7px 10px;border-radius:9px;background:var(--btr-warn-bg);color:var(--btr-warn-fg);font-size:12px;line-height:1.55}
+.notice.quiet{margin-top:8px;padding:0 2px;background:none;color:var(--btr-text3)}
+.notice.quiet::before{content:"";flex:none;align-self:center;width:6px;height:6px;border-radius:50%;background:var(--btr-ok)}
 .notice button{border:0;padding:0;background:none;color:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px}
+.notice.quiet button{color:var(--btr-brand-text);font-weight:500;text-decoration:none}
+.notice.quiet button:hover{text-decoration:underline}
 .body{flex:1;min-height:0;overflow:auto;padding:10px 4px 12px;scrollbar-width:thin;overflow-wrap:anywhere}
 .reader .body{min-height:64px;padding:18px 21px 20px;overscroll-behavior:contain}
 .reader .notice{margin-inline:18px}
-.foot{flex:none;position:relative;display:flex;align-items:center;gap:4px;padding:6px 3px;border-top:1px solid var(--btr-line);font-size:12px;color:var(--btr-text2);min-height:40px}
+.foot{flex:none;position:relative;display:flex;align-items:center;gap:2px;padding:6px 3px;border-top:1px solid var(--btr-line);font-size:12px;color:var(--btr-text2);min-height:40px}
+.foot .meta{color:var(--btr-text3);font-size:11.5px;padding-left:2px}
 .reader .foot{padding-inline:18px 30px}
 .foot .meta{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.btn{flex:none;padding:4px 8px;min-height:30px;border-radius:7px;border:1px solid transparent;background:transparent;font-size:12px;color:var(--btr-text2);white-space:nowrap;transition:color var(--btr-fast) ease,background-color var(--btr-fast) ease}
+.btn{flex:none;padding:4px 9px;min-height:30px;border-radius:8px;border:1px solid transparent;background:transparent;font-size:12px;color:var(--btr-text2);white-space:nowrap;transition:color var(--btr-fast) ease,background-color var(--btr-fast) ease}
 .btn:hover,.btn[aria-expanded=true]{background:var(--btr-soft);color:var(--btr-brand-text)}
 .btn.primary{background:var(--btr-brand-fill);border-color:var(--btr-brand-fill);color:var(--btr-on-brand);font-size:13px;font-weight:600;padding:6px 16px}
 .btn.primary:hover{background:var(--btr-brand-fill-hover);border-color:var(--btr-brand-fill-hover);color:var(--btr-on-brand)}
@@ -385,6 +404,12 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-vis
 .menu hr{border:0;border-top:1px solid var(--btr-line);margin:4px 6px}
 .empty{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:6px 0}
 .empty p{color:var(--btr-text2)}
+.empty.hero{align-items:center;text-align:center;gap:8px;padding:18px 10px 10px}
+.empty.hero p{color:var(--btr-text1);max-width:28em}
+.empty.hero small{max-width:30em}
+.empty.hero .btn.primary{margin:4px 0 2px;padding:8px 22px}
+.badge{display:grid;place-items:center;width:42px;height:42px;border-radius:14px;background:var(--btr-brand-soft);color:var(--btr-brand-text)}
+.badge svg{width:21px;height:21px}
 .empty small{color:var(--btr-text3);font-size:12px;line-height:1.55}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .err{color:var(--btr-danger)}
@@ -402,13 +427,6 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-vis
 .rich .li::before{content:"";flex:none;width:4px;height:4px;border-radius:50%;background:var(--btr-text3);transform:translateY(-3px)}
 .rich .ol .n{flex:none;width:1.3em;color:var(--btr-brand-text);font-weight:600;font-variant-numeric:tabular-nums}
 .rich .li>span,.rich .ol>span:last-child{flex:1;min-width:0}
-.brief-lead{font-size:15px;line-height:1.7;font-weight:600;letter-spacing:.005em}
-.brief-bookmarks{margin:12px 0;padding:9px 10px;border:1px solid var(--btr-line);border-radius:9px;background:var(--btr-bg2)}
-.brief-bookmarks h3{margin:0 0 4px;font-size:12px;font-weight:650;color:var(--btr-text2)}
-.brief-bookmarks .chap{padding-inline:7px}
-.brief-bookmarks .chap b{font-weight:500}
-.brief-details>summary{margin:8px 0 5px;color:var(--btr-brand-text);cursor:pointer;font-size:12px}
-.brief-details>summary:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:2px}
 .chip{display:inline-block;padding:1px 10px;border-radius:999px;font-weight:600;font-size:13px;background:var(--btr-soft);color:var(--btr-text1)}
 .chip.full{background:color-mix(in srgb,var(--btr-ok) 16%,transparent);color:var(--btr-ok)}
 .chip.partial{background:var(--btr-brand-soft);color:var(--btr-brand-text)}
@@ -449,8 +467,10 @@ button.ts:hover{background:var(--btr-brand-fill);color:var(--btr-on-brand)}
 .chat{display:flex;flex-direction:column;gap:10px}
 .msg.user{align-self:flex-end;max-width:86%;padding:6px 11px;border-radius:12px 12px 3px 12px;background:var(--btr-brand-soft);white-space:pre-wrap;word-break:break-word}
 .msg.bot{align-self:stretch}
-.sugs{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-top:10px}
-.sugs .btn{font-size:12px;text-align:left;white-space:normal;border-color:var(--btr-line)}
+.sugs{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:6px}
+.sugs .btn{min-height:30px;padding:4px 12px;border:1px solid var(--btr-line);border-radius:999px;background:var(--btr-bg);color:var(--btr-text1);font-size:12.5px}
+.sugs .btn:hover{border-color:var(--btr-brand-ring);background:var(--btr-brand-soft);color:var(--btr-brand-text)}
+.reader .sugs{max-width:520px}
 .ask-tools{justify-content:space-between;gap:2px;padding-inline:4px}
 .ask-tools .btn,.tools .btn{color:var(--btr-brand-text);padding-inline:6px}
 .clip-action{display:inline-flex;align-items:center;gap:5px;font-weight:600}
@@ -475,6 +495,66 @@ button.ts:hover{background:var(--btr-brand-fill);color:var(--btr-on-brand)}
 .line[aria-current=true]{background:var(--btr-brand-soft)}
 .line .t{flex:none;width:3.6em;color:var(--btr-text3);font-size:12px;font-variant-numeric:tabular-nums;text-align:right}
 .line span:last-child{flex:1;min-width:0;word-break:break-word}
+.verdict{position:relative;margin:2px 0 12px;padding:12px 13px 11px;border-radius:14px;border:1px solid var(--btr-line);background:linear-gradient(160deg,var(--tint,var(--btr-soft)) 0%,transparent 75%),var(--btr-bg)}
+.verdict.full{--tint:color-mix(in srgb,var(--btr-ok) 14%,transparent);--mark:var(--btr-ok)}
+.verdict.partial{--tint:var(--btr-brand-soft);--mark:var(--btr-brand-text)}
+.verdict.skip{--tint:var(--btr-soft);--mark:var(--btr-text2)}
+.verdict .top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:2px 11px 2px 9px;border-radius:999px;background:var(--btr-bg);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mark,var(--btr-text2)) 35%,transparent);color:var(--mark,var(--btr-text1));font-weight:650;font-size:13px;white-space:nowrap}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.meter{display:inline-flex;align-items:center;gap:6px;color:var(--btr-text3);font-size:11.5px;white-space:nowrap}
+.meter i{display:inline-flex;gap:2px}.meter i b{width:4px;height:11px;border-radius:2px;background:var(--btr-soft2)}
+.meter i b.on{background:var(--mark,var(--btr-brand))}
+.verdict .lead{font-size:15.5px;line-height:1.6;font-weight:650;letter-spacing:.005em}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:5px 10px;margin-top:9px;padding-top:9px;border-top:1px dashed var(--btr-line);font-size:12.5px;line-height:1.55}
+.facts dt{color:var(--btr-text3)}
+.facts dd{margin:0;min-width:0;color:var(--btr-text2)}
+.tag{display:inline-block;margin-right:6px;padding:0 7px;border-radius:6px;font-size:11.5px;font-weight:600;background:var(--btr-soft);color:var(--btr-text1)}
+.tag.ok{background:color-mix(in srgb,var(--btr-ok) 15%,transparent);color:var(--btr-ok)}
+.tag.warn{background:var(--btr-brand-soft);color:var(--btr-brand-text)}
+.tag.bad{background:color-mix(in srgb,var(--btr-danger) 14%,transparent);color:var(--btr-danger)}
+.section-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 6px;font-size:12px;font-weight:650;color:var(--btr-text2);letter-spacing:.02em}
+.section-title small{font-weight:400;color:var(--btr-text3)}
+.timeline{position:relative;margin:2px 0 4px}
+.track{position:relative;height:34px;border-radius:9px;background:var(--btr-bg2);overflow:hidden;cursor:pointer;box-shadow:inset 0 0 0 1px var(--btr-line)}
+.heat{position:absolute;inset:6px 0 0;display:flex;align-items:flex-end;gap:1px;padding:0 2px;pointer-events:none}
+.heat i{flex:1;min-height:1px;border-radius:2px 2px 0 0;background:color-mix(in srgb,var(--btr-brand) 32%,transparent)}
+.span{position:absolute;top:0;bottom:0;border-radius:6px;background:color-mix(in srgb,var(--btr-brand) 20%,transparent);box-shadow:inset 0 0 0 1.5px var(--btr-brand);pointer-events:none}
+.tick{position:absolute;top:0;bottom:0;width:1px;background:var(--btr-line2);pointer-events:none}
+.head-line{position:absolute;top:-2px;bottom:-2px;width:2px;border-radius:1px;background:var(--btr-text1);pointer-events:none;transition:left .25s linear}
+.scale{display:flex;justify-content:space-between;margin-top:3px;font-size:11px;color:var(--btr-text3);font-variant-numeric:tabular-nums}
+.legend{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:4px;font-size:11.5px;color:var(--btr-text3)}
+.legend .key{display:inline-flex;align-items:center;gap:4px}
+.legend .key::before{content:"";width:10px;height:8px;border-radius:2px;background:color-mix(in srgb,var(--btr-brand) 32%,transparent)}
+.legend .key.spot::before{background:color-mix(in srgb,var(--btr-brand) 20%,transparent);box-shadow:inset 0 0 0 1.5px var(--btr-brand)}
+.picks{display:grid;gap:6px}
+.pick{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:1px solid var(--btr-line);border-radius:11px;background:var(--btr-bg);text-align:left;transition:border-color var(--btr-fast) ease,background-color var(--btr-fast) ease}
+.pick:hover{border-color:var(--btr-brand-ring);background:var(--btr-brand-soft)}
+.pick .ts{flex:none}
+.pick span:last-child{flex:1;min-width:0;line-height:1.45}
+.points{display:grid;gap:7px}
+.point{display:grid;grid-template-columns:3.6em 1fr;gap:8px;align-items:baseline;line-height:1.6}
+.point.plain{grid-template-columns:8px 1fr}
+.point.plain::before{content:"";width:5px;height:5px;margin-top:.62em;border-radius:50%;background:var(--btr-brand);align-self:start}
+.point .ts{justify-self:start}
+.quiz-head{display:flex;align-items:center;gap:10px;margin:0 0 10px}
+.progress{flex:1;height:6px;border-radius:3px;background:var(--btr-soft);overflow:hidden}
+.progress i{display:block;height:100%;border-radius:3px;background:var(--btr-ok);transition:width var(--btr-mid) var(--btr-ease)}
+.quiz-head small{color:var(--btr-text2);font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cards{display:grid;gap:8px}
+.card{padding:11px 12px;border:1px solid var(--btr-line);border-radius:12px;background:var(--btr-bg)}
+.card[data-mark=know]{border-color:color-mix(in srgb,var(--btr-ok) 45%,var(--btr-line))}
+.card[data-mark=miss]{border-color:var(--btr-brand-ring)}
+.card .q{display:flex;gap:8px;font-weight:600;line-height:1.55}
+.card .q .n{flex:none;display:grid;place-items:center;width:20px;height:20px;margin-top:1px;border-radius:7px;background:var(--btr-brand-soft);color:var(--btr-brand-text);font-size:11.5px;font-variant-numeric:tabular-nums}
+.card .hint{margin:6px 0 0 28px;color:var(--btr-text3);font-size:12px}
+.card .a{margin:8px 0 0 28px;padding:8px 10px;border-radius:9px;background:var(--btr-bg2);line-height:1.6}
+.card .row{margin:8px 0 0 28px;gap:4px}
+.card .row .btn{border:1px solid var(--btr-line);border-radius:999px;padding:2px 11px;min-height:28px}
+.card .row .btn[aria-pressed=true]{border-color:transparent;background:var(--btr-brand-soft);color:var(--btr-brand-text);font-weight:600}
+.card .row .btn.know[aria-pressed=true]{background:color-mix(in srgb,var(--btr-ok) 15%,transparent);color:var(--btr-ok)}
+.recap{margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--btr-bg2);font-size:12.5px;color:var(--btr-text2)}
+.recap b{color:var(--btr-text1)}
 @media(pointer:coarse){.icon,.tabs button,.btn{min-height:44px}.icon{min-width:44px}.tabs{grid-auto-columns:minmax(44px,1fr)}}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}`;
@@ -508,7 +588,13 @@ em[hidden]{display:none}
     sliders: 'M4 21v-7|M4 10V3|M12 21v-9|M12 8V3|M20 21v-5|M20 12V3|M1 14h6|M9 8h6|M17 16h6',
     close: 'M6 6l12 12|M18 6L6 18', resize: 'M6 18L18 6|M11 18l7-7|M16 18l2-2',
     clip: 'M3 9V5h4M17 5h4v4M21 15v4h-4M7 19H3v-4M10 9l5 3-5 3z',
-    expand: 'M14 4h6v6|M10 20H4v-6|M20 4l-7 7|M4 20l7-7', dock: 'M20 4l-7 7|M7 17h6v-6|M4 20l6-6'
+    expand: 'M14 4h6v6|M10 20H4v-6|M20 4l-7 7|M4 20l7-7', dock: 'M20 4l-7 7|M7 17h6v-6|M4 20l6-6',
+    brief: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z|M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z',
+    outline: 'M9 6h11|M9 12h11|M9 18h11|M4 6h.01|M4 12h.01|M4 18h.01',
+    mindmap: 'M12 12m-2.5 0a2.5 2.5 0 105 0a2.5 2.5 0 10-5 0|M5 5m-2 0a2 2 0 104 0a2 2 0 10-4 0|M19 5m-2 0a2 2 0 104 0a2 2 0 10-4 0|M19 19m-2 0a2 2 0 104 0a2 2 0 10-4 0|M6.5 6.5l3.7 3.7|M17.5 6.5l-3.7 3.7|M17.5 17.5l-3.7-3.7',
+    quiz: 'M9.1 9a3 3 0 015.8 1c0 2-3 3-3 3|M12 17h.01|M12 22a10 10 0 100-20 10 10 0 000 20z',
+    comments: 'M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z',
+    ask: 'M21 11.5a8.4 8.4 0 01-9 8.4 8.5 8.5 0 01-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 01-.9-3.8 8.5 8.5 0 018.4-8.5h.5a8.5 8.5 0 018 8z'
   };
   function inline(parent, text, times = true) {
     for (const k of core.tokenize(text, data?.meta.duration || 0)) {
@@ -550,29 +636,183 @@ em[hidden]{display:none}
     }
     return list;
   }
-  function briefSummary(r) {
-    const usesSubtitles = r.basis === 'subtitle';
-    const text = rich(r.text, usesSubtitles), duration = data?.meta.duration || 0;
-    if (!usesSubtitles) return text;
-    const {oneLine, picks} = core.parseVerdict(r.text, duration);
+  /* ---------- 速览: verdict card, timeline, worth-watching parts, points ---------- */
+  const FIELD = /^(?:[-*•]\s*)?(结论|一句话|信息密度|标题|适合|只看这几段|值得看的片段)\s*[:：]/;
+  /** The brief minus the fields the verdict card and the parts list already show. */
+  function briefRest(text) {
+    const out = [];
+    let skipping = false;
+    for (const raw of String(text || '').split(/\r?\n/)) {
+      const line = raw.replace(/\*\*/g, '').trim();
+      const field = line.match(FIELD);
+      if (field) { skipping = /只看|片段/.test(field[1]); continue; }
+      if (skipping && (!line || /^(?:[-*•]|\d+[.、)])?\s*[\[【(（]?\s*\d{1,3}:\d{2}/.test(line))) continue;
+      skipping = false;
+      out.push(raw);
+    }
+    return out.join('\n');
+  }
+  const levelOf = text => (/^\s*高/.test(text) ? 3 : /^\s*中/.test(text) ? 2 : /^\s*低/.test(text) ? 1 : 0);
+  const reasonOf = text => String(text || '').replace(/^\s*(高|中|低|属实|略有夸大|标题党)\s*[，,、:：。]?\s*/, '');
+  function verdictCard(v) {
+    const card = h('section', `verdict ${v.verdict || ''}`); card.setAttribute('aria-label', '值不值得看');
+    const top = h('div', 'top');
+    top.append(h('span', 'pill', v.verdict ? core.VERDICTS[v.verdict] : '速览'));
+    const level = levelOf(v.density);
+    if (level) {
+      const meter = h('span', 'meter'), bars = h('i');
+      for (let i = 1; i <= 3; i++) bars.append(h('b', i <= level ? 'on' : ''));
+      meter.append('信息密度', bars, ['', '低', '中', '高'][level]); meter.title = v.density; top.append(meter);
+    }
+    card.append(top);
+    if (v.oneLine) card.append(inline(h('p', 'lead'), v.oneLine, false));
+    const facts = h('dl', 'facts');
+    if (v.title) {
+      const dd = h('dd'), kind = /标题党/.test(v.title) ? 'bad' : /夸大/.test(v.title) ? 'warn' : /属实|相符/.test(v.title) ? 'ok' : '';
+      const word = (v.title.match(/标题党|略有夸大|属实/) || [])[0];
+      if (word) dd.append(h('span', `tag ${kind}`, word));
+      dd.append(reasonOf(v.title)); facts.append(h('dt', null, '标题'), dd);
+    }
+    if (level && reasonOf(v.density)) facts.append(h('dt', null, '密度'), h('dd', null, reasonOf(v.density)));
+    if (v.audience) facts.append(h('dt', null, '适合'), h('dd', null, v.audience));
+    if (facts.children.length) card.append(facts);
+    return card;
+  }
+  /** A strip as long as the video: danmaku heat, the parts worth watching, chapter ticks and the playhead. Click to seek. */
+  function timeline({spans = [], ticks = [], heat = null}) {
+    const duration = data?.meta.duration || 0;
+    if (!duration || !spans.length && !ticks.length && !heat) return null;
+    const box = h('div', 'timeline'), track = h('div', 'track');
+    track.setAttribute('role', 'presentation'); track.title = '点一下跳到这个位置';
+    const pct = t => `${Math.max(0, Math.min(100, t / duration * 100)).toFixed(2)}%`;
+    if (heat) { const bars = h('div', 'heat'); for (const v of heat.bins) { const b = h('i'); b.style.height = `${Math.round(v * 100)}%`; bars.append(b); } track.append(bars); }
+    for (const t of ticks) { if (t <= 0) continue; const k = h('i', 'tick'); k.style.left = pct(t); track.append(k); }
+    for (const sp of spans) {
+      const e = h('i', 'span'), end = sp.end || Math.min(duration, sp.t + Math.max(20, duration / 40));
+      e.style.left = pct(sp.t); e.style.width = `max(4px, calc(${pct(end)} - ${pct(sp.t)}))`; track.append(e);
+    }
+    const playhead = h('i', 'head-line'); playhead.style.left = pct(videoEl()?.currentTime || 0); track.append(playhead);
+    track.addEventListener('click', e => { const r = track.getBoundingClientRect(); seek((e.clientX - r.left) / r.width * duration); });
+    const scale = h('div', 'scale'); scale.append(h('span', null, '0:00'), h('span', null, core.fmtTime(duration)));
+    box.append(track, scale);
+    const legend = h('div', 'legend');
+    if (spans.length) legend.append(h('span', 'key spot', '值得看'));
+    if (heat) {
+      legend.append(h('span', 'key', '弹幕热度'));
+      if (heat.peaks.length) legend.append(h('span', null, '高能'));
+      for (const p of heat.peaks) { const b = h('button', 'ts', core.fmtTime(p.t)); b.type = 'button'; b.dataset.t = String(p.t); b.title = `弹幕高峰：${p.n} 条`; legend.append(b); }
+    }
+    if (legend.children.length) box.append(legend);
+    return box;
+  }
+  function pickList(picks) {
+    const list = h('section', 'picks'); list.setAttribute('aria-label', '值得看的片段');
+    for (const p of picks) {
+      const b = h('button', 'pick'); b.type = 'button'; b.dataset.t = String(p.t);
+      b.append(h('span', 'ts', p.end ? `${core.fmtTime(p.t)}–${core.fmtTime(p.end)}` : core.fmtTime(p.t)), h('span', null, p.title));
+      list.append(b);
+    }
+    return list;
+  }
+  /** Points as a list with the time in its own column, so the eye can run down either. */
+  function pointList(text, times) {
+    const blocks = core.parseBlocks(text), list = h('div', 'points');
+    let other = false;
+    for (const b of blocks) {
+      if (b.type === 'kv' && !b.text) continue;
+      if (b.type !== 'li' && b.type !== 'ol') { other = true; break; }
+      const tokens = core.tokenize(b.text, data?.meta.duration || 0), first = tokens.find(k => k.text.trim());
+      const row = h('div', 'point');
+      if (times && first?.type === 'time') {
+        const ts = h('button', 'ts', first.text); ts.type = 'button'; ts.dataset.t = String(first.t);
+        row.append(ts, inline(h('span'), b.text.replace(/^\s*[\[【(（]?\s*\d{1,3}:\d{2}(?::\d{2})?\s*[\]】)）]?\s*[:：-]?\s*/, ''), times));
+      } else { row.classList.add('plain'); row.append(inline(h('span'), b.text, times)); }
+      list.append(row);
+    }
+    return other || !list.children.length ? rich(text, times) : list;
+  }
+  function briefView(r) {
+    const times = r.basis === 'subtitle', duration = data?.meta.duration || 0, v = core.parseVerdict(r.text, duration);
+    const box = h('div', 'brief');
+    if (!v.verdict && !v.oneLine) { box.append(rich(r.text, times)); return box; }
+    box.append(verdictCard(v));
     const unique = new Map();
-    for (const {start, end, text: title} of picks) {
+    if (times) for (const {start, end, text: title} of v.picks) {
       if (duration && start >= duration || unique.has(start)) continue;
       unique.set(start, {t: start, end: end && (!duration || end <= duration) ? end : null, title: title || '查看这段'});
     }
-    if (!unique.size) return text;
-    const container = h('div');
-    if (oneLine) container.append(h('p', 'brief-lead', oneLine));
-    const bookmarks = h('section', 'brief-bookmarks');
-    bookmarks.setAttribute('aria-label', '值得看的片段');
-    bookmarks.append(h('h3', null, '值得看的片段'), chapterList([...unique.values()].slice(0, 6), 'quick-chaps'));
-    const details = h('details', 'brief-details'); details.open = briefDetails;
-    const summary = h('summary', null, '完整速览'); summary.dataset.key = 'brief-details';
-    details.append(summary, text);
-    details.addEventListener('toggle', () => { if (details.isConnected) briefDetails = details.open; });
-    container.append(bookmarks, details);
-    return container;
+    const picks = [...unique.values()].slice(0, 6), heat = data?.heat?.bins ? data.heat : null;
+    const strip = times || heat ? timeline({spans: picks, heat}) : null;
+    if (strip) box.append(sectionTitle(picks.length ? '只看这几段' : '时间轴', picks.length ? `共 ${spend(picks.reduce((n, p) => n + ((p.end || p.t + 30) - p.t), 0))}` : ''), strip);
+    if (picks.length) box.append(pickList(picks));
+    const rest = briefRest(r.text).replace(/^\s*要点\s*[:：]\s*$/m, '').trim();
+    if (rest) box.append(sectionTitle('要点'), pointList(rest, times));
+    return box;
   }
+  function sectionTitle(text, note) { const t = h('h3', 'section-title', text); if (note) t.append(h('small', null, note)); return t; }
+
+  /* ---------- 自测 ---------- */
+  function quizView(r, live) {
+    const cards = core.parseQuiz(r.text, data?.meta.duration || 0), times = r.basis === 'subtitle';
+    if (!cards.length) return rich(r.text, times);
+    const box = h('div', 'quiz');
+    const marked = [...quizMarks.values()].filter(m => m.mark).length, known = [...quizMarks.values()].filter(m => m.mark === 'know').length;
+    if (!live) {
+      const head = h('div', 'quiz-head'), bar = h('div', 'progress'), fill = h('i');
+      fill.style.width = `${Math.round(known / cards.length * 100)}%`; bar.append(fill);
+      head.append(bar, h('small', null, `记住 ${known}/${cards.length}`), btn(quizMarks.size ? '重来' : '全部翻开', quizMarks.size ? 'quiz-reset' : 'quiz-all'));
+      box.append(head);
+    }
+    const list = h('div', 'cards');
+    cards.forEach((c, i) => {
+      const st = quizMarks.get(i) || {}, card = h('article', 'card');
+      if (st.mark) card.dataset.mark = st.mark;
+      const q = h('div', 'q'); q.append(h('span', 'n', String(i + 1)), h('span', null, c.q)); card.append(q);
+      if (st.hint && c.hint && !st.shown) card.append(h('p', 'hint', `提示：${c.hint}`));
+      if (st.shown && c.a) {
+        const a = h('div', 'a'); a.append(c.a);
+        if (times && c.t != null) { const ts = h('button', 'ts', core.fmtTime(c.t)); ts.type = 'button'; ts.dataset.t = String(c.t); ts.title = '回看讲到这里的地方'; a.append(' ', ts); }
+        card.append(a);
+      }
+      if (!live && c.a) {
+        const row = h('div', 'row');
+        if (!st.shown) {
+          row.append(btn('看答案', 'quiz-show', 'btn', {i: String(i)}));
+          if (c.hint && !st.hint) row.append(btn('给个提示', 'quiz-hint', 'btn', {i: String(i)}));
+        } else {
+          const know = btn('记住了', 'quiz-mark', 'btn know', {i: String(i), mark: 'know'}), miss = btn('没记住', 'quiz-mark', 'btn', {i: String(i), mark: 'miss'});
+          know.setAttribute('aria-pressed', String(st.mark === 'know')); miss.setAttribute('aria-pressed', String(st.mark === 'miss'));
+          row.append(know, miss);
+        }
+        card.append(row);
+      }
+      list.append(card);
+    });
+    box.append(list);
+    if (!live && marked === cards.length) {
+      const misses = cards.map((c, i) => ({c, i})).filter(({i}) => quizMarks.get(i)?.mark === 'miss');
+      const recap = h('div', 'recap');
+      if (!misses.length) recap.append(h('b', null, '全部记住了。'), ' 可以换个视频了。');
+      else {
+        recap.append(h('b', null, `有 ${misses.length} 道没记住。`), times && misses.some(m => m.c.t != null) ? ' 回看：' : '');
+        if (times) for (const {c} of misses) if (c.t != null) { const ts = h('button', 'ts', core.fmtTime(c.t)); ts.type = 'button'; ts.dataset.t = String(c.t); recap.append(' ', ts); }
+      }
+      box.append(recap);
+    }
+    return box;
+  }
+
+  /* ---------- danmaku heat: one public request per video, nothing sent to a model ---------- */
+  function loadHeat(d) {
+    if (!d || d.heat || !d.meta.duration) return;
+    const src = globalThis.__BTR_SB_SOURCES__;
+    if (!src?.fetchDanmaku) { d.heat = {state: 'none'}; return; }
+    d.heat = {state: 'loading'};
+    src.fetchDanmaku(d.cid).then(list => {
+      d.heat = Array.isArray(list) ? {state: 'done', ...(core.danmakuHeat(list.map(x => x.t), d.meta.duration) || {})} : {state: 'none'};
+    }, () => { d.heat = {state: 'none'}; }).finally(() => { if (d === data && open && ['brief', 'outline'].includes(tab)) repaint(); });
+  }
+
   /** Our own escaped SVG string (core.mindmapSvg) as nodes. */
   function svgNode(markup) {
     const doc = new DOMParser().parseFromString(markup, 'image/svg+xml');
@@ -625,7 +865,8 @@ em[hidden]{display:none}
     const gear = h('button', 'icon configure'); gear.type = 'button'; gear.dataset.act = 'settings'; gear.title = 'AI 助手设置'; gear.setAttribute('aria-label', 'AI 助手设置'); gear.append(icon(ICON.gear));
     const view = btn('', 'reader', 'icon');
     const x = h('button', 'icon close'); x.type = 'button'; x.title = '收起（Esc）'; x.setAttribute('aria-label', '收起'); x.append(icon(ICON.close));
-    head.append(h('b', null, 'AI 助手'), model, tune, gear, view, x);
+    const title = h('b'); title.append(icon(ICON.spark), 'AI 助手');
+    head.append(title, model, tune, gear, view, x);
     const params = h('div', 'params'); params.hidden = true;
     const tabs = h('nav', 'tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', '视频内容');
     for (const t of core.TABS) {
@@ -904,15 +1145,15 @@ em[hidden]{display:none}
     const region = [body, foot, params, notice, tools].find(node => node !== active && node.contains(active));
     const restore = region && focusSelector(active);
     const paramScroll = params.scrollTop;
-    model.textContent = status?.configured ? `${status.providerName} · ${status.model}` : '';
-    model.title = model.textContent;
+    model.textContent = status?.configured ? status.model || status.providerName : '';
+    model.title = status?.configured ? `${status.providerName} · ${status.model}` : '';
     paintTabs();
     body.setAttribute('aria-labelledby', `btr-ai-tab-${tab}`);
     paintParams();
     const keepScroll = body.dataset.tab === tab ? body.scrollTop : 0, keepX = body.querySelector('.map')?.scrollLeft || 0, atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
     body.dataset.tab = tab;
     body.replaceChildren(); foot.replaceChildren(); tools.replaceChildren(); notice.replaceChildren();
-    notice.hidden = true; notice.removeAttribute('style'); tools.hidden = true; tools.classList.remove('ask-tools'); ask.hidden = true; foot.hidden = true; els.context.hidden = true;
+    notice.hidden = true; notice.removeAttribute('style'); notice.className = 'notice'; tools.hidden = true; tools.classList.remove('ask-tools'); ask.hidden = true; foot.hidden = true; els.context.hidden = true;
     if (tab === 'transcript') paintTranscript();
     else if (tab === 'ask') paintAsk();
     else paintResult(tab);
@@ -965,11 +1206,13 @@ em[hidden]{display:none}
   }
   function paintResult(kind) {
     const {body, foot} = els, r = results[kind], info = KIND_INFO[kind];
+    if ((kind === 'brief' || kind === 'outline') && r.state === 'done') loadHeat(data);
     const blocked = gate() || loadState();
     if (r.state === 'idle' || r.state === 'loading' && blocked) {
       if (kind === 'outline') appendNativeChapters(body);
       if (blocked) { body.append(blocked); return; }
-      const hasSub = data.lines.length > 0, box = h('div', 'empty');
+      const hasSub = data.lines.length > 0, box = h('div', 'empty hero'), mark = h('span', 'badge');
+      mark.append(icon(ICON[kind] || ICON.spark)); box.append(mark);
       if (kind === 'comments') {
         box.append(h('p', null, info.idle()), btn(info.go, 'run', 'btn primary'));
         box.append(h('small', null, `会读最多 60 条热门评论（不含用户名），连同标题发给 ${dest()}。${loggedIn() ? '' : '没登录 B 站时只能读到 3 条。'}`));
@@ -993,6 +1236,7 @@ em[hidden]{display:none}
     } else if (r.basis === 'subtitle' && r.state === 'done') {
       const label = data?.sub?.asr ? '依据听写字幕' : data?.sub?.ai ? '依据 B 站自动字幕' : '依据视频字幕';
       noticeText(label, btn('查看字幕', 'transcript'));
+      els.notice.classList.add('quiet');
     }
     if (kind === 'comments' && data?.comments) {
       const c = data.comments;
@@ -1018,9 +1262,15 @@ em[hidden]{display:none}
       body.append(warning);
     }
     if (r.text) {
-      if (kind === 'outline') { const chapters = core.parseOutline(r.text, data?.meta.duration || 0); body.append(chapters.length ? chapterList(chapters) : rich(r.text)); }
+      if (kind === 'outline') {
+        const chapters = core.parseOutline(r.text, data?.meta.duration || 0);
+        const strip = !live && chapters.length ? timeline({ticks: chapters.map(c => c.t), heat: data?.heat?.bins ? data.heat : null}) : null;
+        if (strip) body.append(strip);
+        body.append(chapters.length ? chapterList(chapters) : rich(r.text));
+      }
       else if (kind === 'mindmap') paintMindmap(r, live);
-      else if (kind === 'brief' && !live) body.append(briefSummary(r));
+      else if (kind === 'brief') body.append(briefView(r));
+      else if (kind === 'quiz') body.append(quizView(r, live));
       else body.append(rich(r.text, kind === 'brief' ? r.basis === 'subtitle' : true));
       if (!live) showSources(body, r);
       if (r.truncated) body.append(h('p', 'err', '输出被模型的长度上限截断了，可能不完整。'));
@@ -1165,6 +1415,7 @@ em[hidden]{display:none}
     askClip = lines.length ? {lines, start: lines[0].from, end: lines.at(-1).to} : null;
     if (askClip && !els.input.value.trim()) els.input.value = '这段讲了什么？把重点和依据说清楚。';
     paint();
+    els.input.dispatchEvent(new Event('input'));
     if (askClip) els.input.focus({preventScroll: true});
   }
 
@@ -1190,12 +1441,12 @@ em[hidden]{display:none}
       return;
     }
     if (!chat.length) {
-      const box = h('div', 'empty');
-      box.append(h('p', null, data.lines.length ? '找观点、查依据，或追问刚才没听懂的一段。' : '可以根据标题和简介提问，也可以先听写音轨。'));
+      const box = h('div', 'empty hero'), mark = h('span', 'badge'); mark.append(icon(ICON.ask)); box.append(mark);
+      box.append(h('p', null, data.lines.length ? '找观点、查依据，或追问没听懂的一段。点一下就问：' : '可以根据标题和简介提问，也可以先听写音轨。'));
       const sugs = h('div', 'sugs');
-      if (data.lines.length) for (const q of SUGGEST) sugs.append(btn(q, 'suggest', 'btn', {q}));
-      if (s.aiWeb && status?.webSupported) sugs.append(btn('联网核查近期事实', 'suggest', 'btn', {q: '请联网核查视频中与近期事件有关的说法，并标明事实的日期和来源。'}));
-      if (data.lines.length || s.aiWeb && status?.webSupported) box.append(sugs);
+      for (const {label, q} of [...(data.lines.length ? SUGGEST : SUGGEST_META), COMMENT_SUGGEST]) { const b = btn(label, 'suggest', 'btn', {q}); b.title = q; sugs.append(b); }
+      if (s.aiWeb && status?.webSupported) sugs.append(btn('联网核查', 'suggest', 'btn', {q: '请联网核查视频中与近期事件有关的说法，并标明事实的日期和来源。'}));
+      box.append(sugs);
       body.append(box);
       return;
     }
@@ -1286,6 +1537,8 @@ em[hidden]{display:none}
     if (!open || !els || !data) return;
     const v = videoEl(); if (!v) return;
     const t = v.currentTime;
+    const playhead = els.body.querySelector('.head-line');
+    if (playhead && data.meta.duration) playhead.style.left = `${Math.max(0, Math.min(100, t / data.meta.duration * 100)).toFixed(2)}%`;
     if (tab === 'transcript' && data.lines.length) {
       let lo = 0, hi = data.lines.length - 1, at = -1;
       while (lo <= hi) { const mid = (lo + hi) >> 1; if (data.lines[mid].from <= t) { at = mid; lo = mid + 1; } else hi = mid - 1; }
@@ -1304,7 +1557,7 @@ em[hidden]{display:none}
   const doneText = k => (results[k]?.state === 'done' ? results[k].text : '');
   const today = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
   const usedModel = () => core.RESULT_KINDS.map(k => results[k].model).find(Boolean) || '';
-  const sections = () => ({brief: doneText('brief'), outline: doneText('outline'), mindmap: doneText('mindmap'), comments: doneText('comments')});
+  const sections = () => ({brief: doneText('brief'), outline: doneText('outline'), mindmap: doneText('mindmap'), quiz: doneText('quiz'), comments: doneText('comments')});
   function notes() { return core.buildNotes({meta: data.meta, bvid: data.bvid, p: data.p, sections: sections(), sources: results.brief.sources, model: usedModel(), date: today()}); }
   function fullLayout() {
     const tree = core.parseMindmap(results.mindmap.text, data?.meta.duration || 0);
@@ -1350,10 +1603,15 @@ em[hidden]{display:none}
     else if (name === 'transcript') { setTab('transcript'); els.tools.querySelector('input')?.focus({preventScroll: true}); }
     else if (name === 'attach-clip') attachPlayingClip();
     else if (name === 'remove-clip') { askClip = null; clipMessage = ''; paint(); els.input.focus({preventScroll: true}); }
-    else if (name === 'suggest') {
-      if (!els.input.value.trim()) els.input.value = el.dataset.q;
-      els.input.dispatchEvent(new Event('input'));
-      els.input.focus({preventScroll: true});
+    else if (name === 'suggest') askNow(el.dataset.q);
+    else if (name.startsWith('quiz-')) {
+      const i = Number(el.dataset.i), st = {...(quizMarks.get(i) || {})};
+      if (name === 'quiz-reset') quizMarks = new Map();
+      else if (name === 'quiz-all') core.parseQuiz(results.quiz.text).forEach((c, n) => quizMarks.set(n, {...(quizMarks.get(n) || {}), shown: true}));
+      else if (name === 'quiz-show') quizMarks.set(i, {...st, shown: true});
+      else if (name === 'quiz-hint') quizMarks.set(i, {...st, hint: true});
+      else if (name === 'quiz-mark') quizMarks.set(i, {...st, shown: true, mark: st.mark === el.dataset.mark ? '' : el.dataset.mark});
+      paint();
     }
     else if (name === 'clear-chat') { chat = []; chatUsage = null; paint(); }
     else if (name === 'zoom') openZoom();
@@ -1369,7 +1627,7 @@ em[hidden]{display:none}
     else if (name === 'png') { exportPng(); closeExport(); }
     else if (name === 'mm-md') { download(`${core.fileName(data.meta.title)} 思维导图.md`, core.mindmapMarkdown(core.parseMindmap(results.mindmap.text, data.meta.duration)), 'text/markdown;charset=utf-8'); closeExport(); }
   }
-  function resetResults() { for (const k of Object.keys(results)) { cancelJob(results[k].job); } results = freshResults(); stopChat(); chat = []; chatUsage = null; askClip = null; clipMessage = ''; briefDetails = false; collapsed = new Set(); setBadge(null); }
+  function resetResults() { for (const k of Object.keys(results)) { cancelJob(results[k].job); } results = freshResults(); stopChat(); chat = []; chatUsage = null; askClip = null; clipMessage = ''; briefDetails = false; quizMarks = new Map(); collapsed = new Set(); setBadge(null); }
   const payload = d => ({bvid: d.bvid, cid: d.cid, meta: d.meta, lan: d.sub?.lan || '', lines: core.packLines(d.lines), asr: !!d.sub?.asr});
 
   /** Listen only; the user can decide which AI results to refresh with the new transcript. */
@@ -1429,6 +1687,7 @@ em[hidden]{display:none}
           sources: m.sources, webStatus: m.webStatus, stage: '', job: null, previous: null, ms: Date.now() - t0});
         if (kind === 'brief') { briefDetails = false; setBadge(m.basis === 'subtitle' ? core.parseVerdict(m.text).verdict : null); }
         if (kind === 'mindmap') collapsed = new Set();
+        if (kind === 'quiz') quizMarks = new Map();
       }
       else if (m.type === 'error') { fail(m.message, m.code); if (['no-permission', 'no-config', 'disabled', 'gone'].includes(m.code)) refreshStatus().then(repaint); return; }
       repaint(kind);
@@ -1512,7 +1771,7 @@ em[hidden]{display:none}
       entryHost = document.createElement('btr-ai-entry'); entryHost.id = 'btr-ai-entry'; entryHost.dataset.btrFlowOwned = '';
       const sh = entryHost.attachShadow({mode: 'open'}), st = document.createElement('style'); st.textContent = ENTRY_CSS;
       entryRoot = h('div', 'root');
-      const b = h('button'); b.type = 'button'; b.title = 'AI 助手：速览、大纲、思维导图、评论区、追问'; b.setAttribute('aria-expanded', String(open));
+      const b = h('button'); b.type = 'button'; b.title = 'AI 助手：速览、大纲、思维导图、自测、评论区、追问'; b.setAttribute('aria-expanded', String(open));
       b.setAttribute('aria-label', 'AI 助手');
       badge = h('em'); setBadge(verdict);
       b.append(icon(ICON.spark), h('b', null, 'AI 助手'), badge);
@@ -1548,7 +1807,7 @@ em[hidden]{display:none}
     cancelAll();
     data = null; dataError = null; dataLoading = null; query = ''; lastLine = lastChapter = -1; menuOpen = false; closeZoom();
     results = freshResults(); chat = []; chatJob = null; chatUsage = null; collapsed = new Set(); setBadge(null);
-    askClip = null; clipMessage = ''; briefDetails = false;
+    askClip = null; clipMessage = ''; briefDetails = false; quizMarks = new Map();
     if (els) { els.input.value = ''; els.input.style.height = '34px'; }
     if (!v) { closePanel(); mountEntry(); return; }
     mountEntry();

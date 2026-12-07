@@ -114,7 +114,7 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:-2px
     refs.launch.setAttribute('aria-expanded', String(assistantOpen));
     refs.compactLaunch.hidden = expanded || !canLaunch;
     refs.compactLaunch.setAttribute('aria-expanded', String(assistantOpen));
-    const description = verdict ? core.VERDICTS[verdict] : '速览、字幕与追问';
+    const description = verdict ? core.VERDICTS[verdict] : '速览、导图、自测与追问';
     if (refs.description.textContent !== description) refs.description.textContent = description;
   }
 
