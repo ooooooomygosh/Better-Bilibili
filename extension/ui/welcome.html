@@ -8,102 +8,130 @@
 <link rel="stylesheet" href="welcome.css">
 </head>
 <body class="welcome">
-<header class="w-hero">
-  <div class="w-wrap">
-    <img class="w-icon" src="../icons/icon-128.png" alt="" width="88" height="88">
-    <p class="brand">BILITHROTTLE · 哔哩节流阀</p>
-    <h1>油门帮你踩，<span>刹车也帮你踩。</span></h1>
-    <p class="w-sub">视频加载更快，首页更干净、刷不到头；刷多了，像 Claude Code 的用量额度一样提醒你歇一歇。</p>
+<header class="w-top">
+  <div class="w-wrap w-head">
+    <img class="w-icon" src="../icons/icon-128.png" alt="" width="56" height="56">
+    <div class="w-title">
+      <h1>哔哩节流阀装好了</h1>
+      <p class="w-sub">B 站的油门和刹车：看得更快更顺，该停的时候停得下来。</p>
+    </div>
     <div class="w-cta">
-      <a class="w-btn primary" href="https://www.bilibili.com/" target="_blank" rel="noopener">打开 B 站首页试试</a>
-      <a class="w-btn" href="options.html">完整设置</a>
+      <a class="button-link primary" href="https://www.bilibili.com/" target="_blank" rel="noopener">打开 B 站</a>
+      <a class="button-link" href="options.html">完整设置</a>
     </div>
   </div>
 </header>
 
 <main class="w-wrap">
-  <section class="w-start">
-    <h2>三步上手</h2>
+  <section class="w-setup" aria-labelledby="setupTitle">
+    <h2 id="setupTitle">先定四件事</h2>
+    <p class="w-lead">都可以跳过，之后随时能改。</p>
     <ol class="w-steps">
-      <li><b>找到右下角的油门按钮</b><span>B 站每个页面都有。点开就是常用开关，按 <kbd>Alt</kbd>+<kbd>T</kbd> 也行，按钮可以上下拖动。</span></li>
-      <li><b>选一种刷首页的方式</b><span>「换一批」一屏一屏挑、能翻回去；「无限下滑」一路往下刷。下面就能选，之后随时换。</span></li>
-      <li><b>给自己定个量</b><span>选一档观看额度。用完视频会暂停，到点自动恢复。</span></li>
+      <li class="w-card">
+        <h3>怎么刷首页</h3>
+        <p>换一批是一屏一屏挑，无限下滑是一路往下刷。</p>
+        <div class="w-modes" id="modes" role="radiogroup" aria-label="首页模式">
+          <button type="button" role="radio" data-mode="batch"><b>换一批</b>一屏一屏挑，能翻回上一批，自动去重</button>
+          <button type="button" role="radio" data-mode="infinite"><b>无限下滑</b>一路往下刷，自动按批加载</button>
+        </div>
+      </li>
+      <li class="w-card">
+        <h3>每天看多少</h3>
+        <p>观看额度按 5 小时窗口和每周两层算，用完视频会暂停，到点自动恢复。</p>
+        <div class="w-presets" id="presets">
+          <button type="button" data-p="0" title="只关闭额度，之前设好的时长会保留"><b>不限制</b>以后再说</button>
+          <button type="button" data-p="1"><b>自律</b>45 分 / 周 5 时</button>
+          <button type="button" data-p="2"><b>适中</b>90 分 / 周 10 时</button>
+          <button type="button" data-p="3"><b>放纵</b>3 时 / 周 20 时</button>
+        </div>
+      </li>
+      <li class="w-card" id="sbCard">
+        <h3>要不要跳过恰饭</h3>
+        <p>空降助手自动跳过恰饭和片头片尾，片段来自社区服务器、UP 主章节、弹幕指路和你自己的标注。</p>
+        <div class="w-presets" id="sbChoice" role="radiogroup" aria-label="是否开启空降助手">
+          <button type="button" role="radio" data-sb="1"><b>开启</b>随时能在弹窗里关</button>
+          <button type="button" role="radio" data-sb="0"><b>先不用</b>之后在弹窗或设置里开</button>
+        </div>
+      </li>
+      <li class="w-card" id="aiCard">
+        <h3>要不要 AI 助手 <small>可选</small></h3>
+        <p>填一个自己的模型 API Key，就能一键判断视频值不值得看、总结、列大纲。</p>
+        <div class="w-presets" id="aiChoice">
+          <button type="button" id="aiSetup"><b>去配置</b>选一家模型，粘贴 Key</button>
+          <p class="w-state" id="aiState" role="status">默认关着，不配置就不会发出任何请求。</p>
+        </div>
+      </li>
     </ol>
-  </section>
-
-  <section class="w-setup" aria-label="快速设置">
-    <div class="w-card">
-      <h3>🏠 想怎么刷首页？</h3>
-      <p>两种方式各自独立，选一个就好，之后在快捷面板里随时换。</p>
-      <div class="w-modes" id="modes" role="radiogroup" aria-label="首页模式">
-        <button type="button" role="radio" data-mode="batch"><b>🔄 换一批</b>一屏一屏挑，能翻回上一批，自动去重</button>
-        <button type="button" role="radio" data-mode="infinite"><b>♾ 无限下滑</b>一路往下刷，自动按批加载</button>
-      </div>
-    </div>
-    <div class="w-card">
-      <h3>⏱️ 观看额度</h3>
-      <p>5 小时窗口 + 每周额度，到点重置；可随时在快捷面板里改。</p>
-      <div class="w-presets" id="presets">
-        <button type="button" data-p="0" title="只关闭额度，之前设好的时长会保留"><b>不限制</b>保留已设额度</button>
-        <button type="button" data-p="1"><b>自律</b>45 分 / 周 5 时</button>
-        <button type="button" data-p="2"><b>适中</b>90 分 / 周 10 时</button>
-        <button type="button" data-p="3"><b>放纵</b>3 时 / 周 20 时</button>
-      </div>
-    </div>
-    <div class="w-card" id="sbCard">
-      <h3>🪂 空降助手</h3>
-      <p>看视频时自动跳过恰饭、片头片尾等片段，进度条上会标出位置，跳过后能一键撤销。片段数据来自 <a href="https://github.com/hanydd/BilibiliSponsorBlock" target="_blank" rel="noopener">BilibiliSponsorBlock</a> 社区；查询时只发送视频编号哈希的前 4 位。</p>
-      <div class="w-presets" id="sbChoice" role="radiogroup" aria-label="是否开启空降助手">
-        <button type="button" role="radio" data-sb="1"><b>开启</b>推荐，可随时在弹窗里关闭</button>
-        <button type="button" role="radio" data-sb="0"><b>先不用</b>之后在弹窗或设置里打开</button>
-      </div>
-    </div>
     <p class="w-saved" id="saved" role="status" aria-live="polite"></p>
-    <p class="w-note">选「不限制」只是暂时关闭观看额度，之前设好的时长和用量都会保留；想再开，在快捷面板「刹车」里一键打开即可。需要防止自己随手放宽？在完整设置里开启<a href="options.html#lock">自律锁</a>。</p>
   </section>
 
-  <section>
-    <h2>它能做什么</h2>
+  <section class="w-where" aria-labelledby="whereTitle">
+    <div>
+      <h2 id="whereTitle">开关在哪儿</h2>
+      <p>B 站每个页面右下角有一个粉色按钮，点开就是快捷面板；按 <kbd>Alt</kbd> <kbd>T</kbd> 也行，按钮可以上下拖。面板里五个页签：</p>
+      <ul class="w-tabs">
+        <li><b>刹车</b>观看额度、番茄钟、自律锁、本周报告</li>
+        <li><b>首页</b>换一批 / 无限下滑、屏蔽列表和时长条件、要隐藏的卡片</li>
+        <li><b>净化</b>顶栏、视频页、搜索、动态里的广告位和推广入口</li>
+        <li><b>播放</b>空降助手、AI 助手、观看场景、自动连播、记住倍速</li>
+        <li><b>油门</b>视频加速、CDN 路线、观看策略</li>
+      </ul>
+      <p class="w-fine">快捷键可以在浏览器的扩展快捷键页面里改。不常用的选项都在<a href="options.html">完整设置</a>里，那里能搜索。</p>
+    </div>
+    <figure class="w-shot"><img src="img/quick-panel.webp" alt="快捷面板" loading="lazy"></figure>
+  </section>
+
+  <section aria-labelledby="featTitle">
+    <h2 id="featTitle">它能做什么</h2>
     <div class="w-features">
       <article class="w-feature">
-        <img src="img/quick-panel.webp" alt="快捷面板" loading="lazy">
-        <div><h3>快捷面板</h3><p>刹车 / 首页 / 净化 / 油门四个标签页，常用开关一处搞定；按钮外圈实时显示 5 小时额度用了多少。</p></div>
+        <figure class="w-shot"><img src="img/infinite.webp" alt="无限下滑" loading="lazy"></figure>
+        <div><h3>无限下滑</h3><p>B 站「换一换」每次只换两行。打开后快到底就自动加载，按「第 N 批」接在下面；鼠标停在封面上有悬停预览。</p></div>
       </article>
       <article class="w-feature">
-        <img src="img/infinite.webp" alt="无限下滑" loading="lazy">
-        <div><h3>无限下滑，刷不到头</h3><p>B 站「换一换」每次只换两行。打开后快到底就自动多路请求，按「第 N 批」接在下面。</p></div>
+        <figure class="w-shot"><img src="img/home.webp" alt="首页净化" loading="lazy"></figure>
+        <div><h3>换一批能翻回去</h3><p>去掉大图轮播和广告卡片；每次「换一批」都存一份，手滑了能翻回上一批，出现过的不再重复。</p></div>
       </article>
       <article class="w-feature">
-        <img src="img/limit.webp" alt="观看额度" loading="lazy">
-        <div><h3>像 Claude Code 一样的额度</h3><p>5 小时窗口和每周额度从首次观看起算，显示已用百分比、重置时间和倒计时；还有番茄钟休息，以及防止随手放宽的自律锁。</p></div>
-      </article>
-      <article class="w-feature">
-        <img src="img/home.webp" alt="首页净化" loading="lazy">
-        <div><h3>首页净化 · 换一批可回看</h3><p>去掉大图轮播和广告卡片；每次「换一批」都存一份，手滑了能翻回上一批。</p></div>
+        <figure class="w-shot"><img src="img/limit.webp" alt="观看额度" loading="lazy"></figure>
+        <div><h3>观看额度</h3><p>5 小时窗口和每周额度从第一次观看起算，显示已用百分比和重置时间；还有番茄钟休息，以及防止随手放宽的自律锁。</p></div>
       </article>
     </div>
-    <ul class="w-more">
-      <li><b>🚫 屏蔽词 · UP 主 · 标签</b>不想看的关键词、UP 主和视频标签，每次刷新都会过滤掉。</li>
-      <li><b>🧽 全站净化</b>视频页、搜索、动态里的广告和烦人元素，按页面单独开关。</li>
-      <li><b>⚡ 视频加载加速</b>多 CDN、Range 并发，按码率与倍速调整缓冲；清晰度仍由 B 站决定。</li>
-      <li><b>🪂 空降助手</b>整合自 BilibiliSponsorBlock：自动 / 手动跳过、进度条标记、撤销，按 ; 键标记并提交新片段。</li>
-      <li><b>🎬 悬停预览</b>无限下滑里鼠标停在封面上就静音播放，像 B 站原生一样；点右下角喇叭开声音（会记住）。弹窗里可换成逐帧预览或关闭。</li>
-      <li><b>🌑 OLED 纯黑</b>B 站深色模式下把首页背景换成真正的纯黑。</li>
-      <li><b>📊 观看周报</b>每周看了多久、几点在看、最常看哪些 UP，和上周比一比，还能生成分享图。只存本机。</li>
-      <li><b>🔒 只存本机</b>必需权限只有 storage；推荐历史、观看用量都不上传。</li>
-    </ul>
+    <div class="w-more">
+      <div>
+        <h3>油门</h3>
+        <dl>
+          <dt>视频加载加速</dt><dd>多 CDN、分段并发，按码率和倍速调整缓冲；清晰度仍由 B 站决定。</dd>
+          <dt>空降助手</dt><dd>自动或手动跳过片段，进度条标记，可撤销；按 <kbd>;</kbd> 自己标注，先存在本机，想分享再提交到社区。</dd>
+          <dt>AI 助手</dt><dd>用你自己的模型和 API Key，在视频页判断值不值得看、总结、列大纲，还能围绕字幕提问。</dd>
+          <dt>自动连播和倍速</dt><dd>播完只连合集或干脆停下；记住上次的倍速，学习模式可以单独设一个。</dd>
+          <dt>观看场景</dt><dd>学习和美食模式把首页换成主题入口，收起相关推荐。</dd>
+          <dt>纯黑首页</dt><dd>B 站深色模式下把首页背景换成真正的纯黑。</dd>
+        </dl>
+      </div>
+      <div>
+        <h3>刹车</h3>
+        <dl>
+          <dt>番茄钟</dt><dd>连续看满一段就休息几分钟。</dd>
+          <dt>自律锁</dt><dd>收紧立即生效，放宽要等冷却期或输入密码。</dd>
+          <dt>观看周报</dt><dd>每周看了多久、几点在看、最常看哪些 UP，和上周比一比，能生成分享图。</dd>
+          <dt>屏蔽与净化</dt><dd>按关键词、UP 主、标签屏蔽，也能按时长、播放量、发布时间过滤，白名单里的不受影响；顶栏、视频页、搜索、动态里的广告位按页面单独开关。</dd>
+          <dt>只存本机</dt><dd>安装时只要 storage 权限；推荐历史、观看用量和统计都不上传。</dd>
+        </dl>
+      </div>
+    </div>
   </section>
 
-  <section class="w-faq">
-    <h2>遇到问题</h2>
-    <details><summary>视频黑屏或画质菜单异常</summary><p>快捷面板 →「油门」→ 关闭视频加速后刷新；或在完整设置里把播放内核切到「兼容模式」。</p></details>
-    <details><summary>首页布局不对</summary><p>快捷面板 →「首页」→ 关闭「首页净化与操作栏」即恢复原生首页。</p></details>
-    <details><summary>无限下滑提示被限流</summary><p>把「加载速度」调到「稳」，过几分钟点「重试」。插件遇到限流会自己停下，不会一直请求。</p></details>
-    <details><summary>能和 AdGuard / uBlock 等去广告扩展一起用吗</summary><p>可以。两边隐藏的是同一类东西，叠在一起只是重复隐藏。如果某个页面排版乱了，先在快捷面板「净化」里关掉对应开关，或在去广告扩展里暂时停用 B 站规则，看看是哪一边引起的。</p></details>
+  <section class="w-faq" aria-labelledby="faqTitle">
+    <h2 id="faqTitle">遇到问题</h2>
+    <details><summary>视频黑屏或画质菜单异常</summary><p>快捷面板 →「油门」→ 关掉视频加速后刷新；或在完整设置「加载加速 → 高级」里把播放内核切到兼容。</p></details>
+    <details><summary>首页布局不对</summary><p>快捷面板 →「首页」→ 关掉「首页净化与操作栏」即恢复原生首页。</p></details>
+    <details><summary>无限下滑提示被限流</summary><p>把「加载速度」调到「稳」，过几分钟点「重试」。遇到限流会自己停下，不会一直请求。</p></details>
+    <details><summary>能和 AdGuard / uBlock 一起用吗</summary><p>可以。哪个页面排版乱了，先在快捷面板「净化」里关掉对应开关试试。</p></details>
     <details><summary>能和线程撕裂者一起用吗</summary><p>不要同时启用另一份线程撕裂者扩展或用户脚本，两套播放器拦截会冲突。</p></details>
   </section>
 </main>
-<footer class="w-wrap w-footer">哔哩节流阀 BiliThrottle · GPL-3.0-or-later · 基于 Bilibili-thread-ripper 的非官方衍生版 · 与哔哩哔哩官方无关</footer>
+<footer class="w-wrap w-footer">哔哩节流阀 BiliThrottle <span data-version></span> · GPL-3.0-or-later · 基于 Bilibili-thread-ripper 的非官方衍生版 · 与哔哩哔哩官方无关</footer>
 <script src="../src/home-core.js"></script>
 <script src="../src/focus-core.js"></script>
 <script src="welcome.js"></script>

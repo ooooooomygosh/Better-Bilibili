@@ -136,7 +136,39 @@
     }
   }
 
-  const api = Object.freeze({DEFAULTS, RISK_CODES, classify, backoff, retryAfter, create, withRetry});
+  /** Side requests (hover previews) under the same controller as the feed: nothing is sent while its breaker is
+   * open, at most its current lane count runs at once (feed requests in flight count, via `busy`), a risk-control
+   * answer opens the breaker for everyone, and a transient failure pauses side requests alone with the
+   * controller's backoff. `run(fn)` rejects with kind 'paused' when the request may not be sent now.
+   * `control` is the controller or a function returning it (the caller may swap controllers). */
+  function gate(control, opts = {}) {
+    const ctl = typeof control === 'function' ? control : () => control;
+    const now = opts.now || Date.now, busy = opts.busy || (() => 0), waiting = [];
+    let inflight = 0, streak = 0, pausedUntil = 0;
+    const blocked = (t = now()) => ctl().state(t) === 'open' ? 'open' : t < pausedUntil ? 'backoff' : '';
+    const lanes = () => Math.max(1, ctl().plan(opts.maxLanes ?? ctl().options.maxLanes).lanes || 1);
+    const stop = why => { const e = new Error(`side request paused (${why})`); e.kind = 'paused'; e.why = why; return e; };
+    /** A slot may have opened (a feed request finished): let waiting side requests look again. */
+    const kick = () => { for (const wake of waiting.splice(0)) wake(); };
+    async function run(fn) {
+      for (;;) {
+        const why = blocked(); if (why) throw stop(why);
+        if (inflight + busy() < lanes()) break;
+        await new Promise(wake => waiting.push(wake));
+      }
+      inflight++;
+      try { const v = await fn(); streak = 0; return v; }
+      catch (e) {
+        const kind = classify(e); if (e && typeof e === 'object') e.kind = kind;
+        if (kind === 'risk') { ctl().failure('risk', now(), e.wait); opts.onRisk?.(e); }
+        else if (kind === 'transient') pausedUntil = now() + backoff(streak++, ctl().options, opts.random);
+        throw e;
+      } finally { inflight--; kick(); }
+    }
+    return {run, kick, blocked, get inflight() { return inflight; }, get waiting() { return waiting.length; }};
+  }
+
+  const api = Object.freeze({DEFAULTS, RISK_CODES, classify, backoff, retryAfter, create, withRetry, gate});
   root.__BTR_ADAPTIVE__ = api;
   if (typeof module === 'object') module.exports = api;
 })(globalThis);

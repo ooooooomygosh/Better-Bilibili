@@ -2,6 +2,11 @@
  * Fetches more homepage recommendations from B 站's own feed API as the reader nears the bottom,
  * several requests at once, and appends them below the native grid as numbered batches.
  * The native grid, its cards and handlers are never touched; ads, live rooms and duplicates are dropped.
+ *
+ * The page stays light however long the reader scrolls: only the batches around the viewport are rendered.
+ * A batch further away is an empty box of the same height that keeps its card data and is rendered again
+ * when the reader comes back; past KEEP_BATCHES the oldest are forgotten. Cards carry no listeners of their
+ * own — presses, keys, image loads and the hover preview are handled by a few listeners on the document.
  */
 (function () {
   'use strict';
@@ -9,6 +14,11 @@
   if (!feed || !filt || !adaptive || globalThis.__BTR_HOME_INFINITE__) return;
 
   const TIMEOUT_MS = 10000, KEY_TTL = 12 * 3600000, PAGE = 12, STAGGER_MS = 250, ADAPT_KEY = 'flowAdaptive';
+  // Recycling, in viewport heights: a batch is rendered within NEAR of the viewport and emptied beyond FAR
+  // (the gap between the two keeps a batch from flapping). At most KEEP_BATCHES batches keep their data.
+  const KEEP_BATCHES = 40, NEAR = 2.5, FAR = 4;
+  // Hover preview: nothing is requested before the pointer has rested this long; playback starts like the native card.
+  const DWELL_MS = 130, PLAY_AFTER_MS = 500, PREVIEW_TIMEOUT_MS = 6000, CLIP_TTL = 20 * 60000, SHOT_TTL = 3600000, CACHE_MAX = 150;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const ui = globalThis.__BTR_UI__;
   const EASE = 'cubic-bezier(.2,.75,.25,1)';
@@ -56,9 +66,10 @@
   const LIGHT_CSS = `
 #btr-flow-feed{display:block;margin-top:8px;color:var(--text1,#18191c)}
 :is(#btr-flow-feed,[data-btr-fill]) [hidden]{display:none!important}
-:is(#btr-flow-feed,[data-btr-fill]) .btr-batch{margin-top:8px}
-/* Only batches already scrolled past skip rendering; fresh ones always paint at once. */
-:is(#btr-flow-feed,[data-btr-fill]) .btr-batch.btr-cv{content-visibility:auto;contain-intrinsic-size:auto 900px}
+:is(#btr-flow-feed,[data-btr-fill]) .btr-batch{display:flow-root} /* its box includes the divider's margins, so an emptied batch can hold the exact height */
+:is(#btr-flow-feed,[data-btr-fill]) .btr-feed-list>.btr-batch:first-child .btr-divider{margin-top:10px}
+:is(#btr-flow-feed,[data-btr-fill]) .btr-older{margin:10px 0 0;padding:10px 16px;border-radius:10px;border:1px dashed var(--btr-line,rgba(128,128,128,.3));color:var(--btr-muted,#61666d);font-size:12px;line-height:1.6;text-align:center}
+:is(#btr-flow-feed,[data-btr-fill]) .btr-older b{display:block;font-size:13px;font-weight:600;color:var(--btr-text,#18191c)}
 :is(#btr-flow-feed,[data-btr-fill]) .btr-divider{display:flex;align-items:center;gap:12px;margin:18px 0 16px;color:var(--btr-muted,#61666d);font-size:12px}
 :is(#btr-flow-feed,[data-btr-fill]) .btr-divider::before,:is(#btr-flow-feed,[data-btr-fill]) .btr-divider::after{content:"";flex:1;height:1px;background:var(--btr-line,rgba(128,128,128,.22))}
 :is(#btr-flow-feed,[data-btr-fill]) .btr-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 12px;border-radius:999px;background:var(--btr-chip,rgba(251,114,153,.1));color:#fb7299;font-weight:600;font-variant-numeric:tabular-nums}
@@ -148,25 +159,42 @@
   /* Our own controls on and over the cards. B 站's page (especially when logged in) listens for clicks
      on whole cards; to make sure a click on 撤销 / a menu item / 稍后再看 never reaches the card link or a
      page listener, the press is claimed at the very top of the capture phase and dispatched here. */
-  const BOUND = new WeakMap();
+  // A control is either bound to its own function (menu items, 撤销, …) or names a card action
+  // (data-btr-act="later" / "more"), which is looked up from the card it sits in: cards hold no closures.
+  const BOUND = new WeakMap(), ACTIONS = {};
+  let guarding = false; // Only while the feed is on the page; elsewhere these listeners return at once.
   function bind(node, fn) { node.dataset.btrAct = ''; BOUND.set(node, fn); }
+  const ACT = '#btr-flow-feed [data-btr-act],[data-btr-fill] [data-btr-act],[data-btr-fill][data-btr-act]';
+  const act = (n, e) => { const fn = BOUND.get(n) || ACTIONS[n.dataset.btrAct]; if (fn) fn(e, n); };
   if (!globalThis.__BTR_ACT_GUARD__) {
     globalThis.__BTR_ACT_GUARD__ = true;
     for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'auxclick', 'dblclick']) {
       addEventListener(type, e => {
-        const n = e.target?.closest?.('#btr-flow-feed [data-btr-act],[data-btr-fill] [data-btr-act],[data-btr-fill][data-btr-act]');
+        const n = guarding ? e.target?.closest?.(ACT) : null;
         if (!n) return;
         e.stopImmediatePropagation(); e.preventDefault();
         if (type === 'pointerdown' && n.matches('button,[tabindex]')) n.focus({preventScroll: true});
-        if (type === 'click' && e.button === 0) { const fn = BOUND.get(n); if (fn) fn(e); }
+        if (type === 'click' && e.button === 0) act(n, e);
       }, true);
     }
+    // Enter / Space on our role=button controls. Real <button>s turn the key into a click themselves.
+    addEventListener('keydown', e => {
+      if (!guarding || (e.key !== 'Enter' && e.key !== ' ')) return;
+      const n = e.target?.closest?.(ACT);
+      if (!n || n !== e.target || n.matches('button')) return;
+      e.stopImmediatePropagation(); e.preventDefault(); act(n, null);
+    }, true);
   }
   const csrf = () => (document.cookie.match(/(?:^|;\s*)bili_jct=([^;]+)/) || [])[1] || '';
 
   function create(host) {
     let box = null, shadow = null, list = null, foot = null, side = null, sentinel = null;
-    let current = null, sections = [];
+    let current = null, nearIO = null, farIO = null, older = null;
+    // One record per batch below the native grid, oldest first: {n, sec, grid, size, note, tip, parked, cards}.
+    // Rendered: `grid` holds the cards. Parked: `sec` is an empty box of the same height and `cards` holds the data.
+    let records = [], dropped = 0, feedInflight = 0;
+    const offs = []; // Page-level listeners, added when the feed mounts and removed when it stops.
+    const listen = (target, type, fn, opts) => { target.addEventListener(type, fn, opts); offs.push(() => target.removeEventListener(type, fn, opts)); };
     let batches = 0, idx = 1, loading = false, paused = false, fails = 0, timer = 0, keys = null, buffer = [], blockedSince = 0;
     // Batches are a whole number of grid rows: 24 in a 5-column grid becomes 25, leftovers wait for the next batch.
     const cols = () => { const n = Number(host.columns()?.count); return n >= 1 && n <= 10 ? Math.floor(n) : 5; };
@@ -174,7 +202,12 @@
     const seen = new Set();
     /* ---------- adaptive request control (see adaptive-core.js), persisted across page loads ---------- */
     let ctl = adaptive.create(null, {maxLanes: 3, maxBatch: 3}), saveT = 0, cooldownT = 0, tickT = 0;
-    const adaptReady = chrome.storage.local.get(ADAPT_KEY).then(d => { ctl = adaptive.create(d?.[ADAPT_KEY], {maxLanes: 3, maxBatch: 3}); }).catch(() => {});
+    // Saved state (the controller, 不感兴趣) is read once, when the feed first mounts — never on other pages.
+    let stateReady = null;
+    const loadState = () => stateReady || (stateReady = chrome.storage.local.get([ADAPT_KEY, DISLIKE_KEY]).then(d => {
+      ctl = adaptive.create(d?.[ADAPT_KEY], {maxLanes: 3, maxBatch: 3});
+      if (Array.isArray(d?.[DISLIKE_KEY])) for (const x of d[DISLIKE_KEY]) if (typeof x === 'string') dislikes.add(x);
+    }).catch(() => {}));
     const saveAdapt = () => { clearTimeout(saveT); saveT = setTimeout(() => chrome.storage.local.set({[ADAPT_KEY]: ctl.snapshot()}).catch(() => {}), 300); };
 
     async function wbiKeys(force) {
@@ -190,8 +223,8 @@
       return k;
     }
 
-    async function getJSON(url) {
-      const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+    async function getJSON(url, ms = TIMEOUT_MS) {
+      const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), ms);
       try {
         const r = await fetch(url, {credentials: 'include', signal: ctrl.signal});
         if (!r.ok) {
@@ -236,7 +269,9 @@
         await new Promise(r => setTimeout(r, w * STAGGER_MS));
         while (next < count) {
           const i = next++;
+          feedInflight++;
           try { out[i] = {ok: true, items: await request(ids[i])}; } catch (e) { out[i] = {ok: false, error: e}; }
+          finally { feedInflight--; previewGate.kick(); }
         }
       };
       await Promise.all(Array.from({length: Math.min(lanes, count)}, (_, w) => worker(w)));
@@ -286,7 +321,7 @@
     async function round() {
       clearTimeout(timer);
       if (loading || paused || !box?.isConnected || !host.enabled() || !isNear()) return;
-      await adaptReady;
+      await loadState();
       const s = host.settings(), size = target(s.homeInfiniteSize);
       const need = Math.max(1, Math.ceil(Math.max(0, size + holes() - buffer.length) / PAGE));
       const plan = ctl.plan(s.homeInfiniteThreads, Math.max(need, s.homeInfiniteThreads));
@@ -307,11 +342,9 @@
         else if (r.error?.kind === 'risk') risk = r.error;
         else error = r.error;
       }
-      // The user's block lists run before a card is ever shown; tag rules wait for the tags.
-      const f = host.filters?.();
-      if (f?.needsTags && got.length && globalThis.__BTR_TAGS__) {
-        const tags = await globalThis.__BTR_TAGS__.many(got.map(c => c.bvid));
-        for (const c of got) if (Array.isArray(tags[c.bvid])) c.tags = tags[c.bvid];
+      // The user's rules run before a card is ever shown; tag and portrait rules wait for those facts.
+      if (got.length && needsFacts()) {
+        await enrich(got);
         if (!box?.isConnected || !host.enabled()) { skeleton(false); return; }
       }
       for (const c of got) { if (hidden(c)) blockedSince++; else buffer.push(c); }
@@ -399,11 +432,11 @@
     }
     const icon = (h, name, cls, box) => { const n = h[name] ? h[name].cloneNode(true) : svg(GLYPH[name], cls, box); if (cls) n.setAttribute('class', cls); return n; };
 
-    function picture(c, title) {
+    // Covers fade in when they load (see onImage); a batch rendered again shows them at once.
+    function picture(c, title, instant) {
       const pic = el('picture', 'v-img bili-video-card__cover');
       const img = el('img'); img.alt = title; img.loading = 'lazy'; img.decoding = 'async';
-      img.addEventListener('load', () => img.classList.add('btr-loaded'), {once: true});
-      img.addEventListener('error', () => img.classList.add('btr-loaded'), {once: true});
+      if (instant) img.className = 'btr-loaded';
       if (c.coverBase) {
         for (const [ext, type] of [['avif', 'image/avif'], ['webp', 'image/webp']]) {
           const src = el('source'); src.type = type; src.srcset = `${c.coverBase}@672w_378h_1c_!web-home-common-cover.${ext}`; pic.append(src);
@@ -415,7 +448,8 @@
     }
 
     // Same DOM and classes as B 站's current homepage card (.feed-card > .bili-feed-card > .bili-video-card).
-    function card(c) {
+    // No listeners are attached here: see ACTIONS (稍后再看, ⋮), onImage and the hover preview.
+    function card(c, instant) {
       const h = nativeHints();
       const outer = el('div', 'feed-card'); for (const a of h.feedAttrs) outer.setAttribute(a, '');
       const inner = el('div', 'bili-feed-card'); for (const a of h.innerAttrs) inner.setAttribute(a, '');
@@ -429,7 +463,8 @@
       later.setAttribute('role', 'button'); later.tabIndex = 0; later.setAttribute('aria-label', '添加至稍后再看');
       const laterLab = el('span', 'bili-watch-later__tip--lab', '添加至稍后再看');
       later.append(icon(h, 'later', 'bili-watch-later__icon', '0 0 20 20'), laterLab); lw.append(later);
-      iwrap.append(lw, picture(c, c.title), el('div', 'v-inline-player'));
+      later.dataset.btrAct = 'later';
+      iwrap.append(lw, picture(c, c.title, instant), el('div', 'v-inline-player'));
       const mask = el('div', 'bili-video-card__mask'), stats = el('div', 'bili-video-card__stats'), left = el('div', 'bili-video-card__stats--left');
       for (const [name, val] of [['play', c.views], ['danmaku', c.danmaku]]) {
         const item = el('span', 'bili-video-card__stats--item'); item.append(icon(h, name, 'bili-video-card__stats--icon'), el('span', 'bili-video-card__stats--text', val)); left.append(item);
@@ -440,7 +475,7 @@
       const info = el('div', 'bili-video-card__info'), right = el('div', 'bili-video-card__info--right');
       const more = el('div', 'bili-video-card__info--no-interest'); more.setAttribute('role', 'button'); more.tabIndex = 0; more.title = '更多操作';
       more.setAttribute('aria-label', '更多操作'); more.setAttribute('aria-haspopup', 'menu'); more.setAttribute('aria-expanded', 'false');
-      more.append(icon(h, 'more', null));
+      more.dataset.btrAct = 'more'; more.append(icon(h, 'more', null));
       const tit = el('h3', 'bili-video-card__info--tit'); tit.title = c.title;
       const ta = el('a', null, c.title); ta.href = c.url; ta.target = '_blank'; ta.rel = 'noopener'; tit.append(ta);
       const bottom = el('div', 'bili-video-card__info--bottom');
@@ -452,13 +487,17 @@
       bottom.append(owner);
       right.append(more, tit, bottom); info.append(right);
       wrap.append(link, info); v.append(wrap); inner.append(v); outer.append(inner); outer.__btrCard = c;
-
-      const act = (n, fn) => { bind(n, () => { if (openMenu && openMenu.more !== n) closeMenu(); fn(); }); n.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); fn(); } }); };
-      act(later, () => watchLater(c, later, laterLab));
-      act(more, () => menu(c, v, more, later, laterLab));
-      preview(c, iwrap, link);
       return outer;
     }
+    /** The pieces of the card a control sits in. */
+    function parts(n) {
+      const outer = n.closest('.feed-card'), c = outer?.__btrCard, later = outer?.querySelector('.bili-watch-later');
+      return c ? {c, v: outer.querySelector('.bili-video-card'), more: outer.querySelector('.bili-video-card__info--no-interest'), later, lab: later?.querySelector('.bili-watch-later__tip--lab')} : null;
+    }
+    ACTIONS.later = (_e, n) => { const p = parts(n); if (!p) return; if (openMenu && openMenu.more !== n) closeMenu(); watchLater(p.c, p.later, p.lab); };
+    ACTIONS.more = (_e, n) => { const p = parts(n); if (!p) return; if (openMenu && openMenu.more !== n) closeMenu(); menu(p.c, p.v, p.more, p.later, p.lab); };
+    // <img> load / error do not bubble; one capturing listener on the document sees them all.
+    function onImage(e) { const t = e.target; if (t?.tagName === 'IMG' && !t.classList.contains('btr-loaded') && t.closest('#btr-flow-feed,[data-btr-fill]')) t.classList.add('btr-loaded'); }
 
     /* ---------- watch later (B 站's own API, the page's login and CSRF token) ---------- */
     async function watchLater(c, btn, lab) {
@@ -484,15 +523,32 @@
 
     /* ---------- ⋮ menu: watch later / not interested / hide this uploader (the last two are local only;
        B 站's web feedback API is not public, so nothing is sent to its recommender) ---------- */
-    let dislikes = new Set();
-    chrome.storage.local.get([DISLIKE_KEY]).then(d => {
-      if (Array.isArray(d[DISLIKE_KEY])) dislikes = new Set(d[DISLIKE_KEY].filter(x => typeof x === 'string'));
-    }).catch(() => {});
+    const dislikes = new Set(); // Filled by loadState().
     // 不感兴趣 stays local; uploaders and tags go to the synced block lists everyone reads.
     const hidden = c => dislikes.has(c.bvid) || !!host.filters?.()?.match(c);
     const persist = () => chrome.storage.local.set({[DISLIKE_KEY]: [...dislikes].slice(-MAX_DISLIKES)}).catch(() => {});
+    // Lists are read and written whole through filter-core (a long list spans several sync items).
     async function editList(key, fn) {
-      try { const cur = (await chrome.storage.sync.get({[key]: []}))[key]; const next = fn(cur); if (next) await chrome.storage.sync.set({[key]: next}); } catch (_) {}
+      try {
+        const next = fn((await filt.load(chrome.storage.sync))[key]);
+        if (!next) return;
+        const r = await filt.save(chrome.storage.sync, {[key]: next}), gone = r.dropped?.[key];
+        if (!r.ok) ui?.toast?.({kind: 'error', key: 'btr-filter-save', title: '这条屏蔽规则没存上', text: '同步存储暂时写不进去，过一会儿再试。', timeout: 8000});
+        else if (gone?.length) ui?.toast?.({kind: 'warn', key: 'btr-filter-save', title: '屏蔽列表放满了', timeout: 10000,
+          text: `为了放下新的这条，最早的 ${gone.length} 条已移除：${gone.slice(0, 3).map(e => key === 'filterUps' ? filt.upLabel(e) : e).join('、')}${gone.length > 3 ? ' 等' : ''}。`});
+      } catch (_) {}
+    }
+    /* Facts the feed API does not carry (tags, portrait or landscape) are looked up only while a rule needs
+       them, and only for cards that lack them; see tag-source.js. */
+    const needsFacts = () => { const f = host.filters?.(); return !!globalThis.__BTR_TAGS__ && !!(f?.needsTags || f?.needsShape); };
+    async function enrich(cards) {
+      const f = host.filters?.(), src = globalThis.__BTR_TAGS__, jobs = [];
+      if (!f || !src) return;
+      const open = cards.filter(c => c && !f.allows(c) && !f.match(c)); // Hidden by another rule or kept by the allow list: nothing to look up.
+      const noTags = f.needsTags ? open.filter(c => !c.tags) : [], noShape = f.needsShape && src.verticals ? open.filter(c => typeof c.vertical !== 'boolean') : [];
+      if (noTags.length) jobs.push(src.many(noTags.map(c => c.bvid)).then(t => { for (const c of noTags) if (Array.isArray(t[c.bvid])) c.tags = t[c.bvid]; }));
+      if (noShape.length) jobs.push(src.verticals(noShape.map(c => c.bvid)).then(v => { for (const c of noShape) if (typeof v[c.bvid] === 'boolean') c.vertical = v[c.bvid]; }));
+      await Promise.all(jobs);
     }
     const blockUp = c => editList('filterUps', l => filt.add(l, filt.upEntry(c.mid, c.author), 'ups'));
     const unblockUp = c => editList('filterUps', l => l.filter(e => filt.parseUp(e).mid !== String(c.mid)));
@@ -507,8 +563,7 @@
       if (ui) ui.fadeOut(node, 120, [{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'scale(.96)'}]); else node.remove();
       if (focusBack) more.focus({preventScroll: true});
     }
-    document.addEventListener('pointerdown', e => { if (openMenu && !openMenu.node.contains(e.target) && !openMenu.more.contains(e.target)) closeMenu(); }, true);
-    addEventListener('scroll', () => closeMenu(), {passive: true});
+    const menuAway = e => { if (openMenu && !openMenu.node.contains(e.target) && !openMenu.more.contains(e.target)) closeMenu(); };
     function menu(c, v, more, later, laterLab) {
       const again = openMenu?.v === v; closeMenu();
       if (again) return;
@@ -565,17 +620,16 @@
     }
     /** Every feed card on the page (our batches and the spares in the native grid), with its data. */
     const rendered = () => [...document.querySelectorAll('#btr-flow-feed .btr-grid > .feed-card, [data-btr-grid] > .feed-card[data-btr-fill]')].filter(n => n.__btrCard);
-    const undone = new WeakSet(); // Cards the user brought back with 撤销 stay, whatever the lists say.
-    /** Block lists changed: fade out the cards that now match and let the rest close the gap. */
+    const undone = new WeakSet(); // Card data the user brought back with 撤销: it stays, whatever the lists say.
+    /** Rules changed: fade out the cards that now match and let the rest close the gap. */
     async function refilter() {
-      // A new tag rule needs the tags of what is already on screen (fetched a few at a time, then cached).
-      if (host.filters?.()?.needsTags && globalThis.__BTR_TAGS__) {
-        const need = [...rendered().map(n => n.__btrCard), ...buffer].filter(c => c && !c.tags);
-        if (need.length) { const t = await globalThis.__BTR_TAGS__.many(need.map(c => c.bvid)); for (const c of need) if (Array.isArray(t[c.bvid])) c.tags = t[c.bvid]; }
-      }
+      // A new tag / portrait rule needs those facts for what is already rendered (looked up a few at a time,
+      // then cached). Parked batches are checked with what is known and looked up when they are rendered again.
+      if (needsFacts()) await enrich([...rendered().map(n => n.__btrCard), ...buffer]);
       buffer = buffer.filter(c => !hidden(c));
       if (!box) return;
-      const gone = rendered().filter(n => !undone.has(n) && hidden(n.__btrCard));
+      for (const r of records) if (r.parked) r.cards = r.cards.filter(c => undone.has(c) || !hidden(c));
+      const gone = rendered().filter(n => !undone.has(n.__btrCard) && hidden(n.__btrCard));
       if (gone.length) refill(gone, true);
     }
 
@@ -605,7 +659,7 @@
     // timer and an instant IntersectionObserver fold made it vanish after ~2–3 s.
     const MIN_VISIBLE = 8000, OUT_FOR = 1000, USER_SCROLL_WINDOW = 1200;
     let lastUserInput = -Infinity;
-    for (const t of ['wheel', 'touchmove', 'keydown', 'pointerdown']) addEventListener(t, () => { lastUserInput = performance.now(); }, {capture: true, passive: true});
+    const userInput = () => { lastUserInput = performance.now(); };
     function gone(c, v, kind, viaKey) {
       const outer = v.closest('.feed-card');
       if (!outer || !outer.isConnected) return;
@@ -632,6 +686,7 @@
       bind(ph, () => {}); // Presses anywhere on the placeholder stop here.
       if (outer.hasAttribute('data-btr-fill')) { ph.setAttribute('data-btr-fill', ''); ph.dataset.btrFlowOwned = ''; }
       stripLinks(outer);
+      dropHover(outer);
       outer.replaceWith(ph);
       if (ui) ui.animate(layer, [{opacity: 0}, {opacity: 1}], {duration: 220});
       if (viaKey) undo.focus({preventScroll: true});
@@ -672,6 +727,7 @@
       io?.observe(ph);
 
       function finish() { done = true; clearTimeout(timer); io?.disconnect(); removeEventListener('scroll', onScroll); }
+      ph.__btrFold = finish; // The batch is being emptied (see park): stop waiting; the card stays hidden by its rule.
       function dismiss(offscreen) {
         if (done) return; finish();
         const others = kind === 'up' || kind === 'tag' ? rendered().filter(n => n !== outer && hidden(n.__btrCard)) : [];
@@ -684,7 +740,7 @@
         if (!ph.isConnected && outer.isConnected) return;
         finish(); ph.getAnimations?.().forEach(a => a.cancel());
         if (kind === 'up') unblockUp(c); else if (kind === 'tag') unblockTag(c.blockedTag); else { dislikes.delete(c.bvid); persist(); }
-        undone.add(outer);
+        undone.add(c);
         // Leftover animations (an entrance fade still pending for a card that left before it ran,
         // a fill-forwards fade-out) or inline styles must not keep the card invisible.
         for (const n of [outer, ...outer.querySelectorAll('*')]) n.getAnimations?.().forEach(a => a.cancel());
@@ -710,9 +766,10 @@
       const apply = () => {
         const cells = grids.flatMap(g => [...g.children]).filter(n => !nodes.includes(n));
         const before = new Map(animate ? cells.map(n => [n, n.getBoundingClientRect()]) : []);
-        for (const n of nodes) n.remove();
+        for (const n of nodes) { dropHover(n); n.__btrFold?.(); n.remove(); }
         const added = [];
         for (const g of grids) {
+          if (!g.isConnected) continue; // Its batch was emptied while the cards were fading out.
           const missing = nodes.filter(n => n.__grid === g).length;
           for (let k = 0; k < missing; k++) {
             const spare = buffer.findIndex(c => !hidden(c));
@@ -739,144 +796,129 @@
       }
     }
 
-    /* ---------- hover preview: storyboard frames from B 站's videoshot API ---------- */
-    const shots = new Map();
-    async function storyboard(c) {
-      if (shots.has(c.bvid)) return shots.get(c.bvid);
-      const p = fetch(`${SHOT}?bvid=${c.bvid}&index=1`, {credentials: 'include'}).then(r => r.json()).then(j => {
-        const d = j?.code === 0 ? j.data : null;
-        if (!d || !Array.isArray(d.image) || !d.image.length || !d.img_x_len || !d.img_y_len) return null;
-        const per = d.img_x_len * d.img_y_len, sheets = d.image.map(u => String(u).replace(/^\/\//, 'https://')).filter(u => onHost(u, ['hdslb.com']));
-        if (!sheets.length) return null;
-        const total = Math.max(1, Math.min(sheets.length * per, Array.isArray(d.index) && d.index.length > 1 ? d.index.length - 1 : sheets.length * per));
-        return {sheets, x: d.img_x_len, y: d.img_y_len, per, total};
-      }).catch(() => null);
-      shots.set(c.bvid, p);
-      return p;
-    }
-    const preloadImg = u => new Promise(r => { const i = new Image(); i.onload = i.onerror = () => r(); i.src = u; });
-    // Storyboard data and its first sprite sheet are fetched ahead (card scrolls into view, or the pointer
-    // arrives), so a hover shows a frame at once instead of waiting for two network round trips.
-    function prefetchShots(c) {
-      if (!c.bvid) return;
-      storyboard(c).then(d => { if (d && !d.ready) d.ready = preloadImg(d.sheets[0]); }).catch(() => {});
-    }
-    const prefetcher = typeof IntersectionObserver === 'function' ? new IntersectionObserver(es => {
-      for (const e of es) {
-        if (!e.isIntersecting) { clearTimeout(e.target.__btrPf); continue; }
-        // Only cards that stay on screen a moment; fast scrolling past does not fire requests.
-        e.target.__btrPf = setTimeout(() => { prefetcher.unobserve(e.target); if (previewMode() === 'frames') prefetchShots(e.target.__btrCardData); }, 300);
-      }
-    }, {rootMargin: '200px 0px'}) : null;
+    /* ---------- hover preview ----------
+       Like B 站's own card: after a short dwell a muted low-quality copy of the video plays in the cover, with a
+       thin progress bar and a mute toggle ('video'), or the pointer scrubs B 站's storyboard frames ('frames').
+       Our cards are not Vue components, so the same public APIs are used (playurl html5 mp4 360P / videoshot).
+       There is one preview at a time, driven by a few listeners on the document. Nothing is requested until the
+       pointer has rested on a cover for DWELL_MS, so sweeping across a row costs no request at all. Requests go
+       through the feed's adaptive controller (its lanes, nothing during a cooldown, a risk-control answer backs
+       everything off) and time out; only real answers are cached, failures are asked again on the next hover. */
+    const PLAY = 'https://api.bilibili.com/x/player/wbi/playurl', PAGELIST = 'https://api.bilibili.com/x/player/pagelist';
+    const LINK = '.bili-video-card__image--link';
+    const shots = new Map(), clips = new Map(), BUSY = new Set([-500, -502, -503, -504]);
+    const previewGate = adaptive.gate(() => ctl, {maxLanes: 3, busy: () => feedInflight, onRisk: e => { lastError = e; saveAdapt(); }});
     const previewMode = () => { const m = host.settings()?.homePreview; return m === 'frames' || m === 'off' ? m : 'video'; };
-
-    /* ---------- inline video preview, like B 站's own homepage cards ----------
-       B 站's card plays a muted low-quality copy of the video in its .v-inline-player after a short dwell, with a
-       thin progress bar and a mute toggle; it stops and unloads as soon as the pointer leaves. Our cards are not
-       Vue components, so the same behaviour is reproduced with the same public playurl API (html5 mp4, 360P). */
-    const PLAY = 'https://api.bilibili.com/x/player/wbi/playurl';
-    const clips = new Map();
+    /** The data of a preview API answer. Anything but code 0 is thrown, so it is never cached. */
+    function answer(json) {
+      if (json?.code === 0) return json.data ?? null;
+      const kind = feed.classify(json), e = new Error(String(json?.message || kind));
+      e.code = json?.code; e.kind = kind === 'risk' ? 'risk' : kind === 'bad' || BUSY.has(Number(json?.code)) ? 'transient' : 'fatal';
+      throw e;
+    }
+    /** An answer (even "this video has none") is kept for `ttl`; a failure is not kept at all. */
+    function cached(map, key, ttl, make) {
+      const hit = map.get(key);
+      if (hit && Date.now() - hit.at < ttl) return hit.p;
+      const entry = {at: Date.now(), p: null};
+      entry.p = previewGate.run(make).catch(() => { if (map.get(key) === entry) map.delete(key); return null; });
+      map.delete(key); map.set(key, entry);
+      while (map.size > CACHE_MAX) map.delete(map.keys().next().value);
+      return entry.p;
+    }
+    const storyboard = c => cached(shots, c.bvid, SHOT_TTL, async () => {
+      const d = answer(await getJSON(`${SHOT}?bvid=${c.bvid}&index=1`, PREVIEW_TIMEOUT_MS));
+      if (!d || !Array.isArray(d.image) || !d.image.length || !d.img_x_len || !d.img_y_len) return null;
+      const per = d.img_x_len * d.img_y_len, sheets = d.image.map(u => String(u).replace(/^\/\//, 'https://')).filter(u => onHost(u, ['hdslb.com']));
+      if (!sheets.length) return null;
+      const total = Math.max(1, Math.min(sheets.length * per, Array.isArray(d.index) && d.index.length > 1 ? d.index.length - 1 : sheets.length * per));
+      return {sheets, x: d.img_x_len, y: d.img_y_len, per, total};
+    });
+    const clip = c => cached(clips, c.bvid, CLIP_TTL, async () => {
+      const params = {bvid: c.bvid, qn: 16, platform: 'html5', high_quality: 1, fnval: 1, fourk: 0};
+      if (c.cid) params.cid = c.cid;
+      else { params.cid = answer(await getJSON(`${PAGELIST}?bvid=${c.bvid}`, PREVIEW_TIMEOUT_MS))?.[0]?.cid; if (!params.cid) return null; }
+      const d = answer(await getJSON(`${PLAY}?${feed.signWbi(params, await wbiKeys(false))}`, PREVIEW_TIMEOUT_MS));
+      const u = d?.durl?.[0]?.url || d?.durl?.[0]?.backup_url?.[0] || '';
+      return u ? onHost(u, ['bilivideo.com', 'bilivideo.cn', 'akamaized.net', 'hdslb.com']) : null;
+    });
+    const preloadImg = u => new Promise(r => { const i = new Image(); i.onload = i.onerror = () => r(); i.src = u; });
     // Mute is one global choice (homePreviewMuted, synced): the card's speaker button, the popup and the options page all set it.
     const isMuted = () => host.settings()?.homePreviewMuted !== false;
     const SPK = 'M4 9v6h4l5 4V5L8 9H4z', WAVES = 'M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12', CROSS = 'M16 9.5l5 5m0-5-5 5';
     function speaker(btn, m) { btn.replaceChildren(svg(SPK, null)); const p = document.createElementNS(svgNS, 'path'); p.setAttribute('d', m ? CROSS : WAVES); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '2'); p.setAttribute('stroke-linecap', 'round'); btn.firstChild.append(p); btn.classList.toggle('muted', m); btn.setAttribute('aria-pressed', String(!m)); btn.setAttribute('aria-label', m ? '打开声音（所有卡片都记住）' : '静音（所有卡片都记住）'); btn.title = m ? '打开声音 · 会记住' : '静音 · 会记住'; }
-    async function clip(c) {
-      const hit = clips.get(c.bvid);
-      if (hit && Date.now() - hit.at < 20 * 60000) return hit.p;
-      const p = (async () => {
-        const params = {bvid: c.bvid, qn: 16, platform: 'html5', high_quality: 1, fnval: 1, fourk: 0};
-        if (c.cid) params.cid = c.cid;
-        else {
-          const v = await getJSON(`https://api.bilibili.com/x/player/pagelist?bvid=${c.bvid}`);
-          params.cid = v?.data?.[0]?.cid; if (!params.cid) return null;
-        }
-        const j = await getJSON(`${PLAY}?${feed.signWbi(params, await wbiKeys(false))}`);
-        const u = j?.code === 0 ? (j.data?.durl?.[0]?.url || j.data?.durl?.[0]?.backup_url?.[0]) : '';
-        return u ? onHost(u, ['bilivideo.com', 'bilivideo.cn', 'akamaized.net', 'hdslb.com']) : null;
-      })().catch(() => null);
-      clips.set(c.bvid, {at: Date.now(), p});
-      return p;
-    }
-    // Toggled in the popup / options / another tab while a clip plays: follow it at once.
-    chrome.storage.onChanged.addListener((ch, area) => {
-      if (area === 'sync' && ch.homePreviewMuted) for (const l of document.querySelectorAll('#btr-flow-feed .btr-inline,[data-btr-fill] .btr-inline')) l.__sync?.(ch.homePreviewMuted.newValue !== false);
-    });
-    function videoPreview(c, wrap, link) {
-      let layer = null, dwell = 0, inside = false, raf = 0;
-      const stop = () => {
-        inside = false; clearTimeout(dwell); cancelAnimationFrame(raf);
-        const l = layer; layer = null; if (!l) return;
-        const v = l.querySelector('video'); l.classList.remove('on');
-        setTimeout(() => { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (_) {} l.remove(); }, 160);
-      };
-      link.addEventListener('pointerenter', e => {
-        if (e.pointerType !== 'mouse') return;
-        inside = true; clearTimeout(dwell);
-        clip(c); // Ask for the address right away; playback starts after the dwell, like the native card.
-        dwell = setTimeout(async () => {
-          const src = await clip(c);
-          if (!inside || !src || layer) return;
-          layer = el('div', 'btr-inline'); layer.dataset.bvid = c.bvid;
-          const v = el('video'); v.muted = isMuted(); v.playsInline = true; v.loop = true; v.preload = 'auto'; v.disablePictureInPicture = true;
-          v.setAttribute('muted', ''); v.src = src;
-          const bar = el('i', 'btr-inline-bar'), mute = el('button', 'btr-inline-mute'); mute.type = 'button';
-          const label = () => speaker(mute, v.muted);
-          label(); bind(mute, () => { v.muted = !v.muted; label(); chrome.storage.sync.set({homePreviewMuted: v.muted}).catch(() => {}); });
-          layer.__sync = m => { if (v.muted !== m) { v.muted = m; label(); } };
-          layer.append(v, bar, mute); wrap.append(layer);
-          v.addEventListener('playing', () => layer?.classList.add('on'), {once: true});
-          const tick = () => { if (!layer) return; if (v.duration) bar.style.transform = `scaleX(${v.currentTime / v.duration})`; raf = requestAnimationFrame(tick); };
-          raf = requestAnimationFrame(tick);
-          v.play().catch(() => { if (!v.muted) { v.muted = true; label(); v.play().catch(() => {}); } });
-        }, 500);
-      });
-      link.addEventListener('pointerleave', stop);
-      link.addEventListener('click', stop);
-    }
 
-    function preview(c, wrap, link) {
-      const card = link.closest('.feed-card') || link; card.__btrCardData = c; prefetcher?.observe(card);
-      // Both behaviours are attached; each one checks the current setting, so switching needs no reload.
-      const vp = {link: new EventTarget()}, fp = {link: new EventTarget()};
-      for (const t of ['pointerenter', 'pointerleave', 'pointermove', 'click']) link.addEventListener(t, e => {
-        const mode = previewMode(); if (mode === 'off') return;
-        const target = mode === 'video' ? vp.link : fp.link;
-        target.dispatchEvent(new PointerEvent(t, e));
-      });
-      videoPreview(c, wrap, vp.link);
-      framePreview(c, wrap, fp.link);
+    // The cover under the pointer: {link, wrap, c, x, at, timer, raf, layer, video, data, frame, sync}.
+    let hover = null;
+    const ours = n => !!n?.closest?.('#btr-flow-feed .btr-grid,[data-btr-fill]');
+    function enter(link, x) {
+      const mode = previewMode(), c = link.closest('.feed-card')?.__btrCard, wrap = link.querySelector('.bili-video-card__image--wrap');
+      if (mode === 'off' || !c || !wrap) return;
+      const h = hover = {link, wrap, c, x, at: performance.now(), timer: 0, raf: 0, layer: null, video: null, data: null, frame: -1, sync: null};
+      h.timer = setTimeout(() => { if (hover === h) (mode === 'video' ? playClip(h) : showFrames(h)).catch(() => {}); }, DWELL_MS);
     }
-    function framePreview(c, wrap, link) {
-      let layer = null, bar = null, data = null, dwell = 0, inside = false, frame = -1;
-      const paint = x => {
-        if (!data || !layer) return;
-        const r = wrap.getBoundingClientRect(), f = Math.min(data.total - 1, Math.max(0, Math.floor((x - r.left) / r.width * data.total)));
-        if (f === frame) return; frame = f;
-        const sheet = Math.floor(f / data.per), k = f % data.per, col = k % data.x, row = Math.floor(k / data.x);
-        layer.style.backgroundImage = `url("${data.sheets[sheet]}")`;
-        layer.style.backgroundSize = `${data.x * 100}% ${data.y * 100}%`;
-        layer.style.backgroundPosition = `${data.x > 1 ? col / (data.x - 1) * 100 : 0}% ${data.y > 1 ? row / (data.y - 1) * 100 : 0}%`;
-        bar.style.transform = `scaleX(${(f + 1) / data.total})`;
-      };
-      let lastX = 0;
-      link.addEventListener('pointerenter', e => {
-        if (e.pointerType !== 'mouse') return;
-        inside = true; lastX = e.clientX;
-        clearTimeout(dwell);
-        prefetchShots(c);
-        // A short dwell (was 450 ms) so sweeping across the grid shows nothing; data is usually cached by now.
-        dwell = setTimeout(async () => {
-          data = await storyboard(c);
-          if (!inside || !data || layer) return;
-          await Promise.race([data.ready || preloadImg(data.sheets[0]), new Promise(r => setTimeout(r, 400))]);
-          if (!inside) return;
-          layer = el('div', 'btr-shot'); bar = el('i'); layer.append(bar); wrap.append(layer); frame = -1; paint(lastX);
-          layer.classList.add('on');
-        }, 150);
-      });
-      link.addEventListener('pointermove', e => { lastX = e.clientX; if (layer) paint(e.clientX); });
-      link.addEventListener('pointerleave', () => { inside = false; clearTimeout(dwell); const l = layer; layer = null; if (l) { l.classList.remove('on'); setTimeout(() => l.remove(), 160); } });
+    /** End the preview. The clip is paused at once and unloaded (src removed + load(), which also drops its
+     * download) when the short fade is over — or right away with `now`, e.g. when its card leaves the page. */
+    function leave(now) {
+      const h = hover; if (!h) return;
+      hover = null; clearTimeout(h.timer); cancelAnimationFrame(h.raf);
+      const l = h.layer, v = h.video; h.layer = h.video = h.sync = null;
+      if (!l) return;
+      l.classList.remove('on');
+      if (v) { try { v.pause(); } catch (_) {} }
+      const drop = () => { if (v) { try { v.removeAttribute('src'); v.load(); } catch (_) {} } l.remove(); };
+      if (now || !l.isConnected) drop(); else setTimeout(drop, 160);
     }
+    /** A node is about to leave the page: a preview inside it ends with it. */
+    function dropHover(node) { if (hover && node.contains(hover.link)) leave(true); }
+    async function playClip(h) {
+      const src = await clip(h.c); // Asked for after the dwell; playback itself starts PLAY_AFTER_MS after the pointer arrived.
+      if (hover !== h || !src) return;
+      const rest = PLAY_AFTER_MS - (performance.now() - h.at);
+      if (rest > 0) { await new Promise(r => setTimeout(r, rest)); if (hover !== h) return; }
+      const layer = h.layer = el('div', 'btr-inline'); layer.dataset.bvid = h.c.bvid;
+      const v = h.video = el('video'); v.muted = isMuted(); v.playsInline = true; v.loop = true; v.preload = 'auto'; v.disablePictureInPicture = true;
+      v.setAttribute('muted', ''); v.src = src;
+      const bar = el('i', 'btr-inline-bar'), mute = el('button', 'btr-inline-mute'); mute.type = 'button';
+      const label = () => speaker(mute, v.muted);
+      label(); bind(mute, () => { v.muted = !v.muted; label(); chrome.storage.sync.set({homePreviewMuted: v.muted}).catch(() => {}); });
+      h.sync = m => { if (v.muted !== m) { v.muted = m; label(); } };
+      layer.append(v, bar, mute); h.wrap.append(layer);
+      v.addEventListener('playing', () => { if (h.layer === layer) layer.classList.add('on'); }, {once: true});
+      const tick = () => { if (h.layer !== layer) return; if (v.duration) bar.style.transform = `scaleX(${v.currentTime / v.duration})`; h.raf = requestAnimationFrame(tick); };
+      h.raf = requestAnimationFrame(tick);
+      v.play().catch(() => { if (h.video === v && !v.muted) { v.muted = true; label(); v.play().catch(() => {}); } });
+    }
+    function paintFrame(h) {
+      const data = h.data, layer = h.layer; if (!data || !layer) return;
+      const r = h.wrap.getBoundingClientRect(), f = Math.min(data.total - 1, Math.max(0, Math.floor((h.x - r.left) / r.width * data.total)));
+      if (f === h.frame) return; h.frame = f;
+      const sheet = Math.floor(f / data.per), k = f % data.per, col = k % data.x, row = Math.floor(k / data.x);
+      layer.style.backgroundImage = `url("${data.sheets[sheet]}")`;
+      layer.style.backgroundSize = `${data.x * 100}% ${data.y * 100}%`;
+      layer.style.backgroundPosition = `${data.x > 1 ? col / (data.x - 1) * 100 : 0}% ${data.y > 1 ? row / (data.y - 1) * 100 : 0}%`;
+      layer.firstChild.style.transform = `scaleX(${(f + 1) / data.total})`;
+    }
+    async function showFrames(h) {
+      const data = await storyboard(h.c);
+      if (hover !== h || !data) return;
+      await Promise.race([data.ready || (data.ready = preloadImg(data.sheets[0])), new Promise(r => setTimeout(r, 400))]);
+      if (hover !== h) return;
+      h.data = data; h.layer = el('div', 'btr-shot'); h.layer.append(el('i')); h.wrap.append(h.layer); h.frame = -1; paintFrame(h);
+      h.layer.classList.add('on');
+    }
+    function onOver(e) {
+      if (e.pointerType !== 'mouse') return;
+      const link = e.target?.closest?.(LINK);
+      if (hover && hover.link !== link) leave();
+      if (link && !hover && ours(link)) enter(link, e.clientX);
+    }
+    function onOut(e) { if (hover && !hover.link.contains(e.relatedTarget)) leave(); }
+    function onMove(e) { if (hover) { hover.x = e.clientX; if (hover.data) paintFrame(hover); } }
+    // Opening the video ends its preview; a press on the mute button never gets here (see the guard).
+    function onLinkClick(e) { if (hover && hover.link.contains(e.target) && !e.target.closest?.('[data-btr-act]')) leave(); }
+    // Toggled in the popup / options / another tab while a clip plays: follow it at once.
+    chrome.storage.onChanged.addListener((ch, area) => { if (area === 'sync' && ch.homePreviewMuted) hover?.sync?.(ch.homePreviewMuted.newValue !== false); });
 
     /* ---------- skeletons while a batch is on its way ---------- */
     let skel = null;
@@ -913,25 +955,94 @@
       else if (r.top >= innerHeight) revealer?.observe(node);
     }
 
+    /* ---------- batches ---------- */
+    function fillBatch(rec, cards, instant) {
+      const div = el('div', 'btr-divider'), chip = el('span', 'btr-chip', `第 ${rec.n} 批`);
+      chip.append(el('small', null, rec.note)); if (rec.tip) chip.title = rec.tip;
+      div.append(chip);
+      const grid = el('div', 'btr-grid'); grid.setAttribute('role', 'list');
+      const nodes = cards.map(c => { const node = card(c, instant); node.setAttribute('role', 'listitem'); return node; });
+      grid.append(...nodes);
+      rec.sec.replaceChildren(div, grid); rec.grid = grid;
+      return nodes;
+    }
     function append(cards) {
       cards = cards.filter(c => !hidden(c)); // Last check against the rules as they are right now.
       if (!cards.length) return;
       const n = ++batches + 1; // The native grid is batch 1.
       const sec = el('section', 'btr-batch'); sec.dataset.batch = String(n);
-      const div = el('div', 'btr-divider'), chip = el('span', 'btr-chip', `第 ${n} 批`);
       const at = new Date();
-      chip.append(el('small', null, `${cards.length} 个视频${blockedSince ? ` · 已屏蔽 ${blockedSince} 个` : ''} · ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`));
-      if (blockedSince) chip.title = '按你的屏蔽词、UP 主、标签过滤掉的视频数；在快捷面板「首页」里管理';
+      const rec = {n, sec, grid: null, size: cards.length, parked: false, cards: null,
+        note: `${cards.length} 个视频${blockedSince ? ` · 已屏蔽 ${blockedSince} 个` : ''} · ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`,
+        tip: blockedSince ? '按你的屏蔽规则（关键词、UP 主、标签、时长、播放量等）过滤掉的视频数；在快捷面板「首页」里管理' : ''};
       blockedSince = 0;
-      div.append(chip);
-      const grid = el('div', 'btr-grid'); grid.setAttribute('role', 'list');
-      const nodes = cards.map(c => { const node = card(c); node.setAttribute('role', 'listitem'); return node; });
-      grid.append(...nodes);
-      sec.append(div, grid);
-      list.append(sec); sections.push(sec);
+      sec.__btrRec = rec;
+      const nodes = fillBatch(rec, cards, false);
+      list.append(sec); records.push(rec);
       let i = 0; for (const node of nodes) { if (node.getBoundingClientRect().top < innerHeight) reveal(node, i++); else reveal(node, 0); }
-      current?.observe(sec);
+      current?.observe(sec); nearIO?.observe(sec); farIO?.observe(sec);
+      trim();
       updateSide();
+    }
+
+    /* ---------- recycling: keep the page light however far the reader scrolls ----------
+       A batch far from the viewport (farIO) gives up its cards: the section stays as an empty box of exactly the
+       same height, so nothing moves, and the card data waits in memory. Coming back within reach (nearIO)
+       renders it again, minus whatever the rules hide by now. */
+    function park(rec) {
+      if (!rec || rec.parked || !box || box.hasAttribute('hidden') || !rec.sec.isConnected) return;
+      const h = rec.sec.getBoundingClientRect().height;
+      if (!h) return;
+      for (const ph of rec.grid.querySelectorAll('.btr-gone-card')) ph.__btrFold?.(); // A hidden card's 撤销 offer ends here.
+      dropHover(rec.sec);
+      if (openMenu && rec.sec.contains(openMenu.more)) closeMenu();
+      rec.cards = [...rec.grid.children].map(n => { revealer?.unobserve(n); return n.__btrCard; }).filter(Boolean);
+      rec.sec.style.height = `${h}px`; rec.sec.classList.add('btr-parked'); rec.sec.replaceChildren();
+      rec.grid = null; rec.parked = true;
+      trim();
+    }
+    function unpark(rec) {
+      if (!rec || !rec.parked || !rec.sec.isConnected) return;
+      const cards = rec.cards.filter(c => undone.has(c) || !hidden(c));
+      // Cards hidden since then leave gaps; spare ones complete the batch, like a live batch is topped up.
+      while (cards.length < rec.size) { const i = buffer.findIndex(c => !hidden(c)); if (i < 0) break; cards.push(buffer.splice(i, 1)[0]); }
+      const above = rec.sec.getBoundingClientRect().top < 0, ref = above ? rec.sec.nextElementSibling || sentinel : null, y = ref ? ref.getBoundingClientRect().top : 0;
+      fillBatch(rec, cards, true);
+      rec.sec.style.height = ''; rec.sec.classList.remove('btr-parked'); rec.parked = false; rec.cards = null;
+      // The height can differ from the box it replaces (cards hidden meanwhile, window resized): what the reader sees stays put.
+      if (ref) { const d = ref.getBoundingClientRect().top - y; if (Math.abs(d) >= 1) scrollBy(0, d); }
+      // Facts a rule needs (tags, portrait) that were never looked up for these cards: look them up now.
+      if (needsFacts()) enrich(cards).then(() => { const out = rendered().filter(n => !undone.has(n.__btrCard) && hidden(n.__btrCard)); if (out.length) refill(out, true); }).catch(() => {});
+    }
+    /** Past KEEP_BATCHES the oldest batches are forgotten, data and all; one line says how many. Only batches
+     * that are already empty boxes well above the viewport go, and the scroll position is corrected for them. */
+    function trim() {
+      let n = 0;
+      while (records.length - n > KEEP_BATCHES) {
+        const r = records[n];
+        if (!r.parked || r.sec.getBoundingClientRect().bottom > -innerHeight) break;
+        n++;
+      }
+      if (!n) return;
+      const ref = records[n].sec, y = ref.getBoundingClientRect().top;
+      for (const r of records.splice(0, n)) { current?.unobserve(r.sec); nearIO?.unobserve(r.sec); farIO?.unobserve(r.sec); visible.delete(r.sec); r.sec.remove(); r.cards = null; }
+      dropped += n;
+      if (!older) { older = el('div', 'btr-older'); older.setAttribute('role', 'note'); }
+      older.replaceChildren(el('b', null, `更早的 ${dropped} 批已收起`), document.createTextNode('一直往下刷，最前面的就不留着了，页面才不会越刷越卡。回到顶部还能看到第 1 批。'));
+      if (older.parentNode !== list || list.firstChild !== older) list.prepend(older);
+      const d = ref.getBoundingClientRect().top - y; if (Math.abs(d) >= 1) scrollBy(0, d);
+    }
+    /** The grid got wider, narrower or changed its column count: empty boxes take the height their cards need now. */
+    let lastWidth = 0, lastCols = 0, reflowFrame = 0;
+    function reflow() {
+      reflowFrame = 0;
+      const live = records.find(r => !r.parked && r.grid?.firstElementChild && r.sec.getBoundingClientRect().height);
+      if (!live || !records.some(r => r.parked)) return;
+      const cell = live.grid.firstElementChild.getBoundingClientRect().height, gap = parseFloat(getComputedStyle(live.grid).rowGap) || 0;
+      const head = live.grid.getBoundingClientRect().top - live.sec.getBoundingClientRect().top, c = cols();
+      const y = live.sec.getBoundingClientRect().top;
+      for (const r of records) if (r.parked) { const rows = Math.ceil(r.cards.length / c); r.sec.style.height = `${Math.round(head + rows * cell + Math.max(0, rows - 1) * gap)}px`; }
+      const d = live.sec.getBoundingClientRect().top - y; if (Math.abs(d) >= 1) scrollBy(0, d);
     }
 
     let shown = 1, total = 1;
@@ -949,15 +1060,12 @@
     // The batch crossing the middle of the viewport is "current"; above the feed the native grid is batch 1.
     const visible = new Set();
     function track(entries) {
-      for (const e of entries) {
-        if (e.isIntersecting) visible.add(e.target); else visible.delete(e.target);
-        if (!e.isIntersecting && e.boundingClientRect.bottom < 0) e.target.classList.add('btr-cv');
-      }
+      for (const e of entries) { if (e.isIntersecting) visible.add(e.target); else visible.delete(e.target); }
       const nums = [...visible].map(s => Number(s.dataset.batch)).filter(Boolean);
       const top = box.getBoundingClientRect().top;
       // Middle of the screen on a divider or the skeleton row: stay on the last batch that started above it.
       let n = nums.length ? Math.max(...nums) : 1;
-      if (!nums.length) for (const sec of sections) { if (sec.getBoundingClientRect().top < innerHeight / 2) n = Number(sec.dataset.batch); else break; }
+      if (!nums.length) for (const r of records) { if (r.sec.getBoundingClientRect().top < innerHeight / 2) n = r.n; else break; }
       updateSide(n);
       place();
       const off = top > innerHeight * .6 && !nums.length;
@@ -971,8 +1079,8 @@
       side.classList.toggle('tight', room < 84);
       side.style.left = room >= 84 ? `${Math.round(right + Math.min(24, (room - 64) / 2))}px` : '';
     }
-    addEventListener('resize', () => place(), {passive: true});
 
+    let bottomIO = null;
     function mount() {
       const anchor = host.anchor();
       if (!anchor) return;
@@ -988,14 +1096,30 @@
         side = el('div', 'side off'); side.setAttribute('role', 'button'); side.tabIndex = 0;
         side.title = '当前所在的推荐批次；点击回到这一批的开头';
         side.append(el('small', null, '第'), el('b', null, '1'), el('small', null, '批'), el('span', 'total', '共 1 批'), el('span', 'live'));
-        const jump = () => { const s = sections.find(x => Number(x.dataset.batch) === shown); (s || anchor).scrollIntoView({behavior: reduced.matches ? 'auto' : 'smooth', block: 'start'}); };
+        // An emptied batch keeps its place and height, so jumping to it works; it is rendered as it comes near.
+        const jump = () => { const s = records.find(r => r.n === shown)?.sec; (s || host.anchor() || box).scrollIntoView({behavior: reduced.matches ? 'auto' : 'smooth', block: 'start'}); };
         side.addEventListener('click', jump);
         side.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); jump(); } });
         shadow.append(foot, side);
         box.append(style, list, uiHost, sentinel);
 
-        new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) round(); }, {rootMargin: '0px 0px 150% 0px'}).observe(sentinel);
+        bottomIO = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) round(); }, {rootMargin: '0px 0px 150% 0px'}); bottomIO.observe(sentinel);
         current = new IntersectionObserver(track, {rootMargin: '-45% 0px -45% 0px'});
+        nearIO = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) unpark(e.target.__btrRec); }, {rootMargin: `${NEAR * 100}% 0px`});
+        farIO = new IntersectionObserver(es => { for (const e of es) if (!e.isIntersecting) park(e.target.__btrRec); }, {rootMargin: `${FAR * 100}% 0px`});
+        // Everything the cards need from the page, in one place; nothing is attached per card.
+        guarding = true; loadState();
+        listen(document, 'pointerdown', menuAway, true);
+        listen(window, 'scroll', () => closeMenu(), {passive: true});
+        for (const t of ['wheel', 'touchmove', 'keydown', 'pointerdown']) listen(window, t, userInput, {capture: true, passive: true});
+        listen(window, 'resize', () => place(), {passive: true});
+        listen(document, 'pointerover', onOver, {passive: true});
+        listen(document, 'pointerout', onOut, {passive: true});
+        listen(document, 'pointermove', onMove, {passive: true});
+        listen(document, 'click', onLinkClick, true);
+        listen(document, 'visibilitychange', () => { if (document.hidden) leave(true); });
+        listen(document, 'load', onImage, true);
+        listen(document, 'error', onImage, true);
         status('idle');
       }
       if (box.previousElementSibling !== anchor || !box.isConnected) anchor.after(box);
@@ -1011,6 +1135,8 @@
       const g = nativeGrid();
       for (const [k, val] of Object.entries(v)) { box.style.setProperty(k, val); g?.style.setProperty(k, val); }
       box.style.colorScheme = t.dark ? 'dark' : 'light';
+      const w = box.clientWidth;
+      if ((w !== lastWidth || cols.count !== lastCols) && w) { const first = !lastWidth; lastWidth = w; lastCols = cols.count; if (!first && !reflowFrame) reflowFrame = requestAnimationFrame(reflow); }
     }
 
     function sync() {
@@ -1022,12 +1148,20 @@
     function stop() {
       clearTimeout(timer);
       if (!box) return;
-      closeMenu(); for (const n of document.querySelectorAll('[data-btr-fill]')) n.remove(); box.remove(); box = shadow = list = foot = side = sentinel = skel = null; current?.disconnect(); current = null;
-      sections = []; visible.clear(); seen.clear(); buffer = []; batches = 0; paused = false; fails = 0; loading = false;
+      leave(true); closeMenu(); guarding = false;
+      for (const off of offs.splice(0)) off();
+      for (const r of records) for (const ph of r.grid?.querySelectorAll('.btr-gone-card') || []) ph.__btrFold?.();
+      for (const n of document.querySelectorAll('[data-btr-fill]')) { n.__btrFold?.(); n.remove(); }
+      box.remove(); box = shadow = list = foot = side = sentinel = skel = older = null;
+      for (const io of [current, nearIO, farIO, bottomIO]) io?.disconnect();
+      current = nearIO = farIO = bottomIO = null; cancelAnimationFrame(reflowFrame); reflowFrame = lastWidth = lastCols = 0;
+      records = []; dropped = 0; shown = 1; visible.clear(); seen.clear(); buffer = []; batches = 0; paused = false; fails = 0; loading = false;
       clearTimeout(cooldownT); clearInterval(tickT); hideToast();
     }
 
-    return {sync, stop, theme, refilter: () => { refilter().catch(() => {}); }, fill: () => { try { fillNative(); } catch (_) {} }, get batches() { return batches; }, get state() { return box ? {loaded: batches + 1, current: shown, paused, loading, adaptive: {...ctl.snapshot(), state: ctl.state()}} : null; }, get adaptive() { return ctl; }};
+    return {sync, stop, theme, refilter: () => { refilter().catch(() => {}); }, fill: () => { try { fillNative(); } catch (_) {} }, get batches() { return batches; },
+      get state() { return box ? {loaded: batches + 1, current: shown, paused, loading, rendered: records.filter(r => !r.parked).length, parked: records.filter(r => r.parked).length, dropped, adaptive: {...ctl.snapshot(), state: ctl.state()}} : null; },
+      get adaptive() { return ctl; }};
   }
 
   globalThis.__BTR_HOME_INFINITE__ = {create};

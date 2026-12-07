@@ -27,11 +27,29 @@
   // A session that finds its buffer full more than this many times (since it started or
   // last seeked, both tracks together) is given up after all.
   const QUOTA_MAX_WAITS = 8;
+  // 平滑切换清晰度: how long the first fragment of the new quality may take to arrive before
+  // the session is restarted with that quality instead, the way every change of quality
+  // was made before.
+  const QUALITY_PREPARE_TIMEOUT_MS = 20000;
   // 二级缓冲: segments the browser's buffer has no room for wait in memory, at most this much
   // for both tracks together; 64 MB for each GB the browser reports, 4 GB when it reports none.
   const RESERVE_MAX_MB = 512;
   const RESERVE_MB_PER_GB = 64;
   const reserveLimitBytes = () => Math.min(RESERVE_MAX_MB, (Number(root.navigator?.deviceMemory) || 4) * RESERVE_MB_PER_GB) * 1024 * 1024;
+
+  // How many seconds of video already played stay in the buffer, for a jump back. It was
+  // thirty for every video (up to forty before a removal ran): at 4K that alone is 75 to
+  // 100 MB, well past the 内存预算 the viewing policy plans the buffer ahead with. The policy
+  // gives the buffer ahead most of the budget; a quarter of it is what the played part may
+  // keep, between ten and thirty seconds. With the policy switched off it stays thirty.
+  const BACK_BUFFER_MAX_SECONDS = 30;
+  const BACK_BUFFER_MIN_SECONDS = 10;
+  const BACK_BUFFER_BUDGET_SHARE = 0.25;
+  function backBufferSeconds(settings, bytesPerSecond) {
+    if (settings?.smartPolicy === false || !(bytesPerSecond > 0)) return BACK_BUFFER_MAX_SECONDS;
+    const budget = (Number(settings?.memoryBudgetMB) || 64) * 1024 * 1024;
+    return Math.max(BACK_BUFFER_MIN_SECONDS, Math.min(BACK_BUFFER_MAX_SECONDS, Math.floor(budget * BACK_BUFFER_BUDGET_SHARE / bytesPerSecond)));
+  }
 
   function playbackDeadlineAt(segmentStart, currentTime, playbackRate, now = performance.now()) {
     const rate = Math.max(0.25, Math.abs(Number(playbackRate) || 1));
@@ -86,18 +104,90 @@
     return ["av1", "hevc", "avc"].includes(value) ? value : "";
   }
 
-  // "默认" in the player's 播放策略 menu keeps AV1 > HEVC > AVC. A codec picked there comes
-  // first; a quality that does not have it falls back to that order.
   // Upstream #29: native audio preference (newA: 0 ordinary, 1 Dolby, 2 Hi-Res).
   function normalizeAudio(value) {
     const audio = Math.trunc(Number(value)) || 0;
     return audio === 1 || audio === 2 ? audio : 0;
   }
 
-  function codecPriority(representation, preferredCodec = "") {
+  // Which codecs this machine decodes in hardware. MediaSource.isTypeSupported only says a
+  // codec plays: a Mac before the M3, or a PC with an older graphics chip, plays AV1 in
+  // software, and at 4K that takes most of a processor while HEVC next to it costs nothing.
+  // navigator.mediaCapabilities.decodingInfo tells the two apart (powerEfficient). It
+  // answers later, so it is asked ahead of time: for a sample of every codec family at
+  // 1080p, 4K and 8K, 30 and 60 frames, when this file loads, and for the streams of every
+  // playinfo as soon as the page has it (warmDecodeInfo). Choosing a stream only reads what
+  // has been answered by then.
+  // decodeMeasured: answers for real streams, by codec, size and frame rate.
+  // decodeSampled: answers for the samples, by codec, size tier and frame rate.
+  const decodeMeasured = new Map();
+  const decodeSampled = new Map();
+  const decodeAsked = new Set();
+  const frameTier = (representation) => (frameRate(representation) >= 50 ? 60 : 30);
+  function sizeTier(representation) {
+    // The longer side, so that a portrait video counts as what it is.
+    const side = Math.max(Number(representation?.width) || 0, Number(representation?.height) || 0);
+    return side > 4096 ? 4320 : side > 1920 ? 2160 : 1080;
+  }
+  const measuredKey = (representation) => `${codecFamily(representation)}:${Number(representation?.width) || 0}x${Number(representation?.height) || 0}:${frameTier(representation)}`;
+  const sampledKey = (representation) => `${codecFamily(representation)}:${sizeTier(representation)}:${frameTier(representation)}`;
+
+  function askDecodeInfo(representation, store, key) {
+    const capabilities = root.navigator?.mediaCapabilities;
+    if (typeof capabilities?.decodingInfo !== "function" || codecFamily(representation) === "other") return;
+    const width = Number(representation?.width) || 0, height = Number(representation?.height) || 0;
+    const asked = `${store === decodeSampled ? "sample" : "stream"}:${key}`;
+    if (!width || !height || store.has(key) || decodeAsked.has(asked) || decodeAsked.size >= 512) return;
+    decodeAsked.add(asked);
+    try {
+      Promise.resolve(capabilities.decodingInfo({
+        type: "media-source",
+        video: { contentType: mimeFor(representation, "video"), width, height, bitrate: Math.max(1, Number(representation.bandwidth) || 0), framerate: frameRate(representation) || 30 }
+      })).then((info) => {
+        // A stream it does not play at all says nothing about hardware.
+        if (info?.supported) store.set(key, info.powerEfficient === true);
+      }, () => {});
+    } catch (_error) {}
+  }
+
+  const DECODE_SAMPLES = [
+    ["avc1.640032", 1920, 1080, 4000000], ["avc1.640034", 3840, 2160, 16000000],
+    ["hev1.1.6.L150.90", 1920, 1080, 4000000], ["hev1.1.6.L156.90", 3840, 2160, 16000000], ["hev1.1.6.L186.90", 7680, 4320, 40000000],
+    ["av01.0.09M.08", 1920, 1080, 4000000], ["av01.0.13M.08", 3840, 2160, 16000000], ["av01.0.17M.08", 7680, 4320, 40000000]
+  ];
+  function sampleDecodeInfo() {
+    for (const [codecs, width, height, bandwidth] of DECODE_SAMPLES) {
+      for (const rate of [30, 60]) {
+        const sample = { mimeType: "video/mp4", codecs, width, height, bandwidth, frameRate: String(rate) };
+        askDecodeInfo(sample, decodeSampled, sampledKey(sample));
+      }
+    }
+  }
+  function warmDecodeInfo(playinfo) {
+    for (const representation of dashBody(playinfo)?.dash?.video || []) askDecodeInfo(representation, decodeMeasured, measuredKey(representation));
+  }
+
+  // What is known now, as one function of a stream: true (hardware), false (software) or
+  // undefined (not answered). A player keeps the copy it was made with: an answer that
+  // arrives while a video plays must not change its codec halfway.
+  function decodeEfficiency() {
+    const measured = new Map(decodeMeasured), sampled = new Map(decodeSampled);
+    return (representation) => {
+      const exact = measured.get(measuredKey(representation));
+      return exact !== undefined ? exact : sampled.get(sampledKey(representation));
+    };
+  }
+
+  // "默认" in the player's 播放策略 menu keeps AV1 > HEVC > AVC among the codecs this machine
+  // decodes in hardware, and puts one known to decode in software behind them (in the same
+  // order among themselves). Where nothing is known the order is the plain one. A codec
+  // picked in that menu comes first whatever it costs; a quality that does not have it
+  // falls back to the order above.
+  function codecPriority(representation, preferredCodec = "", efficient = null) {
     const family = codecFamily(representation);
-    if (preferredCodec && family === preferredCodec) return 4;
-    return { av1: 3, hevc: 2, avc: 1, other: 0 }[family] || 0;
+    if (preferredCodec && family === preferredCodec) return 8;
+    const order = { av1: 3, hevc: 2, avc: 1, other: 0 }[family] || 0;
+    return efficient?.(representation) === false ? order : order + 4;
   }
 
   function qualityLabel(representation) {
@@ -128,7 +218,8 @@
   // quality already playing (currentId) stays, then the playinfo's own. preferredCodec is the
   // codec chosen there, "" for "默认". preferredAudio is the audio chosen there (see
   // normalizeAudio).
-  function selectRepresentations(playinfo, preferredQuality = 0, preferredCodec = "", preferredAudio = 0, autoQuality = 0, currentId = 0) {
+  // efficient: what decodeEfficiency() returned for this player, or nothing for the plain order.
+  function selectRepresentations(playinfo, preferredQuality = 0, preferredCodec = "", preferredAudio = 0, autoQuality = 0, currentId = 0, efficient = null) {
     const body = dashBody(playinfo);
     const dash = body?.dash;
     if (!dash) throw new Error("页面没有 DASH 播放清单");
@@ -137,8 +228,8 @@
     for (const representation of (dash.video || []).filter((item) => supported(item, "video"))) {
       const key = Number(representation.id) || `${Number(representation.height) || 0}-${Math.round(frameRate(representation))}`;
       const existing = byQuality.get(key);
-      if (!existing || codecPriority(representation, codec) > codecPriority(existing, codec) ||
-          (codecPriority(representation, codec) === codecPriority(existing, codec) && (Number(representation.bandwidth) || 0) > (Number(existing.bandwidth) || 0))) {
+      if (!existing || codecPriority(representation, codec, efficient) > codecPriority(existing, codec, efficient) ||
+          (codecPriority(representation, codec, efficient) === codecPriority(existing, codec, efficient) && (Number(representation.bandwidth) || 0) > (Number(existing.bandwidth) || 0))) {
         byQuality.set(key, representation);
       }
     }
@@ -404,7 +495,10 @@
     const preferredAudio = normalizeAudio(options.preferredAudio);
     // In 自动, the quality the native player shows (see selectRepresentations).
     let autoQuality = Math.max(0, Math.trunc(Number(options.autoQuality)) || 0);
-    let selection = selectRepresentations(currentPlayinfo, preferredQuality, preferredCodec, preferredAudio, autoQuality);
+    // Asked for the streams of later playinfos too; this player chooses by what is known now.
+    warmDecodeInfo(currentPlayinfo);
+    const efficient = decodeEfficiency();
+    let selection = selectRepresentations(currentPlayinfo, preferredQuality, preferredCodec, preferredAudio, autoQuality, 0, efficient);
     // The two representation objects the running session downloads from. Its resolvers keep
     // reading them, so fresh addresses always go into these two and never into a newer
     // selection's copies.
@@ -417,7 +511,6 @@
     let nativeUiReady = typeof options.isNativeUiReady !== "function";
     let uiBufferLimit = 0;
     const uiWaitUntil = performance.now() + NATIVE_UI_WAIT_MS;
-    let generationSequence = 0;
     let seekTimer = null;
     let seekReloads = 0;
     let seekRequestedAt = 0;
@@ -590,6 +683,12 @@
       return !destroyed && session === candidate && !candidate.disposed && !candidate.externalSourceDetected;
     }
 
+    function presentedVideo() {
+      const boundary = session?.qualityBoundary;
+      if (boundary && video.currentTime < boundary.time) return boundary.previous;
+      return selectedVideo;
+    }
+
     function publishState(extra = {}) {
       const ahead = session?.tracks?.length ? Math.max(0, Math.min(...session.tracks.map(t => bufferedEndAt(t.sourceBuffer, Number(video.currentTime) || 0))) - (Number(video.currentTime) || 0)) : 0;
       root.__BTR_FLOW_POLICY__?.observe(video, selectedVideo, { ahead, audioBitrate: selectedAudio?.bandwidth });
@@ -599,8 +698,8 @@
       options.onState?.({
         mode: core.normalizeSettings(getSettings()).mode,
         playerState: session?.fatal ? "error" : video.ended ? "ended" : session?.recovering ? "buffering" : session?.playbackActivated ? "ready" : "loading",
-        quality: qualityLabel(selectedVideo),
-        codec: codecFamily(selectedVideo),
+        quality: qualityLabel(presentedVideo()),
+        codec: codecFamily(presentedVideo()),
         bufferedAhead: session?.tracks?.length
           ? Math.max(0, Math.min(...session.tracks.map((track) => bufferedEndAt(track.sourceBuffer, current))) - current)
           : 0,
@@ -624,9 +723,9 @@
       return next;
     }
 
-    function append(candidate, track, bytes, generation) {
+    function append(candidate, track, bytes, signal) {
       return queuedSourceOperation(candidate, track, async () => {
-        if (!sessionIsCurrent(candidate) || generation !== candidate.generation) return;
+        if (signal.aborted) return;
         try {
           track.sourceBuffer.appendBuffer(bytes);
         } catch (error) {
@@ -646,7 +745,7 @@
             track.sourceBuffer.remove(0, behindEnd);
             await waitEvent(track.sourceBuffer, "updateend", "error", candidate.controller.signal);
           }
-          if (!sessionIsCurrent(candidate) || generation !== candidate.generation) return;
+          if (!sessionIsCurrent(candidate) || signal.aborted) return;
           try {
             track.sourceBuffer.appendBuffer(bytes);
           } catch (again) {
@@ -684,42 +783,47 @@
       return false;
     }
 
-    function removeRange(candidate, track, start, end) {
-      if (end <= start || candidate.mediaSource.readyState !== "open") return Promise.resolve();
+    function removeRange(candidate, track, start, end, reopenEnded = false) {
+      const canRemove = () => candidate.mediaSource.readyState === "open"
+        || (reopenEnded && candidate.mediaSource.readyState === "ended");
+      if (end <= start || !canRemove()) return Promise.resolve();
       forgetWritten(track, start, end);
       return queuedSourceOperation(candidate, track, async () => {
-        if (!sessionIsCurrent(candidate) || candidate.mediaSource.readyState !== "open") return;
+        if (!candidate.tracks.includes(track) || !canRemove()) return;
         track.sourceBuffer.remove(start, end);
         await waitEvent(track.sourceBuffer, "updateend", "error", candidate.controller.signal);
       });
     }
 
-    async function loadTrack(candidate, kind, representation, resolver, sourceBuffer, startTime) {
+    async function loadHeaders(kind, representation, resolver, signal) {
       const headerKey = `${kind}:${Number(representation?.id) || 0}:${codecFamily(representation)}:${representationPath(representation)}`;
       let header = trackHeaders.get(headerKey);
       note(header ? "headers kept" : "headers requested", kind);
       if (!header) {
         const ranges = segmentBase(representation);
         const [initialization, indexBytes] = await Promise.all([
-          downloader.downloadRange(ranges.init, resolver, { signal: candidate.controller.signal, parallel: false, kind: "meta" }),
-          downloader.downloadRange(ranges.index, resolver, { signal: candidate.controller.signal, parallel: false, kind: "meta" })
+          downloader.downloadRange(ranges.init, resolver, { signal, parallel: false, kind: "meta" }),
+          downloader.downloadRange(ranges.index, resolver, { signal, parallel: false, kind: "meta" })
         ]);
-        if (!sessionIsCurrent(candidate)) throw new DOMException("播放任务已取消", "AbortError");
+        signal.throwIfAborted();
         const parsed = sidxTools.parseSidx(indexBytes.bytes, ranges.index.start);
         if (!parsed?.segments?.length) throw new Error(`${kind === "video" ? "视频" : "音频"} SIDX 解析失败`);
         note("index parsed", `${kind} ${parsed.segments.length} segments`);
         header = { initialization: initialization.bytes, sidx: parsed };
         trackHeaders.set(headerKey, header);
       }
-      const { sidx } = header;
-      const startupIndex = sidxTools.segmentIndexAt(sidx.segments, startTime);
-      const track = {
+      return header;
+    }
+
+    function makeTrack(kind, representation, resolver, sourceBuffer, sidx, startupIndex) {
+      return {
         kind, representation, resolver, sourceBuffer, sidx,
         nextIndex: startupIndex,
         startupIndex,
         complete: false,
-        // The generation whose fill loop holds this track, 0 when no loop runs.
-        filling: 0,
+        // A seek cancels both tracks, a quality splice only the video track.
+        downloads: new AbortController(),
+        filling: null,
         started: false,
         startupComplete: false,
         startupScheduled: false,
@@ -732,32 +836,19 @@
         written: new Set(),
         operation: Promise.resolve()
       };
-      await append(candidate, track, header.initialization, candidate.generation);
+    }
+
+    async function loadTrack(candidate, kind, representation, resolver, sourceBuffer, startTime) {
+      const signal = candidate.controller.signal;
+      const header = await loadHeaders(kind, representation, resolver, signal);
+      const startupIndex = sidxTools.segmentIndexAt(header.sidx.segments, startTime);
+      const track = makeTrack(kind, representation, resolver, sourceBuffer, header.sidx, startupIndex);
+      await append(candidate, track, header.initialization, signal);
       return track;
     }
 
-    // Each generation of a session downloads under its own signal, chained to the session's:
-    // a seek inside the session cancels the segments of the position left behind without
-    // ending the session itself.
-    function openGeneration(candidate) {
-      candidate.generation = ++generationSequence;
-      candidate.generationController = new AbortController();
-      const reason = () => candidate.controller.signal.reason || new DOMException("播放任务已取消", "AbortError");
-      if (candidate.controller.signal.aborted) candidate.generationController.abort(reason());
-      else if (!candidate.generationLinked) {
-        // One listener for the session, cancelling whichever generation is current: a session
-        // with many seeks must not pile up listeners on its own signal.
-        candidate.generationLinked = true;
-        candidate.controller.signal.addEventListener("abort", () => candidate.generationController?.abort(reason()), { once: true });
-      }
-      return candidate.generationController;
-    }
-
-    function generationSignal(candidate) {
-      return (candidate.generationController || candidate.controller).signal;
-    }
-
     function segmentDownload(candidate, track, segment, index, downloadOptions = {}) {
+      const signal = track.downloads.signal;
       // Read again at every check of the downloader: a new playback rate, or the playhead
       // standing still during a stall, moves the deadline of pieces already on their way.
       const deadlineAt = () => playbackDeadlineAt(segment.startTime, Number(video.currentTime) || candidate.startTime, video.playbackRate);
@@ -767,7 +858,7 @@
       const plain = track.kind === "audio" && core.normalizeSettings(getSettings()).audioAcceleration === false;
       if (plain && downloadOptions.onStartupScheduled) Promise.resolve().then(downloadOptions.onStartupScheduled);
       return downloader.downloadRange(segment, track.resolver, {
-        signal: generationSignal(candidate),
+        signal,
         parallel: true,
         maxConcurrency: plain ? 1 : undefined,
         kind: track.kind,
@@ -778,7 +869,7 @@
         onOrderedChunk: downloadOptions.onOrderedChunk || null
       }).then(
         (result) => {
-          if (!result.streamed) track.ready.add(index);
+          if (!signal.aborted && !result.streamed) track.ready.add(index);
           return { index, result };
         },
         (error) => ({ error, index })
@@ -898,12 +989,11 @@
     async function fillTrack(candidate, track) {
       // The lock carries its generation: a loop cancelled by a seek must not unlock the loop
       // that replaced it, which would leave two loops downloading the same segments.
-      if (track.filling === candidate.generation || track.complete || !sessionIsCurrent(candidate) || candidate.fatal) return;
-      const generation = candidate.generation;
-      track.filling = generation;
-      const signal = generationSignal(candidate);
+      const signal = track.downloads.signal;
+      if (track.filling === signal || signal.aborted || track.complete || !sessionIsCurrent(candidate) || candidate.fatal) return;
+      track.filling = signal;
       try {
-        while (sessionIsCurrent(candidate) && generation === candidate.generation && !signal.aborted) {
+        while (sessionIsCurrent(candidate) && !signal.aborted) {
           const current = Number(video.currentTime) || candidate.startTime;
           skipBuffered(track);
           if (track.nextIndex >= track.sidx.segments.length) {
@@ -936,9 +1026,9 @@
               // with next to nothing buffered yet, ends the download and the takeover as it
               // always did; only whole segments further on are kept and written later.
               onOrderedChunk: startup ? async (bytes) => {
-                if (!sessionIsCurrent(candidate) || generation !== candidate.generation || signal.aborted) return;
+                if (!sessionIsCurrent(candidate) || signal.aborted) return;
                 candidate.progressiveAppends += 1;
-                await append(candidate, track, bytes, generation);
+                await append(candidate, track, bytes, signal);
                 ensureBuffer(candidate);
               } : null
             }));
@@ -948,21 +1038,21 @@
           const pending = track.held ? null : track.prefetches.get(track.nextIndex);
           if (!track.held && !pending) break;
           const settled = track.held || await pending;
+          if (!sessionIsCurrent(candidate) || signal.aborted) break;
           if (!track.held) {
             track.prefetches.delete(settled.index);
             track.ready.delete(settled.index);
           }
           if (settled.error) throw settled.error;
-          if (!sessionIsCurrent(candidate) || generation !== candidate.generation || signal.aborted) break;
           if (!settled.result.streamed) {
             try {
-              await append(candidate, track, settled.result.bytes, generation);
-              if (!sessionIsCurrent(candidate) || generation !== candidate.generation || signal.aborted) break;
+              await append(candidate, track, settled.result.bytes, signal);
+              if (!sessionIsCurrent(candidate) || signal.aborted) break;
               track.held = null;
             } catch (error) {
               // With this little buffered there is nothing left to give up, and waiting
               // would only stall the video: that stays a failure, as it always was.
-              if (!sessionIsCurrent(candidate) || generation !== candidate.generation || signal.aborted) break;
+              if (!sessionIsCurrent(candidate) || signal.aborted) break;
               if (!error?.bufferFull || error.aheadSeconds < QUOTA_FATAL_AHEAD_SECONDS) throw error;
               candidate.quotaWaits += 1;
               if (candidate.quotaWaits > QUOTA_MAX_WAITS) throw error;
@@ -970,7 +1060,7 @@
               break;
             }
           }
-          if (!sessionIsCurrent(candidate) || generation !== candidate.generation || signal.aborted) break;
+          if (!sessionIsCurrent(candidate) || signal.aborted) break;
           if (!track.startupComplete && settled.index === track.startupIndex) {
             note("first segment in", `${track.kind} ${Math.round(settled.result.byteLength / 1024)} KiB in ${settled.result.pieceCount} pieces`);
             track.startupComplete = true;
@@ -986,13 +1076,13 @@
       } catch (error) {
         if (!signal.aborted && sessionIsCurrent(candidate)) fatal(candidate, error);
       } finally {
-        if (track.filling === generation) track.filling = 0;
+        if (track.filling === signal) track.filling = null;
         maybeEndStream(candidate);
       }
     }
 
     function maybeEndStream(candidate = session) {
-      if (!candidate || !sessionIsCurrent(candidate) || candidate.fatal || candidate.streamEnded || candidate.ending) return;
+      if (!candidate || !sessionIsCurrent(candidate) || candidate.fatal || candidate.streamEnded || candidate.ending || candidate.videoSplice) return;
       if (!candidate.tracks.length || !candidate.tracks.every((track) => track.complete)) return;
       candidate.ending = true;
       const generation = candidate.generation;
@@ -1132,7 +1222,9 @@
     function ensureBuffer(candidate = session) {
       noteViewer();
       if (!candidate || !sessionIsCurrent(candidate) || candidate.fatal || !candidate.tracks.length) return;
+      if (candidate.qualityBoundary && video.currentTime >= candidate.qualityBoundary.time) candidate.qualityBoundary = null;
       for (const track of candidate.tracks) fillTrack(candidate, track);
+      if (candidate.videoSplice || candidate.seekVideoCleanup) return;
       activateWhenReady(candidate);
       const current = Number(video.currentTime) || candidate.startTime;
       const ready = candidate.tracks.every((track) => isBufferedAt(track.sourceBuffer, current));
@@ -1171,12 +1263,17 @@
     }
 
     function prune(candidate = session) {
-      if (!candidate || !sessionIsCurrent(candidate) || candidate.fatal || video.currentTime < 75) return;
-      const end = video.currentTime - 30;
+      if (!candidate || !sessionIsCurrent(candidate) || candidate.fatal) return;
+      const bytesPerSecond = candidate.tracks.reduce((sum, track) => sum + (Number(track.representation?.bandwidth) || 0) / 8, 0);
+      const keep = backBufferSeconds(core.normalizeSettings(getSettings()), bytesPerSecond);
+      // Nothing is removed over the first stretch of a video (75 seconds with thirty kept).
+      if (video.currentTime < keep * 2.5) return;
+      const end = video.currentTime - keep;
       for (const track of candidate.tracks) {
         // A removal waits in the same queue as the appends. Asking for one on every tick put a
-        // buffer operation there every 750 ms, so it waits until ten seconds can go at once.
-        if (end - bufferedStart(track.sourceBuffer, end) < 10) continue;
+        // buffer operation there every 750 ms, so it waits until ten seconds can go at once
+        // (half of what is kept, where that is less).
+        if (end - bufferedStart(track.sourceBuffer, end) < Math.min(10, keep / 2)) continue;
         removeRange(candidate, track, 0, end).catch(() => {});
       }
     }
@@ -1184,11 +1281,17 @@
     function disposeSession(candidate, detach = true) {
       if (!candidate || candidate.disposed) return;
       candidate.disposed = true;
-      candidate.generation = ++generationSequence;
       candidate.controller.abort(new DOMException("播放任务已取消", "AbortError"));
       clearInterval(candidate.timer);
       clearTimeout(candidate.endRetryTimer);
       clearTimeout(candidate.holdTimer);
+      // The segments downloaded and not yet written go with the session: their promises
+      // otherwise held the bytes for as long as anything still pointed at the player.
+      for (const track of candidate.tracks) {
+        track.prefetches.clear();
+        track.ready.clear();
+        track.held = null;
+      }
       if (detach && video.src === candidate.objectUrl) {
         pauseElement();
         video.removeAttribute("src");
@@ -1199,11 +1302,148 @@
 
     function fatal(candidate, error) {
       if (!sessionIsCurrent(candidate) || candidate.fatal || error?.name === "AbortError") return;
+      // A quality splice that breaks the buffer fails the audio writes with it. The splice
+      // restarts the session on its own (spliceVideo), so its outcome is awaited: an error
+      // that is still there after a splice that went through is reported as usual.
+      if (candidate.videoSplice) {
+        candidate.videoSplice.then(() => fatal(candidate, error), () => {});
+        return;
+      }
       candidate.fatal = true;
       candidate.controller.abort(new DOMException("播放内核发生错误", "AbortError"));
       const message = String(error?.message || error).slice(0, 160);
       publishState({ playerState: "error", lastError: message });
       options.onFatal?.(error);
+    }
+
+    function makeResolver(representation) {
+      return resolverFactory.createResolver(representation, () => core.normalizeSettings(getSettings()).mode,
+        options.cdnBans, () => core.normalizeSettings(getSettings()).customHosts);
+    }
+
+    // Pick a keyframe boundary the old buffer can play up to. With no runway (a stall,
+    // pause or the last segment), prepare the segment that covers the playhead instead.
+    function spliceIndex(track, segments) {
+      const current = Number(video.currentTime) || 0;
+      const index = sidxTools.segmentIndexAt(segments, current);
+      if (elementPaused() || video.seeking) return index;
+      const rate = Math.max(0.5, Number(video.playbackRate) || 1);
+      const future = sidxTools.segmentIndexAt(segments, current + rate * 0.5) + 1;
+      const boundary = segments[future]?.startTime ?? Infinity;
+      const playableEnd = bufferedEndAt(track.sourceBuffer, current);
+      return boundary <= playableEnd + 0.05 && boundary - current <= rate * 8 ? future : index;
+    }
+
+    async function spliceVideo(candidate, request, oldTrack) {
+      const { representation, resolver, controller } = request;
+      const signal = controller.signal;
+      const wanted = () => sessionIsCurrent(candidate) && candidate.qualityRequest === request && !signal.aborted;
+      const { initialization, sidx } = await loadHeaders("video", representation, resolver, signal);
+      const segments = sidx.segments;
+      const buffer = oldTrack.sourceBuffer;
+      const oldType = mimeFor(oldTrack.representation, "video");
+      const newType = mimeFor(representation, "video");
+      while (wanted()) {
+        const index = spliceIndex(oldTrack, segments);
+        const segment = segments[index];
+        const seekAt = seekRequestedAt;
+        const first = await downloader.downloadRange(segment, resolver, {
+          signal, kind: "video", parallel: true, priority: 95,
+          deadlineAt: () => playbackDeadlineAt(segment.startTime, video.currentTime, video.playbackRate)
+        });
+        if (!wanted()) return;
+        const splice = queuedSourceOperation(candidate, oldTrack, async () => {
+          if (!wanted()) return;
+          const current = Number(video.currentTime) || 0;
+          // The playhead may have moved while the segment was on the wire. A stale result
+          // cannot cut out the data the viewer is now watching.
+          if (seekAt !== seekRequestedAt) return false;
+          if (index !== spliceIndex(oldTrack, segments)) {
+            const tooLate = current >= segment.endTime - 0.1;
+            const tooFar = segment.startTime > bufferedEndAt(buffer, current) + 0.05;
+            const beyondPausedFrame = elementPaused() && segment.startTime > current;
+            if (tooLate || tooFar || beyondPausedFrame) return false;
+          }
+          const track = makeTrack("video", representation, resolver, buffer, sidx, index);
+          const previous = presentedVideo();
+
+          // Serialize all video writes through this cut. Audio keeps its buffer, downloads,
+          // and write queue. changeType also resets the parser when the codec string differs.
+          if (oldType !== newType) buffer.changeType(newType);
+          oldTrack.downloads.abort(new DOMException("Video rendition replaced", "AbortError"));
+          candidate.generation += 1;
+          candidate.streamEnded = false;
+          candidate.ending = false;
+          clearTimeout(candidate.endRetryTimer);
+          // Keep the old frames through this fragment. MSE replaces overlapping frames
+          // at their actual presentation timestamps, which can differ from the SIDX cut
+          // by several frames when switching between encoders.
+          if (segment.endTime < candidate.mediaSource.duration) {
+            buffer.remove(segment.endTime, Infinity);
+            await waitEvent(buffer, "updateend", "error", candidate.controller.signal);
+          }
+          // An interrupted progressive write can leave bytes in the parser even after remove().
+          if (oldType === newType && candidate.mediaSource.readyState === "open") buffer.abort();
+          await append(candidate, track, initialization, track.downloads.signal);
+          await append(candidate, track, first.bytes, track.downloads.signal);
+          if (!sessionIsCurrent(candidate)) return;
+          track.written.add(index);
+          track.nextIndex = index + 1;
+          track.started = track.startupComplete = true;
+          track.switchStart = segment.startTime;
+          candidate.tracks[0] = track;
+          // What the replaced rendition had downloaded and not yet written is of no use now.
+          oldTrack.prefetches.clear();
+          oldTrack.ready.clear();
+          oldTrack.held = null;
+          candidate.videoResolver = resolver;
+          selectedVideo = representation;
+          candidate.qualityBoundary = { time: segment.startTime, previous };
+          options.onSegment?.({ kind: "video", bytes: first.byteLength, pieces: first.pieceCount, hosts: first.hosts });
+          note("quality splice", `qn ${Number(representation.id)} at ${segment.startTime.toFixed(2)}s`);
+          return true;
+        });
+        candidate.videoSplice = splice;
+        try {
+          if (await splice !== false) return;
+        } catch (error) {
+          if (sessionIsCurrent(candidate)) {
+            note("quality splice fallback", String(error?.message || error).slice(0, 160));
+            await startSession(selection.preferred, playbackState());
+          }
+          return;
+        } finally {
+          if (candidate.videoSplice === splice) candidate.videoSplice = null;
+          ensureBuffer(candidate);
+          maybeEndStream(candidate);
+        }
+      }
+    }
+
+    function requestVideoSwitch(candidate, track, representation) {
+      const request = { representation, controller: new AbortController(), resolver: makeResolver(representation), work: null };
+      candidate.qualityRequest = request;
+      // The way a quality was changed before the splice existed: a new session at the same
+      // position. It is what a splice that cannot be prepared falls back to, so the viewer's
+      // choice is still played and nothing waits on a request that will not finish.
+      const restart = (why) => {
+        if (request.controller.signal.aborted || candidate.qualityRequest !== request || !sessionIsCurrent(candidate)) return;
+        note("quality splice fallback", why);
+        candidate.qualityRequest = null;
+        request.controller.abort(new DOMException("Quality splice given up", "AbortError"));
+        return startSession(selection.preferred, playbackState());
+      };
+      // Not once the buffer is being rewritten: that write ends by itself, either way.
+      const timer = setTimeout(() => {
+        if (!candidate.videoSplice) Promise.resolve(restart("preparation took too long")).catch(() => {});
+      }, QUALITY_PREPARE_TIMEOUT_MS);
+      request.work = spliceVideo(candidate, request, track)
+        .catch((error) => restart(`preparation failed: ${String(error?.message || error).slice(0, 140)}`))
+        .finally(() => {
+          clearTimeout(timer);
+          if (candidate.qualityRequest === request) candidate.qualityRequest = null;
+        });
+      return request.work;
     }
 
     async function startSession(representation, playbackState) {
@@ -1231,7 +1471,7 @@
       const objectUrl = URL.createObjectURL(mediaSource);
       const candidate = {
         disposed: false, fatal: false, externalSourceDetected: false, generation: 0,
-        generationController: null, generationLinked: false, seekPending: false,
+        seekPending: false, qualityRequest: null, videoSplice: null, qualityBoundary: null,
         controller: new AbortController(), mediaSource, objectUrl,
         timer: null, endRetryTimer: null, tracks: [], ending: false, streamEnded: false,
         playAttempted: false, playbackActivated: false, playbackActivatedAt: 0,
@@ -1248,10 +1488,13 @@
         forceStartTime: Boolean(playbackState.forceTime),
         internalSeekTarget: null, metadataAt: 0, restoreUndoneAt: 0,
         // One ban list per video, shared by every quality and by the audio track.
-        videoResolver: resolverFactory.createResolver(representation, () => core.normalizeSettings(getSettings()).mode, options.cdnBans, () => core.normalizeSettings(getSettings()).customHosts),
-        audioResolver: resolverFactory.createResolver(audio, () => core.normalizeSettings(getSettings()).mode, options.cdnBans, () => core.normalizeSettings(getSettings()).customHosts)
+        videoResolver: makeResolver(representation),
+        audioResolver: makeResolver(audio)
       };
-      openGeneration(candidate);
+      candidate.controller.signal.addEventListener("abort", () => {
+        for (const track of candidate.tracks) track.downloads.abort(candidate.controller.signal.reason);
+        candidate.qualityRequest?.controller.abort(candidate.controller.signal.reason);
+      }, { once: true });
       session = candidate;
       if (previous) disposeSession(previous, false);
       // The start is a wait for data too.
@@ -1319,19 +1562,19 @@
     // else watching the same element — Bilibili's own core, another user script — could catch
     // it at zero and put its own position back. Nothing writes currentTime here at all.
     async function seekWithinSession(candidate, target) {
-      const previousGeneration = candidate.generationController;
-      openGeneration(candidate);
+      candidate.generation += 1;
       // 自动线程数 judges the buffer ahead of the playhead: the new position starts that watch afresh.
       downloaderFactory.autoConcurrency?.newSession();
-      // The segments of the position left behind are no longer wanted.
-      previousGeneration?.abort(new DOMException("已经跳到新的位置", "AbortError"));
       candidate.startTime = target;
       candidate.streamEnded = false;
       candidate.ending = false;
       clearTimeout(candidate.endRetryTimer);
       candidate.quotaWaits = 0;
       const keepReady = core.normalizeSettings(getSettings()).secondaryBuffer;
+      let videoCleanup = null;
       for (const track of candidate.tracks) {
+        track.downloads.abort(new DOMException("已经跳到新的位置", "AbortError"));
+        track.downloads = new AbortController();
         // Queued, so it runs after whatever write is in progress and before the new
         // position's first one: the parser forgets any half-written segment.
         queuedSourceOperation(candidate, track, async () => {
@@ -1351,6 +1594,14 @@
         track.complete = false;
         track.started = false;
         track.nextIndex = track.startupIndex = index;
+        if (target < track.switchStart) {
+          // A backward seek can land on frames kept for the handoff. Refill this part
+          // with the current rendition too, leaving the audio seek on its usual path.
+          const start = track.sidx.segments[index].startTime;
+          videoCleanup = removeRange(candidate, track, start, track.switchStart, true);
+          track.switchStart = start;
+          candidate.qualityBoundary = null;
+        }
       }
       // Media buffered far from the target only takes room the new position needs.
       const duration = Number(candidate.mediaSource.duration);
@@ -1369,6 +1620,11 @@
         candidate.seekPending = true;
         pauseForData(candidate);
       }
+      if (videoCleanup) {
+        candidate.seekVideoCleanup = videoCleanup;
+        try { await videoCleanup; }
+        finally { if (candidate.seekVideoCleanup === videoCleanup) candidate.seekVideoCleanup = null; }
+      }
       ensureBuffer(candidate);
       publishState();
     }
@@ -1376,12 +1632,14 @@
     async function seek() {
       const candidate = session;
       if (!candidate || !sessionIsCurrent(candidate) || !candidate.tracks.length) return;
+      if (candidate.videoSplice) await candidate.videoSplice.catch(() => {});
+      if (!sessionIsCurrent(candidate)) return;
       const target = Number(video.currentTime) || 0;
       if (candidate.internalSeekTarget !== null && Math.abs(target - candidate.internalSeekTarget) < 0.25) {
         candidate.internalSeekTarget = null;
         return;
       }
-      if (candidate.tracks.every((track) => isBufferedAt(track.sourceBuffer, target))) {
+      if (candidate.tracks.every((track) => !(target < track.switchStart) && isBufferedAt(track.sourceBuffer, target))) {
         note("seek inside buffer", `to ${target.toFixed(1)}`);
         ensureBuffer(candidate);
         return;
@@ -1616,7 +1874,7 @@
       // A refreshed playinfo names a quality of its own; in 自动 the one playing stays. So does
       // a quality picked by hand that the viewer just left for 自动: the menu goes on showing
       // it there, and the playinfo's own quality is often a lower one (#69).
-      const next = selectRepresentations(playinfo, preferredQuality, preferredCodec, preferredAudio, autoQuality, preferredQuality ? 0 : Number(selectedVideo?.id) || 0);
+      const next = selectRepresentations(playinfo, preferredQuality, preferredCodec, preferredAudio, autoQuality, preferredQuality ? 0 : Number(selectedVideo?.id) || 0, efficient);
       // Bilibili's page and the timed refresh both bring playinfos, and the one that arrives
       // last is not always the newer one. An older one is dropped whole: kept as the current
       // playinfo it would hand its addresses to the next session, after a seek or a quality
@@ -1624,13 +1882,41 @@
       // name in common counts, not only the quality that is playing.
       if (playinfo !== currentPlayinfo && namesOlderAddresses(playinfo)) return;
       currentPlayinfo = playinfo;
-      const nextVideo = next.preferred;
-      const audioChanged = !sameRepresentation(selectedAudio, next.audio);
       selection = next;
-      if (!audioChanged && sameRepresentation(selectedVideo, nextVideo)) {
-        refreshRepresentationUrls(selectedVideo, nextVideo);
-        refreshRepresentationUrls(selectedAudio, next.audio);
+      await applySelection();
+    }
+
+    async function applySelection() {
+      const candidate = session;
+      const { preferred: nextVideo, audio } = selection;
+      const audioChanged = !sameRepresentation(selectedAudio, audio);
+      if (!audioChanged) refreshRepresentationUrls(selectedAudio, audio);
+      const playing = sameRepresentation(selectedVideo, nextVideo);
+      if (playing) refreshRepresentationUrls(selectedVideo, nextVideo);
+      const request = candidate?.qualityRequest;
+      if (request) {
+        if (!audioChanged && sameRepresentation(request.representation, nextVideo)) {
+          refreshRepresentationUrls(request.representation, nextVideo);
+          return request.work;
+        }
+        candidate.qualityRequest = null;
+        request.controller.abort(new DOMException("Quality request superseded", "AbortError"));
+      }
+      if (candidate?.videoSplice) {
+        // Once the buffer mutation starts, it has to finish before a newer choice can
+        // splice again. Read the current choice after that write, not the one we awaited for.
+        await candidate.videoSplice.catch(() => {});
+        if (sessionIsCurrent(candidate)) return applySelection();
         return;
+      }
+      if (!audioChanged && playing) return;
+      const track = candidate?.tracks[0];
+      if (core.normalizeSettings(getSettings()).smoothQualitySwitch
+        && !audioChanged && Number(selectedVideo?.id) !== Number(nextVideo?.id)
+        && track && candidate.playbackActivated && sessionIsCurrent(candidate)
+        && !candidate.fatal && candidate.mediaSource.readyState !== "closed"
+        && (mimeFor(selectedVideo, "video") === mimeFor(nextVideo, "video") || typeof track.sourceBuffer.changeType === "function")) {
+        return requestVideoSwitch(candidate, track, nextVideo);
       }
       await startSession(nextVideo, playbackState());
     }
@@ -1650,6 +1936,7 @@
       const wanted = Math.max(0, Math.trunc(Number(quality)) || 0);
       if (destroyed || wanted === autoQuality) return;
       autoQuality = wanted;
+      if (preferredQuality) return;
       await updatePlayinfo(currentPlayinfo);
     }
 
@@ -1760,10 +2047,11 @@
       playableQualities: () => selection.videos.map((item) => ({ id: Number(item.id) || 0, bandwidth: Number(item.bandwidth) || 0 })).filter((item) => item.id),
       video,
       getDebug: () => ({
-        version: "2.8.0",
+        version: "2.9.0",
         architecture: "bilibili-native-ui-progressive-mse-0.8-core",
-        quality: qualityLabel(selectedVideo),
-        qualityId: Number(selectedVideo?.id) || 0,
+        quality: qualityLabel(presentedVideo()),
+        qualityId: Number(presentedVideo()?.id) || 0,
+        qualitySwitching: Boolean(session?.qualityRequest || session?.videoSplice || session?.qualityBoundary),
         // Every quality the playinfo offers, whether this browser plays it or not.
         qualities: [...new Set((selection.dash?.video || []).map((item) => Number(item?.id) || 0).filter(Boolean))].sort((a, b) => b - a),
         // The element's own paused state; video.paused answers for the page (see above).
@@ -1774,11 +2062,13 @@
         preferredAudio,
         codecFailuresBlocked: codecFailures.blocked,
         sessionStarts,
-        codec: codecFamily(selectedVideo),
-        width: Number(selectedVideo?.width) || 0,
-        height: Number(selectedVideo?.height) || 0,
-        frameRate: frameRate(selectedVideo),
-        videoType: mimeFor(selectedVideo, "video"),
+        codec: codecFamily(presentedVideo()),
+        // Whether the browser says it decodes this stream in hardware; null when it has not said.
+        hardwareDecode: efficient(presentedVideo()) ?? null,
+        width: Number(presentedVideo()?.width) || 0,
+        height: Number(presentedVideo()?.height) || 0,
+        frameRate: frameRate(presentedVideo()),
+        videoType: mimeFor(presentedVideo(), "video"),
         audioType: mimeFor(selection.audio, "audio"),
         videoBandwidth: Number(selectedVideo?.bandwidth) || 0,
         // The bitrate of the next half minute of the video being played, in kbit/s, from its
@@ -1822,5 +2112,6 @@
   installNativeErrorGuard();
   installMediaSourceWatch();
   installCodecFailureGuard();
-  root.__BILI_NATIVE_MSE_PLAYER_FACTORY__ = Object.freeze({ createNativePlayer, playbackDeadlineAt, qualityLabel, selectRepresentations });
+  sampleDecodeInfo();
+  root.__BILI_NATIVE_MSE_PLAYER_FACTORY__ = Object.freeze({ createNativePlayer, playbackDeadlineAt, qualityLabel, selectRepresentations, warmDecodeInfo, decodeEfficiency, codecPriority, backBufferSeconds });
 })(globalThis);

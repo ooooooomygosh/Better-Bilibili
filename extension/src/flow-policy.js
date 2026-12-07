@@ -35,7 +35,8 @@
     recentSettings = settings;
     if (settings.smartPolicy === false) return settings;
     const p = compute(settings, context);
-    return { ...settings, autoThreadCap: p.cap, bufferAheadSeconds: p.ahead,
+    // 预缓冲时长 picked by hand is the viewer's: only 自动 takes the policy's length.
+    return { ...settings, autoThreadCap: p.cap, bufferAheadSeconds: settings.bufferAheadAuto === false ? settings.bufferAheadSeconds : p.ahead,
       hedgeDelayMs: p.hedge, minChunkBytes: p.minChunk, prefetchWindow: p.window,
       startupMaxSeconds: p.startupMax, rangeTimeoutMs: p.rangeTimeout, flowProfile: p.name };
   }
@@ -69,7 +70,8 @@
     if (now - lastPublished >= 1000 && root.postMessage && root.location?.origin !== 'null') {
       lastPublished = now;
       try { root.postMessage({channel: '__BTR_FLOW_V1__', type: 'telemetry', payload: {
-        policy: recentSettings.smartPolicy === false ? {...compute(recentSettings, context),name:'原版策略（自适应已关闭）',cap:recentSettings.maxAutoThreads || 32,ahead:recentSettings.bufferAheadSeconds || 45} : compute(recentSettings, context), rate: context.rate, bitrate: context.bitrate,
+        policy: recentSettings.smartPolicy === false ? {...compute(recentSettings, context),name:'原版策略（自适应已关闭）',cap:recentSettings.maxAutoThreads || 32,ahead:recentSettings.bufferAheadSeconds || 45}
+          : recentSettings.bufferAheadAuto === false ? {...compute(recentSettings, context),ahead:recentSettings.bufferAheadSeconds || 45} : compute(recentSettings, context), rate: context.rate, bitrate: context.bitrate,
         ahead: context.ahead, stalls: context.stalls, droppedRatio, ...bytes
       }}, root.location?.origin || '*'); } catch (_) { /* Diagnostics never interrupt playback. */ }
     }

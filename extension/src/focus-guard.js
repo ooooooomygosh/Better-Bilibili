@@ -2,27 +2,57 @@
  * (hover previews and small inline players are ignored), reports it to the service worker, and
  * shows a gentle overlay when the daily limit or a Pomodoro break is reached.
  * The same ticks feed the 观看周报 (statsEnabled), even with the quota off: then nothing is ever blocked.
+ *
+ * Frames: 活动直播间 on live.bilibili.com keep the player in an iframe (/blanc/<room>). There this script also
+ * runs inside the frame, where it only meters and pauses; the overlay always belongs to the top page, which
+ * hears the frame's answers through the service worker.
  */
 (function () {
   'use strict';
   const core = globalThis.__BTR_FOCUS_CORE__;
-  if (!core || globalThis.__BTR_FLOW_FOCUS_LOADED__ || window.top !== window) return;
+  const TOP = window.top === window;
+  if (!core || globalThis.__BTR_FLOW_FOCUS_LOADED__ || (!TOP && location.hostname !== 'live.bilibili.com')) return;
   globalThis.__BTR_FLOW_FOCUS_LOADED__ = true;
 
-  const FLUSH_EVERY = 5, MIN_WIDTH = 320;
+  const MIN_WIDTH = 320;
+  const FLUSH_MS = 15000;     // Report every 15 s of playback (sooner when a limit is closer than that).
+  const STEP_CAP_MS = 30000;  // The most one look at the clock may add: a sleeping laptop adds nothing more.
+  const BACKLOG_MS = 300000;  // Unsent playback kept while the service worker cannot be reached.
+  const mainVideos = () => [...document.querySelectorAll('video')].filter(v => v.offsetWidth >= MIN_WIDTH || document.fullscreenElement?.contains(v));
+  const playing = () => mainVideos().some(v => !v.paused && !v.ended && v.readyState >= 2);
+
+  if (TOP) main();
+  else {
+    // Most frames never play anything: stay completely idle until a video does.
+    const wake = e => { if (e.target instanceof HTMLVideoElement) { document.removeEventListener('playing', wake, true); main(); } };
+    if ([...document.querySelectorAll('video')].some(v => !v.paused)) main(); else document.addEventListener('playing', wake, true);
+  }
+
+  function main() {
   const EASE = 'cubic-bezier(.2,.75,.25,1)';
+  const TOVIEW = 'https://api.bilibili.com/x/v2/history/toview/add';
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let settings = core.settings({}), state = null, pending = 0, pendingId = null, currentId = null, statsOn = false;
+  let settings = core.settings({}), state = null, currentId = null, statsOn = false, frameId = null;
+  let pendingMs = 0, pendingId = null, lastAt = 0, failing = false, retryAt = 0, timer = 0, saveWarned = false;
   const metering = () => settings.focusEnabled || statsOn;
   let host = null, shadow = null, card = null, shownKind = '', countdown = null, dead = false;
   const warned = new Set();
 
-  const send = msg => dead ? Promise.reject(new Error('dead')) : chrome.runtime.sendMessage(msg).catch(e => {
-    if (/context invalidated/i.test(String(e?.message))) dead = true; // Extension was reloaded; old page script retires.
-    throw e;
-  });
-  const mainVideos = () => [...document.querySelectorAll('video')].filter(v => v.offsetWidth >= MIN_WIDTH || document.fullscreenElement?.contains(v));
-  const playing = () => mainVideos().some(v => !v.paused && !v.ended && v.readyState >= 2);
+  // The extension was updated or reloaded: this copy of the script can no longer reach it. Stop the timer and
+  // say so once, where it matters (a page that was being metered).
+  function retire() {
+    if (dead) return;
+    dead = true; clearInterval(timer);
+    if (!TOP || !currentId) return;
+    try { toast('扩展已更新，请刷新页面', {label: '刷新', fn: () => location.reload()}); } catch (_) {}
+  }
+  const lost = e => { if (!chrome.runtime?.id || /context invalidated/i.test(String(e?.message))) retire(); throw e; };
+  function send(msg) {
+    if (dead) return Promise.reject(new Error('dead'));
+    try { return chrome.runtime.sendMessage(msg).catch(lost); } catch (e) { try { lost(e); } catch (_) {} return Promise.reject(e); }
+  }
+  // In a frame without a room number in its address, the frame itself still counts as one thing being watched.
+  const pageId = () => core.videoId(location.href) || (TOP ? frameId : `liveframe${location.pathname}`.slice(0, 80));
   const blocked = () => {
     const b = state?.block;
     if (!settings.focusEnabled || !b) return false;
@@ -30,13 +60,17 @@
     return !end || end > Date.now();
   };
 
+  function leaveFullscreen() { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
   function pauseAll() {
     for (const v of mainVideos()) if (!v.paused) { try { v.pause(); } catch (_) {} }
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    leaveFullscreen();
   }
 
+  /** Take an answer from the service worker. Anything that is not a full state (an error, no answer at all)
+   * is ignored: the last good state keeps deciding, so a failing worker can never switch the quota off. */
   function apply(res) {
-    if (!res || typeof res !== 'object') return;
+    if (!res || typeof res !== 'object' || res.error || !res.window || !res.week) return false;
+    failing = false;
     // The service worker answers with the values the self-discipline lock actually allows; they win over raw sync
     // settings, so a loosening write that the lock is about to revert never lifts the overlay in the meantime.
     if (typeof res.enabled === 'boolean') settings = {...settings, focusEnabled: res.enabled, focusStrict: !!res.strict};
@@ -53,6 +87,8 @@
         }
       }
     }
+    if (res.saveError && !saveWarned) { saveWarned = true; toast('观看用量没能存进浏览器，这次先记在内存里；关掉浏览器可能会少记'); }
+    return true;
   }
 
   // Uploader of the video on screen, for the weekly report's top UP list. B 站 markup varies by page type and
@@ -74,11 +110,50 @@
     return up;
   }
 
-  function flush() {
-    if (!pending || !pendingId) return;
-    const msg = {type: 'focus-tick', seconds: pending, id: pendingId, up: statsOn ? upInfo(pendingId) : null};
-    pending = 0;
-    send(msg).then(apply).catch(() => {});
+  /* ---------- metering ----------
+   * Time is the real time between two looks at the player, never a count of timer callbacks: Chrome fires a
+   * background tab's timers late (once a second, later only once a minute), and counting callbacks lost that
+   * playback. Each look adds at most STEP_CAP_MS. Play and pause are looked at when they happen. */
+  function sample() {
+    const now = performance.now();
+    if (lastAt) pendingMs = Math.min(BACKLOG_MS, pendingMs + Math.min(now - lastAt, STEP_CAP_MS));
+    const on = !!currentId && !blocked() && shownKind !== 'break-done' && playing();
+    if (on && pendingId !== currentId) { flush(true); pendingId = currentId; }
+    lastAt = on ? now : 0;
+  }
+  // How much playback may collect before it is reported: 15 s, or less when a limit or a break is nearer.
+  function dueMs() {
+    if (!settings.focusEnabled || !state) return FLUSH_MS;
+    const left = [state.remaining, settings.focusSessionMinutes ? settings.focusSessionMinutes * 60 - state.sessionSeconds : null].filter(v => v != null);
+    return left.length ? Math.max(1000, Math.min(FLUSH_MS, Math.min(...left) * 1000)) : FLUSH_MS;
+  }
+  /** Send what has collected, in whole seconds, at most MAX_TICK per message. After a failure the next try
+   * waits FLUSH_MS, unless `now` says the page is leaving. */
+  function flush(now) {
+    if (dead || !pendingId || (failing && !now && performance.now() < retryAt)) return;
+    let whole = Math.floor(pendingMs / 1000);
+    while (whole > 0) {
+      const seconds = Math.min(whole, core.MAX_TICK), id = pendingId;
+      whole -= seconds; pendingMs -= seconds * 1000;
+      send({type: 'focus-tick', seconds, id, up: statsOn ? upInfo(id) : null})
+        .then(res => { if (!apply(res)) throw new Error(res?.error || 'no answer'); })
+        .catch(() => giveBack(seconds, id));
+    }
+  }
+  // A tick that did not get through is not dropped: its seconds go back into the queue (bounded).
+  function giveBack(seconds, id) {
+    if (dead) return;
+    pendingMs = Math.min(BACKLOG_MS, pendingMs + seconds * 1000); pendingId = pendingId || id;
+    failing = true; retryAt = performance.now() + FLUSH_MS;
+    localBlock();
+  }
+  // The service worker cannot be reached while the last answer said how much was left: enforce the limit from
+  // that answer rather than let the quota lapse. The next answer that does arrive replaces this state.
+  function localBlock() {
+    if (!settings.focusEnabled || !state || state.block || state.remaining == null || pendingMs < state.remaining * 1000) return;
+    const [kind, meter] = state.week.remaining != null && state.week.remaining <= state.remaining ? ['week', state.week] : ['window', state.window];
+    state = {...state, block: {kind, resetAt: meter.resetAt, local: true}};
+    if (currentId) { pauseAll(); show(kind); }
   }
 
   function check() {
@@ -86,29 +161,54 @@
     send({type: 'focus-check', id: currentId}).then(apply).catch(() => {});
   }
 
-  setInterval(() => {
-    if (dead || !metering()) return;
-    const id = core.videoId(location.href);
-    if (id !== currentId) { flush(); currentId = id; check(); }
+  function step() {
+    if (dead) return;
+    if (!chrome.runtime?.id) { retire(); return; }
+    if (!metering()) { lastAt = 0; return; }
+    const id = pageId();
+    if (id !== currentId) { sample(); flush(true); currentId = id; lastAt = 0; check(); }
     if (!id) return;
-    if (state?.block && state.block.kind !== 'break' && !blocked()) { state = {...state, block: null}; hide(); warned.clear(); check(); }
-    if (blocked()) { if (playing()) pauseAll(); renderCountdown(); return; }
-    if (shownKind === 'break-done') return;
-    if (!playing()) { flush(); return; }
-    if (pendingId !== id) { flush(); pendingId = id; }
-    if (++pending >= FLUSH_EVERY) flush();
-  }, 1000);
+    // A limit whose period has reset lifts by itself. (The end of a break is the top page's "休息结束" card.)
+    if (state?.block && !blocked() && (state.block.kind !== 'break' || !TOP)) { state = {...state, block: null}; hide(); warned.clear(); check(); }
+    if (blocked()) {
+      lastAt = 0;
+      if (playing()) pauseAll();
+      renderCountdown();
+      if (state.block.local) flush(); // Keep trying; a real answer takes over.
+      return;
+    }
+    if (shownKind === 'break-done') { lastAt = 0; return; }
+    sample();
+    if (failing) localBlock();
+    if (!lastAt || pendingMs >= dueMs()) flush();
+  }
+  timer = setInterval(step, 1000);
 
+  for (const type of ['playing', 'pause', 'ended', 'waiting', 'emptied']) {
+    document.addEventListener(type, e => { if (!dead && currentId && metering() && e.target instanceof HTMLVideoElement) sample(); }, true);
+  }
   // Any attempt to start playback while blocked is undone; a new video is re-checked at once.
   document.addEventListener('play', e => {
-    if (!settings.focusEnabled || !(e.target instanceof HTMLVideoElement)) return;
-    if (blocked()) { e.target.pause(); if (currentId) show(state.block.kind); return; }
-    if (e.target.offsetWidth >= MIN_WIDTH) { currentId = core.videoId(location.href); check(); }
+    if (dead || !settings.focusEnabled || !(e.target instanceof HTMLVideoElement)) return;
+    if (blocked()) { e.target.pause(); if (currentId) show(state.block.kind); if (!TOP) check(); return; }
+    if (e.target.offsetWidth >= MIN_WIDTH) { currentId = pageId(); check(); }
   }, true);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else check(); });
-  window.addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', () => { if (dead) return; if (document.hidden) { sample(); flush(true); } else check(); });
+  window.addEventListener('pagehide', () => { if (!dead) { sample(); flush(true); } });
+  // The overlay cannot be seen inside an element's fullscreen; leave it whenever the overlay is up.
+  document.addEventListener('fullscreenchange', () => { if (shownKind || (blocked() && currentId)) leaveFullscreen(); });
 
-  /* ---------- overlay ---------- */
+  chrome.runtime.onMessage.addListener((msg, sender) => {
+    if (dead || sender.id !== chrome.runtime.id) return;
+    if (msg?.type === 'focus-frame' && TOP) {
+      // A player frame of this page reported in: this is a playable page, and its answer is ours too.
+      if (typeof msg.id === 'string' && msg.id) frameId = msg.id;
+      if (!currentId) currentId = pageId();
+      apply(msg.state);
+    } else if (msg?.type === 'focus-refresh' && !TOP) check();
+  });
+
+  /* ---------- overlay (top page only) ---------- */
   const ui = globalThis.__BTR_UI__;
   const CSS = `
 :host{all:initial}
@@ -117,7 +217,7 @@ ${ui ? ui.scoped('.root') : ''}
 [hidden]{display:none!important}
 .root{font:14px/1.6 var(--btr-font,-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif);color:var(--btr-text1)}
 .backdrop{position:fixed;inset:0;z-index:2147483646;display:grid;place-items:center;padding:16px;background:rgba(10,12,18,.58);backdrop-filter:blur(8px) saturate(.9);-webkit-backdrop-filter:blur(8px) saturate(.9)}
-.card{width:min(400px,100%);padding:28px 28px 22px;border-radius:20px;background:var(--btr-bg);color:var(--btr-text1);box-shadow:0 24px 64px rgba(0,0,0,.35);text-align:center}
+.card{width:min(400px,100%);max-height:calc(100vh - 32px);overflow:auto;padding:28px 28px 22px;border-radius:20px;background:var(--btr-bg);color:var(--btr-text1);box-shadow:0 24px 64px rgba(0,0,0,.35);text-align:center}
 .card:focus{outline:none}
 .ring{position:relative;width:132px;height:132px;margin:2px auto 14px}
 .ring svg{width:100%;height:100%;transform:rotate(-90deg)}
@@ -128,8 +228,7 @@ ${ui ? ui.scoped('.root') : ''}
 .icon{width:56px;height:56px;margin:0 auto 12px;border-radius:16px;display:grid;place-items:center;background:var(--btr-brand-soft);color:var(--btr-brand)}
 h2{margin:0 0 6px;font-size:20px;line-height:1.35}
 p{margin:0;color:var(--btr-text2);font-size:13.5px}
-.reset{display:inline-block;margin:14px 0 2px;padding:4px 12px;border-radius:999px;background:var(--btr-brand-soft);color:var(--btr-brand-hover);font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
-.root.dark .reset{color:var(--btr-brand)}
+.reset{display:inline-block;margin:14px 0 2px;padding:4px 12px;border-radius:999px;background:var(--btr-brand-soft);color:var(--btr-brand-text,var(--btr-brand-hover));font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
 .meters{display:grid;gap:12px;margin:16px 0 0;text-align:left}
 .meter-head{display:flex;justify-content:space-between;font-size:12px;color:var(--btr-text2)}.meter-head b{color:var(--btr-text1);font-variant-numeric:tabular-nums}
 .meter{height:6px;margin:5px 0 3px;border-radius:999px;background:var(--btr-soft);overflow:hidden}.meter i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#ff9dbd,var(--btr-brand))}
@@ -138,16 +237,20 @@ p{margin:0;color:var(--btr-text2);font-size:13.5px}
 button{font:inherit;border:0;border-radius:12px;padding:10px 14px;cursor:pointer;transition:background-color var(--btr-fast) ease,transform var(--btr-fast) ease,opacity var(--btr-fast) ease}
 button:active{transform:scale(.98)}
 button:focus-visible{outline:2px solid var(--btr-brand);outline-offset:2px}
-.primary{background:var(--btr-brand);color:#fff;font-weight:600}.primary:hover{background:var(--btr-brand-hover)}
-.ghost{background:var(--btr-soft);color:var(--btr-text1)}.ghost:hover{background:var(--btr-soft2)}
-.link{background:none;color:var(--btr-text2);font-size:12px;padding:4px}.link:hover{color:var(--btr-brand)}
+button:disabled{opacity:.6;cursor:default;transform:none}
+.primary{background:var(--btr-brand-fill,var(--btr-brand));color:var(--btr-on-brand,#fff);font-weight:600}.primary:hover{background:var(--btr-brand-fill-hover,var(--btr-brand-hover))}
+.ghost{background:var(--btr-soft);color:var(--btr-text1)}.ghost:hover:not(:disabled){background:var(--btr-soft2)}
+.link{background:none;color:var(--btr-text2);font-size:12px;padding:4px}.link:hover{color:var(--btr-brand-text,var(--btr-brand))}
 .locknote{margin-top:12px;font-size:12px;color:var(--btr-text2)}
+.note{margin:-2px 0 2px;font-size:12px;color:var(--btr-text2)}.note.ok{color:var(--btr-ok)}
 .pw{display:flex;gap:6px}
 .pw input{flex:1;min-width:0;border:1px solid var(--btr-line);border-radius:12px;padding:9px 12px;background:var(--btr-bg);color:var(--btr-text1);font:inherit;font-size:13px}
 .pw input:focus{outline:none;border-color:var(--btr-brand);box-shadow:0 0 0 3px var(--btr-brand-soft)}
 .err{color:var(--btr-danger);font-size:12px;min-height:0;margin:6px 0 0}
 .pw input[aria-invalid]{border-color:var(--btr-danger)}
-.toast{position:fixed;left:50%;bottom:32px;z-index:2147483646;transform:translateX(-50%);padding:10px 18px;border-radius:999px;background:rgba(24,25,28,.92);color:#fff;font-size:13px;line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.25);pointer-events:none}
+.toast{position:fixed;left:50%;bottom:32px;z-index:2147483646;transform:translateX(-50%);max-width:calc(100vw - 32px);padding:10px 18px;border-radius:999px;background:rgba(24,25,28,.92);color:#fff;font-size:13px;line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.25);pointer-events:none}
+.toast.sticky{display:flex;align-items:center;gap:12px;padding:7px 7px 7px 18px;pointer-events:auto}
+.toast button{flex:none;padding:5px 14px;border-radius:999px;background:var(--btr-brand-fill,var(--btr-brand));color:var(--btr-on-brand,#fff);font-size:12px;font-weight:600}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 `;
   const ICON = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6M12 2v3"/></svg>';
@@ -213,6 +316,7 @@ button:focus-visible{outline:2px solid var(--btr-brand);outline-offset:2px}
       if (s.week.limit) row('本周额度', s.week);
       countdown = {reset: el('div', 'reset'), at: state.block.resetAt};
       actions.append(btn('离开 B 站', 'primary', () => send({type: 'focus-close-tab'}).catch(() => {})));
+      actions.append(...laterControls());
       if (!strict) actions.append(...snoozeControls(kind === 'videos' ? '再看 1 个' : `再看 ${core.SNOOZE_SECONDS / 60} 分钟`, kind, locked, lockPw));
       c.append(title, body, countdown.reset, meters, actions);
       if (locked) actions.before(el('p', 'locknote', lockPw ? '🔒 自律锁开启中：再看需要输入密码。' : '🔒 自律锁开启中：额度到点自动恢复。'));
@@ -223,7 +327,8 @@ button:focus-visible{outline:2px solid var(--btr-brand);outline-offset:2px}
   }
 
   function show(kind) {
-    if (kind === shownKind) return;
+    if (!TOP || kind === shownKind) return;
+    leaveFullscreen(); // First: inside an element's fullscreen nothing of ours would be visible.
     ensureHost();
     const old = layer().querySelector('.backdrop');
     const wrap = el('div', 'backdrop'); card = build(kind); wrap.append(card);
@@ -236,6 +341,8 @@ button:focus-visible{outline:2px solid var(--btr-brand);outline-offset:2px}
       }
     }
     renderCountdown();
+    // The player frame of this page may still be running on an older answer.
+    if (frameId && kind !== 'break-done') send({type: 'focus-frames'}).catch(() => {});
     // Focus the dialog, never "离开 B 站": a stray Space / Enter meant for the player must not close the tab.
     if (kind === 'break-done') card.querySelector('.primary')?.focus({preventScroll: true});
     else card.focus({preventScroll: true});
@@ -252,7 +359,7 @@ button:focus-visible{outline:2px solid var(--btr-brand);outline-offset:2px}
 
   function renderCountdown() {
     if (!countdown || !state?.block) return;
-    if (countdown.reset) { countdown.reset.textContent = `距离重置还有 ${core.fmtLeft(countdown.at - Date.now())}`; return; }
+    if (countdown.reset) { countdown.reset.textContent = countdown.at ? `距离重置还有 ${core.fmtLeft(countdown.at - Date.now())}` : '额度到点自动恢复'; return; }
     if (state.block.kind !== 'break') return;
     const left = state.block.until - Date.now();
     countdown.value.textContent = mmss(left);
@@ -270,7 +377,7 @@ button:focus-visible{outline:2px solid var(--btr-brand);outline-offset:2px}
         }
         return;
       }
-      warned.clear(); apply(res); if (!res?.block) hide();
+      warned.clear(); if (apply(res) && !res.block) hide();
     }).catch(() => {});
   }
   // Snooze buttons; under a password lock they open a password field first.
@@ -288,51 +395,100 @@ button:focus-visible{outline:2px solid var(--btr-brand);outline-offset:2px}
     return [open, form, err];
   }
 
+  // A way out that is not "watch anyway": put the video on B 站's own 稍后再看 list and leave it for later.
+  // Uses the page's login (cookie + CSRF token), like the button on B 站's cards. Only ordinary videos have one.
+  function laterControls() {
+    const m = /^(BV\w{10})$|^av(\d+)$/i.exec(currentId || '');
+    if (!m) return [];
+    const target = m[1] ? {bvid: m[1]} : {aid: m[2]};
+    const note = el('p', 'note'); note.hidden = true; note.setAttribute('role', 'status');
+    const say = (text, ok) => { note.textContent = text; note.classList.toggle('ok', !!ok); note.hidden = false; };
+    const LOGIN = '登录 B 站后可用：稍后再看存在你的 B 站账号里';
+    const b = btn('存到稍后再看', 'ghost', async () => {
+      const token = (document.cookie.match(/(?:^|;\s*)bili_jct=([^;]+)/) || [])[1];
+      if (!token) { say(LOGIN); return; }
+      b.disabled = true;
+      try {
+        const r = await fetch(TOVIEW, {method: 'POST', credentials: 'include', body: new URLSearchParams({...target, csrf: token})});
+        const j = await r.json().catch(() => null);
+        if (j?.code === 0) { b.textContent = '已存到稍后再看'; say('存好了，额度回来以后再看', true); return; } // Stays disabled: once is enough.
+        say(j?.code === -101 ? LOGIN : j?.code === 90001 ? '稍后再看已经满了，清理一下再存' : j?.message ? `没存上：${String(j.message).slice(0, 24)}` : '没存上，过一会儿再试');
+      } catch (_) { say('网络不通，没存上，过一会儿再试'); }
+      b.disabled = false;
+    });
+    return [b, note];
+  }
+
+  /** A pill at the bottom of the page. With `action` ({label, fn}) it stays until the button is pressed. */
   let toastTimer;
-  function toast(text) {
+  function toast(text, action) {
+    if (!TOP) return;
     ensureHost();
     layer().querySelector('.toast')?.remove(); clearTimeout(toastTimer);
-    const t = el('div', 'toast', text); t.setAttribute('role', 'status'); layer().append(t);
+    const t = el('div', 'toast'); t.setAttribute('role', 'status'); t.append(el('span', null, text));
+    if (action) { t.classList.add('sticky'); t.append(btn(action.label, null, action.fn)); }
+    layer().append(t);
     if (!reduced.matches) t.animate([{opacity: 0, transform: 'translate(-50%,12px)'}, {opacity: 1, transform: 'translate(-50%,0)'}], {duration: 260, easing: EASE});
+    if (action) return;
     toastTimer = setTimeout(() => {
       if (reduced.matches) return t.remove();
       t.animate([{opacity: 1}, {opacity: 0}], {duration: 220, fill: 'forwards'}).finished.then(() => t.remove(), () => t.remove());
     }, 4500);
   }
 
-  // Keyboard focus stays inside the dialog while it is open.
-  document.addEventListener('keydown', e => {
-    if (!shownKind || !card) return;
+  /* While the overlay is up it owns the keyboard. It lives in a shadow root, so for the page every key typed
+   * into the password field has our host <div> as its target, and B 站's player ran its shortcuts on them:
+   * m muted, d switched danmaku off, the arrows seeked, f went fullscreen (where the overlay cannot be seen).
+   * Catch keys at the window, before any listener of the page, and let only the default action through
+   * (typing, Enter to submit, Space on a button). Shortcuts with Ctrl / ⌘ / Alt and the F keys are left alone,
+   * so the browser's own and the quick panel's Alt+T keep working. */
+  function onKey(e) {
+    if (!shownKind || !card?.isConnected) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || /^F\d{1,2}$/.test(e.key)) return;
+    e.stopImmediatePropagation();
+    if (e.type !== 'keydown') return;
+    const active = shadow.activeElement, inside = !!active; // Something of ours (a button, the password field) has focus.
     if (e.key === 'Tab') {
-      const items = [...card.querySelectorAll('button,input')].filter(n => !n.closest('[hidden]')); if (!items.length) return;
-      const i = items.indexOf(shadow.activeElement);
+      // Keyboard focus stays inside the dialog.
+      const items = [...card.querySelectorAll('button,input')].filter(n => !n.disabled && !n.closest('[hidden]')); if (!items.length) return;
+      const i = items.indexOf(active);
       e.preventDefault(); items[(i + (e.shiftKey ? -1 : 1) + items.length) % items.length].focus();
-    } else if (blocked() && (e.key === ' ' || e.key === 'k' || e.key === 'Enter') && (!card.contains(shadow.activeElement) || shadow.activeElement === card)) {
-      e.preventDefault(); e.stopImmediatePropagation(); // Do not let the player's shortcuts resume playback.
+    } else if (!inside || active === card) {
+      e.preventDefault(); // Focus on the dialog itself or still on the page: nothing to type into, nothing to press.
+      if (!inside) card.focus({preventScroll: true});
     }
-  }, true);
+  }
+  if (TOP) for (const type of ['keydown', 'keypress', 'keyup']) window.addEventListener(type, onKey, true);
 
   // Weekly report: once a week, on the first B 站 visit after Monday, a quiet card with last week's total.
-  // The service worker marks the week as noticed before answering, so only one tab shows it.
+  // The service worker marks the week as noticed before answering, so only one tab shows it. Once that mark is
+  // in storage, later page loads read it themselves and leave the service worker asleep.
   function weeklyNotice() {
-    send({type: 'stats-notice'}).then(r => {
+    const d = new Date(), mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7), two = n => String(n).padStart(2, '0');
+    const week = `${mon.getFullYear()}-${two(mon.getMonth() + 1)}-${two(mon.getDate())}`;
+    chrome.storage.local.get('watchStatsMeta').then(({watchStatsMeta}) => watchStatsMeta?.noticed === week ? null : send({type: 'stats-notice'})).then(r => {
       if (!r?.show || !ui?.toast) return;
       ui.toast({key: 'btr-weekly', title: `上周观看报告出炉了：${r.total || core.fmt(r.seconds)}`, text: `${r.range} · 看看这周刹车踩得怎么样`, timeout: 15000,
         actions: [{label: '查看', primary: true, fn: () => send({type: 'flow-open-report', week: r.week}).catch(() => {})}]});
     }).catch(() => {});
   }
-  chrome.storage.sync.get({statsEnabled: true, statsWeeklyNotice: true}).then(s => {
-    statsOn = s.statsEnabled !== false;
-    if (statsOn && s.statsWeeklyNotice !== false) setTimeout(weeklyNotice, 2500);
+  const KEYS = Object.keys(core.defaults);
+  chrome.storage.sync.get({...core.defaults, statsEnabled: true, statsWeeklyNotice: true}).then(s => {
+    settings = core.settings(s); statsOn = s.statsEnabled !== false;
+    if (TOP && statsOn && s.statsWeeklyNotice !== false) setTimeout(weeklyNotice, 2500);
+    check();
   }).catch(() => {});
-  chrome.storage.sync.get(core.defaults).then(s => { settings = core.settings(s); check(); }).catch(() => {});
-  chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'sync' && changes.statsEnabled) statsOn = changes.statsEnabled.newValue !== false;
-    if (area !== 'sync' || !Object.keys(core.defaults).some(k => changes[k])) return;
+  // Settings live in the sync area; listening there alone keeps every local write (usage, statistics, history)
+  // from being delivered to this page.
+  chrome.storage.sync.onChanged.addListener(changes => {
+    if (dead) return;
+    if (changes.statsEnabled) statsOn = changes.statsEnabled.newValue !== false;
+    if (!KEYS.some(k => changes[k])) return;
     const next = {...settings};
-    for (const k of Object.keys(core.defaults)) if (changes[k]) next[k] = changes[k].newValue;
+    for (const k of KEYS) if (changes[k]) next[k] = changes[k].newValue;
     settings = core.settings(next); warned.clear();
     // Always ask the service worker: under a lock, "off" here may not be allowed yet (apply() adopts its answer).
     send({type: 'focus-check', id: currentId}).then(res => { apply(res); if (!settings.focusEnabled) { state = null; hide(); } }).catch(() => {});
   });
+  }
 })();

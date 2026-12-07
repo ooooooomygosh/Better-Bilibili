@@ -6,7 +6,7 @@
    "passed": true
   },
   {
-   "test": "light: share card is a 618 KB 1080×1440 PNG; 隐藏 UP 主名字 redraws it; copy answers (浏览器没允许复制图片，请用「下载」保存后再发。); Esc closes",
+   "test": "light: share card is a 625 KB 1080×1440 PNG; 隐藏 UP 主名字 redraws it; copy answers (浏览器没允许复制图片，请用「下载」保存后再发。); Esc closes",
    "passed": true
   },
   {
@@ -22,7 +22,7 @@
    "passed": true
   },
   {
-   "test": "dark: share card is a 618 KB 1080×1440 PNG; 隐藏 UP 主名字 redraws it; copy answers (浏览器没允许复制图片，请用「下载」保存后再发。); Esc closes",
+   "test": "dark: share card is a 625 KB 1080×1440 PNG; 隐藏 UP 主名字 redraws it; copy answers (浏览器没允许复制图片，请用「下载」保存后再发。); Esc closes",
    "passed": true
   },
   {
@@ -34,15 +34,19 @@
    "passed": true
   },
   {
-   "test": "B 站 page: weekly notice \"上周观看报告出炉了：7 小时10月12日 – 10月18日 · 看看这周刹车踩得怎么样\" shows once, 查看 opens ui/report.html via the service worker",
+   "test": "2.8 watchStats blob moved by the restarted service worker: 7 per-day keys, blob removed, week 2026-12-07 marked as noticed",
    "passed": true
   },
   {
-   "test": "real playback with the quota off: 10 s recorded for 芝士焗饭研究所 (mid read from a.up-name), focusUsage untouched, video never paused",
+   "test": "B 站 page: weekly notice \"上周观看报告出炉了：7 小时11月30日 – 12月6日 · 看看这周刹车踩得怎么样\" shows once, 查看 opens ui/report.html via the service worker",
    "passed": true
   },
   {
-   "test": "empty state without data; focus-tick with the quota off records 15 s / 1 video / UP in watchStats and leaves focusUsage untouched",
+   "test": "real playback with the quota off: 15 s recorded for 芝士焗饭研究所 (mid read from a.up-name), focusUsage untouched, video never paused",
+   "passed": true
+  },
+  {
+   "test": "empty state after 清空 (every day key gone); focus-tick with the quota off records 15 s / 1 video / UP in one watchDay key and leaves focusUsage untouched",
    "passed": true
   },
   {

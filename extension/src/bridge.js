@@ -6,7 +6,7 @@
   const ERROR_NOTICE_ID = "__bilibili_thread_ripper_error_notice__";
   const ERROR_NOTICE_STYLE_ID = "__bilibili_thread_ripper_error_notice_style__";
   const THREAD_OPTIONS = Object.freeze([4, 8, 16, 32, 64, 128]);
-  const DEFAULTS = { smartPolicy: true, strategy: "auto", memoryBudgetMB: 64, maxAutoThreads: 32, enabled: true, liveEnabled: false, episodeEnabled: true, audioAcceleration: true, autoQualityMax: 0, bufferAheadSeconds: 45, concurrency: 8, autoConcurrency: true, takeover: "full", mode: "auto", customHosts: [], floatingButton: true, floatingButtonLeft: null, floatingButtonTop: null, debugNotices: false, errorNotices: false, debugCategories: {} };
+  const DEFAULTS = { smartPolicy: true, strategy: "auto", memoryBudgetMB: 64, maxAutoThreads: 32, enabled: true, liveEnabled: false, episodeEnabled: true, audioAcceleration: true, smoothQualitySwitch: true, autoQualityMax: 0, bufferAheadAuto: true, bufferAheadSeconds: 45, concurrency: 8, autoConcurrency: true, takeover: "full", mode: "auto", customHosts: [], floatingButton: true, floatingButtonLeft: null, floatingButtonTop: null, debugNotices: false, errorNotices: false, debugCategories: {} };
   // Settings of the old ArtPlayer version, of the removed compatibility modes, and the flag
   // of the first-run guide that 0.9.4.2 removed.
   const RETIRED_KEYS = ["statusNotice", "compatibilityMode", "volume", "danmaku", "danmakuFontSize", "subtitleLanguage", "subtitleLastLanguage", "btrOnboardingRevision"];
@@ -29,7 +29,11 @@
       liveEnabled: input?.liveEnabled === true,
       episodeEnabled: input?.episodeEnabled !== false,
       audioAcceleration: input?.audioAcceleration !== false,
+      smoothQualitySwitch: input?.smoothQualitySwitch !== false,
       autoQualityMax: [32, 64, 80, 116, 120].includes(Number(input?.autoQualityMax)) ? Number(input.autoQualityMax) : 0,
+      // 预缓冲时长「自动」. Settings saved before 2.9.0 have no such key: a length other than the
+      // old default was picked by hand and stays in force, the default becomes 自动.
+      bufferAheadAuto: typeof input?.bufferAheadAuto === "boolean" ? input.bufferAheadAuto : ![30, 90, 180].includes(Number(input?.bufferAheadSeconds)),
       bufferAheadSeconds: [30, 45, 90, 180].includes(Number(input?.bufferAheadSeconds)) ? Number(input.bufferAheadSeconds) : 45,
       concurrency: THREAD_OPTIONS.includes(threads) ? threads : 8,
       autoConcurrency: input?.autoConcurrency !== false,
@@ -52,14 +56,28 @@
     window.postMessage({ channel: CHANNEL, type: "settings", payload: latestSettings }, "*");
   }
 
-  function updateBadge() {
+  // The badge shows the thread count, which moves many times a second while a video loads.
+  // Each change is a message that wakes the service worker, so the badge follows at most
+  // once a second, with the count of that moment.
+  const BADGE_INTERVAL_MS = 1000;
+  let badgeSentAt = -Infinity;
+  let badgeTimer = 0;
+  function sendBadge() {
+    badgeTimer = 0;
     const count = Math.max(0, Math.min(512, Math.trunc(Number(latestStats?.activeThreads) || 0)));
     const text = loaded && latestSettings.enabled !== false ? String(count) : "";
     if (text === lastBadge) return;
     lastBadge = text;
+    badgeSentAt = Date.now();
     try {
       chrome.runtime.sendMessage({ type: "setThreadBadge", enabled: latestSettings.enabled !== false, activeThreads: count })?.catch?.(() => {});
     } catch (_error) {}
+  }
+  function updateBadge() {
+    if (badgeTimer) return;
+    const wait = BADGE_INTERVAL_MS - (Date.now() - badgeSentAt);
+    if (wait > 0) badgeTimer = setTimeout(sendBadge, wait);
+    else sendBadge();
   }
 
   function normalizeTakeoverError(input) {
@@ -215,7 +233,8 @@
   }
 
   chrome.storage.sync.get(null, (stored) => {
-    latestSettings = normalizeStoredSettings({ ...DEFAULTS, ...stored });
+    // bufferAheadAuto has no plain default: where it was never stored, the stored length decides.
+    latestSettings = normalizeStoredSettings({ ...DEFAULTS, bufferAheadAuto: undefined, ...stored });
     const retired = RETIRED_KEYS.filter((key) => Object.prototype.hasOwnProperty.call(stored, key));
     if (retired.length) chrome.storage.sync.remove(retired);
     const changed = Object.keys(DEFAULTS).filter((key) => JSON.stringify(stored[key]) !== JSON.stringify(latestSettings[key]));
@@ -241,6 +260,26 @@
   });
 
   let pendingWrite = {}, writeTimer = 0;
+  // Settings saved from the page (the settings panel, the gear menu, or any script on the
+  // page that imitates them). chrome.storage.sync allows 120 writes a minute and 1800 an
+  // hour for the whole extension; a page that keeps sending different values must not use
+  // them up, so its writes are counted: this many a minute, and what comes beyond waits,
+  // merged into one write, until a minute has passed since the oldest of them.
+  const PAGE_WRITES_PER_MINUTE = 20;
+  let pageWrites = [];
+  function flushPageWrite() {
+    writeTimer = 0;
+    const now = Date.now();
+    pageWrites = pageWrites.filter((at) => now - at < 60000);
+    if (pageWrites.length >= PAGE_WRITES_PER_MINUTE) {
+      writeTimer = setTimeout(flushPageWrite, pageWrites[0] + 60000 - now + 50);
+      return;
+    }
+    if (!Object.keys(pendingWrite).length) return;
+    pageWrites.push(now);
+    const batch = pendingWrite; pendingWrite = {};
+    chrome.storage.sync.set(batch).catch(() => {});
+  }
   window.addEventListener("message", (event) => {
     if (event.source !== window || event.data?.channel !== CHANNEL) return;
     if (event.data.type === "playback-notice") {
@@ -265,11 +304,9 @@
       for (const key of keys) pendingWrite[key] = next[key];
       // Coalesce bursts (sliders, repeated clicks, or a page script spamming us) into one write: chrome.storage.sync
       // allows ~120 writes a minute, and running out would also stop the self-discipline lock from reverting changes.
+      // flushPageWrite also limits how many such writes a minute get through.
       clearTimeout(writeTimer);
-      writeTimer = setTimeout(() => {
-        const batch = pendingWrite; pendingWrite = {};
-        chrome.storage.sync.set(batch).catch(() => {});
-      }, 250);
+      writeTimer = setTimeout(flushPageWrite, 250);
       return;
     }
     if (event.data.type !== "stats") return;

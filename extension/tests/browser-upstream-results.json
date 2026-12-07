@@ -69,6 +69,54 @@
       }
     },
     {
+      "test": "bangumi-navigation?lang=zh-Hans",
+      "passed": true,
+      "result": {
+        "calls": [
+          {
+            "kind": "compat",
+            "marker": "ep101",
+            "identity": {
+              "aid": 0,
+              "bvid": "",
+              "epId": 101,
+              "part": 1,
+              "key": "ep101:p1",
+              "videoKey": "ep101"
+            },
+            "destroyed": true
+          },
+          {
+            "kind": "compat",
+            "marker": "ep202",
+            "identity": {
+              "aid": 0,
+              "bvid": "",
+              "epId": 202,
+              "part": 1,
+              "key": "ep202:p1",
+              "videoKey": "ep202"
+            },
+            "destroyed": true
+          }
+        ],
+        "apiRequests": [
+          "/ogv/player/playview?csrf=test",
+          "/ogv/player/playview?csrf=test",
+          "/pgc/player/web/v2/playurl?ep_id=202&qn=127&fnval=4048&fnver=0&fourk=1",
+          "/pgc/player/web/v2/playurl?ep_id=303&qn=127&fnval=4048&fnver=0&fourk=1"
+        ],
+        "playerState": "native-fallback",
+        "bootUsedEmbeddedPlayinfo": true,
+        "staleEpisodeIgnored": true,
+        "switchedByPlayview": true,
+        "previousReleased": true,
+        "compatOnly": true,
+        "drmLeftNative": true,
+        "pass": true
+      }
+    },
+    {
       "test": "playback-diagnostics",
       "passed": true,
       "result": {
@@ -109,16 +157,113 @@
           "headersBeforeSeek": 4,
           "headersAfterSeek": 4,
           "sessions": 1,
-          "lastSeekMs": 305,
+          "lastSeekMs": 309,
           "startedAtTarget": true
         },
         "seekKeptHeaders": true,
         "pausedBeforeUnderflow": true,
         "resumedAfterRefill": true,
         "ownsFiles": true,
+        "limitedUntilUiReady": true,
+        "uiBudgetReleased": true,
         "filled": true,
         "keptWindowFull": true,
         "prunedOncePerStep": true,
+        "pass": true
+      }
+    },
+    {
+      "test": "compat-cache",
+      "passed": true,
+      "result": {
+        "steps": {
+          "firstIsDownloaded": true,
+          "againFromMemory": true,
+          "xhrEventsInOrder": true,
+          "answeredAtOnce": true,
+          "fetchFromMemory": true,
+          "partFromMemory": true,
+          "pastIsDownloaded": true,
+          "wholeOfTwoFromMemory": true,
+          "gapIsDownloaded": true,
+          "otherPathFromMemory": true,
+          "diagnosticsSayIt": true,
+          "newPlayerStartsEmpty": true
+        },
+        "again": {
+          "ms": 0.5,
+          "status": 206,
+          "range": "bytes 1000000-2999999/8388608",
+          "right": true,
+          "requests": 0,
+          "events": [
+            "state1",
+            "loadstart",
+            "state2",
+            "state3",
+            "progress",
+            "state4",
+            "load",
+            "loadend"
+          ]
+        },
+        "debug": {
+          "memoryRanges": 5,
+          "memoryRangeBytes": 7300001,
+          "memoryBytes": 5200000
+        },
+        "pass": true
+      }
+    },
+    {
+      "test": "compat-p2p",
+      "passed": true,
+      "result": {
+        "steps": {
+          "turnedOff": true,
+          "keptOff": true,
+          "diagnosticsSayIt": true,
+          "restoredOnDestroy": true,
+          "untouchedWhenOff": true,
+          "olderCoreUnharmed": true,
+          "throwingSettersUnharmed": true
+        },
+        "peerLoading": "off, Bilibili had NC true P2P true",
+        "pass": true
+      }
+    },
+    {
+      "test": "auto-quality",
+      "passed": true,
+      "result": {
+        "variant": "first use",
+        "coreCalls": [
+          120,
+          120
+        ],
+        "coreTimeouts": [
+          600,
+          600
+        ],
+        "calls": [
+          "auto 120",
+          "quality 32",
+          "auto 32",
+          "quality 0",
+          "auto 120"
+        ],
+        "steps": {
+          "noPickWithoutSpeed": true,
+          "burstWithLittleBufferedSaysNothing": true,
+          "noPickWhileCoreNotReady": true,
+          "firstChoiceGoesToWhatTheSpeedCarries": true,
+          "switchConfirmed": true,
+          "speedKept": true,
+          "manualIsLeftAlone": true,
+          "backToAutoChoosesAtOnce": true,
+          "longTimeoutOnEveryPick": true,
+          "coreNeverRefused": true
+        },
         "pass": true
       }
     }

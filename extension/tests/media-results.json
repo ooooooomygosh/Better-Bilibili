@@ -1,5 +1,5 @@
 {
-  "browser": "153.0.8010.12",
+  "browser": "159.0.8154.6",
   "environment": "Actual MediaSource decoding with synthetic H264/AAC bytes provided by a local-memory fetch mock; no extension installation, no Bilibili CDN/network, no Bilibili native UI",
   "tests": [
     {
@@ -45,24 +45,32 @@
     ]
   ],
   "debug": {
-    "version": "2.5.1",
+    "version": "2.9.0",
     "architecture": "bilibili-native-ui-progressive-mse-0.8-core",
     "quality": "1080P",
     "qualityId": 80,
+    "qualitySwitching": false,
+    "qualities": [
+      80
+    ],
+    "elementPaused": false,
     "preferredQuality": 0,
+    "autoQuality": 0,
     "preferredCodec": "",
     "preferredAudio": 0,
     "codecFailuresBlocked": 0,
     "sessionStarts": 1,
     "codec": "avc",
+    "hardwareDecode": true,
     "width": 480,
     "height": 270,
     "frameRate": 24,
     "videoType": "video/mp4; codecs=\"avc1.42c01e\"",
     "audioType": "audio/mp4; codecs=\"mp4a.40.2\"",
     "videoBandwidth": 620000,
+    "videoKbpsAhead": 584,
     "audioBandwidth": 64000,
-    "currentTime": 22.023273,
+    "currentTime": 22.058567,
     "mediaSourceState": "ended",
     "playbackActivated": true,
     "resumeWanted": true,
@@ -70,74 +78,99 @@
     "startupBufferSeconds": 2.5,
     "startupWaitingEvents": 2,
     "bufferAheadLimit": 0,
+    "reserve": {
+      "seconds": 0,
+      "bytes": 0,
+      "limitBytes": 268435456
+    },
+    "uiBufferLimit": 0,
     "urlDeadline": 0,
     "nativeLeftoversSuppressed": 0,
     "lastNativeLeftover": "",
     "progressiveAppends": 3,
+    "underflowRebuffers": 0,
     "seekReloads": 0,
     "nativeRestoresUndone": 0,
     "lastSeekMs": 0,
     "stallsAfterSeek": 0,
     "timeline": [
       {
-        "at": 302,
+        "at": 239,
         "time": 0,
         "what": "session",
-        "detail": "1080P avc from 0.1"
+        "detail": "qn 80 avc from 0.1"
       },
       {
-        "at": 307,
+        "at": 247,
         "time": 0,
         "what": "headers requested",
         "detail": "video"
       },
       {
-        "at": 308,
+        "at": 247,
         "time": 0,
         "what": "headers requested",
         "detail": "audio"
       },
       {
-        "at": 321,
+        "at": 251,
+        "time": 0,
+        "what": "index parsed",
+        "detail": "video 12 segments"
+      },
+      {
+        "at": 251,
+        "time": 0,
+        "what": "index parsed",
+        "detail": "audio 12 segments"
+      },
+      {
+        "at": 257,
         "time": 0.1,
         "what": "first segment in",
         "detail": "audio 16 KiB in 1 pieces"
       },
       {
-        "at": 323,
+        "at": 257,
         "time": 0.1,
         "what": "first segment in",
         "detail": "video 191 KiB in 2 pieces"
       },
       {
-        "at": 324,
+        "at": 258,
         "time": 0.1,
         "what": "ready to play",
         "detail": "needed 2.5 s buffered"
       },
       {
-        "at": 326,
+        "at": 261,
         "time": 0.1,
         "what": "waiting",
         "detail": "after start"
       },
       {
-        "at": 352,
+        "at": 578,
         "time": 0.1,
         "what": "playing",
         "detail": ""
       },
       {
-        "at": 1312,
+        "at": 1539,
         "time": 21,
         "what": "waiting",
         "detail": "after start"
       },
       {
-        "at": 1325,
+        "at": 1554,
         "time": 21,
         "what": "playing",
         "detail": ""
+      },
+      {
+        "at": 1680,
+        "time": 21.1,
+        "what": "seek inside buffer",
+        "detail": "to 21.1"
       }
     ],
     "tracks": [

@@ -2,15 +2,79 @@
  "environment": "unpacked extension in Playwright Chromium (headless), real options.html",
  "results": [
   {
-   "test": "1280×800: window scrolls; wheel through the page (42 samples) lights every section, a section filling >50% of the visible area is always current, page end lights the last",
+   "test": "1280×800: window scrolls; wheel through the page (97 samples) lights every section, a section filling >50% of the visible area is always current, page end lights the last",
    "passed": true
   },
   {
-   "test": "1920×1200: window scrolls; wheel through the page (38 samples) lights every section, a section filling >50% of the visible area is always current, page end lights the last",
+   "test": "1920×1200: window scrolls; wheel through the page (93 samples) lights every section, a section filling >50% of the visible area is always current, page end lights the last",
    "passed": true
   },
   {
-   "test": "1280×800 dark (跟随 B 站, page background rgb(23, 24, 28)): save bar pinned to the window bottom at top / middle / end, nav lights 加载加速 at the top and 检查与回退 at the end",
+   "test": "1280 wide: one plain title bar, sidebar left of a 760px column, sections in the order #home #filter #clean #focus #lock #stats #play #sponsor #ai #speed #quick #help, sidebar stays while the page scrolls",
+   "passed": true
+  },
+  {
+   "test": "type scale: section 20 > group 15 > label 14 > description 13px across 103 rows, nothing under 12px",
+   "passed": true
+  },
+  {
+   "test": "light: white on the primary button 4.65:1, switch knob on its track 4.65:1, current nav item 4.64:1",
+   "passed": true
+  },
+  {
+   "test": "高级: closed by default in home(2) sponsor(4) ai(1) speed(8), opens on click; empty reserved groups stay hidden",
+   "passed": true
+  },
+  {
+   "test": "search: \"/\" focuses it; 悬停 leaves exactly the two preview rows and one nav entry, hits are highlighted; a hit inside 高级 opens it; no hit says so; Esc restores everything",
+   "passed": true
+  },
+  {
+   "test": "shortcut: manifest command Alt+T, shown as ⌥+T, 修改 opens the browser shortcuts page; install permissions stay [\"storage\"]",
+   "passed": true
+  },
+  {
+   "test": "a switch saves on change (已自动保存) and 恢复默认设置 confirms in a focus-trapped dialog, then resets it",
+   "passed": true
+  },
+  {
+   "test": "a 480-entry keyword list stored in 3 parts shows whole, loses and gains one entry without losing the rest, and 清空 empties every part",
+   "passed": true
+  },
+  {
+   "test": "屏蔽: 按内容屏蔽 / 按条件过滤 / 白名单; minutes are stored as seconds, an upper duration below the lower one is switched off and said so in place; allow lists, import (one unsafe pattern refused) and 清空 all go through filter-core",
+   "passed": true
+  },
+  {
+   "test": "播放: 自动连播 (播完列表就停 only applies to 跟随 B 站), 记住倍速, 倍速快捷键, 学习模式默认倍速 beside the scene settings, 默认播放器尺寸",
+   "passed": true
+  },
+  {
+   "test": "空降助手: five sources each with a switch and an action (greyed with its source), 弹幕指路门槛 clamped to 50, 同时提交到社区, custom servers saved line by line with the unusable lines named, 你的标注 lists / deletes / clears / imports through sb-core",
+   "passed": true
+  },
+  {
+   "test": "AI 助手: status line, a link to the model page, the other switches wait for 开启, budget clamped to 2000, usage shown and reset; 加载加速: 预缓冲时长 writes bufferAheadAuto + bufferAheadSeconds and reads pre-2.9 settings",
+   "passed": true
+  },
+  {
+   "test": "search finds all 27 new rows by their own label (a hit inside 高级 opens the fold), and the server box, marks, AI model link, buffer select, allow lists and 立即检查 by keyword",
+   "passed": true
+  },
+  {
+   "test": "恢复默认 resets switches and numbers and keeps custom servers, block lists, marks, aiConfig and aiProfiles; 更新: reminder switch, state line and 立即检查 on a sideloaded install",
+   "passed": true
+  },
+  {
+   "test": "a newer release shows as a pill in the top bar and a row in 检查与回退 (notes as plain text); a store install (supported: false) shows neither the row nor the switch; unsaved usage is said in the quota area; usage is not polled every 5 s any more",
+   "passed": true
+  },
+  {
+   "test": "700 wide: nav is one horizontal strip above the content, full-width column, no sideways scroll, the current item scrolls into view",
+   "passed": true
+  },
+  {
+   "test": "1280×800 dark (跟随 B 站, page background rgb(23, 24, 28)): save bar pinned to the window bottom at top / middle / end, nav lights 首页 at the top and 检查与回退 at the end; primary button 4.65:1, switch 4.65:1, current nav item 6.12:1",
    "passed": true
   },
   {

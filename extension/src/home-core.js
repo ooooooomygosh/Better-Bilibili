@@ -29,8 +29,10 @@
     let url, image = '';
     try {
       url = new URL(String(input.url), 'https://www.bilibili.com');
-      if (url.protocol !== 'https:' || url.host !== 'www.bilibili.com' || url.username || url.password || !/^\/video\/(?:BV\w{1,80}|av\d+)\/?$/i.test(url.pathname)) return null;
-      url.search = ''; url.hash = ''; url.pathname = url.pathname.replace(/\/$/, '');
+      // Outside mainland China the site links to /zh-Hans/video/BV…; the stored address is always the plain one.
+      const id = /^(?:\/[a-z]{2,3}(?:-[a-z0-9]{2,4}){0,2})?\/video\/(BV\w{1,80}|av\d+)\/?$/i.exec(url.pathname);
+      if (url.protocol !== 'https:' || url.host !== 'www.bilibili.com' || url.username || url.password || !id) return null;
+      url.search = ''; url.hash = ''; url.pathname = `/video/${id[1]}`;
     } catch (_) { return null; }
     try {
       const u = new URL(String(input.image || '').replace(/^\/\//, 'https://'));

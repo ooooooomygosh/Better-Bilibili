@@ -1,0 +1,80 @@
+{
+ "results": [
+  {
+   "test": "13 batches loaded: 6 far ones are empty boxes with a fixed height, 150 cards in the page instead of 300; the counter still says how many there are",
+   "passed": true
+  },
+  {
+   "test": "scrolling back up 23 steps: batches are rendered again before they come into view, the same cards in the same order; the page never jumps (worst 0.0px) and no batch changed place (0px)",
+   "passed": true
+  },
+  {
+   "test": "a card hidden with 不感兴趣 stays gone after its batch was emptied and rendered again (also one whose 撤销 offer was still open); a card brought back with 撤销 stays; the batch is whole (25) and nothing repeats",
+   "passed": true
+  },
+  {
+   "test": "a keyword added while batches were emptied: they come back without the blocked videos, and the batch scrolled to stays at the top of the screen",
+   "passed": true
+  },
+  {
+   "test": "the side counter names the batch on screen and a click returns to its start",
+   "passed": true
+  },
+  {
+   "test": "no event listener on any card, grid or batch: one set on the page serves them all",
+   "passed": true
+  },
+  {
+   "test": "sweeping the pointer across a row of five covers asks B 站 for nothing",
+   "passed": true
+  },
+  {
+   "test": "resting on a cover asks once; leaving pauses the clip and unloads it (no src, network state empty, out of the page); the address is reused on the next hover",
+   "passed": true
+  },
+  {
+   "test": "a failed answer is not remembered: the next hover on the same card asks again",
+   "passed": true
+  },
+  {
+   "test": "previews go through the feed's controller: a connection failure pauses them briefly, HTTP 412 on a preview stops previews and the feed alike until the cooldown is over",
+   "passed": true
+  },
+  {
+   "test": "past 40 batches the oldest 6 are dropped for good and a note says so; 40 batches (of 47) and 90 cards remain; the counter keeps counting; the page did not jump while they went (worst 0.0px over 14 steps); a video seen in a dropped batch is still not shown again",
+   "passed": true
+  },
+  {
+   "test": "back at the top: the first batch, then the note, then the oldest batch still kept (rendered again)",
+   "passed": true
+  },
+  {
+   "test": "30 batches (750 videos): 150 cards and 6550 elements in the page, 59 listeners in all, 3.389 ms of main-thread work per scrolled frame",
+   "passed": true
+  }
+ ],
+ "numbers": {
+  "older_note_colors": {
+   "light": "rgb(24, 25, 28)",
+   "dark": "rgb(227, 229, 231)"
+  },
+  "now": {
+   "batches": 30,
+   "elements": 6550,
+   "feed_cards": 150,
+   "images": 150,
+   "nodes": 7745,
+   "js_listeners": 59,
+   "heap_mb": 2.8,
+   "listeners_per_card": 0,
+   "restyle_ms": 8.4,
+   "scroll_task_ms_per_frame": 3.389,
+   "scroll_script_ms_per_frame": 0.336,
+   "scroll_layout_ms_per_frame": 0.175,
+   "scroll_style_ms_per_frame": 0.221,
+   "frame_p95_ms": 17.4,
+   "frame_max_ms": 17.7,
+   "frames_over_25ms": 0
+  }
+ }
+}

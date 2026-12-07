@@ -62,8 +62,8 @@ main.r-wrap{padding-top:24px;padding-bottom:48px}
 .r-ups ol{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:12px}
 .r-ups li{display:grid;grid-template-columns:26px 1fr auto;align-items:center;gap:4px 10px}
 .r-ups .rank{width:24px;height:24px;border-radius:8px;display:grid;place-items:center;font-size:12px;font-weight:700;background:var(--btr-soft);color:var(--btr-text2)}
-.r-ups li:first-child .rank{background:var(--btr-brand);color:#fff}
-.r-ups li:nth-child(2) .rank,.r-ups li:nth-child(3) .rank{background:var(--btr-brand-soft);color:var(--btr-brand-hover)}
+.r-ups li:first-child .rank{background:var(--btr-brand-fill,var(--btr-brand));color:var(--btr-on-brand,#fff)}
+.r-ups li:nth-child(2) .rank,.r-ups li:nth-child(3) .rank{background:var(--btr-brand-soft);color:var(--btr-brand-text,var(--btr-brand-hover))}
 .r-ups .name{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .r-ups a.name{color:var(--btr-text1);text-decoration:none}.r-ups a.name:hover{color:var(--btr-brand)}
 .r-ups .t{font-size:13px;color:var(--btr-text2);font-variant-numeric:tabular-nums}

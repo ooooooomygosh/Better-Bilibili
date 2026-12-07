@@ -1,0 +1,40 @@
+/* AI 助手 settings page. Controls, groups and rows come from common.css; this file only lays the page out
+ * and styles the provider picker. */
+body.ai{background:var(--btr-bg2)}
+.ai-top{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--btr-bg2) 86%,transparent);backdrop-filter:blur(12px) saturate(1.2);-webkit-backdrop-filter:blur(12px) saturate(1.2);border-bottom:1px solid var(--btr-line)}
+.ai-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;max-width:760px;height:56px;margin:0 auto;padding:0 24px}
+.ai-app{display:flex;align-items:center;gap:10px;color:var(--btr-text1);text-decoration:none;font-size:15px;font-weight:650;white-space:nowrap}
+.ai-app img{border-radius:7px}
+.ai-app small{font-size:var(--btr-fs-hint);font-weight:400;color:var(--btr-text2);margin-left:4px}
+.ai-wrap{max-width:760px;margin:0 auto;padding:32px 24px 64px}
+.ai-wrap .sec{margin-bottom:40px}
+.ai-wrap .sec-head{display:flex;align-items:center;gap:12px}
+.ai-wrap .sec-head h1,.ai-wrap .sec-head h2{margin-right:auto}
+
+.ai-presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:16px}
+.ai-presets button{justify-content:flex-start;min-height:40px;padding:8px 12px;border-radius:var(--btr-r-sm);font-weight:500;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ai-presets button[aria-checked=true]{border-color:var(--btr-brand-fill);background:var(--btr-brand-soft);color:var(--btr-brand-text);font-weight:600;box-shadow:0 0 0 1px var(--btr-brand-fill) inset}
+.ai-presets button .dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--btr-ok);margin-left:auto}
+.ai-note{min-height:20px;margin:10px 4px 0;font-size:var(--btr-fs-hint);line-height:1.6;color:var(--btr-text2)}
+
+.ai-inline{display:flex;gap:8px;align-items:center}
+.ai-inline input{flex:1;min-width:0}
+.ai-inline button{flex:none;min-height:36px}
+#apiKey,#modelName,#baseUrl{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:13px}
+.ai-link{font-size:var(--btr-fs-hint);white-space:nowrap}
+.ai-link:empty{display:none}
+.ai-models{display:flex;flex-wrap:wrap;gap:6px;max-height:132px;overflow:auto;margin-top:2px}
+.ai-models:empty{display:none}
+.ai-models button{min-height:26px;padding:1px 10px;border-radius:var(--btr-r-pill);font:12px/1.5 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--btr-text2);background:var(--btr-bg2);border-color:var(--btr-line)}
+.ai-models button:hover{color:var(--btr-brand-text);border-color:var(--btr-brand-fill);background:var(--btr-bg2)}
+.ai-models button[aria-pressed=true]{color:var(--btr-brand-text);border-color:var(--btr-brand-fill);background:var(--btr-brand-soft)}
+.ai-actions{align-items:center;margin-top:16px}
+.ai .field-error{margin-top:12px}
+.ai .status{margin:10px 4px 0}
+.ai .notice{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#grant.ok{background:color-mix(in srgb,var(--btr-ok) 14%,transparent);color:var(--btr-ok)}
+#grant:empty{display:none}
+.ai-privacy p{margin:0;font-size:var(--btr-fs-hint);line-height:1.75;color:var(--btr-text2)}
+.ai-privacy p+p{margin-top:10px}
+.ai-privacy b{color:var(--btr-text1);font-weight:600}
+@media(max-width:560px){.ai-wrap{padding:20px 14px 48px}.ai-bar{padding:0 14px}.ai-inline{flex-wrap:wrap}.ai .set{flex-wrap:wrap}.ai .set-ctl{max-width:100%}}

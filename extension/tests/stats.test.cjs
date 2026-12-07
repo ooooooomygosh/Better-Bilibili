@@ -1,6 +1,6 @@
 'use strict';
 // 观看周报: pure stats core + the service worker as the single writer (chrome.* mocked like sw-lock.test.cjs).
-const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const st=require('../src/stats-core.js');
 const SRC=path.join(__dirname,'../src');
 const at=(y,m,d,h=20,mi=0)=>new Date(y,m-1,d,h,mi).getTime();
@@ -102,34 +102,19 @@ test('weekly notice: once per week, only with something to report',()=>{
  const b=st.notice(a.next,at(2026,10,19,9));assert.equal(b.show,false,'nothing watched last week');assert.equal(b.next.noticed,'2026-10-19');
 });
 
-function boot(){
- const data={sync:{},local:{}},messages=[];
- const area=name=>({
-  async get(keys){const all=structuredClone(data[name]);if(keys==null)return all;if(typeof keys==='string')return keys in all?{[keys]:all[keys]}:{};
-   if(Array.isArray(keys))return Object.fromEntries(keys.filter(k=>k in all).map(k=>[k,all[k]]));
-   return {...keys,...Object.fromEntries(Object.keys(keys).filter(k=>k in all).map(k=>[k,all[k]]))};},
-  async set(obj){await new Promise(r=>setTimeout(r,Math.random()*3));for(const[k,v]of Object.entries(obj))data[name][k]=structuredClone(v);},
-  async remove(keys){for(const k of [].concat(keys))delete data[name][k];}
- });
- const ev=()=>({addListener(){}}),made=[];
- const chrome={storage:{sync:area('sync'),local:area('local'),onChanged:ev()},
-  runtime:{id:'ext',onInstalled:ev(),onStartup:ev(),onMessage:{addListener:f=>messages.push(f)},getURL:p=>p,getContexts:async()=>[]},
-  action:{setBadgeBackgroundColor:async()=>{},setBadgeText:async()=>{}},tabs:{onUpdated:ev(),create:async o=>{made.push(o.url);},remove:async()=>{}}};
- const ctx={chrome,console,crypto:globalThis.crypto,TextEncoder,btoa,atob,setTimeout,clearTimeout,structuredClone,Promise,Date};
- ctx.self=ctx;ctx.globalThis=ctx;
- ctx.importScripts=(...files)=>files.forEach(f=>vm.runInContext(fs.readFileSync(path.join(SRC,f),'utf8'),ctx));
- vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(SRC,'service-worker.js'),'utf8'),ctx);
- const send=(msg,sender={id:'ext'})=>new Promise(resolve=>{for(const f of messages)if(f(msg,sender,resolve)===true)return;resolve(undefined);});
- return {data,send,made};
-}
+const {boot:bootSW}=require('./sw-harness.cjs');
+// Statistics as the report reads them: per-day keys (and a legacy blob, if one is still there) put together.
+function boot(o){const made=[],sw=bootSW({slow:true,...o});sw.chrome.tabs.create=async x=>{made.push(x.url);};
+ return Object.assign(sw,{made,stats:()=>st.assemble(sw.data.local,Date.now()),dayKeys:()=>Object.keys(sw.data.local).filter(k=>k.startsWith(st.DAY_PREFIX))});}
 
 test('service worker: many tabs ticking at once lose nothing (single writer)',async()=>{
  const sw=boot(),tabs=[];
  for(let t=0;t<4;t++)for(let i=0;i<10;i++)tabs.push(sw.send({type:'focus-tick',seconds:5,id:'BVtab'+t,up:{mid:String(100+t),name:'UP'+t}},{id:'ext',tab:{id:t}}));
  await Promise.all(tabs);
- const d=Object.values(sw.data.local.watchStats.days)[0];
+ const d=Object.values(sw.stats().days)[0];
  assert.equal(d.s,200);assert.equal(d.n,4);assert.equal(Object.keys(d.up).length,4);assert.ok(Object.values(d.up).every(([,s])=>s===50));
  assert.equal(sw.data.local.focusUsage,undefined,'quota off: its usage is not metered');
+ assert.equal(sw.data.local.watchStats,undefined,'no ten-week blob any more');assert.equal(sw.dayKeys().length,1,'one key for today');
 });
 
 test('service worker: quota on meters both; a limit counts one brake; statsEnabled off records nothing',async()=>{
@@ -137,23 +122,30 @@ test('service worker: quota on meters both; a limit counts one brake; statsEnabl
  await sw.send({type:'focus-set',changes:{focusEnabled:true,focusWindowMinutes:1,focusSessionMinutes:0}});
  for(let i=0;i<13;i++)await sw.send({type:'focus-tick',seconds:5,id:'BV1'});
  assert.equal(sw.data.local.focusUsage.window.seconds,65);
- const day=()=>Object.values(sw.data.local.watchStats.days)[0];
+ const day=()=>Object.values(sw.stats().days)[0];
  assert.equal(day().s,65);assert.equal(day().b,1);
  await sw.send({type:'focus-check',id:'BV1'});await sw.send({type:'focus-check',id:'BV1'});assert.equal(day().b,1,'same limit, counted once');
- sw.data.sync.statsEnabled=false;
+ assert.equal(day().b,Object.values((await sw.restart().send({type:'focus-check',id:'BV1'}),sw.stats()).days)[0].b,'nor again by the next worker life');
+ await sw.chrome.storage.sync.set({statsEnabled:false});await sw.settle();
  await sw.send({type:'focus-tick',seconds:5,id:'BV1'});assert.equal(day().s,65);
  assert.equal(sw.data.local.focusUsage.window.seconds,70,'the quota is unaffected by the stats switch');
 });
 
 test('service worker: weekly notice once, clear, and opening the report from a page',async()=>{
- const sw=boot(),now=Date.now(),wk=st.weekKey(now),last=st.addDays(wk,-3);
- sw.data.local.watchStats={v:1,days:{[last]:{s:5400}}};
+ const now=Date.now(),wk=st.weekKey(now),last=st.addDays(wk,-3);
+ // A 2.8 install: one `watchStats` blob. The first request moves it to per-day keys.
+ const sw=boot({data:{sync:{},local:{watchStats:{v:1,days:{[last]:{s:5400}}}}}});
  const a=await sw.send({type:'stats-notice'},{id:'ext',tab:{id:1}});
  assert.equal(a.show,true);assert.equal(a.seconds,5400);assert.equal(a.range,st.range(st.addDays(wk,-7)));
+ assert.equal(sw.data.local.watchStats,undefined);assert.equal(sw.data.local[st.storageKey(last)].s,5400);assert.equal(sw.data.local[st.META_KEY].noticed,wk);
  const b=await sw.send({type:'stats-notice'},{id:'ext',tab:{id:2}});assert.equal(b.show,false,'a second tab stays quiet');
- sw.data.sync.statsWeeklyNotice=false;sw.data.local.watchStats.noticed='';assert.equal((await sw.send({type:'stats-notice'})).show,false);
+ assert.equal((await sw.restart().send({type:'stats-notice'})).show,false,'and so does the next worker life');
+ const off=boot({data:{sync:{statsWeeklyNotice:false},local:{[st.storageKey(last)]:{s:5400}}}});assert.equal((await off.send({type:'stats-notice'})).show,false);
+ assert.equal(off.data.local[st.META_KEY],undefined,'switched off: the week is not marked as noticed');
  assert.equal((await sw.send({type:'flow-open-report'})).ok,true);assert.deepEqual(sw.made,['ui/report.html']);
- assert.equal((await sw.send({type:'stats-clear'})).ok,true);assert.equal(sw.data.local.watchStats,undefined);
+ assert.equal((await sw.send({type:'stats-clear'})).ok,true);
+ assert.deepEqual(Object.keys(sw.data.local).filter(k=>/^watch/.test(k)),[],'every statistics key is gone');
+ await sw.send({type:'focus-tick',seconds:5,id:'BV1'});assert.equal(Object.values(sw.stats().days)[0].s,5,'recording starts again from zero');
  assert.equal(await sw.send({type:'stats-clear'},{id:'other'}),undefined,'other extensions are ignored');
 });
 

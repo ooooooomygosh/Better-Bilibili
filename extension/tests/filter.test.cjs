@@ -39,9 +39,135 @@ test('regex rules that can backtrack exponentially are refused, with a reason fo
   const c = f.compile({filterKeywords: ['/(a+)+$/', '开箱']});
   assert.equal(c.match({title: 'a'.repeat(40) + '!'}), null);
 });
-test('a block list never grows past the 8 KB chrome.storage.sync item limit', () => {
-  const f = require('../src/filter-core.js');
-  let l = []; for (let i = 0; i < 300; i++) l = f.add(l, `一个比较长的屏蔽关键词用来测试同步存储上限${i}`, 'keywords') || l;
-  assert.ok(new TextEncoder().encode(JSON.stringify(l)).length <= 8192 - 20);
-  assert.ok(l.at(-1).endsWith('299'));
+
+/* ---------- 2.9.0: more rule kinds, the allow list, lists split over several sync items ---------- */
+// A stand-in for chrome.storage.sync that enforces the real per-item limit (key + JSON value ≤ 8192 bytes).
+function area(initial = {}) {
+  const data = JSON.parse(JSON.stringify(initial)), log = {sets: 0, removes: 0};
+  const size = (k, v) => k.length + new TextEncoder().encode(JSON.stringify(v).replace(/</g, '\\u003C')).length;
+  return {data, log,
+    async get(keys) { const names = keys == null ? Object.keys(data) : typeof keys === 'string' ? [keys] : Array.isArray(keys) ? keys : Object.keys(keys); return Object.fromEntries(names.filter(k => k in data).map(k => [k, JSON.parse(JSON.stringify(data[k]))])); },
+    async set(obj) { for (const [k, v] of Object.entries(obj)) if (size(k, v) > 8192) throw new Error('QUOTA_BYTES_PER_ITEM quota exceeded'); log.sets++; Object.assign(data, JSON.parse(JSON.stringify(obj))); },
+    async remove(keys) { log.removes++; for (const k of [].concat(keys)) delete data[k]; }};
+}
+const DAY = 86400, NOW = 1_800_000_000_000;
+
+test('new rules are all off by default and change nothing for existing users', () => {
+  const s = f.settings({});
+  assert.deepEqual([s.filterDurationMin, s.filterDurationMax, s.filterViewsMin, s.filterMaxAgeDays, s.filterHideVertical], [0, 0, 0, 0, false]);
+  assert.deepEqual([s.filterAllowUps, s.filterAllowKeywords], [[], []]);
+  const m = f.compile({filterKeywords: ['原神']});
+  assert.equal(m.size, 1); assert.equal(m.needsShape, false);
+  assert.equal(m.match({title: '普通视频', seconds: 5, viewCount: 0, pubdate: 1, vertical: true}, NOW), null);
+  assert.equal(f.compile({}).on, false);
+  assert.deepEqual(f.KEYS.slice(0, 5), ['filterEnabled', 'filterKeywords', 'filterUps', 'filterTags', 'filterDedupe']);
+});
+test('duration limits: shorter than the minimum or longer than the maximum; unknown durations are kept', () => {
+  const m = f.compile({filterDurationMin: 60, filterDurationMax: 1800});
+  assert.equal(m.on, true); assert.equal(m.size, 2);
+  assert.deepEqual(m.match({title: 'a', seconds: 59}), {type: 'duration', value: 60, label: '时长不到 1 分钟'});
+  assert.equal(m.match({title: 'a', seconds: 60}), null); assert.equal(m.match({title: 'a', seconds: 1800}), null);
+  assert.equal(m.match({title: 'a', seconds: 1801}).label, '时长超过 30 分钟');
+  assert.equal(m.match({title: 'a', seconds: 0}), null); assert.equal(m.match({title: 'a'}), null);
+  assert.equal(f.spell(45), '45 秒'); assert.equal(f.spell(90), '1 分钟 30 秒'); assert.equal(f.spell(5400), '1 小时 30 分钟');
+  // A maximum below the minimum would hide everything: it is ignored.
+  const odd = f.settings({filterDurationMin: 600, filterDurationMax: 60}); assert.deepEqual([odd.filterDurationMin, odd.filterDurationMax], [600, 0]);
+  assert.deepEqual([f.settings({filterDurationMin: -5}).filterDurationMin, f.settings({filterDurationMin: 'x'}).filterDurationMin, f.settings({filterDurationMin: 9e9}).filterDurationMin], [0, 0, 86400]);
+});
+test('play count, portrait videos and age each hide only what is known to break them', () => {
+  const m = f.compile({filterViewsMin: 1000, filterHideVertical: true, filterMaxAgeDays: 30});
+  assert.equal(m.needsShape, true); assert.equal(m.needsTags, false); assert.equal(m.size, 3);
+  assert.equal(m.match({title: 'a', viewCount: 999}, NOW).label, '播放量不到 1000');
+  assert.equal(m.match({title: 'a', viewCount: 1000}, NOW), null);
+  assert.equal(m.match({title: 'a', viewCount: -1}, NOW), null); assert.equal(m.match({title: 'a'}, NOW), null);
+  assert.deepEqual(m.match({title: 'a', vertical: true}, NOW), {type: 'vertical', value: true, label: '竖屏视频'});
+  assert.equal(m.match({title: 'a', vertical: false}, NOW), null); assert.equal(m.match({title: 'a', vertical: null}, NOW), null);
+  assert.equal(m.match({title: 'a', pubdate: NOW / 1000 - 31 * DAY}, NOW).label, '发布超过 30 天');
+  assert.equal(m.match({title: 'a', pubdate: NOW / 1000 - 29 * DAY}, NOW), null); assert.equal(m.match({title: 'a', pubdate: 0}, NOW), null);
+  assert.equal(f.compile({filterEnabled: false, filterViewsMin: 1000}).match({title: 'a', viewCount: 1}), null);
+});
+test('the allow list beats every rule: by UID, by exact name, by keyword or /regex/', () => {
+  const m = f.compile({filterKeywords: ['原神'], filterUps: ['uid:42'], filterTags: ['游戏'], filterDurationMin: 60, filterViewsMin: 1000, filterHideVertical: true, filterMaxAgeDays: 7,
+    filterAllowUps: ['uid:42:老番茄', '某科学'], filterAllowKeywords: ['公开课', '/第\\d+讲/']});
+  const bad = {title: '【原神】新角色', tags: ['游戏'], seconds: 10, viewCount: 1, vertical: true, pubdate: 1};
+  assert.equal(m.match({...bad, mid: 7, author: '别人'}, NOW).type, 'keyword');
+  assert.equal(m.match({...bad, mid: 42, author: '改名了'}, NOW), null);
+  assert.equal(m.match({...bad, mid: 8, author: '某科学'}, NOW), null);
+  assert.equal(m.match({...bad, mid: 9, author: '某科学的超电磁炮'}, NOW).type, 'keyword');
+  assert.equal(m.match({title: 'MIT 公开课 原神', mid: 9, seconds: 10}, NOW), null);
+  assert.equal(m.match({title: '线性代数 第12讲', mid: 9, seconds: 10}, NOW), null);
+  assert.equal(m.allows({title: 'x', mid: 42}), true); assert.equal(m.allows({title: 'x', mid: 1}), false);
+  // The allow list alone is not a rule: nothing is filtered, nothing needs looking up.
+  const only = f.compile({filterAllowUps: ['uid:1']}); assert.deepEqual([only.on, only.size], [false, 0]);
+});
+test('a short list is stored exactly as before: one plain array under its own key', async () => {
+  const a = area({filterUps: ['uid:1:甲', '某某'], other: 1});
+  assert.deepEqual((await f.load(a)).filterUps, ['uid:1:甲', '某某']);
+  const r = await f.save(a, {filterUps: f.add(['uid:1:甲', '某某'], f.upEntry(2, '乙'), 'ups')});
+  assert.deepEqual(r, {ok: true, values: {filterUps: ['uid:1:甲', '某某', 'uid:2:乙']}, dropped: {}});
+  assert.deepEqual(a.data, {filterUps: ['uid:1:甲', '某某', 'uid:2:乙'], other: 1});
+  assert.deepEqual([a.log.sets, a.log.removes], [1, 0]);
+});
+test('a long list is split over several items instead of losing its oldest rules (2.8 dropped them past 7.9 KB)', async () => {
+  // 2.8 started dropping at roughly 200 named uploaders. Here are 450.
+  let ups = []; for (let i = 0; i < 450; i++) ups = f.add(ups, f.upEntry(100000000 + i, `一个名字比较长的UP主${i}`), 'ups');
+  assert.equal(ups.length, 450);
+  assert.ok(new TextEncoder().encode(JSON.stringify(ups)).length > 8192 * 2);
+  const a = area();
+  const r = await f.save(a, {filterUps: ups});
+  assert.equal(r.ok, true); assert.deepEqual(r.dropped, {}); assert.equal(r.values.filterUps.length, 450);
+  const stored = Object.keys(a.data).sort(); assert.ok(stored.length >= 3 && stored.length <= f.MAX_SHARDS, stored.join());
+  assert.deepEqual(stored, ['filterUps', 'filterUps~1', 'filterUps~2', 'filterUps~3'].slice(0, stored.length));
+  assert.ok(Array.isArray(a.data.filterUps) && a.data.filterUps[0] === ups[0]); // The first part is still a plain array under the old key.
+  assert.deepEqual((await f.load(a)).filterUps, ups);
+  assert.deepEqual(f.unpack(a.data).filterUps, ups);
+  assert.equal(f.compile(a.data).match({title: 'x', mid: 100000449}).type, 'up'); // compile / settings accept stored items as they are
+  // Removing entries shrinks the list back into fewer items; the emptied ones are cleared in the same write, then removed.
+  const few = ups.slice(0, 10), r2 = await f.save(a, {filterUps: few});
+  assert.equal(r2.ok, true); assert.deepEqual(Object.keys(a.data), ['filterUps']); assert.deepEqual((await f.load(a)).filterUps, few);
+});
+test('over the limits the oldest entries go, and save() says which', async () => {
+  let kws = []; for (let i = 0; i < f.MAX_ITEMS + 3; i++) kws = f.add(kws, `词${i}`, 'keywords');
+  assert.equal(kws.length, f.MAX_ITEMS + 3); // add() itself never drops anything
+  const a = area(), r = await f.save(a, {filterKeywords: kws});
+  assert.deepEqual(r.dropped, {filterKeywords: ['词0', '词1', '词2']});
+  assert.equal(r.values.filterKeywords.length, f.MAX_ITEMS); assert.equal(r.values.filterKeywords.at(-1), `词${f.MAX_ITEMS + 2}`);
+  // Byte limit: entries at the 80-character cap in CJK do not all fit in MAX_SHARDS items.
+  const long = Array.from({length: 300}, (_, i) => `${String(i).padStart(4, '0')}${'屏'.repeat(76)}`);
+  const p = f.pack('filterKeywords', long);
+  assert.ok(p.dropped.length > 0 && p.dropped[0] === long[0]);
+  assert.deepEqual([...p.dropped, ...p.list], long);
+  for (const [k, part] of Object.entries(p.items)) assert.ok(k.length + new TextEncoder().encode(JSON.stringify(part)).length <= 8192, k);
+  const r2 = await f.save(area(), {filterKeywords: long}); assert.equal(r2.ok, true); assert.deepEqual(r2.dropped.filterKeywords, p.dropped);
+  // "<" costs six bytes in Chrome's accounting; a list full of them still fits each item.
+  const angle = Array.from({length: 400}, (_, i) => `${i}${'<'.repeat(70)}`), r3 = await f.save(area(), {filterKeywords: angle});
+  assert.equal(r3.ok, true);
+  // A storage failure is reported, never thrown.
+  const broken = {get: async () => ({}), set: async () => { throw new Error('MAX_WRITE_OPERATIONS_PER_MINUTE'); }, remove: async () => {}};
+  const r4 = await f.save(broken, {filterTags: ['a']}); assert.equal(r4.ok, false); assert.match(r4.error, /MAX_WRITE/);
+});
+test('save() normalises scalars, ignores foreign keys, and touches() sees every part of a split list', async () => {
+  const a = area();
+  const r = await f.save(a, {filterDurationMin: '90', filterHideVertical: true, filterViewsMin: -4, filterEnabled: false, homeInfinite: true, filterAllowUps: ['123456', 'uid:123456:甲', '乙']});
+  assert.deepEqual(r.values, {filterAllowUps: ['uid:123456', 'uid:123456:甲', '乙'], filterEnabled: false, filterDurationMin: 90, filterViewsMin: 0, filterHideVertical: true});
+  assert.equal('homeInfinite' in a.data, false);
+  assert.equal(f.touches({'filterUps~2': {}}), true); assert.equal(f.touches({filterMaxAgeDays: {}}), true); assert.equal(f.touches({homeInfinite: {}}), false);
+  assert.equal(f.SYNC_KEYS.length, f.KEYS.length + f.LIST_KEYS.length * (f.MAX_SHARDS - 1));
+});
+test('export carries every rule; import merges lists, takes over switched-on rules, and reads 2.8 exports', () => {
+  const mine = {filterKeywords: ['原神'], filterUps: ['uid:1:甲'], filterDurationMin: 30};
+  const out = f.exportData({...mine, filterAllowKeywords: ['公开课'], filterHideVertical: true, filterEnabled: false});
+  assert.equal(out.bilithrottleFilters, 2);
+  assert.deepEqual(Object.keys(out).sort(), ['bilithrottleFilters', 'filterAllowKeywords', 'filterAllowUps', 'filterDurationMax', 'filterDurationMin', 'filterHideVertical', 'filterKeywords', 'filterMaxAgeDays', 'filterTags', 'filterUps', 'filterViewsMin']);
+  const round = f.importData({}, JSON.parse(JSON.stringify(out)));
+  assert.deepEqual(round.changes, {filterKeywords: ['原神'], filterUps: ['uid:1:甲'], filterAllowKeywords: ['公开课'], filterDurationMin: 30, filterHideVertical: true});
+  assert.equal(round.added, 3);
+  // Merge: nothing already there is removed; a rule that is off in the import does not switch mine off.
+  const merged = f.importData({...mine, filterViewsMin: 500}, {bilithrottleFilters: 2, filterKeywords: ['原神', '开箱', '/(a+)+$/'], filterUps: ['uid:1', 'uid:2:乙'], filterDurationMin: 0, filterViewsMin: 0, filterMaxAgeDays: 90});
+  assert.deepEqual(merged.changes, {filterKeywords: ['原神', '开箱'], filterUps: ['uid:1:甲', 'uid:2:乙'], filterMaxAgeDays: 90});
+  assert.equal(merged.added, 2); assert.equal(merged.skipped.length, 1); assert.equal(merged.skipped[0].entry, '/(a+)+$/');
+  // A 2.8 export has the three lists only.
+  const old = f.importData(mine, {bilithrottleFilters: 1, filterKeywords: ['抽奖'], filterUps: [], filterTags: ['游戏']});
+  assert.deepEqual(old.changes, {filterKeywords: ['原神', '抽奖'], filterTags: ['游戏']});
+  for (const junk of [null, 'x', [], {hello: 1}]) assert.equal(f.importData(mine, junk), null);
 });

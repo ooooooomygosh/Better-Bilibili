@@ -4,7 +4,7 @@
   "passed": true
  },
  {
-  "test": "segments fetched from bsbsb.top by hash prefix for BV1Yo3sz6EbG (cid-matched)",
+  "test": "segments fetched from the live community server bsb.prts.cc by hash prefix for BV1Yo3sz6EbG (cid-matched), no failed lookups",
   "passed": true
  },
  {
@@ -16,7 +16,11 @@
   "passed": true
  },
  {
-  "test": "undo returns to segment start and does not re-skip (t=30.5s after 1.5 s)",
+  "test": "undo returns to segment start and does not re-skip (t=31.2s after 1.5 s)",
+  "passed": true
+ },
+ {
+  "test": "\";\" opens the mark card on the real player; typing a time (arrows, space, f, m, d) leaves the player alone [True, True, 31.2, False]; cancel saves nothing",
   "passed": true
  },
  {
@@ -28,7 +32,32 @@
   "passed": true
  },
  {
+  "test": "uploader chapters of BV1bFCgzKEfm read from the player API without login or wbi signature (3 chapters)",
+  "passed": true
+ },
+ {
+  "test": "with the built-in servers switched off and none added, the video page sends no segment lookup and nothing fails",
+  "passed": true
+ },
+ {
+  "test": "built-in server https://bsb.prts.cc answers the lookup from a bilibili.com page (CORS ok) with the known segment",
+  "passed": true
+ },
+ {
+  "test": "built-in server https://bsb.wuyuan.dev answers the lookup from a bilibili.com page (CORS ok) with the known segment",
+  "passed": true
+ },
+ {
+  "test": "switching the built-in servers back on brings the segment back on the open page",
+  "passed": true
+ },
+ {
   "test": "no page errors from the feature",
   "passed": true
+ },
+ {
+  "test": "run aborted",
+  "passed": false,
+  "reason": "danmaku not read (412 = Bilibili is rate-limiting this IP, try again later): [(412, 'https://api.bilibili.com/x/v1/dm/list.so?oid=30808542485')]"
  }
 ]

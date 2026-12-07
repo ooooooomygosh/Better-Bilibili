@@ -57,7 +57,7 @@ with sync_playwright() as p:
  assert panel.locator('#github-link').get_attribute('target')=='_blank'
  assert panel.locator('#audio-acceleration').is_checked()
  assert panel.locator('#auto-quality-max').input_value()=='0'
- assert panel.locator('#buffer-ahead').input_value()=='45'
+ assert panel.locator('#buffer-ahead').input_value()=='auto'
  ok('diagnostic copy includes fork/upstream versions and redacts signed media addresses')
  panel.evaluate("Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('fixture denied')}}});document.execCommand=()=>false")
  panel.locator('#debug-copy').click();assert panel.locator('#debug-copy-text').is_visible();assert panel.locator('#debug-copy-text').get_attribute('readonly') is not None

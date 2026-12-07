@@ -14,7 +14,7 @@
    "passed": true
   },
   {
-   "test": "Alt+T opens the panel on the tab that fits the page (油门 on a video page)",
+   "test": "Alt+T opens the panel on the tab that fits the page (播放 on a video page); five tabs 刹车 首页 净化 播放 油门 in the same 348px panel",
    "passed": true
   },
   {
@@ -26,7 +26,7 @@
    "passed": true
   },
   {
-   "test": "switching tabs glides the panel height with the top edge fixed (top 64px, heights 592–614px); the panel sits under B 站 header popovers (z-index 1001)",
+   "test": "switching tabs glides the panel height with the top edge fixed (top 64px, heights 516–614px); the panel sits under B 站 header popovers (z-index 1001)",
    "passed": true
   },
   {
@@ -54,11 +54,35 @@
    "passed": true
   },
   {
-   "test": "油门 tab: switch and segmented control write settings and re-render live",
+   "test": "油门 tab: load acceleration only; switch and segmented control write settings and re-render live",
+   "passed": true
+  },
+  {
+   "test": "播放 tab: 空降助手 / 观看场景 / 评论 IP 属地 write settings; 复制干净链接 is a styled row action that copies the URL without tracking parameters; 首页 only says which scene is on and offers 回到日常",
    "passed": true
   },
   {
    "test": "首页 tab: turning on 无限下滑 reveals batch size and speed controls",
+   "passed": true
+  },
+  {
+   "test": "首页 tab: 最短 / 最长时长 (minutes → seconds, saved together; an upper end below the lower one is switched off with a toast) and 隐藏竖屏视频; the other conditions stay in the full settings",
+   "passed": true
+  },
+  {
+   "test": "首页 tab on the overseas homepage: 换一批 is disabled and unselected with a one-line reason, 无限下滑 still works, block rules stay",
+   "passed": true
+  },
+  {
+   "test": "净化 tab: 视频页 / 搜索与动态 / 全站 / 顶栏, the seven rules added in 2.9 are switches like the rest",
+   "passed": true
+  },
+  {
+   "test": "播放 tab: segment count by source, 标记片段 calls the marker and closes the panel, 打开 AI 助手 waits for the switch then opens it (directly, or through the service worker), 自动连播 on its own line, 记住倍速",
+   "passed": true
+  },
+  {
+   "test": "刹车 tab: 用量没能保存 appears while the service worker reports saveError and goes away after",
    "passed": true
   },
   {
@@ -79,6 +103,14 @@
   },
   {
    "test": "Esc and outside clicks close the panel; the button reopens it",
+   "passed": true
+  },
+  {
+   "test": "browser command: toggles through the service-worker message, never twice with the page key; a rebound key silences the page Alt+T; ⌥T (macOS) keeps it; the popup ping answers with the host",
+   "passed": true
+  },
+  {
+   "test": "the button starts above B 站's dock and stops measuring it on every scroll frame once found (1 read over one smooth scroll of 41 frames)",
    "passed": true
   },
   {

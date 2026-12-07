@@ -81,11 +81,12 @@
         <div class="notice-row"><label for="episode-enabled">剧集加速<small>仅兼容模式，保留版权保护。</small></label><label class="switch"><input id="episode-enabled" type="checkbox" aria-label="剧集加速"><span></span></label></div>
         <div class="notice-row"><label for="live-enabled">直播与回放加速<small>实验功能</small></label><label class="switch"><input id="live-enabled" type="checkbox" aria-label="直播与回放加速"><span></span></label></div>
         <div class="notice-row"><label for="audio-acceleration">音频加速</label><label class="switch"><input id="audio-acceleration" type="checkbox"><span></span></label></div>
+        <div class="notice-row"><label for="smooth-quality-switch">平滑切换清晰度<small>全接管时生效，换清晰度不再停顿</small></label><label class="switch"><input id="smooth-quality-switch" type="checkbox"><span></span></label></div>
         <div class="notice-row"><label for="auto-quality-max">自动清晰度上限<small>全接管时生效</small></label><select id="auto-quality-max"><option value="0">跟随网络</option><option value="32">480P</option><option value="64">720P</option><option value="80">1080P</option><option value="116">1080P 60 帧</option><option value="120">4K</option></select></div>
-        <div class="notice-row"><label for="buffer-ahead">预缓冲时长<small>全接管时生效</small></label><select id="buffer-ahead"><option value="30">30 秒</option><option value="45">45 秒</option><option value="90">90 秒</option><option value="180">180 秒</option></select></div>
+        <div class="notice-row"><label for="buffer-ahead">预缓冲时长<small>全接管时生效</small></label><select id="buffer-ahead"><option value="auto">自动</option><option value="30">30 秒</option><option value="45">45 秒</option><option value="90">90 秒</option><option value="180">180 秒</option></select></div>
         <div class="notice-row"><label for="error-notices">显示错误</label><label class="switch"><input id="error-notices" type="checkbox" aria-label="显示错误"><span></span></label></div>
         <div class="notice-row"><label for="debug-notices">Debug 模式</label><label class="switch"><input id="debug-notices" type="checkbox" aria-label="Debug 模式"><span></span></label></div>
-        <div class="notice-row"><label for="floating-button">悬浮按钮</label><label class="switch"><input id="floating-button" type="checkbox" aria-label="悬浮按钮"><span></span></label></div>
+        <div class="notice-row" id="floating-button-row"><label for="floating-button">悬浮按钮</label><label class="switch"><input id="floating-button" type="checkbox" aria-label="悬浮按钮"><span></span></label></div>
         <fieldset id="debug-filters" class="debug-filters" hidden>
           <legend>显示哪些 Debug 消息</legend>
           <div class="debug-filter-actions"><button id="debug-select-all" type="button">全选</button><button id="debug-select-none" type="button">全不选</button></div>
@@ -183,6 +184,7 @@
     .scale span:last-child { text-align: right; }
     .notice-controls { margin-top: 12px; padding: 14px 16px; border: 1px solid #30343d; border-radius: 8px; background: #20232a; }
     .notice-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #c9ced9; font-size: 13px; }
+    .notice-row[hidden] { display: none; }
     .notice-row .switch { flex: none; }
     .notice-row select { font: inherit; color: #e6edf7; background: #222a38; border: 1px solid #485368; border-radius: 6px; padding: 4px 6px; }
     .notice-row select:disabled { opacity: .55; }
@@ -224,7 +226,7 @@
     const safely = (f) => { try { return f(); } catch (_) { return "不可读取"; } };
     const parse = (s) => { try { return JSON.parse(s); } catch (_) { return String(s); } };
     const sections = [
-      ["环境", {BiliThrottle:"2.8.0",upstream:"2026.12.1.1",package:"BiliThrottle / MV3 extension",browser:navigator.userAgent,page:location.origin+location.pathname,at:new Date().toISOString()}],
+      ["环境", {BiliThrottle:"2.9.0",upstream:"2026.12.1.1",package:"BiliThrottle / MV3 extension",browser:navigator.userAgent,page:location.origin+location.pathname,at:new Date().toISOString()}],
       ["设置",latestSettings || "未加载"]
     ];
     if (root.__biliThreadRipperDebug?.report) sections.push(["视频接管",safely(()=>parse(root.__biliThreadRipperDebug.report()))]);
@@ -281,6 +283,7 @@
     const liveEnabled = $("live-enabled");
     const episodeEnabled = $("episode-enabled");
     const audioAcceleration = $("audio-acceleration");
+    const smoothQualitySwitch = $("smooth-quality-switch");
     const autoQualityMax = $("auto-quality-max");
     const bufferAhead = $("buffer-ahead");
     const floatingButton = $("floating-button");
@@ -365,11 +368,17 @@
       liveEnabled.checked = settings.liveEnabled === true;
       episodeEnabled.checked = settings.episodeEnabled !== false;
       audioAcceleration.checked = settings.audioAcceleration;
+      smoothQualitySwitch.checked = settings.smoothQualitySwitch !== false;
+      smoothQualitySwitch.disabled = settings.takeover === "compat";
       autoQualityMax.value = String(settings.autoQualityMax);
       autoQualityMax.disabled = settings.takeover === "compat";
-      bufferAhead.value = String(settings.bufferAheadSeconds);
+      // The stored choice. With 自动 on, bufferAheadSeconds holds the length the viewing policy
+      // works with at the moment, which is none of the options.
+      bufferAhead.value = settings.bufferAheadAuto !== false ? "auto" : String(settings.bufferAheadSeconds);
       bufferAhead.disabled = settings.takeover === "compat";
       floatingButton.checked = settings.floatingButton !== false;
+      // The quick panel is the way in on every page it runs on; the button only shows without it.
+      $("floating-button-row").hidden = quickPanelPresent();
       errorNotices.checked = settings.errorNotices;
       debugNotices.checked = settings.debugNotices;
       debugFilters.hidden = !settings.debugNotices;
@@ -381,8 +390,9 @@
     episodeEnabled.addEventListener("change", () => save({ episodeEnabled: episodeEnabled.checked }));
     liveEnabled.addEventListener("change", () => save({ liveEnabled: liveEnabled.checked }));
     audioAcceleration.addEventListener("change", () => save({ audioAcceleration: audioAcceleration.checked }));
+    smoothQualitySwitch.addEventListener("change", () => save({ smoothQualitySwitch: smoothQualitySwitch.checked }));
     autoQualityMax.addEventListener("change", () => save({ autoQualityMax: Number(autoQualityMax.value) }));
-    bufferAhead.addEventListener("change", () => save({ bufferAheadSeconds: Number(bufferAhead.value) }));
+    bufferAhead.addEventListener("change", () => save(bufferAhead.value === "auto" ? { bufferAheadAuto: true } : { bufferAheadAuto: false, bufferAheadSeconds: Number(bufferAhead.value) }));
     floatingButton.addEventListener("change", () => save({ floatingButton: floatingButton.checked }));
     concurrency.addEventListener("input", () => {
       const threads = THREAD_OPTIONS[Number(concurrency.value)];
@@ -486,10 +496,14 @@
 
   const toggle = () => (current ? current.close() : open());
 
-  // The button in the corner of every bilibili page. The toolbar icon only reaches the pages
-  // the extension runs on, and the userscript manager's menu is not obvious (and on the home
-  // page people do not find it at all), so the panel needs a way in that is always visible.
-  // It hides while the video is fullscreen and while the panel itself is open.
+  // The extension's quick panel (quick-panel.js) marks the page once it runs, at document_idle.
+  const quickPanelPresent = () => document.documentElement?.hasAttribute("data-btr-quick") === true;
+
+  // The button in the corner of the page, as a fallback. The extension's quick panel opens
+  // this panel on every page it runs on, so a second round button next to it only repeated
+  // it (and showed for a moment while each page loaded, before the quick panel hid it). The
+  // button now stays away unless the page has finished loading and the quick panel still
+  // has not appeared. It hides while the video is fullscreen and while the panel is open.
   const launcher = (() => {
     if (root.top !== root) return null;
     const MARGIN = 12;
@@ -506,6 +520,11 @@
     let leftRatio = null;
     let topRatio = null;
     let dragging = null;
+    // How long after the page's load event the quick panel is given to appear.
+    const QUICK_PANEL_GRACE_MS = 3000;
+    let loadedAt = document.readyState === "complete" ? performance.now() : 0;
+    if (!loadedAt) root.addEventListener("load", () => { loadedAt = performance.now(); }, { once: true });
+    const needed = () => Boolean(loadedAt) && performance.now() - loadedAt >= QUICK_PANEL_GRACE_MS && !quickPanelPresent();
 
     // Bilibili fills the screen in two ways: the browser fullscreen API, and its own 网页全屏,
     // which only resizes the player inside the page. Rather than follow Bilibili class names,
@@ -638,7 +657,7 @@
     }
 
     function apply() {
-      const show = wanted && !fullscreen() && !current;
+      const show = wanted && needed() && !fullscreen() && !current;
       if (!show) {
         host?.remove();
         return;
@@ -662,7 +681,6 @@
     // A page that swaps its body (the SPA navigations) drops the button with it.
     setInterval(apply, 2000);
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", apply, { once: true });
-    // The button is on by default, so it is there before the stored settings arrive.
     apply();
     return { update, apply };
   })();

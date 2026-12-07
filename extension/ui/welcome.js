@@ -30,7 +30,7 @@ document.querySelectorAll('#presets button').forEach(b => b.addEventListener('cl
     const r = await chrome.runtime.sendMessage({type: 'focus-set', changes: PRESETS[Number(b.dataset.p)]});
     if (r?.error) throw new Error(r.error);
     const later = Object.values(r?.deferred || {});
-    if (later.length) said(`🔒 自律锁开启中：放宽的部分将在 ${globalThis.__BTR_FOCUS_CORE__.fmtReset(Math.max(...later))} 生效。`);
+    if (later.length) said(`自律锁开启中：放宽的部分将在 ${globalThis.__BTR_FOCUS_CORE__.fmtReset(Math.max(...later))} 生效。`);
     else said(b.dataset.p === '0' ? '已关闭观看额度。之前设的时长都还在，随时可以在快捷面板里重新打开。' : `已设为「${b.querySelector('b').textContent}」，从下一次观看开始计量。`, 'ok');
   } catch (e) { said(e.message, 'error'); }
   load();
@@ -41,4 +41,21 @@ document.querySelectorAll('#sbChoice button').forEach(b => b.addEventListener('c
   said(on ? '已开启空降助手：打开任意视频即可，弹窗里有一键开关。' : '好的，空降助手先关着。想用时在弹窗里打开就行。', 'ok');
   load();
 }));
-load().catch(e => said(e.message));
+// AI 助手 stays off until a model is configured; the button opens its own page (reusing an open one).
+$('aiSetup').addEventListener('click', async () => {
+  let r = null;
+  try { r = await chrome.runtime.sendMessage({type: 'ai-open-settings'}); } catch (_) {}
+  if (!r?.ok) window.open('ai.html', '_blank', 'noopener');
+});
+async function aiState() {
+  let r = null;
+  try { r = await chrome.runtime.sendMessage({type: 'ai-status'}); } catch (_) {}
+  if (!r?.ok) return;
+  $('aiState').textContent = !r.configured ? '默认关着，不配置就不会发出任何请求。'
+    : `已配置 ${[r.providerName, r.model].filter(Boolean).join(' · ')}，${r.enabled ? '已开启。' : '还没开启。'}`;
+}
+aiState();
+window.addEventListener('focus', aiState);
+chrome.storage.onChanged.addListener((changes, area) => { if (area === 'sync' && changes.aiEnabled || area === 'local' && changes.aiConfig) aiState(); });
+for (const n of document.querySelectorAll('[data-version]')) n.textContent = chrome.runtime.getManifest().version;
+load().catch(e => said(e.message, 'error'));
