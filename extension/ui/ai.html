@@ -1,71 +1,187 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>哔哩节流阀 · AI 助手</title><script src="../src/ui-kit.js"></script><link rel="stylesheet" href="common.css"><link rel="stylesheet" href="ai.css"></head><body class="ai">
-<header class="ai-top"><div class="ai-bar"><a class="ai-app" href="options.html"><img src="../icons/icon-48.png" alt="" width="24" height="24"><span>哔哩节流阀 <small>AI 助手</small></span></a><a class="button-link small quiet" href="options.html#ai">完整设置</a></div></header>
-<main class="ai-wrap">
-<section class="sec" id="intro"><div class="sec-head"><h1>AI 助手</h1></div>
-<p class="sec-desc">接上你自己的大模型：视频页点一下就告诉你值不值得看、讲了什么，还能出分段大纲、思维导图、评论区总结，没字幕的视频可以直接听音轨。首页说一句想看什么，推荐流就换成那个主题。用的是你自己的 API Key，内容只发给你选的那一家。</p>
-<div class="group"><div class="set"><div class="set-text"><label class="lbl" for="aiEnabled">开启 AI 助手</label><span class="hint">关着的时候，视频页没有任何 AI 入口，也不会发出任何请求。</span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiEnabled"><span></span></span></div></div></div></section>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>哔哩节流阀 · AI 设置</title>
+  <script src="../src/ui-kit.js"></script>
+  <link rel="stylesheet" href="common.css">
+  <link rel="stylesheet" href="ai.css">
+</head>
+<body class="ai">
+<header class="ai-top">
+  <div class="ai-bar">
+    <a class="ai-app" href="options.html"><img src="../icons/icon-48.png" alt="" width="27" height="27"><span>哔哩节流阀</span></a>
+    <a class="button-link small" href="options.html#ai">完整设置</a>
+  </div>
+</header>
+<div class="ai-wrap">
+  <nav class="ai-nav" aria-label="AI 设置导航">
+    <a href="#intro">总览</a>
+    <a href="#model">对话模型</a>
+    <a href="#asr">语音识别</a>
+    <a href="#web">联网核查</a>
+    <a href="#use">视频助手</a>
+    <a href="#feed">AI 找视频</a>
+    <a href="#data">用量与隐私</a>
+  </nav>
+  <main>
+    <section class="sec" id="intro" aria-labelledby="aiTitle">
+      <div class="ai-intro">
+        <h1 id="aiTitle">AI 设置</h1>
+        <label class="master" for="aiEnabled"><span>启用 AI 功能</span><span class="switch"><input type="checkbox" role="switch" id="aiEnabled" aria-describedby="overviewState"><span></span></span></label>
+        <p id="overviewState">正在读取设置…</p>
+      </div>
+      <div class="ai-overview">
+        <a href="#model"><strong>对话模型</strong><span>总结视频、回答问题，按主题找视频</span><span id="overviewModel" class="cap-state">正在读取</span></a>
+        <a href="#asr"><strong>语音识别</strong><span>给没有字幕的视频补字幕</span><span id="overviewAsr" class="cap-state">正在读取</span></a>
+        <a href="#web"><strong>联网核查</strong><span>核对会变化的信息，查看网页来源</span><span id="overviewWeb" class="cap-state">正在读取</span></a>
+      </div>
+    </section>
 
-<section class="sec" id="model"><div class="sec-head"><h2>模型</h2><span class="pill plain" id="grant" role="status"></span></div>
-<p class="sec-desc">点一家，粘贴 Key，保存，就能用了。地址和模型名已经替你填好，想换随时改。</p>
-<div class="ai-presets" id="presets" role="radiogroup" aria-label="模型服务商"></div>
-<p class="ai-note" id="presetNote"></p>
-<div class="group">
-<div class="set block"><div class="field"><div class="row between"><label class="lbl" for="apiKey">API Key</label><a id="keyLink" class="ai-link" target="_blank" rel="noopener noreferrer"></a></div><div class="ai-inline"><input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="粘贴到这里"><button type="button" class="small" id="reveal" aria-pressed="false">显示</button></div><span class="hint" id="keyHint">只存在这台电脑的浏览器里，不会同步，也不会出现在日志和诊断信息里。</span></div></div>
-<div class="set block"><div class="field"><label class="lbl" for="modelName">模型</label><div class="ai-inline"><input type="text" id="modelName" autocomplete="off" spellcheck="false" placeholder="模型名"><button type="button" class="small" id="fetchModels">拉取模型列表</button></div><div class="ai-models" id="models" aria-label="可选模型"></div></div></div>
-<div class="set block"><div class="field"><label class="lbl" for="baseUrl">接口地址</label><input type="text" id="baseUrl" autocomplete="off" spellcheck="false" inputmode="url" placeholder="https://…/v1"><span class="hint" id="urlHint"></span></div></div>
-<div class="set"><div class="set-text"><label class="lbl" for="format">接口格式</label><span class="hint">预设已经选好。自定义地址时按对方文档选。</span></div><div class="set-ctl"><select id="format"></select></div></div>
+    <section class="sec" id="model" aria-labelledby="modelTitle">
+      <div class="sec-head"><h2 id="modelTitle">对话模型</h2><span class="pill plain" id="grant"></span></div>
+      <p class="sec-desc">选服务商，填入 API Key，再保存并授权。视频助手和首页推荐共用这项配置。</p>
+      <div class="setup-sheet">
+        <fieldset id="modelFields">
+          <legend class="sr-only">对话模型配置</legend>
+          <span class="lbl" id="providersLabel">服务商</span>
+          <div class="ai-presets" id="presets" role="radiogroup" aria-labelledby="providersLabel"></div>
+          <p class="ai-note" id="presetNote"></p>
+          <div class="fields">
+            <div class="field">
+              <div class="row between"><label class="lbl" for="apiKey">API Key</label><a id="keyLink" class="ai-link" target="_blank" rel="noopener noreferrer"></a></div>
+              <div class="ai-inline"><input type="password" id="apiKey" autocomplete="off" spellcheck="false" aria-describedby="keyHint"><button type="button" class="small" id="reveal" aria-label="显示对话 API Key" aria-pressed="false">显示</button></div>
+              <span class="hint" id="keyHint">Key 保存在此浏览器，不会同步。</span>
+            </div>
+            <div class="field">
+              <label class="lbl" for="modelName">模型</label>
+              <div class="ai-inline"><input type="text" id="modelName" autocomplete="off" spellcheck="false" placeholder="输入模型名"><button type="button" class="small" id="fetchModels">拉取模型列表</button></div>
+              <div class="ai-models" id="models" aria-label="可选模型"></div>
+            </div>
+          </div>
+          <details id="modelAdvanced" class="ai-advanced">
+            <summary>接口地址与格式</summary>
+            <div class="fields">
+              <div class="field"><label class="lbl" for="baseUrl">接口地址</label><input type="text" id="baseUrl" autocomplete="off" spellcheck="false" inputmode="url" placeholder="https://…/v1" aria-describedby="urlHint"><span class="hint" id="urlHint"></span></div>
+              <div class="field"><label class="lbl" for="format">接口格式</label><select id="format"></select></div>
+            </div>
+          </details>
+        </fieldset>
+        <div class="notice" id="grantNotice" hidden><span id="grantText"></span><button type="button" class="small" id="grantBtn">重新授权</button></div>
+        <p class="field-error" id="formError" role="alert" hidden></p>
+        <div class="action-bar">
+          <p class="action-state" id="modelDraft"></p>
+          <div class="ai-actions">
+            <button type="button" class="primary" id="save">保存并授权</button><button type="button" id="test" aria-describedby="modelTestHint">测试连接</button><button type="button" class="quiet" id="forget">清除这个 Key</button>
+          </div>
+          <p class="hint" id="modelTestHint">测试只发送一句短问候，服务商可能计费。</p>
+          <p class="status" id="result" role="status"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec" id="asr" aria-labelledby="asrTitle">
+      <div class="sec-head"><h2 id="asrTitle">语音识别</h2><span class="pill plain" id="asrGrant"></span></div>
+      <p class="sec-desc">有字幕时优先用原字幕。没有字幕时，可把视频音轨转成可搜索、可跳转的字幕。</p>
+      <div class="setup-sheet">
+        <fieldset id="asrFields">
+          <legend class="sr-only">语音识别配置</legend>
+          <span class="lbl" id="asrProvidersLabel">听写服务商</span>
+          <div class="ai-presets" id="asrPresets" role="radiogroup" aria-labelledby="asrProvidersLabel"></div>
+          <p class="ai-note" id="asrNote"></p>
+          <div class="fields">
+            <div class="field">
+              <div class="row between"><label class="lbl" for="asrKey">API Key</label><a id="asrKeyLink" class="ai-link" target="_blank" rel="noopener noreferrer"></a></div>
+              <div class="ai-inline"><input type="password" id="asrKey" autocomplete="off" spellcheck="false" aria-describedby="asrKeyHint"><button type="button" class="small" id="asrReveal" aria-label="显示听写 API Key" aria-pressed="false">显示</button></div>
+              <span class="hint" id="asrKeyHint"></span>
+            </div>
+            <div class="field" id="asrModelRow"><label class="lbl" for="asrModel">听写模型</label><input type="text" id="asrModel" autocomplete="off" spellcheck="false" placeholder="输入听写模型名"><div class="ai-models" id="asrModels" aria-label="可选听写模型"></div></div>
+          </div>
+          <details id="asrAdvanced" class="ai-advanced">
+            <summary>听写接口地址</summary>
+            <div class="fields"><div class="field"><label class="lbl" for="asrBase">接口地址</label><input type="text" id="asrBase" autocomplete="off" spellcheck="false" inputmode="url" placeholder="https://…/v1" aria-describedby="asrUrlHint"><span class="hint" id="asrUrlHint"></span></div></div>
+          </details>
+        </fieldset>
+        <div class="notice" id="asrGrantNotice" hidden><span id="asrGrantText"></span><button type="button" class="small" id="asrGrantBtn">重新授权</button></div>
+        <p class="field-error" id="asrError" role="alert" hidden></p>
+        <div class="action-bar">
+          <p class="action-state" id="asrDraft"></p>
+          <div class="ai-actions">
+            <button type="button" class="primary" id="asrSave">保存并授权</button><button type="button" id="asrTest" aria-describedby="asrTestHint">测试听写</button><button type="button" class="quiet" id="asrForget">清除此服务配置</button>
+          </div>
+          <p class="hint" id="asrTestHint">测试发送 1 秒静音，不会读取视频或麦克风。服务商可能计费。</p>
+          <p class="status" id="asrResult" role="status"></p>
+        </div>
+      </div>
+      <div class="group">
+        <div class="set">
+          <div class="set-text"><label class="lbl" for="aiAsrAuto">没有字幕时自动听写</label><span class="hint">生成前识别音轨，可能增加耗时及费用。关闭后可在视频助手里手动听写。</span></div>
+          <div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiAsrAuto"><span></span></span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec" id="web" aria-labelledby="webTitle">
+      <div class="sec-head"><h2 id="webTitle">联网核查</h2></div>
+      <p class="sec-desc">适用于新闻、政策、价格等会变化的信息。速览和追问可显示服务商提供的网页来源。</p>
+      <div class="group">
+        <div class="set">
+          <div class="set-text"><label class="lbl" for="aiWeb">允许对话模型搜索网页</label><span class="hint" id="webSupport"></span></div>
+          <div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiWeb" aria-describedby="webSupport"><span></span></span></div>
+        </div>
+      </div>
+      <p class="sec-foot">开启后，服务商可能用视频信息或你的问题生成搜索词。你可以打开回答中的来源检查原文。</p>
+    </section>
+
+    <section class="sec" id="use" aria-labelledby="useTitle">
+      <div class="sec-head"><h2 id="useTitle">视频助手</h2></div>
+      <p class="sec-desc">在播放页的观看工作台打开助手。需要更大空间时，点「展开阅读」。</p>
+      <div class="group">
+        <div class="set"><div class="set-text"><label class="lbl" for="aiButton">在工作台显示 AI 助手入口</label></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiButton"><span></span></span></div></div>
+        <div class="set"><div class="set-text"><label class="lbl" for="aiDefaultTab">默认打开的标签</label></div><div class="set-ctl"><select id="aiDefaultTab"><option value="brief">速览</option><option value="outline">大纲</option><option value="mindmap">思维导图</option><option value="comments">评论区</option></select></div></div>
+        <div class="set"><div class="set-text"><label class="lbl" for="aiOneClick">点开就生成</label><span class="hint">打开助手或进入新标签时直接生成。关闭后，先看可用功能，再按需生成。</span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiOneClick"><span></span></span></div></div>
+        <div class="set"><div class="set-text"><label class="lbl" for="aiAutoRun">打开视频时自动分析</label><span class="hint">每打开一个视频，就生成默认标签的内容并使用模型额度。</span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiAutoRun"><span></span></span></div></div>
+        <details class="settings-details">
+          <summary>生成参数</summary>
+          <div class="set"><div class="set-text"><label class="lbl" for="aiThinking">思考深度</label><span class="hint">日常摘要可用「不思考」。复杂问题可适当提高。</span></div><div class="set-ctl"><select id="aiThinking"></select></div></div>
+          <div class="set"><div class="set-text"><label class="lbl" for="aiDetail">详细程度</label><span class="hint">调整速览和导图的要点数量。</span></div><div class="set-ctl"><select id="aiDetail"></select></div></div>
+          <div class="set"><div class="set-text"><label class="lbl" for="aiBudget">每次最多发送的字幕量</label><span class="hint">长视频超过这个量会分段处理。本地小模型可以调低。</span></div><div class="set-ctl"><input type="number" id="aiBudget" min="2000" max="400000" step="1000" list="budgets"><span class="unit">tokens</span><datalist id="budgets"></datalist></div></div>
+        </details>
+      </div>
+    </section>
+
+    <section class="sec" id="feed" aria-labelledby="feedTitle">
+      <div class="sec-head"><h2 id="feedTitle">AI 找视频</h2></div>
+      <p class="sec-desc">说出此刻想看的内容，也可以按发布时间和时长筛选。最近专题保存在本机，方便再次打开。</p>
+      <div class="group">
+        <div class="set"><div class="set-text"><label class="lbl" for="aiFeed">在首页显示「AI 找视频」</label><span class="hint">提交主题和下滑加载专题时会使用对话模型额度。</span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiFeed"><span></span></span></div></div>
+      </div>
+    </section>
+
+    <section class="sec" id="data" aria-labelledby="dataTitle">
+      <div class="sec-head"><h2 id="dataTitle">用量与隐私</h2></div>
+      <div class="group">
+        <div class="set"><div class="set-text"><span class="lbl">本机用量</span><span class="hint" id="usage">还没有用过。</span></div><div class="set-ctl"><button type="button" class="small" id="resetUsage">清零</button></div></div>
+        <div class="set"><div class="set-text"><span class="lbl">本机缓存</span><span class="hint" id="cache">缓存会复用已经生成的结果和识别的字幕。</span></div><div class="set-ctl"><button type="button" class="small" id="clearCache">清空缓存</button></div></div>
+        <details class="settings-details" id="privacy">
+          <summary>发送给服务商的内容</summary>
+          <div class="ai-privacy">
+            <dl>
+              <dt>视频助手</dt><dd>当前视频的标题、简介、标签、分 P 标题、UP 主名字及字幕。总结评论时会包含热门评论的文字及点赞数。追问时会发送你的问题。</dd>
+              <dt>首页主题推荐</dt><dd>你输入的主题，以及候选视频的标题、UP 主、时长和播放量。</dd>
+              <dt>没有字幕时的听写</dt><dd>扩展从 B 站取音轨，发给你配置的听写服务。识别出的字幕缓存于本机。</dd>
+            </dl>
+            <p>API Key 仅保存在当前浏览器，请求直接发给你配置的接口。B 站账号、Cookie 和观看历史不会随请求发送。</p>
+          </div>
+        </details>
+      </div>
+      <p class="sec-foot">服务商未返回 token 数时，用量按字数估算。实际扣费以服务商账单为准。</p>
+      <p class="status" id="storageResult" role="status"></p>
+    </section>
+  </main>
 </div>
-<p class="field-error" id="formError" role="alert" hidden></p>
-<div class="actions ai-actions"><button type="button" class="primary" id="save">保存并授权</button><button type="button" id="test">测试连接</button><button type="button" class="quiet" id="forget">清除这个 Key</button></div>
-<p class="status" id="result" role="status" aria-live="polite"></p>
-<div class="notice" id="grantNotice" hidden><span id="grantText"></span> <button type="button" class="small" id="grantBtn">重新授权</button></div></section>
-
-<section class="sec" id="use"><div class="sec-head"><h2>视频页</h2></div>
-<p class="sec-desc">从视频右栏的观看工作台打开 AI 助手。窄窗口时入口移到播放器下方。点「展开阅读」后，可拖动窗口右下角调整大小。</p>
-<div class="group">
-<div class="set"><div class="set-text"><label class="lbl" for="aiButton">在视频页显示「AI 助手」按钮</label><span class="hint">关掉后仍然可以从快捷面板打开。</span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiButton"><span></span></span></div></div>
-<div class="set"><div class="set-text"><label class="lbl" for="aiDefaultTab">打开面板先看哪一项</label></div><div class="set-ctl"><select id="aiDefaultTab"><option value="brief">速览</option><option value="outline">大纲</option><option value="mindmap">思维导图</option><option value="comments">评论区</option></select></div></div>
-<div class="set"><div class="set-text"><label class="lbl" for="aiOneClick">点开就生成</label><span class="hint">点「AI 助手」或切到一个还没生成的标签，直接开始，不用再点一次按钮。</span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiOneClick"><span></span></span></div></div>
-<div class="set"><div class="set-text"><label class="lbl" for="aiAutoRun">打开视频时自动分析</label><span class="hint">不用点，每打开一个视频就自动跑一次上面选的那一项，结论直接显示在按钮上。会多花 token。</span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiAutoRun"><span></span></span></div></div>
-<div class="set"><div class="set-text"><label class="lbl" for="aiThinking">思考</label><span class="hint">「不思考」最快，总结、大纲用它就够；难的追问可以调高。模型不支持时自动忽略。</span></div><div class="set-ctl"><select id="aiThinking"></select></div></div>
-<div class="set"><div class="set-text"><label class="lbl" for="aiWeb">允许模型联网搜索</label><span class="hint">速览和追问可用网页核实近期事实，并附上来源。开启后，服务商可能用视频信息生成搜索词。</span><span class="hint" id="webSupport"></span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiWeb" aria-describedby="webSupport"><span></span></span></div></div>
-<div class="set"><div class="set-text"><label class="lbl" for="aiDetail">详细程度</label><span class="hint">速览和导图写多少要点。</span></div><div class="set-ctl"><select id="aiDetail"></select></div></div>
-<div class="set"><div class="set-text"><label class="lbl" for="aiBudget">上下文：每次最多送多少字幕</label><span class="hint">超过这个量的长视频会分成几段同时读、再汇总。本地小模型建议 8000 左右，长上下文模型可以开到 200K，一次读完。</span></div><div class="set-ctl"><input type="number" id="aiBudget" min="2000" max="400000" step="1000" list="budgets"><span class="unit">tokens</span><datalist id="budgets"></datalist></div></div>
-</div></section>
-
-<section class="sec" id="asr"><div class="sec-head"><h2>语音识别</h2><span class="pill plain" id="asrGrant" role="status"></span></div>
-<p class="sec-desc">很多视频没有字幕。设置一个语音识别服务后，扩展会下载这个视频码率最低的音轨，切成几分钟一段同时识别，生成带时间的字幕，速览、大纲、导图和追问都能用上。识别结果存在本机，同一个视频不会识别第二次。</p>
-<div class="ai-presets" id="asrPresets" role="radiogroup" aria-label="语音识别服务"></div>
-<p class="ai-note" id="asrNote"></p>
-<div class="group">
-<div class="set block"><div class="field"><div class="row between"><label class="lbl" for="asrKey">API Key</label><a id="asrKeyLink" class="ai-link" target="_blank" rel="noopener noreferrer"></a></div><div class="ai-inline"><input type="password" id="asrKey" autocomplete="off" spellcheck="false" placeholder="粘贴到这里"><button type="button" class="small" id="asrReveal" aria-pressed="false">显示</button></div><span class="hint" id="asrKeyHint">只存在这台电脑的浏览器里。</span></div></div>
-<div class="set block" id="asrModelRow"><div class="field"><label class="lbl" for="asrModel">模型</label><input type="text" id="asrModel" autocomplete="off" spellcheck="false" placeholder="模型名"><div class="ai-models" id="asrModels" aria-label="可选模型"></div></div></div>
-<div class="set block"><div class="field"><label class="lbl" for="asrBase">接口地址</label><input type="text" id="asrBase" autocomplete="off" spellcheck="false" inputmode="url" placeholder="https://…/v1"><span class="hint" id="asrUrlHint"></span></div></div>
-<div class="set"><div class="set-text"><label class="lbl" for="aiAsrAuto">没有字幕时自动听写</label><span class="hint">点生成时如果视频没有字幕，先听写再总结。关掉的话，面板里会多一个「听写音轨」按钮，点了才听。</span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiAsrAuto"><span></span></span></div></div>
-</div>
-<p class="field-error" id="asrError" role="alert" hidden></p>
-<div class="actions ai-actions"><button type="button" class="primary" id="asrSave">保存并授权</button><button type="button" id="asrTest">测试</button><button type="button" class="quiet" id="asrForget">清除</button></div>
-<p class="status" id="asrResult" role="status" aria-live="polite"></p></section>
-
-<section class="sec" id="feed"><div class="sec-head"><h2>首页 AI 换推荐</h2></div>
-<p class="sec-desc">首页推荐上方多一个输入框：说一句想看什么（「下饭的」「悬疑破案」「睡前听的历史」），AI 会想好几组 B 站搜索词，去搜最新和最热的，再从结果里挑真正对味的，整个推荐流换成这个主题，一直往下刷都是。</p>
-<div class="group">
-<div class="set"><div class="set-text"><label class="lbl" for="aiFeed">在首页显示「AI 换推荐」</label><span class="hint">每换一次主题大约用一两千 tokens；往下刷时每 30 来个视频再挑一次。</span></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiFeed"><span></span></span></div></div>
-</div></section>
-
-<section class="sec" id="data"><div class="sec-head"><h2>用量和缓存</h2></div>
-<div class="group">
-<div class="set"><div class="set-text"><span class="lbl">累计用量</span><span class="hint" id="usage">还没有用过。</span></div><div class="set-ctl"><button type="button" class="small" id="resetUsage">清零</button></div></div>
-<div class="set"><div class="set-text"><span class="lbl">结果缓存</span><span class="hint" id="cache">同一个视频、同一项、同一个模型只算一次，再打开直接显示。</span></div><div class="set-ctl"><button type="button" class="small" id="clearCache">清空缓存</button></div></div>
-</div>
-<p class="sec-foot">用量是各家接口返回的 token 数；接口不返回时按字数估算。实际扣费以服务商账单为准。</p></section>
-
-<section class="sec" id="privacy"><div class="sec-head"><h2>数据去哪了</h2></div>
-<div class="group"><div class="set block ai-privacy">
-<p>AI 助手默认关闭。开启并保存配置后，只有在你打开 AI 助手面板、点了生成或发送、用空降助手的 AI 识别、在首页换推荐时（或者你自己打开了「打开视频时自动分析」），扩展才会把当前视频的<b>标题、简介、标签、分 P 标题、UP 主名字和字幕文本</b>，连同你的问题，发到你在上面填的那个接口地址。总结评论区时会加上<b>热门评论的文字和点赞数</b>（不含评论者的名字）；首页换推荐时发送的是你输入的那句话和搜到的视频标题、UP 主、时长、播放量。不会带上你的 B 站账号、Cookie、观看记录或其他网页内容。</p>
-<p>语音识别只在视频没有字幕、并且你设置了识别服务时才会用：扩展从 B 站下载这个视频码率最低的音轨，切段后发到你选的识别接口，识别出来的文字存在本机，最多 30 个视频。</p>
-<p>API Key 只保存在这台电脑的浏览器本地存储里，不同步，不写日志，只随请求发给你填的接口。生成的结果和识别出的字幕缓存在本机，可以随时清空。</p>
-<p>扩展没有自己的服务器，作者看不到你的 Key、字幕和回答。内容到了模型服务商那边怎么处理，以对方的隐私条款为准；想让字幕不出本机，可以用 Ollama 本地模型。</p>
-</div></div></section>
-</main>
-<script src="../src/ai-core.js"></script><script src="ai.js"></script></body></html>
+<script src="../src/ai-core.js"></script>
+<script src="ai.js"></script>
+</body>
+</html>

@@ -15,9 +15,8 @@
   if (!core || !ui || !feed || window.top !== window || globalThis.__BTR_AI_FEED__) return;
 
   const CHIPS = [
-    ['下饭', '吃饭时看的下饭视频，轻松好笑'], ['悬疑破案', '悬疑、破案、真实案件解说'], ['硬核知识', '讲得透的硬核科普和知识'],
-    ['解压助眠', '解压、助眠、白噪音、慢节奏'], ['爆笑', '真的好笑的搞笑视频'], ['纪录片', '高分纪录片和纪实内容'],
-    ['游戏实况', '好看的游戏实况和解说'], ['美食探店', '美食制作和探店']
+    ['美食探店', '想看实地试吃、有菜品和价格参考的美食探店'], ['悬疑破案', '想看悬疑推理和真实案件解说'],
+    ['硬核科普', '想看有清晰讲解的硬核科普'], ['轻松下饭', '想看轻松好笑、吃饭时可以随时停下的视频']
   ];
   const client = globalThis.__BTR_AI_CLIENT__, adaptive = globalThis.__BTR_ADAPTIVE__;
   if (!client || !adaptive) return;
@@ -26,7 +25,7 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   let s = core.settings({}), status = null, hostEl = null, rootEl = null, els = null;
   let state = 'idle', active = null, pending = null, message = '', recent = [], draft = '';
-  let filtersOpen = false, prefs = {order: '', days: '', duration: ''}, searchUntil = 0;
+  let openPanel = '', prefs, searchUntil = 0;
   const home = () => globalThis.__BTR_HOME_FEED__;
   const alive = () => { try { return !!chrome.runtime?.id; } catch (_) { return false; } };
   const searchUrl = q => 'https://search.bilibili.com/all?keyword=' + encodeURIComponent(q);
@@ -72,12 +71,16 @@
   }
 
   let keys = null;
-  async function searchKeys(signal) {
-    const saved = await chrome.storage.local.get(['flowWbiKeys', COOLDOWN, 'flowAdaptive']).catch(() => ({}));
+  async function checkSearch(signal, withKeys = false) {
+    const saved = await chrome.storage.local.get(withKeys ? ['flowWbiKeys', COOLDOWN, 'flowAdaptive'] : [COOLDOWN, 'flowAdaptive']).catch(() => ({}));
     signal.throwIfAborted();
     searchUntil = Math.max(searchUntil, Number(saved[COOLDOWN]) || 0);
     if (Date.now() < searchUntil) throw blocked();
     if (Date.now() < Number(saved.flowAdaptive?.openUntil)) throw new FeedError('blocked', '首页推荐仍在冷却，请稍后再搜。');
+    return saved;
+  }
+  async function searchKeys(signal) {
+    const saved = await checkSearch(signal, true);
     const cached = keys || saved.flowWbiKeys;
     if (cached && Date.now() - cached.at < 12 * 3600000 && [cached.img, cached.sub].every(v => /^[0-9a-f]{32}$/.test(v))) return (keys = cached);
     const k = feed.keysFromNav(await getJSON(feed.NAV, signal));
@@ -87,9 +90,9 @@
     return keys;
   }
 
-  function makeSource(q, modelQuery, firstPlan, controller) {
+  function makeSource(q, modelQuery, chosen, firstPlan, controller) {
     const signal = controller.signal;
-    const st = {plan: firstPlan, words: [], used: [], cursor: 0, seen: new Set(), candidates: [], pool: [],
+    const st = {plan: firstPlan, words: [], used: [], searched: new Set(), cursor: 0, seen: new Set(), candidates: [], pool: [],
       replans: 0, stage: '', note: '', rankFallback: false, more: false};
     const addWords = words => {
       const known = new Set(st.used.map(wordKey));
@@ -104,12 +107,13 @@
     st.words = addWords(firstPlan.keywords);
     const stage = t => { st.stage = t; src.onStage?.(); paintProgress(); };
     const src = {
-      label: firstPlan.label, query: q, signal,
+      label: firstPlan.label, query: q, chosen, key: requestKey(q, chosen), signal,
       get plan() { return st.plan; },
       stage: () => st.stage,
       note: () => st.note,
       onStage: null,
-      words: () => st.words.slice(-8).map(x => ({word: x.w, out: x.out})),
+      words: () => [...st.searched],
+      suggest(title) { if (active === src) suggestTopic(title); },
       more() { st.more = true; },
       exit() { stopTheme(); },
       stop() { controller.abort(); },
@@ -148,7 +152,7 @@
       const {order, days, duration, avoid} = st.plan;
       const ranges = [[0, Infinity], [0, 600], [600, 1800], [1800, 3600], [3600, Infinity]];
       const [min, max] = ranges[duration] || ranges[0];
-      const bad = avoid.map(wordKey);
+      const bad = [...avoid.map(wordKey), ...excludeTerms(chosen.exclude)];
       let failure;
       const nextWord = () => {
         for (let i = 0; i < st.words.length; i++) {
@@ -162,7 +166,8 @@
         for (let tries = 0; tries < 2 && st.candidates.length < RANK_SIZE && !failure && !ctl.signal.aborted; tries++) {
           const x = nextWord();
           if (!x) return;
-          stage(`正在搜「${x.w}」…`);
+          st.searched.add(x.w);
+          stage('正在 B 站搜索…');
           try {
             const params = feed.searchParams({keyword: x.w, page: x.page, order, days, duration});
             const j = await getJSON(`${feed.SEARCH}?${feed.signWbi(params, signed)}`, ctl.signal);
@@ -208,6 +213,7 @@
 
     async function replan(manual) {
       if (st.used.length >= MAX_WORDS || !manual && st.replans >= 2) return false;
+      await checkSearch(signal);
       if (!manual) st.replans++;
       stage('正在生成新搜索词…');
       const r = await client.request({type: 'ai-feed-plan', query: modelQuery, used: st.used}, signal, 60000);
@@ -224,42 +230,73 @@
   }
 
   const FILTERS = [
-    {key: 'order', label: '排序', options: [['', 'AI 决定'], ['totalrank', '综合'], ['click', '播放最多'], ['pubdate', '最新发布']]},
-    {key: 'days', label: '发布时间', options: [['', 'AI 决定'], ['0', '不限'], ['7', '近 7 天'], ['30', '近 30 天'], ['90', '近 90 天'], ['365', '近一年']]},
-    {key: 'duration', label: '时长', options: [['', 'AI 决定'], ['0', '不限'], ['1', '10 分钟内'], ['2', '10–30 分钟'], ['3', '30–60 分钟'], ['4', '1 小时以上']]}
+    {key: 'order', label: '排序', options: [['', '随主题'], ['totalrank', '综合'], ['click', '播放最多'], ['pubdate', '最新发布']]},
+    {key: 'days', label: '发布时间', options: [['', '随主题'], ['0', '不限'], ['7', '近 7 天'], ['30', '近 30 天'], ['90', '近 90 天'], ['180', '近半年'], ['365', '近一年']]},
+    {key: 'duration', label: '时长', options: [['', '随主题'], ['0', '不限'], ['1', '10 分钟内'], ['2', '10–30 分钟'], ['3', '30–60 分钟'], ['4', '1 小时以上']]}
   ];
+  const fieldName = (descriptor, value) => descriptor.options.find(([v]) => v === String(value))?.[1];
+  const topicText = value => typeof value === 'string' ? value.trim().slice(0, 100) : '';
+  const excludeTerms = value => [...new Set(String(value || '').split(/[,，、\n]+/).map(wordKey).filter(Boolean))].slice(0, 12);
+  function normalizePrefs(input) {
+    const value = Object.fromEntries(FILTERS.map(f => [f.key, fieldName(f, input?.[f.key]) ? String(input[f.key]) : '']));
+    value.exclude = typeof input?.exclude === 'string' ? input.exclude.slice(0, 120).trim() : '';
+    return value;
+  }
+  function normalizeHistory(entries) {
+    return (Array.isArray(entries) ? entries : []).flatMap(entry => {
+      const query = topicText(typeof entry === 'string' ? entry : entry?.query);
+      return query ? [{query, chosen: normalizePrefs(entry?.chosen)}] : [];
+    }).slice(0, 6);
+  }
+  const requestKey = (q, chosen) => JSON.stringify([wordKey(q), ...FILTERS.map(({key}) => chosen[key]), excludeTerms(chosen.exclude).sort()]);
+  prefs = normalizePrefs();
+
+  function suggestTopic(title) {
+    if (!title || !els) return;
+    closeDisclosure();
+    draft = topicText(`想看类似《${title.slice(0, 80)}》的视频`);
+    paint();
+    els.input.scrollIntoView({block: 'center'});
+    els.input.focus({preventScroll: true});
+    els.input.setSelectionRange(draft.length, draft.length);
+  }
 
   async function startTheme(q) {
-    q = String(q || '').trim().slice(0, 100);
+    q = topicText(q);
     const h = home();
     if (!q || !h?.available() || !s.aiEnabled || !s.aiFeed) return;
+    const chosen = normalizePrefs(prefs), key = requestKey(q, chosen);
+    if (pending?.key === key) return;
+    if (active?.key === key) {
+      cancelPending(); state = 'active'; draft = ''; message = ''; paint();
+      return;
+    }
     pending?.controller.abort();
     const controller = new AbortController(), signal = controller.signal;
-    const job = {controller, q, source: null};
+    const job = {controller, q, key, source: null};
     pending = job; state = 'planning'; draft = q; message = ''; paint();
-    const chosen = {...prefs};
-    const clauses = FILTERS.filter(f => chosen[f.key]).map(f => f.label + '：' + f.options.find(([v]) => v === chosen[f.key])[1]);
+    const clauses = FILTERS.filter(f => chosen[f.key]).map(f => f.label + '：' + fieldName(f, chosen[f.key]));
     const modelQuery = [q, ...clauses].join('，');
     try {
-      status = await send({type: 'ai-status'});
+      const checked = await send({type: 'ai-status'});
       signal.throwIfAborted();
+      status = checked;
       if (!status?.ok) throw new FeedError('gone', '扩展后台暂时没有回应，请重试。');
       if (!status.enabled || !status.configured || !status.granted) { state = 'setup'; return; }
-      if (Date.now() < searchUntil) throw blocked();
+      await checkSearch(signal);
       const r = await client.request({type: 'ai-feed-plan', query: modelQuery, used: []}, signal, 60000);
       signal.throwIfAborted();
       if (!r?.ok || !r.plan) throw new FeedError(r?.code || 'plan', r?.error || 'AI 没有给出搜索计划。');
       const plan = {...r.plan};
       for (const {key} of FILTERS) if (chosen[key]) plan[key] = key === 'order' ? chosen[key] : Number(chosen[key]);
-      const src = makeSource(q, modelQuery, plan, controller);
+      const src = makeSource(q, modelQuery, chosen, plan, controller);
       job.source = src;
       const first = await h.prepare(src);
       signal.throwIfAborted();
       if (!first.cards.length) throw new FeedError('empty', first.blocked ? '搜到的视频被你的屏蔽规则过滤了。' : '没有找到符合这个主题和筛选条件的视频。');
       if (!h.setSource(src, first)) return;
-      active = src; state = 'active'; draft = ''; remember(q);
-      const top = hostEl.getBoundingClientRect().top + scrollY - 72;
-      if (Math.abs(scrollY - top) > 40) scrollTo({top, behavior: ui.reduced?.matches ? 'auto' : 'smooth'});
+      active = src; state = 'active'; remember(q, chosen);
+      if (draft === q) draft = '';
     } catch (e) {
       if (!signal.aborted) { state = 'error'; message = e.message || '没能加载这个主题，请重试。'; }
     } finally {
@@ -280,175 +317,277 @@
   }
   function stopTheme() {
     cancelPending();
-    active?.stop(); active = null; state = 'idle'; message = ''; draft = '';
+    active?.stop(); active = null; state = 'idle'; message = ''; draft = ''; openPanel = ''; prefs = normalizePrefs();
     if (home()?.source()) home().setSource(null);
     paint();
   }
-  function remember(q) {
-    recent = [q, ...recent.filter(x => x !== q)].slice(0, 6);
+  function remember(query, chosen) {
+    const key = requestKey(query, chosen);
+    recent = [{query, chosen}, ...recent.filter(entry => requestKey(entry.query, entry.chosen) !== key)].slice(0, 6);
     chrome.storage.local.set({[RECENT_KEY]: recent}).catch(() => {});
   }
 
-  /* ---------- the bar ---------- */
+  /* ---------- the topic workspace ---------- */
   const CSS = `
-:host{all:initial;display:block;margin:12px 0 14px}
-:host([hidden]){display:none!important}
+:host{all:initial;display:block;min-width:0;margin:12px 0 16px}
 ${ui.scoped('.root')}
 *{box-sizing:border-box;margin:0}[hidden]{display:none!important}
-.root{font:13px/1.5 var(--btr-font);color:var(--btr-text1);-webkit-font-smoothing:antialiased}
-.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:8px 10px 8px 14px;border:1px solid var(--btr-line);border-radius:14px;background:var(--btr-bg)}
-.bar.on{border-color:var(--btr-brand);background:linear-gradient(90deg,var(--btr-brand-soft),var(--btr-bg) 60%)}
-.spark{flex:none;display:grid;place-items:center;width:22px;height:22px;color:var(--btr-brand)}
-.spark svg{width:18px;height:18px}
-form{flex:1 1 320px;display:flex;gap:8px;min-width:0}
-input{flex:1;min-width:0;height:32px;padding:0 12px;border:1px solid var(--btr-line);border-radius:999px;background:var(--btr-bg2);color:var(--btr-text1);font:inherit;font-size:13.5px}
-input::placeholder{color:var(--btr-text3)}
-input:focus{outline:none;border-color:var(--btr-brand)}
-button{font:inherit;color:inherit;cursor:pointer}
-button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:1px}
-.go{flex:none;height:32px;padding:0 16px;border:0;border-radius:999px;background:var(--btr-brand-fill);color:var(--btr-on-brand);font-weight:600}
-.go:hover{background:var(--btr-brand-fill-hover)}
-.go:disabled{opacity:.55;cursor:default}
-.chips{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 100%}
-.chip{height:26px;padding:0 11px;border:1px solid var(--btr-line);border-radius:999px;background:transparent;color:var(--btr-text2);font-size:12.5px;transition:border-color var(--btr-fast) ease,color var(--btr-fast) ease,background-color var(--btr-fast) ease}
-.chip:hover{border-color:var(--btr-brand);color:var(--btr-brand-text)}
-.chip.recent{border-style:dashed}
-.now{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;min-width:0}
-.now b{font-size:16px;font-weight:700;color:var(--btr-brand-text)}
-.now span{color:var(--btr-text2)}
-.words{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:4px 6px;font-size:12px}
-.words a{padding:1px 8px;border-radius:999px;background:var(--btr-soft);color:var(--btr-text2);text-decoration:none}
-.words a:hover,.words a:focus-visible{color:var(--btr-brand-text);text-decoration:underline}
-.words a.out{opacity:.65}
-.btn{flex:none;display:inline-flex;align-items:center;height:30px;padding:0 13px;border:1px solid var(--btr-line);border-radius:999px;background:var(--btr-bg);color:var(--btr-text2);font:inherit;font-size:12.5px;white-space:nowrap;text-decoration:none}
-.btn:hover{border-color:var(--btr-brand);color:var(--btr-brand-text)}
-.btn:disabled{opacity:.55;cursor:default}
-.filter-pane{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:8px 14px;padding:4px 0}
-.filter-pane label{display:flex;align-items:center;gap:6px;color:var(--btr-text2);font-size:12px}
-select{max-width:100%;height:28px;border:1px solid var(--btr-line);border-radius:7px;background:var(--btr-bg2);color:var(--btr-text1);font:inherit}
-.msg{flex:1 1 100%;font-size:12.5px;color:var(--btr-text2)}
-.msg.err{color:var(--btr-danger)}
-.msg .btn{margin-left:8px;height:26px}
-@media(max-width:700px){form{flex-basis:calc(100% - 36px)}.bar{padding:10px}.bar.on form{flex-basis:100%}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}`;
+.root{--accent:#275e51;--tint:#eaf2ee;--ink:#234f43;--muted:#55615c;--line:#dfe6e2;
+  font:14px/1.45 var(--btr-font);color:var(--btr-text1);-webkit-font-smoothing:antialiased;container-type:inline-size}
+.root.dark{--accent:#a0dcc7;--tint:#233a33;--ink:#c3e9db;--muted:#abb9b3;--line:#383f3c}
+.surface{max-width:1480px;background:var(--btr-bg);border:1px solid var(--line);border-radius:15px;padding:14px 18px}
+.top,.context,.disclosure,.notice{width:100%}
+.top{display:grid;grid-template-columns:minmax(170px,.8fr) minmax(290px,2.2fr) auto;align-items:center;gap:12px 18px}
+.identity{display:flex;align-items:center;gap:10px;min-width:0}
+.mark{width:34px;height:34px;display:grid;place-items:center;flex:none;border-radius:9px;background:var(--tint);color:var(--ink)}
+svg{width:17px;height:17px;flex:none}
+.identity-text{display:grid;min-width:0}
+.identity-text h2{font-size:15px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.identity-text small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+form{min-width:0;display:flex;gap:6px}
+input,select{min-width:0;background:var(--btr-bg2);color:var(--btr-text1);font:inherit;border:1px solid var(--line);border-radius:8px;padding:0 10px}
+input{width:100%;height:39px;padding-inline:12px}
+input::placeholder{color:var(--muted)}
+select{height:38px;width:100%;padding-inline:9px}
+button,.link{min-height:35px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:8px;padding:0 10px;font:inherit;font-weight:560;color:var(--muted);background:transparent;white-space:nowrap;cursor:pointer;text-decoration:none}
+button:hover,.link:hover,button[aria-expanded=true]{color:var(--ink);background:var(--tint)}
+button:focus-visible,.link:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.52;cursor:default}
+.primary{min-height:39px;padding-inline:15px;background:#2a6153;color:#fff;font-weight:650}
+.primary:hover{background:#1f4d41;color:#fff}
+.primary:disabled:hover{background:#2a6153}
+.outline{border:1px solid var(--line);min-height:39px;color:var(--btr-text1)}
+.context{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap;margin-top:9px;color:var(--muted);font-size:12px}
+.context button{min-height:28px;font-size:12px}
+.context .sample{background:var(--btr-bg2);border:1px solid transparent;border-radius:7px;padding-inline:9px}
+.context .sample:hover{background:var(--tint);border-color:var(--line)}
+.context .active-meta{display:flex;align-items:center;gap:2px 8px;flex-wrap:wrap;min-width:0;flex:1}
+.context .filters-summary{overflow-wrap:anywhere}
+.context .return{margin-inline-start:auto}
+.context .aside{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;max-width:100%;min-width:0}
+.notice{margin-top:9px;font-size:13px;color:var(--muted)}
+.progress,.problem{display:flex;align-items:center;gap:5px 9px;flex-wrap:wrap}
+.progress .tick{width:9px;height:9px;border:2px solid var(--accent);border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+.progress[data-busy] .stage{color:var(--ink)}
+.problem{border-inline-start:2px solid var(--accent);padding-inline-start:8px;margin-top:4px}
+.problem p{overflow-wrap:anywhere}
+.problem .link,.problem button{min-height:28px}
+.disclosure{margin-top:12px;border-top:1px solid var(--line);padding-top:12px;color:var(--muted);font-size:13px}
+.criteria{display:grid;grid-template-columns:repeat(3,minmax(86px,160px)) minmax(170px,1fr) auto;align-items:end;gap:10px 12px}
+.criteria label{display:grid;min-width:0;gap:4px}
+.criteria input{height:38px}
+.criteria .actions{display:flex;align-items:center;gap:4px}
+.disclosure h3{font-size:13px;font-weight:620;color:var(--btr-text1);margin-bottom:5px}
+.disclosure p{overflow-wrap:anywhere}
+.terms{display:flex;align-items:center;gap:3px 6px;flex-wrap:wrap;margin:5px 0}
+.terms a{min-height:27px;padding-inline:8px;background:var(--btr-bg2)}
+.recent-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:5px}
+.recent-list button{display:grid;justify-content:start;justify-items:start;gap:1px;min-width:0;padding:6px 9px;border:1px solid var(--line);color:var(--btr-text1);text-align:left}
+.recent-list button span,.recent-list button small{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.recent-list button small{color:var(--muted);font-size:12px;font-weight:400}
+.recent-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:5px}
+.recent-head h3{margin:0}
+@container(max-width:960px){.criteria{grid-template-columns:repeat(3,minmax(0,1fr))}.criteria .exclude{grid-column:span 2}.criteria .actions{flex-wrap:wrap;justify-content:flex-end}}
+@container(max-width:640px){.surface{padding:11px 12px}.top{grid-template-columns:minmax(0,1fr) auto;gap:9px 8px}.top form{grid-row:2;grid-column:1/-1}.top .filter{grid-column:2;grid-row:1}.context{gap:3px 6px}.context .return{margin-inline-start:0}.context .active-meta{flex-basis:100%}.criteria .exclude,.criteria .actions{grid-column:1/-1}.criteria .actions{justify-content:flex-start}}
+@container(max-width:420px){.criteria{grid-template-columns:repeat(2,minmax(0,1fr))}.criteria .exclude{grid-column:auto}}
+@media(pointer:coarse){button,.link,input,select,.context button,.problem button,.problem .link,.terms a{min-height:44px}}
+@media(prefers-reduced-motion:reduce){.progress .tick{animation:none}}
+@keyframes spin{to{transform:rotate(360deg)}}`;
   const h = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-  const btn = (label, act, cls = 'btn', extra) => { const b = h('button', cls, label); b.type = 'button'; b.dataset.act = act; if (extra) Object.assign(b.dataset, extra); return b; };
-  function spark() {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('fill', 'currentColor'); svg.setAttribute('aria-hidden', 'true');
-    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', 'M12 2l2.2 6.3L20.5 10l-6.3 2.2L12 18.5l-2.2-6.3L3.5 10l6.3-1.7L12 2zm7 12l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1 1-2.6z');
+  function button(label, act, cls, value) {
+    const b = h('button', cls, label); b.type = 'button'; b.dataset.act = act;
+    if (value != null) b.dataset.value = value;
+    return b;
+  }
+  function glyph(kind) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
+    for (const [key, value] of Object.entries({viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.7', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true'})) svg.setAttribute(key, value);
+    p.setAttribute('d', kind === 'filters' ? 'M4 8h16M4 16h16M8 6v4m8 4v4' : 'M12 3v6m-3-3h6m3 8v4m-2-2h4M6 13v4m-2-2h4');
     svg.append(p); return svg;
   }
+  function searchLink(label) {
+    const a = h('a', 'link', label); a.target = '_blank'; a.rel = 'noopener noreferrer'; return a;
+  }
+  function detailsToggle(label, name, cls) {
+    const b = button(label, 'disclose', cls, name);
+    b.setAttribute('aria-controls', `topic-${name}`);
+    return b;
+  }
+  function subsection(name) {
+    const section = h('div', 'disclosure'); section.id = `topic-${name}`; section.hidden = true; return section;
+  }
+  const searchQuery = () => topicText(draft) || active?.query || '';
+  const filtersLabel = (chosen, defaults = false) => FILTERS.flatMap(f => {
+    const value = chosen[f.key];
+    return value !== '' && (defaults || String(value) !== '0') ? [fieldName(f, value)] : [];
+  }).filter(Boolean).concat(excludeTerms(chosen.exclude).length ? [`排除 ${excludeTerms(chosen.exclude).length} 个标题词`] : []).join(' · ');
   function ensure() {
     if (hostEl) return;
     hostEl = document.createElement('btr-ai-topics'); hostEl.id = 'btr-ai-feed'; hostEl.dataset.btrFlowOwned = '';
-    const sh = hostEl.attachShadow({mode: 'open'}), st = document.createElement('style'); st.textContent = CSS;
+    const sh = hostEl.attachShadow({mode: 'open'}), st = h('style', '', CSS);
     rootEl = h('div', 'root');
-    const bar = h('div', 'bar');
-    rootEl.append(bar); sh.append(st, rootEl);
-    els = {bar};
+    const surface = h('section', 'surface'); surface.setAttribute('aria-label', 'AI 找视频');
+    const top = h('div', 'top'), identity = h('div', 'identity'), mark = h('span', 'mark'), identityText = h('div', 'identity-text');
+    const title = h('h2'), caption = h('small');
+    mark.append(glyph()); identityText.append(title, caption); identity.append(mark, identityText);
+    const form = h('form'), input = h('input'), go = h('button', 'primary', '找视频');
+    input.setAttribute('aria-label', '想看的视频主题'); input.maxLength = 100; input.enterKeyHint = 'search';
+    go.type = 'submit'; form.append(input, go);
+    const filter = detailsToggle('筛选', 'filters', 'outline filter'); filter.prepend(glyph('filters'));
+    top.append(identity, form, filter);
+
+    const context = h('div', 'context'), examples = h('div', 'aside'), meta = h('div', 'active-meta');
+    const summary = h('span', 'filters-summary'), detail = detailsToggle('搜索详情', 'details'), history = detailsToggle('最近专题', 'recent');
+    const exit = button('回到推荐', 'exit', 'return');
+    for (const [label, q] of CHIPS) { const sample = button(label, 'chip', 'sample', q); sample.title = q; examples.append(sample); }
+    meta.append(summary, detail); context.append(examples, meta, history, exit);
+
+    const filterPane = subsection('filters'), criteria = h('div', 'criteria'), fields = {};
+    for (const {key, label, options} of FILTERS) {
+      const field = h('label', '', label), select = h('select');
+      for (const [value, name] of options) { const opt = h('option', '', name); opt.value = value; select.append(opt); }
+      select.addEventListener('change', () => { prefs[key] = select.value; paintDraft(); });
+      fields[key] = select; field.append(select); criteria.append(field);
+    }
+    const excludeField = h('label', 'exclude', '屏蔽标题词'), exclude = h('input');
+    exclude.placeholder = '例如 带货、预告'; exclude.maxLength = 120;
+    exclude.addEventListener('input', () => { prefs.exclude = exclude.value; paintDraft(); });
+    fields.exclude = exclude; excludeField.append(exclude);
+    const actions = h('div', 'actions'), reset = button('重置', 'reset'), apply = button('应用筛选', 'apply', 'primary');
+    actions.append(reset, apply); criteria.append(excludeField, actions); filterPane.append(criteria);
+
+    const info = subsection('details'), intent = h('p'), words = h('div', 'terms'), more = button('换搜索词', 'more');
+    words.setAttribute('aria-label', 'B 站搜索词');
+    const openNative = searchLink('在 B 站直接搜');
+    info.append(h('h3', '', '这批结果是怎么找到的'), intent, words, openNative, more);
+    const saved = subsection('recent'), recentHead = h('div', 'recent-head'), topics = h('div', 'recent-list');
+    recentHead.append(h('h3', '', '最近打开'), button('清除最近专题', 'clear-recent')); saved.append(recentHead, topics);
+
+    const notice = h('div', 'notice'), progress = h('div', 'progress'), tick = h('span', 'tick'), stage = h('span', 'stage');
+    tick.setAttribute('aria-hidden', 'true'); stage.setAttribute('role', 'status');
+    const cancel = button('取消搜索', 'cancel'); progress.append(tick, stage, cancel);
+    const problem = h('div', 'problem'), error = h('p'), setup = button('去设置', 'settings'), fallback = searchLink('在 B 站直接搜');
+    error.setAttribute('role', 'alert'); problem.append(error, setup, fallback); notice.append(progress, problem);
+    surface.append(top, context, notice, filterPane, info, saved); rootEl.append(surface); sh.append(st, rootEl);
+    els = {surface, title, caption, input, go, filter, context, examples, meta, summary, detail, history, exit,
+      filterPane, fields, apply, reset, info, intent, words, openNative, more, saved, topics, notice, progress, tick, stage, cancel, problem, error, setup, fallback};
     ui.onTheme(d => rootEl.classList.toggle('dark', d));
-    rootEl.addEventListener('click', e => {
-      const b = e.target.closest('button[data-act]'); if (!b) return;
-      const a = b.dataset.act;
-      if (a === 'chip') startTheme(b.dataset.q);
-      else if (a === 'more') home()?.kick(true);
-      else if (a === 'exit') stopTheme();
-      else if (a === 'cancel') cancelPending();
-      else if (a === 'settings') send({type: 'ai-open-settings'});
-      else if (a === 'filters') {
-        filtersOpen = !filtersOpen;
-        els.filterPane.hidden = !filtersOpen; b.setAttribute('aria-expanded', String(filtersOpen));
+    rootEl.addEventListener('click', click);
+    form.addEventListener('submit', e => { e.preventDefault(); startTheme(searchQuery()); });
+    input.addEventListener('input', () => { draft = input.value; paintDraft(); });
+    sh.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !e.isComposing) {
+        if (openPanel) closeDisclosure(true);
+        else if (pending) { cancelPending(); input.focus({preventScroll: true}); }
+        else return;
+        e.preventDefault();
       }
+      e.stopPropagation();
     });
-    rootEl.addEventListener('submit', e => {
-      e.preventDefault();
-      startTheme(draft || active?.query);
-    });
-    for (const t of ['keydown', 'keyup', 'keypress']) sh.addEventListener(t, e => e.stopPropagation());
+    paint();
   }
 
-  function paintProgress() {
-    if (!els?.progress) return;
-    const {progress, words, more} = els;
-    const src = pending?.source || active;
-    const text = pending ? src?.stage() || '正在生成搜索词…' : active?.stage() || active?.note() || '';
-    if (progress.textContent !== text) progress.textContent = text;
-    progress.hidden = !text;
-    if (more) more.disabled = !!pending || !!active?.stage();
-    if (!words) return;
-    const entries = active?.words() || [], key = JSON.stringify(entries);
+  function closeDisclosure(focus = false) {
+    const toggle = {filters: els.filter, details: els.detail, recent: els.history}[openPanel];
+    openPanel = ''; paintDisclosures();
+    if (focus) toggle?.focus({preventScroll: true});
+  }
+  function click(e) {
+    const b = e.target.closest('button[data-act]'); if (!b) return;
+    const {act, value} = b.dataset;
+    if (act === 'chip') { startTheme(value); els.input.focus({preventScroll: true}); }
+    else if (act === 'more') home()?.kick(true);
+    else if (act === 'exit') { stopTheme(); els.input.focus({preventScroll: true}); }
+    else if (act === 'cancel') { cancelPending(); els.input.focus({preventScroll: true}); }
+    else if (act === 'settings') send({type: 'ai-open-settings'});
+    else if (act === 'apply') { closeDisclosure(true); startTheme(searchQuery()); }
+    else if (act === 'reset') { prefs = normalizePrefs(); paintDraft(); els.fields.order.focus(); }
+    else if (act === 'disclose') { openPanel = openPanel === value ? '' : value; paintDisclosures(); }
+    else if (act === 'clear-recent') {
+      recent = []; closeDisclosure(); paint(); els.input.focus({preventScroll: true});
+      chrome.storage.local.set({[RECENT_KEY]: []}).catch(() => {});
+    }
+    else if (act === 'recent') {
+      const saved = recent[Number(value)];
+      if (saved) { prefs = normalizePrefs(saved.chosen); closeDisclosure(true); startTheme(saved.query); }
+    }
+  }
+  function paintDisclosures() {
+    for (const [name, region, tab] of [['filters', els.filterPane, els.filter], ['details', els.info, els.detail], ['recent', els.saved, els.history]]) {
+      region.hidden = openPanel !== name; tab.setAttribute('aria-expanded', String(!region.hidden));
+    }
+    if (openPanel === 'details') paintWords();
+  }
+  function paintDraft() {
+    const q = searchQuery(), changed = !!q && requestKey(q, normalizePrefs(prefs)) !== active?.key;
+    els.go.disabled = !topicText(draft);
+    els.apply.disabled = !changed;
+    els.reset.disabled = !Object.values(prefs).some(Boolean);
+    els.fallback.href = searchUrl(q);
+    els.filter.setAttribute('title', filtersLabel(prefs, true) || '调整搜索条件');
+    for (const [key, field] of Object.entries(els.fields)) if (field.value !== prefs[key]) field.value = prefs[key];
+  }
+  function paintWords() {
+    const {words} = els, entries = active?.words() || [], key = JSON.stringify(entries);
     if (words.dataset.key === key) return;
     words.dataset.key = key;
-    words.replaceChildren();
-    for (const entry of entries) {
-      const link = h('a', entry.out ? 'out' : '', entry.word);
-      link.href = searchUrl(entry.word); link.target = '_blank'; link.rel = 'noopener noreferrer';
-      link.title = '在 B 站搜索：' + entry.word;
-      words.append(link);
-    }
+    words.replaceChildren(...entries.map(word => {
+      const link = searchLink(word); link.href = searchUrl(word); link.title = `在 B 站搜索「${word}」`;
+      return link;
+    }));
   }
-
+  function paintProgress() {
+    if (!els) return;
+    const {notice, progress, stage, tick, more, cancel} = els, src = pending?.source || active;
+    const running = !!pending || !!active?.stage();
+    const text = pending ? (src?.stage() || '正在理解你的主题…') : (active?.stage() || active?.note() || '');
+    const label = pending && active ? `${text} 当前仍显示「${active.label}」。` : text;
+    if (stage.textContent !== label) stage.textContent = label;
+    progress.hidden = !label; tick.hidden = !running; cancel.hidden = !pending;
+    progress.toggleAttribute('data-busy', running);
+    notice.hidden = progress.hidden && els.problem.hidden;
+    more.disabled = running;
+    if (openPanel === 'details') paintWords();
+  }
+  function paintRecent() {
+    const key = JSON.stringify(recent);
+    if (els.topics.dataset.key === key) return;
+    els.topics.dataset.key = key;
+    els.topics.replaceChildren(...recent.map((entry, index) => {
+      const b = button('', 'recent', '', index), description = filtersLabel(entry.chosen, true);
+      b.append(h('span', '', entry.query));
+      if (description) b.append(h('small', '', description));
+      return b;
+    }));
+  }
   function paint() {
     if (!els) return;
-    const {bar} = els, prev = els.input;
-    const focused = !!prev && rootEl.getRootNode().activeElement === prev;
-    const caret = prev?.selectionStart;
-    bar.replaceChildren(); bar.classList.toggle('on', !!active);
-    const icon = h('span', 'spark'); icon.append(spark()); bar.append(icon);
-    if (active) {
-      const now = h('div', 'now');
-      now.append(h('b', null, active.label));
-      if (active.plan.intent) now.append(h('span', null, active.plan.intent));
-      bar.append(now);
+    const {title, caption, input, examples, meta, summary, history, exit, intent, openNative, problem, error, setup, fallback, detail, cancel} = els;
+    const focus = rootEl.getRootNode().activeElement;
+    const hasTopic = !!active;
+    title.textContent = active?.label || 'AI 找视频';
+    title.title = active?.query || '';
+    caption.textContent = hasTopic ? '当前专题' : ''; caption.hidden = !hasTopic;
+    input.placeholder = hasTopic ? '输入新主题' : '例如：10 分钟内的城市探店';
+    if (input.value !== draft) input.value = draft;
+    meta.hidden = !hasTopic; examples.hidden = hasTopic || !!pending;
+    history.hidden = !recent.length; exit.hidden = !hasTopic;
+    summary.textContent = hasTopic ? filtersLabel({...active.plan, exclude: active.chosen.exclude}) : '';
+    intent.textContent = hasTopic ? `模型根据标题、标签等搜索信息判断相关性${active.plan.intent ? `。理解为「${active.plan.intent}」` : '。'}` : '';
+    openNative.href = searchUrl(active?.query || '');
+    problem.hidden = state !== 'setup' && state !== 'error'; setup.hidden = state !== 'setup';
+    fallback.hidden = problem.hidden;
+    const problemText = state === 'setup'
+      ? (status?.problem || `请先在 AI 设置里${status?.configured ? '授权模型接口' : '配置对话模型'}。`)
+      : state === 'error'
+        ? `${message}${hasTopic ? ` 当前仍显示「${active.label}」。` : ''}` : '';
+    if (error.textContent !== problemText) error.textContent = problemText;
+    if (!hasTopic && openPanel === 'details') openPanel = '';
+    paintDraft(); paintRecent(); paintDisclosures(); paintProgress();
+    if ((focus === exit && exit.hidden) || (focus === cancel && cancel.hidden) || (focus === detail && !hasTopic) || (focus === els.go && els.go.disabled)) {
+      input.focus({preventScroll: true});
     }
-
-    const form = h('form'), input = h('input');
-    input.placeholder = active ? '换个想看的…' : '想看点什么？试试「悬疑破案」';
-    input.setAttribute('aria-label', '想看的视频主题');
-    input.maxLength = 100; input.value = draft; input.enterKeyHint = 'search';
-    input.addEventListener('input', () => { draft = input.value; go.disabled = !draft.trim() && !active; });
-    const go = h('button', 'go', active ? '换主题' : '找视频');
-    go.type = 'submit'; go.disabled = !draft.trim() && !active;
-    const filters = btn('筛选', 'filters');
-    filters.setAttribute('aria-expanded', String(filtersOpen)); filters.setAttribute('aria-controls', 'topic-filters');
-    els.input = input; els.more = null; els.words = null;
-    form.append(input, go);
-    bar.append(form, filters);
-    if (active) {
-      els.more = btn('换搜索词', 'more');
-      bar.append(els.more, btn('回到推荐', 'exit'));
-    }
-    if (pending) bar.append(btn('取消', 'cancel'));
-    els.filterPane = h('div', 'filter-pane'); els.filterPane.id = 'topic-filters'; els.filterPane.hidden = !filtersOpen;
-    for (const {key, label, options} of FILTERS) {
-      const field = h('label', null, label), select = h('select');
-      for (const [value, name] of options) { const opt = h('option', null, name); opt.value = value; select.append(opt); }
-      select.value = prefs[key];
-      select.addEventListener('change', () => { prefs[key] = select.value; go.textContent = active ? '应用' : '找视频'; });
-      field.append(select); els.filterPane.append(field);
-    }
-    bar.append(els.filterPane);
-    if (active) { els.words = h('div', 'words'); els.words.setAttribute('aria-label', 'B 站搜索词'); bar.append(els.words); }
-    els.progress = h('p', 'msg'); els.progress.setAttribute('role', 'status'); bar.append(els.progress);
-
-    if (state === 'setup') {
-      const m = h('div', 'msg', status?.problem || (status?.enabled === false ? '请先开启 AI 助手。' : `请先授权访问 ${status?.host || '模型接口'}。`));
-      m.append(btn('去设置', 'settings')); bar.append(m);
-    }
-    if (state === 'error') {
-      const m = h('div', 'msg err', message); m.setAttribute('role', 'alert');
-      const search = h('a', 'btn', '在 B 站直接搜');
-      search.href = searchUrl(draft || active?.query || ''); search.target = '_blank'; search.rel = 'noopener noreferrer';
-      m.append(search); bar.append(m);
-    }
-    if (!active && !pending) {
-      const chips = h('div', 'chips');
-      for (const q of recent.filter(q => !CHIPS.some(([l]) => l === q)).slice(0, 3)) chips.append(btn(q, 'chip', 'chip recent', {q}));
-      for (const [label, q] of CHIPS) { const b = btn(label, 'chip', 'chip', {q: label}); b.title = q; chips.append(b); }
-      bar.append(chips);
-    }
-    paintProgress();
-    if (focused) { input.focus({preventScroll: true}); if (caret != null) input.setSelectionRange(caret, caret); }
   }
 
   function sync() {
@@ -467,6 +606,16 @@ select{max-width:100%;height:28px;border:1px solid var(--btr-line);border-radius
   try {
     chrome.storage.onChanged.addListener((ch, area) => {
       if (area === 'local' && ch[COOLDOWN]) searchUntil = Math.max(searchUntil, Number(ch[COOLDOWN].newValue) || 0);
+      if (area === 'local' && ch[RECENT_KEY]) {
+        recent = normalizeHistory(ch[RECENT_KEY].newValue);
+        if (!recent.length && openPanel === 'recent') {
+          const focused = rootEl.getRootNode().activeElement;
+          const inHistory = els.saved.contains(focused) || focused === els.history;
+          closeDisclosure();
+          if (inHistory) els.input.focus({preventScroll: true});
+        }
+        paint();
+      }
       if (area === 'sync' && (ch.aiEnabled || ch.aiFeed)) {
         s = core.settings({...s, ...Object.fromEntries(['aiEnabled', 'aiFeed'].filter(k => ch[k]).map(k => [k, ch[k].newValue]))});
         sync();
@@ -475,7 +624,7 @@ select{max-width:100%;height:28px;border:1px solid var(--btr-line);border-radius
     Promise.all([chrome.storage.sync.get(core.defaults), chrome.storage.local.get([RECENT_KEY, COOLDOWN])]).then(([v, l]) => {
       s = core.settings(v);
       searchUntil = Math.max(searchUntil, Number(l[COOLDOWN]) || 0);
-      recent = (Array.isArray(l[RECENT_KEY]) ? l[RECENT_KEY] : []).filter(x => typeof x === 'string').slice(0, 6);
+      recent = normalizeHistory(l[RECENT_KEY]);
       sync();
     }).catch(() => {});
   } catch (_) { /* extension context already gone */ }
