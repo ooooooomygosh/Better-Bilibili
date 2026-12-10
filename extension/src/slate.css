@@ -139,12 +139,19 @@ html[data-btr-slate][data-btr-slate]{
   /* Liquid glass motion (round 6): a sheet grows from its anchor (scale .96, 6px of blur clearing) on the glass spring
      in 340ms and leaves faster (150ms, ease-in, a little blur). Reduced motion: opacity only, no blur. */
   --sl-dur-pop:340ms;--sl-dur-dismiss:150ms;--sl-pop-scale:.96;--sl-pop-blur:6px;--sl-pop-out-scale:.98;--sl-pop-out-blur:3px;
-  /* Small glass (tooltips, chips over pictures): its own tint, a specular rim on top and a hairline all round. */
-  --sl-g-tip-tint:rgba(28,28,32,.72);--sl-g-tip-filter:blur(16px) saturate(170%);
-  --sl-g-rim:inset 0 .5px 0 rgba(255,255,255,.34),inset 0 0 0 .5px rgba(255,255,255,.1);
+  /* Small glass (the capsule's tooltip), same family as the sheets (pass 5 read the dark pill as flat paint on the white
+     header): light glass in the light theme, dark in the dark one. A thin tint over a strongly saturated blur, a bright
+     specular line on top, a half-pixel rim, a soft inner glow, then a hairline and a lift so it parts from a white page. */
+  --sl-g-tip-tint:rgba(255,255,255,.46);--sl-g-tip-filter:blur(18px) saturate(210%) brightness(1.06);--sl-g-tip-ink:var(--sl-ink,#141416);
+  --sl-g-rim:inset 0 1px 0 rgba(255,255,255,.95),inset 0 0 0 .5px rgba(255,255,255,.62);
+  --sl-g-glow:inset 0 0 12px rgba(255,255,255,.42);
+  --sl-g-tip-lift:0 0 0 .5px rgba(20,20,22,.1),0 8px 22px -8px rgba(20,20,22,.3);
 
 }
 html[data-btr-slate][data-btr-slate][data-btr-slate-dark]{
+  --sl-g-tip-tint:rgba(46,46,54,.5);--sl-g-tip-filter:blur(18px) saturate(190%) brightness(.94);--sl-g-tip-ink:#fff;
+  --sl-g-rim:inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 0 .5px rgba(255,255,255,.12);--sl-g-glow:inset 0 0 12px rgba(255,255,255,.05);
+  --sl-g-tip-lift:0 0 0 .5px rgba(0,0,0,.5),0 8px 22px -8px rgba(0,0,0,.6);
   /* Dark: the card still rises (#1b1b1f) and the well still sinks (#08080a). Ink on paper 16.1 / 8.9 / 6.3:1. */
   --sl-paper:#0f0f11;--sl-paper-2:#161619;--sl-card:#1b1b1f;--sl-sunk:#08080a;--sl-scheme:dark;
   --sl-ink:#eeebe5;--sl-ink-2:#b0afaa;--sl-ink-3:#939398;--sl-ink-4:#6c6c71;
@@ -193,7 +200,7 @@ html[data-btr-slate][data-btr-theme-flip] :not(#btr-n#btr-n#btr-n){transition:no
 /* Round 6: motion tokens collapse under reduced motion; small glass goes solid under reduced transparency
    (the accessibility blocks' specificity, so they win in light and dark). */
 @media (prefers-reduced-motion:reduce){html[data-btr-slate][data-btr-slate][data-btr-slate]{--sl-pop-scale:1;--sl-pop-blur:0px;--sl-pop-out-scale:1;--sl-pop-out-blur:0px;--sl-dur-pop:var(--sl-dur-2)}}
-@media (prefers-reduced-transparency:reduce){html[data-btr-slate][data-btr-slate][data-btr-slate]{--sl-g-tip-tint:#1c1c20;--sl-g-tip-filter:none}}
+@media (prefers-reduced-transparency:reduce){html[data-btr-slate][data-btr-slate][data-btr-slate]{--sl-g-tip-tint:var(--sl-paper,#f3f0ea);--sl-g-tip-filter:none;--sl-g-glow:0 0 transparent}}
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more){
   html[data-btr-slate][data-btr-slate][data-btr-slate]{--sl-g-tint-1:var(--sl-glass-solid);--sl-g-tint-1-settled:var(--sl-glass-solid);--sl-g-settle:transparent;
     --sl-g-tint-3:var(--sl-glass-solid);--sl-g-tint-4:var(--sl-glass-solid);--sl-g-media-tint:#16161a;--sl-g-dark-tint:#18181c;

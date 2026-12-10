@@ -41,7 +41,7 @@
     '.pop{max-height:inherit;overflow:auto;overscroll-behavior:contain;padding:12px;border-radius:var(--sl-r-panel,24px);',
     '  font:400 13px/20px var(--sl-sans,system-ui,sans-serif);color:var(--sl-ink-2,#46484f);-webkit-font-smoothing:antialiased;',
     '  background:var(--sl-g-tint-3,rgba(250,248,244,.72));-webkit-backdrop-filter:var(--sl-g-filter-3,blur(28px));backdrop-filter:var(--sl-g-filter-3,blur(28px));',
-    '  border:var(--sl-g-border,0 solid transparent);box-shadow:var(--sl-g-edge,none),var(--sl-g-shadow-3,0 24px 48px -20px rgba(20,20,22,.3));',
+    '  border:var(--sl-g-border,0 solid transparent);box-shadow:var(--sl-g-edge,none),var(--sl-g-glow,0 0 transparent),var(--sl-g-shadow-3,0 24px 48px -20px rgba(20,20,22,.3));',
     '  transform-origin:top right;animation:in var(--sl-dur-pop,340ms) var(--sl-ease-glass,ease-out) both}',
     '.pop.again{animation:none}',
     ':host([data-leaving]) .pop{animation:out var(--sl-dur-dismiss,150ms) var(--sl-ease-in,ease-in) both}',

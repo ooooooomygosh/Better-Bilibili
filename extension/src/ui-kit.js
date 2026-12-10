@@ -725,10 +725,12 @@ button{all:unset;box-sizing:border-box;position:relative;display:grid;place-item
 button:hover{background:var(--sl-state-hover);color:var(--sl-ink,#141416)}
 button:active{background:var(--sl-state-press);transform:scale(var(--sl-scale-press,.97))}
 /* A thin neutral ring, keyboard only (round 5: the 2px crimson ring read heavy on a 44px round button). */
-button:focus-visible{outline:none;box-shadow:0 0 0 1.5px var(--sl-paper,#f3f0ea),0 0 0 3px color-mix(in oklab,var(--sl-ink,#141416) 42%,transparent)}
+/* Keyboard ring (pass 5: the 1.5px pale ring vanished beside B 站's card outlines): 2px, 2px off the button, ink at 80%,
+   which is over 3:1 against the capsule in both themes. Keyboard only. */
+button:focus-visible{outline:2px solid color-mix(in oklab,var(--sl-ink,#141416) 80%,transparent);outline-offset:2px;box-shadow:none}
 .tip{position:absolute;top:calc(100% + 8px);left:0;translate:-50% 0;transform-origin:top center;transform:scale(var(--sl-pop-scale,.96));padding:4px 10px;border-radius:var(--sl-r-full,999px);font:500 12px/16px var(--sl-sans,system-ui,sans-serif);white-space:nowrap;
-  color:#fff;background:var(--sl-g-tip-tint,rgba(28,28,32,.72));-webkit-backdrop-filter:var(--sl-g-tip-filter,blur(16px));backdrop-filter:var(--sl-g-tip-filter,blur(16px));
-  box-shadow:var(--sl-g-rim,inset 0 .5px 0 rgba(255,255,255,.34)),0 6px 16px -6px rgba(0,0,0,.35);pointer-events:none;opacity:0;
+  color:var(--sl-g-tip-ink,#141416);background:var(--sl-g-tip-tint,rgba(255,255,255,.46));-webkit-backdrop-filter:var(--sl-g-tip-filter,blur(18px) saturate(210%));backdrop-filter:var(--sl-g-tip-filter,blur(18px) saturate(210%));
+  box-shadow:var(--sl-g-rim,inset 0 1px 0 rgba(255,255,255,.95)),var(--sl-g-glow,0 0 transparent),var(--sl-g-tip-lift,0 8px 22px -8px rgba(20,20,22,.3));pointer-events:none;opacity:0;
   transition:opacity var(--sl-dur-1,100ms) var(--sl-ease-in,ease-in),transform var(--sl-dur-1,100ms) var(--sl-ease-in,ease-in)}
 .tip.on{opacity:1;transform:none;transition:opacity var(--sl-dur-2,180ms) var(--sl-ease-out,ease),transform var(--sl-dur-pop,340ms) var(--sl-ease-glass,ease-out)}
 .entry,.theme,.ai{width:var(--sl-dock-item,44px)}
@@ -819,6 +821,13 @@ ${FLIP}
     const headBarEl = () => document.querySelector('.bili-header__bar');
     const pageStops = () => [...document.querySelectorAll(TABBABLE)].filter(el => el !== host && canTab(el));
     const capStops = () => [...sh.querySelectorAll('button')].filter(canTab);
+    // The page's first stop after the header as drawn: the next one in the document on the homepage; on the video page,
+    // where the header comes last, the first stop of the page itself.
+    const afterHeader = (stops, bar) => {
+      const out = stops.filter(el => !bar.contains(el));
+      const first = out[0];
+      return first && (bar.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_PRECEDING) ? first : out.find(el => bar.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+    };
     function tabBridge(e) {
       if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
       const bar = headBarEl(); if (!bar || host.hidden || getComputedStyle(host).visibility === 'hidden') return;
@@ -829,16 +838,20 @@ ${FLIP}
         const i = caps.indexOf(cur);
         if (i < 0) return;
         if (e.shiftKey && i === 0) to = pageStops().filter(el => bar.contains(el)).pop();
-        else if (!e.shiftKey && i === caps.length - 1) to = pageStops().find(el => !bar.contains(el) && (bar.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
+        else if (!e.shiftKey && i === caps.length - 1) to = afterHeader(pageStops(), bar);
         else return;
       } else if (cur && cur !== document.body) {
         const stops = pageStops(), inBar = stops.filter(el => bar.contains(el));
         if (!e.shiftKey && inBar.length && cur === inBar[inBar.length - 1]) to = caps[0];
-        else if (e.shiftKey && cur === stops.find(el => !bar.contains(el) && (bar.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING))) to = caps[caps.length - 1];
+        else if (e.shiftKey && cur === afterHeader(stops, bar)) to = caps[caps.length - 1];
         else return;
+      } else if (!e.shiftKey && scrollY < 160) {
+        // From the top of the page (nothing focused yet) the header comes first, where it is drawn. On the video page
+        // B 站's header sits after the whole video app in the document, so 25 Tabs never reached it (pass 5).
+        to = pageStops().find(el => bar.contains(el)) || caps[0];
       } else return;
       if (!to) return;
-      e.preventDefault(); to.focus();
+      e.preventDefault(); to.focus({focusVisible: true});
     }
     document.addEventListener('keydown', tabBridge, true);
     slotEl.addEventListener('pointerleave', tipOff);
