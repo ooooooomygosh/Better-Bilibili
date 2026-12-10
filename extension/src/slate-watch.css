@@ -944,20 +944,36 @@ html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-p
 html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-move-indicator::before{content:"";position:absolute;left:3px;top:1px;width:2px;height:14px;border-radius:1px;background:rgba(255,255,255,.9);box-shadow:0 0 0 .5px rgba(0,0,0,.24)}
 /* The time readout in tabular numerals, so 1:09 to 1:10 doesn't nudge the buttons beside it. */
 html[data-btr-slate~=watch] .bpx-player-ctrl-time :is(.bpx-player-ctrl-time-label,.bpx-player-ctrl-time-current,.bpx-player-ctrl-time-duration,input){font-variant-numeric:tabular-nums}
-/* B 站's preview frame (pass 5 read it as a hard dark box with small corners): the capsule family's 12px radius, a light
- * hairline rim drawn over the picture (::after, so the image can't cover it), a soft lift, and a frosted fill while the
- * frame loads instead of black. Its time label is a small glass chip in tabular numerals. Paint only: no size changes. */
-html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview:not(.hidden){border-radius:var(--sl-r-l,12px);overflow:hidden;isolation:isolate;
-  background-color:rgba(20,20,24,.38)!important;-webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%);
+/* B 站's preview frame: the capsule family's 12px radius, a light hairline rim drawn over the picture (::after, so the image
+ * can't cover it), a soft lift. Paint only: no size changes.
+ * Placeholder (pass 6): B 站 keeps the frame at 160x90 with class "hidden" and an empty image while the sprite loads, which
+ * showed nothing (or on a first hover, only the time). That state is drawn as a frosted rounded box with a slow sheen,
+ * and the picture fades in over it when it is ready. */
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview{border-radius:var(--sl-r-l,12px);overflow:hidden;isolation:isolate;
   box-shadow:0 1px 2px rgba(0,0,0,.18),0 14px 32px -12px rgba(0,0,0,.55)}
-html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview:not(.hidden)::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:2;
-  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.32),inset 0 1px 0 rgba(255,255,255,.22)}
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:2;
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.34),inset 0 1px 0 rgba(255,255,255,.26)}
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview.hidden{background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.16) 50%,transparent 65%) 0 0/250% 100% no-repeat,
+  linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.03)),rgba(24,24,30,.42);
+  -webkit-backdrop-filter:blur(16px) saturate(170%);backdrop-filter:blur(16px) saturate(170%)}
+@media (prefers-reduced-motion:no-preference){
+  html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview.hidden{animation:btr-pv-sheen 1.4s linear infinite}
+  html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview-image{animation:btr-pv-in var(--sl-dur-2,180ms) var(--sl-ease-out,ease-out) both}}
+@keyframes btr-pv-sheen{from{background-position:150% 0,0 0,0 0}to{background-position:-50% 0,0 0,0 0}}
+@keyframes btr-pv-in{from{opacity:0}}
 html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview-image{border-radius:inherit}
-html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview-time{z-index:3;background-color:rgba(24,24,28,.46)!important;border-radius:999px!important;
-  -webkit-backdrop-filter:blur(12px) saturate(180%);backdrop-filter:blur(12px) saturate(180%);box-shadow:inset 0 .5px 0 rgba(255,255,255,.3),0 0 0 .5px rgba(255,255,255,.12),0 2px 6px -2px rgba(0,0,0,.4);
-  color:#fff!important;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+/* The time: a frosted chip (not charcoal): a dark glass tint at half, a sheen from the top, a crisp specular line on top and a
+ * darker line under, blur and saturation on what lies under it (the picture), and a shade behind the digits for bright frames.
+ * Hidden while it has no time yet (an empty chip was a bare dot). */
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview-time{z-index:3;background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,.06) 55%,rgba(255,255,255,.1)),rgba(26,26,32,.5)!important;border-radius:999px!important;
+  -webkit-backdrop-filter:blur(14px) saturate(200%) brightness(.92);backdrop-filter:blur(14px) saturate(200%) brightness(.92);
+  box-shadow:inset 0 .5px 0 rgba(255,255,255,.6),inset 0 -.5px 0 rgba(0,0,0,.3),0 0 0 .5px rgba(255,255,255,.18),0 3px 8px -2px rgba(0,0,0,.5);
+  color:#fff!important;text-shadow:0 .5px 2px rgba(0,0,0,.55);font-variant-numeric:tabular-nums;letter-spacing:.02em}
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview-time:empty{display:none!important}
 @media (prefers-reduced-transparency:reduce){
-  html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area :is(.bpx-player-progress-preview:not(.hidden),.bpx-player-progress-preview-time){-webkit-backdrop-filter:none;backdrop-filter:none;background-color:#18181c!important}}
+  html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview.hidden,html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview-time{-webkit-backdrop-filter:none;backdrop-filter:none}
+  html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview.hidden{background:#222228}
+  html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview-time{background:#18181c!important}}
 html[data-btr-slate~=watch]:not([data-btr-slate~=motion]) .bpx-player-progress-area :is(.bpx-player-progress-schedule-wrap,.bpx-player-progress-schedule),
 html[data-btr-slate~=watch]:not([data-btr-slate~=motion]) .bpx-player-progress-area .bpx-player-progress-thumb::after{transition:none!important}
 @media (prefers-reduced-motion:reduce){
