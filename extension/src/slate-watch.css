@@ -103,10 +103,10 @@ html[data-btr-slate~=watch][data-btr-studio][data-btr-sl-vwait] .left-container:
 .btr-sl-label{flex:none;font:var(--sl-t-label);letter-spacing:.02em;color:var(--sl-ink-3)}
 .btr-sl-go{all:unset;flex:none;cursor:pointer;font:var(--sl-t-label);letter-spacing:.02em;color:var(--sl-ink-3);transition:color var(--sl-dur-2)}
 .btr-sl-go:hover{color:var(--sl-ink)}
-.btr-sl-go:focus-visible{outline:var(--sl-focus-ring);outline-offset:2px;border-radius:2px}
+.btr-sl-go:focus-visible{outline:var(--sl-focus-ring);outline-offset:2px;border-radius:var(--sl-r-xs)}
 .btr-sl-vtext{text-autospace:no-autospace}
 .btr-sl-time{all:unset;cursor:pointer;font:500 12px/16px var(--sl-mono);font-variant-numeric:tabular-nums;color:var(--sl-ink);
-  text-decoration:underline;text-decoration-color:var(--sl-rule-2);text-underline-offset:4px;border-radius:4px;transition:text-decoration-color var(--sl-dur-2) var(--sl-ease-out)}
+  text-decoration:underline;text-decoration-color:var(--sl-rule-2);text-underline-offset:4px;border-radius:var(--sl-r-xs);transition:text-decoration-color var(--sl-dur-2) var(--sl-ease-out)}
 .btr-sl-time:hover{text-decoration-color:var(--sl-ink)}
 .btr-sl-time:focus-visible{outline:var(--sl-focus-ring);outline-offset:2px}
 
@@ -800,7 +800,7 @@ html[data-btr-slate~=watch][data-btr-slate-dark] #btr-sl-ambient img.in{opacity:
  * at the picture's place, under the capsule header. */
 #btr-sl-poster{display:none}
 html[data-btr-slate~=watch] #btr-sl-poster{display:block;position:absolute;z-index:1000;margin:0;object-fit:cover;border-radius:var(--sl-r-panel);background:#000;pointer-events:none;
-  transition:opacity var(--sl-dur-3,.32s) var(--sl-ease-out,ease)}
+  transition:opacity var(--sl-dur-3) var(--sl-ease-out)}
 html[data-btr-slate~=watch] #btr-sl-poster.out{opacity:0}
 @media (prefers-reduced-motion:reduce){html[data-btr-slate~=watch] #btr-sl-poster{transition:none}}
 
@@ -903,7 +903,7 @@ html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([dat
 /* ...and it floats like the glass did: a 3px round-ended line 6px above the picture's edge, exactly under the track it
  * stands for (the wrap's 12px inset), so the bar settles into it as the controls hide instead of jumping to the edge.
  * B 站's .permanent strip (a 30px labelled band) keeps the edge-to-edge geometry above. */
-html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-shadow-progress-area:not(.permanent){bottom:-6px!important;left:12px!important;right:12px!important;height:3px!important;border-radius:var(--sl-r-full);overflow:hidden}
+html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-shadow-progress-area:not(.permanent){bottom:calc(var(--btr-sk-lift) - 12px)!important;left:calc(var(--btr-sk-gutter,24px) - 12px)!important;right:calc(var(--btr-sk-gutter,24px) - 12px)!important}
 /* Pink only for the played part; the buffer is white. */
 /* The scroll mini player draws a thin progress line of its own (B 站 blue): the same pink as the main bar's. */
 html[data-btr-slate~=watch] :is(.bpx-player-progress-schedule-current,.bpx-player-container[data-screen=mini] .bpx-player-mini-progress-tempo){background:var(--sl-pink)!important}
@@ -915,24 +915,31 @@ html[data-btr-slate~=watch][data-btr-slate~=glass][data-btr-sl-heat] .bpx-player
  * detached seek capsule would be a third backdrop surface (the budget is two), would sit where the heat curve unfolds,
  * B 站's preview frame opens and the skip toast stands, and would put two edges where one reads. So the seek bar stays
  * inside the capsule and is drawn with care, and when the controls hide it floats on as the 3px line above.
- * At rest a 4px round-ended track (each chapter its own pill, B 站 draws the gaps). On the pointer it thickens to 7px by
- * a vertical scale on the schedules' wrap (transform only: the wrap's box, the heat curve and the hit area never move),
+ * At rest a 4px round-ended track (each chapter its own pill, 4px apart: B 站's 2px gap plus 1px clipped off each end).
+ * On the pointer it swells to 10px (J-12: 7px read as no change on a chapter video). The schedules are drawn at their
+ * hover size (10px, ends truly round) and scaled to .4 at rest, so the swell is transform only and the round ends are
+ * exact where they are looked at; the wrap stays centred on B 站's 4px track, so the heat curve and hit area never move;
  * the chapter under the pointer lightens instead of thickening on its own (B 站's 1.5 × 1.8 in two 100ms steps), the
  * playhead grows out of the played end as a 12px white disc, and a 2px white tick marks where a click lands. Buffered
  * is a clear step above the track; played is pink and nothing else on the bar is. B 站's lottie thumb (a cartoon TV
  * in its blue) and its blue triangles give way to these. */
-html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-schedule-wrap{transform:none!important;transition:transform var(--sl-dur-2) var(--sl-ease-quint)}
-html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-wrap:is(:hover,.bpx-state-active,.bpx-state-pulling) .bpx-player-progress-schedule-wrap{transform:scaleY(1.75)!important}
-html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-schedule{border-radius:var(--sl-r-full)!important;background-color:rgba(255,255,255,.2)!important;transform:none!important;
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-schedule-wrap{top:-3px!important;height:10px!important;transform:scaleY(.4)!important;transition:transform var(--sl-dur-2) var(--sl-ease-quint)}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-schedule-wrap>.bpx-player-progress-schedule,html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-schedule-wrap>.bpx-player-progress-schedule>:is(.bpx-player-progress-schedule-buffer,.bpx-player-progress-schedule-current){height:100%!important}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-schedule-padding{top:-6px!important;height:22px!important}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-schedule-segment{clip-path:inset(0 1px round 999px)}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-schedule-segment:first-child{clip-path:inset(0 1px 0 0 round 999px)}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-schedule-segment:last-child{clip-path:inset(0 0 0 1px round 999px)}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-wrap:is(:hover,.bpx-state-active,.bpx-state-pulling) .bpx-player-progress-schedule-wrap{transform:none!important}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-schedule{border-radius:var(--sl-r-full)!important;background-color:rgba(255,255,255,.24)!important;transform:none!important;
   transition:background-color var(--sl-dur-2) var(--sl-ease-out)!important}
-html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-schedule.hover{background-color:rgba(255,255,255,.3)!important}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-schedule.hover{background-color:rgba(255,255,255,.36)!important}
 html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-schedule-buffer{background-color:rgba(255,255,255,.34)!important}
 html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area :is(.bpx-player-progress-thumb-icon,.bpx-player-progress-move-indicator>div){visibility:hidden!important}
-html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-thumb::after{content:"";position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;pointer-events:none;
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-thumb::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#fff;pointer-events:none;
   box-shadow:0 0 0 .5px rgba(0,0,0,.24),0 1px 3px rgba(0,0,0,.4);transform:scale(0);transition:transform var(--sl-dur-2) var(--sl-ease-quint)}
 html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-wrap:is(:hover,.bpx-state-active) .bpx-player-progress-thumb::after{transform:scale(1)}
-html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-cursor{width:12px!important;height:12px!important;left:-6px!important;border-radius:50%!important;background:#fff!important;box-shadow:0 0 0 .5px rgba(0,0,0,.24),0 1px 3px rgba(0,0,0,.4)}
-html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-move-indicator::before{content:"";position:absolute;left:3px;top:2px;width:2px;height:12px;border-radius:1px;background:rgba(255,255,255,.9);box-shadow:0 0 0 .5px rgba(0,0,0,.24)}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-cursor{width:14px!important;height:14px!important;left:-7px!important;top:-5px!important;border-radius:50%!important;background:#fff!important;box-shadow:0 0 0 .5px rgba(0,0,0,.24),0 1px 3px rgba(0,0,0,.4)}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-move-indicator::before{content:"";position:absolute;left:3px;top:1px;width:2px;height:14px;border-radius:1px;background:rgba(255,255,255,.9);box-shadow:0 0 0 .5px rgba(0,0,0,.24)}
 /* B 站's preview frame: the rail cards' radius and a soft lift; its time label a quiet chip in tabular numerals. */
 html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-preview:not(.hidden){border-radius:var(--sl-r-m);overflow:hidden;box-shadow:0 0 0 .5px rgba(255,255,255,.22),0 12px 28px -12px rgba(0,0,0,.6)}
 html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-preview-time{background-color:rgba(16,16,20,.72)!important;border-radius:var(--sl-r-xs)!important;font-variant-numeric:tabular-nums;letter-spacing:.02em}
@@ -941,6 +948,38 @@ html[data-btr-slate~=watch]:not([data-btr-slate~=motion]) .bpx-player-progress-a
 @media (prefers-reduced-motion:reduce){
   html[data-btr-slate~=watch] .bpx-player-progress-area :is(.bpx-player-progress-schedule-wrap,.bpx-player-progress-schedule),
   html[data-btr-slate~=watch] .bpx-player-progress-area .bpx-player-progress-thumb::after{transition:none!important}
+}
+
+/* ---------- the hidden line, the mini player's line, subtitles (J-12) ----------
+ * One line in every screen. When the controls hide, the bar settles into a 3px round-ended line --btr-sk-lift above
+ * the picture's edge, its ends under the track's ends (--btr-sk-gutter from the picture's sides: 24px in the glass
+ * capsule, 12px in web and full screen), lighter track and buffer and a hairline of shade so it reads on a white frame
+ * too; full screen shows it as well (B 站 hides its line there with !important). To go back to B 站's flush edge line,
+ * set on the container: --btr-sk-lift:0px;--btr-sk-gutter:0px;--btr-sk-h:2px;--btr-sk-r:0. */
+html[data-btr-slate~=watch] .bpx-player-container{--btr-sk-lift:10px;--btr-sk-h:3px;--btr-sk-r:var(--sl-r-full)}
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-shadow-progress-area:not(.permanent){height:var(--btr-sk-h)!important;border-radius:var(--btr-sk-r);overflow:hidden;box-shadow:0 0 0 .5px rgba(0,0,0,.2)}
+html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=web],[data-screen=full]) .bpx-player-shadow-progress-area:not(.permanent){top:auto!important;bottom:var(--btr-sk-lift)!important;left:var(--btr-sk-gutter,12px)!important;right:var(--btr-sk-gutter,12px)!important}
+html[data-btr-slate~=watch] .bpx-player-container[data-screen=full] .bpx-player-control-entity[data-shadow-show=true] .bpx-player-shadow-progress-area:not(.permanent){opacity:1!important;visibility:visible!important}
+html[data-btr-slate~=watch] .bpx-player-shadow-progress-area:not(.permanent) :is(.bpx-player-shadow-progress-schedule-wrap,.bpx-player-progress-schedule){height:100%!important}
+html[data-btr-slate~=watch] .bpx-player-shadow-progress-area:not(.permanent) .bpx-player-progress-schedule{background-color:rgba(255,255,255,.3)!important;border-radius:var(--btr-sk-r)!important;overflow:hidden}
+html[data-btr-slate~=watch] .bpx-player-shadow-progress-area:not(.permanent) .bpx-player-progress-schedule-buffer{background-color:rgba(255,255,255,.5)!important}
+/* The scroll mini player: the same line, inset 8px and 6px off the edge of a 400px picture. */
+html[data-btr-slate~=watch] .bpx-player-container[data-screen=mini] .bpx-player-mini-progress{left:8px!important;right:8px!important;bottom:6px!important;height:3px!important;border-radius:var(--sl-r-full)!important;overflow:hidden;
+  background-color:rgba(255,255,255,.3)!important;box-shadow:0 0 0 .5px rgba(0,0,0,.2)}
+html[data-btr-slate~=watch] .bpx-player-container[data-screen=mini] .bpx-player-mini-progress-buffer{background-color:rgba(255,255,255,.5)!important}
+/* Subtitles stand clear of whatever is under them: 10px above the hidden line, and lifted above the controls while
+ * they show (85px in the capsule, 96px in web and full screen, B 站's own heights; it steps with the controls as B 站's
+ * does: B 站 re-renders the line every frame, which restarts any transition on it, so an eased lift never left 0).
+ * While the seek bar is under the pointer they step aside: the preview frame and the heat curve take that place. */
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bili-subtitle-x-subtitle-panel-position[data-position=bottom]{bottom:calc(var(--btr-sk-lift) + var(--btr-sk-h) + 10px)!important}
+html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide])[data-ctrl-hidden=false] .bili-subtitle-x-subtitle-panel-position[data-position=bottom]{transform:translateY(calc(var(--btr-sk-lift) + var(--btr-sk-h) + 10px - 85px))}
+html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=web],[data-screen=full])[data-ctrl-hidden=false] .bili-subtitle-x-subtitle-panel-position[data-position=bottom]{transform:translateY(calc(var(--btr-sk-lift) + var(--btr-sk-h) + 10px - 96px))}
+html[data-btr-slate~=watch] .bpx-player-container[data-screen=mini] .bili-subtitle-x-subtitle-panel-position[data-position=bottom]{bottom:18px!important}
+html[data-btr-slate~=watch] .bpx-player-subtitle-wrap{transition:opacity var(--sl-dur-2) var(--sl-ease-out)}
+html[data-btr-slate~=watch] .bpx-player-container:has(.bpx-player-control-wrap .bpx-player-progress-wrap:is(:hover,.bpx-state-active,.bpx-state-pulling)) .bpx-player-subtitle-wrap{opacity:0}
+html[data-btr-slate~=watch]:not([data-btr-slate~=motion]) .bpx-player-subtitle-wrap{transition:none!important}
+@media (prefers-reduced-motion:reduce){
+  html[data-btr-slate~=watch] .bpx-player-subtitle-wrap{transition:none!important}
 }
 
 /* The heat curve and the chapter names above the progress track; B 站's own 高能进度条 steps aside. */
@@ -994,7 +1033,7 @@ html[data-btr-slate~=watch]:not([data-btr-slate~=motion]) :is(.btr-sl-heat-box,.
   html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]) #btr-sl-blank{display:contents}
   /* position-visibility:always: the anchors are held at visibility:hidden (the rail, the byline row) and the default
    * would hide the blanks with them. A blank whose region never reports in goes after 8s anyway. */
-  html[data-btr-slate~=watch] #btr-sl-blank>*{position-visibility:always;animation:sl-ld-out var(--sl-ld-d-swap,180ms) var(--sl-ease-out) var(--sl-ld-limit,8s) both}
+  html[data-btr-slate~=watch] #btr-sl-blank>*{position-visibility:always;animation:sl-ld-out var(--sl-ld-d-swap,var(--sl-dur-2)) var(--sl-ease-out) var(--sl-ld-limit,8s) both}
   html[data-btr-slate~=watch] #commentapp{anchor-name:--btr-sl-cmt}
   /* the danmaku bar's strip is on #playerWrap (server-rendered); --btr-player exists only once the player mounts */
   html[data-btr-slate~=watch] #playerWrap{anchor-name:--btr-sl-playerwrap}
@@ -1025,14 +1064,14 @@ html[data-btr-slate~=watch]:not([data-btr-slate~=motion]) :is(.btr-sl-heat-box,.
    * (a region that never fades), later. Without motion nothing fades: the signal's exit is immediate and takes no time. */
   #btr-sl-blank{--sl-ld-lag:600ms}
   @media (prefers-reduced-motion:reduce){#btr-sl-blank{--sl-ld-lag:0s!important;--sl-ld-d-swap:0s!important}}
-  #btr-sl-blank>[data-btr-out]{animation:sl-ld-gone var(--sl-ld-d-swap,180ms) var(--sl-ease-out) both!important}
+  #btr-sl-blank>[data-btr-out]{animation:sl-ld-gone var(--sl-ld-d-swap,var(--sl-dur-2)) var(--sl-ease-out) both!important}
   /* each blank leaves on the frame its region arrives, after a lag of half the region's own fade: the region fades in
    * from that frame, and a blank that finished before the region's first step (a busy frame lets the exit run its
    * whole 180ms in one) left plain paper between them (J-02) */
   html[data-btr-slate~=watch][data-btr-sl-outline][data-btr-sl-railready] #btr-sl-blank>.bk-rail,
   html[data-btr-slate~=watch][data-btr-sl-upin] #btr-sl-blank>.bk-by,
   html[data-btr-slate~=watch][data-btr-sl-sendin] #btr-sl-blank>.bk-send,
-  html[data-btr-slate~=watch][data-btr-sl-cmtin] #btr-sl-blank>.bk-cmt{animation:sl-ld-leave var(--sl-ld-d-swap,180ms) var(--sl-ease-out) var(--sl-ld-lag,90ms) both}
+  html[data-btr-slate~=watch][data-btr-sl-cmtin] #btr-sl-blank>.bk-cmt{animation:sl-ld-leave var(--sl-ld-d-swap,var(--sl-dur-2)) var(--sl-ease-out) var(--sl-ld-lag,90ms) both}
 }
 /* The regions that used to cut in come in on the same fade (backwards fill only: nothing is left animated, so no
  * stacking context stays behind on B 站's nodes). The UP card is a fixed node of its own, so it fades with the row. */

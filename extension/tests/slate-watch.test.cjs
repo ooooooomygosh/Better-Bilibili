@@ -1103,7 +1103,7 @@ test('loading state (video page): each blank is laid on its region and leaves on
   assert.match(block, /\.bk-cmt\{[^}]*left:anchor\(left,-9999px\);top:anchor\(top,-9999px\)/);
   assert.match(block, /data-btr-studio=right\] #btr-sl-blank\{--btr-fb-p:calc\(100% - var\(--btr-st-pad-r\) - var\(--btr-st-player\)\);--btr-fb-r:var\(--btr-st-pad\)\}/, 'the reversed layout');
   // J-02: the exits wait half the region's fade so the blank is never gone before the region has started to come in
-  assert.match(block, /\.bk-cmt\{animation:sl-ld-leave var\(--sl-ld-d-swap,180ms\) var\(--sl-ease-out\) var\(--sl-ld-lag,90ms\) both\}/);
+  assert.match(block, /\.bk-cmt\{animation:sl-ld-leave var\(--sl-ld-d-swap,var\(--sl-dur-2\)\) var\(--sl-ease-out\) var\(--sl-ld-lag,90ms\) both\}/);
   // J-04: a name of its own, so the signal starts a new exit instead of re-timing the 8s limit's (long due by then)
   assert.match(css, /@keyframes sl-ld-leave\{to\{opacity:0;visibility:hidden\}\}/);
   assert.match(block, /:not\(\[data-btr-slate~=motion\]\) #btr-sl-blank\{--sl-ld-lag:0s;--sl-ld-d-swap:0s\}/);
@@ -1119,7 +1119,7 @@ test('loading state (video page): each blank is laid on its region and leaves on
   assert.match(css, /@keyframes sl-ld-unhide\{to\{visibility:visible\}\}/);
   // J-04: with motion a blank leaves two frames after its region's fade has started (slate-boot.js marks it), so the
   // region's first frame is painted under it; the signal's exit is the later fallback, immediate without motion
-  assert.match(block, /#btr-sl-blank>\[data-btr-out\]\{animation:sl-ld-gone var\(--sl-ld-d-swap,180ms\) var\(--sl-ease-out\) both!important\}/);
+  assert.match(block, /#btr-sl-blank>\[data-btr-out\]\{animation:sl-ld-gone var\(--sl-ld-d-swap,var\(--sl-dur-2\)\) var\(--sl-ease-out\) both!important\}/);
   assert.match(block, /#btr-sl-blank\{--sl-ld-lag:600ms\}/);
   assert.match(block, /@media \(prefers-reduced-motion:reduce\)\{#btr-sl-blank\{--sl-ld-lag:0s!important;--sl-ld-d-swap:0s!important\}\}/);
   const boot = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/slate-boot.js'), 'utf8');

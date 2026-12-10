@@ -161,6 +161,9 @@ def open_home(browser, *, infinite, viewport=(1920, 1080), slate=True, before=No
                   'pubdate': int(time.time()) - 86400, 'play': 3000 + 997 * n, 'video_review': 40 + n, 'pic': f'//i0.hdslb.com/bfs/archive/s{n}.jpg'} for n, b in enumerate(ids)]
         reply(r, {'code': 0, 'data': {'result': items, 'numPages': 1}})
     ctx.route('https://api.bilibili.com/x/web-interface/wbi/search/type*', search)
+    # J-12: a card hovered 150ms has its chapters read ahead (slate-boot readAhead): the part's cid, then its player answer.
+    ctx.route('https://api.bilibili.com/x/player/pagelist*', lambda r: reply(r, {'code': 0, 'data': [{'cid': 1, 'page': 1}]}))
+    ctx.route('https://api.bilibili.com/x/player/v2*', lambda r: reply(r, {'code': 0, 'data': {'bvid': (re.search(r'bvid=(BV\w{10})', r.request.url) or [None, ''])[1], 'cid': 1, 'page_no': 1, 'view_points': []}}))
 
     page = ctx.new_page()
     errors = []

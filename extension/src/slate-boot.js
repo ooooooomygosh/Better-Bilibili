@@ -873,6 +873,68 @@
       } catch (_) { /* storage full or off: the next view simply waits for the player again */ }
     });
   }
+  /* 脉络 read ahead (J-11). The page a click opens decides 「脉络」 from the player's answer, which its player asks for
+   * about 0.9s after the video plays: until then the rail stays a blank. A video card hovered 150ms (a homepage card, a
+   * related one, a collection's or a multi-part list's row) or pressed has that answer asked here instead, from
+   * www.bilibili.com with the reader's own cookies (x/player/pagelist for the part's cid when the row does not carry it,
+   * then x/player/v2, B 站's unsigned twin of the wbi one), and kept (slate-core vpPreKeep) for planOutline to take as
+   * foretold. Once per part per document, at most 12 a minute, not with Save-Data, not for a part already known. */
+  const VP_PRE = 'btr-slate-vp-pre', PRE_DWELL = 150, PRE_PER_MIN = 12, PRE_API = 'https://api.bilibili.com/x/player/';
+  const preAsked = new Set();
+  let preTimes = [], preTimer = 0, preOver = null;
+  const preRecall = key => { try { return core.vpPreRecall(localStorage.getItem(VP_PRE), key, Date.now()); } catch (_) { return null; } };
+  const preJson = async url => {
+    const r = await fetch(url, {credentials: 'include', signal: AbortSignal.timeout(6000)});
+    return r.ok ? r.json() : null;
+  };
+  async function readAhead(bvid, part, cid) {
+    if (!s.slateEnabled || navigator.connection?.saveData || !/^BV[0-9A-Za-z]{10}$/.test(bvid)) return;
+    const tag = cid ? `${bvid}#${cid}` : core.vpKey(bvid, part);
+    if (preAsked.has(tag) || (!cid && (preRecall(tag) !== null || foretell(tag) !== null))) return;
+    const now = Date.now();
+    preTimes = preTimes.filter(t => now - t < 60000);
+    if (preTimes.length >= PRE_PER_MIN) return;
+    preAsked.add(tag); preTimes.push(now);
+    try {
+      if (!cid) {
+        const list = (await preJson(`${PRE_API}pagelist?bvid=${bvid}`))?.data;
+        cid = Array.isArray(list) ? String((list.find(p => String(p?.page) === String(part)) || list[0])?.cid || '') : '';
+        if (!cid) return;
+      }
+      const info = core.vpPrePoints(await preJson(`${PRE_API}v2?bvid=${bvid}&cid=${encodeURIComponent(cid)}`));
+      if (!info || info.bvid !== bvid || info.cid !== String(cid)) return;
+      const key = core.vpKey(bvid, String(info.page || part));
+      localStorage.setItem(VP_PRE, core.vpPreKeep(localStorage.getItem(VP_PRE), key, info.vp, Date.now()));
+    } catch (_) { /* offline, refused, storage off: the page waits for its player as before */ }
+  }
+  /** The part a hovered or pressed element opens: [bvid, part, cid], or null. */
+  function preTarget(el) {
+    const row = el.closest?.('.video-pod__item[data-key]');
+    if (row) {
+      const k = row.getAttribute('data-key') || '';
+      if (row.classList.contains('active')) return null;
+      if (/^BV[0-9A-Za-z]{10}$/.test(k)) return [k, '1', ''];
+      const here = videoId();
+      return /^\d{1,20}$/.test(k) && /^BV/i.test(here) ? [here, '', k] : null;
+    }
+    const a = el.closest?.('a[href*="/video/BV"]');
+    if (!a || a.closest('[data-btr-act],.bili-watch-later')) return null;
+    let u;
+    try { u = new URL(a.href, location.href); } catch (_) { return null; }
+    const m = /^https:\/\/www\.bilibili\.com\/(?:[a-z-]+\/)?video\/(BV[0-9A-Za-z]{10})/i.exec(u.origin + u.pathname);
+    if (!m) return null;
+    const part = u.searchParams.get('p') || '1';
+    return m[1] === videoId() && part === partOf() ? null : [m[1], part, ''];
+  }
+  document.addEventListener('pointerover', e => {
+    if (e.pointerType === 'touch') return;
+    const t = preTarget(e.target);
+    const id = t ? t.join('|') : null;
+    if (id === preOver) return;
+    preOver = id; clearTimeout(preTimer); preTimer = 0;
+    if (t) preTimer = setTimeout(() => { preTimer = 0; if (preOver === id) readAhead(...t); }, PRE_DWELL);
+  }, {capture: true, passive: true});
+  document.addEventListener('pointerdown', e => { const t = e.button === 0 && preTarget(e.target); if (t) readAhead(...t); }, {capture: true, passive: true});
   let learnt = '';
   function planOutline(records) {
     clearTimeout(outlineTimer); outlineTimer = 0;
@@ -894,6 +956,7 @@
       outlineFrom = outlineFirst ? docAt : now;
       asked = false; askedAt = -1;
       foretold = foretell(store);
+      if (foretold === null) foretold = preRecall(store);
     }
     // slate-early.js writes a key only for the part the address shows at that moment: one written just now (this call
     // comes from the observer below) is this page's, whichever of the two scripts heard of the move first.

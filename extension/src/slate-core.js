@@ -337,6 +337,39 @@
   const VP_ROWS_MAX = 400, VP_ROWS_CHARS = 200000;
   /** "BV…" for the first part, "BV…/p3" for another; '' without a video. */
   const vpKey = (id, p) => !id ? '' : !p || String(p) === '1' ? String(id) : `${id}/p${p}`;
+  /**
+   * Chapters read ahead (slate-boot.js readAhead): the player API's answer for a part the reader is about to open,
+   * asked on a card's hover or press, so the page it opens decides 「脉络」 at once instead of waiting for its own
+   * player to ask (about 0.9s after the video plays). localStorage btr-slate-vp-pre: {<vpKey>: [savedAt, [[from,
+   * content], …]]}, the newest VP_PRE_MAX, newest last, each good for VP_PRE_TTL. The answer is trimmed as
+   * slate-early.js viewPoints trims B 站's own.
+   */
+  const VP_PRE_MAX = 12, VP_PRE_TTL = 20 * 60 * 1000, VP_PRE_ROWS = 60, VP_PRE_TEXT = 60;
+  /** {bvid, cid, page, vp} from a player API answer, or null when it is not a good one. */
+  function vpPrePoints(payload) {
+    const d = payload && payload.code === 0 ? payload.data : null;
+    if (!d || typeof d !== 'object') return null;
+    const list = Array.isArray(d.view_points) ? d.view_points : [];
+    const vp = list.map(p => ({from: Math.max(0, Math.round(Number(p?.from))), content: String(p?.content ?? '').replace(/\s+/g, ' ').trim().slice(0, VP_PRE_TEXT)}))
+      .filter(p => Number.isFinite(p.from) && p.content).sort((a, b) => a.from - b.from).slice(0, VP_PRE_ROWS);
+    const page = Number(d.page_no);
+    return {bvid: String(d.bvid || ''), cid: d.cid != null ? String(d.cid) : '', page: Number.isInteger(page) && page > 0 ? page : 0, vp};
+  }
+  /** → the store's new JSON with this part's chapters newest, stale and surplus ones dropped. */
+  function vpPreKeep(raw, key, vp, now) {
+    const m = parseMap(raw), out = {};
+    for (const [k, v] of Object.entries(m)) if (k !== key && Array.isArray(v) && now - Number(v[0]) < VP_PRE_TTL) out[k] = v;
+    if (key && Array.isArray(vp)) out[key] = [now, vp.map(p => [p.from, p.content])];
+    const keys = Object.keys(out);
+    for (const k of keys.slice(0, Math.max(0, keys.length - VP_PRE_MAX))) delete out[k];
+    return JSON.stringify(out);
+  }
+  /** What was read ahead for a part, as the player would say it ([] for no chapters), or null (none, or stale). */
+  function vpPreRecall(raw, key, now) {
+    const m = parseMap(raw), v = key && Object.hasOwn(m, key) ? m[key] : null;
+    if (!Array.isArray(v) || !Array.isArray(v[1]) || !(now - Number(v[0]) < VP_PRE_TTL) || Number(v[0]) > now + 60000) return null;
+    return v[1].filter(r => Array.isArray(r) && Number.isFinite(r[0]) && typeof r[1] === 'string' && r[1]).map(([from, content]) => ({from, content}));
+  }
   function parseMap(raw) {
     try { const m = JSON.parse(raw || '{}'); return m && typeof m === 'object' && !Array.isArray(m) ? m : {}; } catch (_) { return {}; }
   }
@@ -533,7 +566,7 @@
   }
 
   const api = Object.freeze({defaults, settings, page, flag, count, ageExact, ageHours, hoursSince, median, pickHero, heroFacts, short, ago, batchSize, chapters, clock,
-    backAction, fitCover, travel, vpFor, VP_WAIT, VP_CAP, VP_GRACE, VP_ASK, VP_LAST, outlineWait, vpLearn, vpMarks, vpMarkSet, outlineKeep, VP_ROWS_MAX, VP_ROWS_CHARS, vpKey,
+    backAction, fitCover, travel, vpFor, VP_WAIT, VP_CAP, VP_GRACE, VP_ASK, VP_LAST, outlineWait, vpLearn, vpMarks, vpMarkSet, outlineKeep, VP_ROWS_MAX, VP_ROWS_CHARS, vpKey, VP_PRE_MAX, VP_PRE_TTL, vpPrePoints, vpPreKeep, vpPreRecall,
     vpRowsRemember, vpForetell, vpRowsRecall, RAIL_READY_AFTER_DECISION, RAIL_READY_AFTER_LOAD, railReadyAt, svgData, faceParts, faceSrc, faceCount, faceKeep, coverAt, outlineEntry, RAIL_TABS, memTab, blankKind, sheetBoxes, BYLINE_MIN_PLAYER, bylineEarly});
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.__BTR_SLATE_CORE__ = api;

@@ -303,7 +303,8 @@ test('under 场记 the layout keeps no lane for B 站\'s floating stack, and the
   const read = src.slice(src.indexOf('  function readIntro() {'), src.indexOf('  function writeIntro(m) {'));
   assert.match(read, /getElementById\(slateWatch\(\) \? 'btr-sl-tabs' : 'btr-video-workspace'\)/);
   const write = src.slice(src.indexOf('  function writeIntro(m) {'), src.indexOf('  function showIntro() {'));
-  assert.match(write, /if \(card\.style\.visibility === 'hidden' && slateWatch\(\) && !html\.hasAttribute\('data-btr-sl-railshown'\)\) return;/, 'it comes with the rail, once');
+  assert.match(write, /if \(card\.style\.visibility === 'hidden' && slateWatch\(\) && !introSettled\) return;/, 'it comes after the rail, once the page has settled');
+  assert.match(src, /introSettled \|\| introTimer \|\| !html\.hasAttribute\('data-btr-sl-railshown'\)/, 'the settle beat starts only once the rail is shown (J-12)');
   assert.match(src, /attributeFilter: \['data-btr-scene-video', 'data-btr-sl-railshown'\]/);
   // F6: the editor keeps 脉络 and the strip's room at the rail's top and draws a stand-in there.
   assert.match(src, /html\[data-btr-slate~=watch\]\[data-btr-studio-edit\] \$\{INNER\}\{padding-top:calc\(18px \+ var\(--btr-sl-outline-h,0px\) \+ \$\{STRIP_H \+ 24\}px\)!important\}/);

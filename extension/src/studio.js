@@ -493,7 +493,16 @@ button:disabled{cursor:default;opacity:.45}
   /* Placed in the shared frame pass like the layout itself (reads after the frame's layout, writes after every read):
    * measured in the middle of a task, the card would make the browser lay the whole page out there. It is drawn only
    * once placed, and comes in from there. */
+  /* J-12: under 场记 the note waited only for the rail's fade to end, so it landed with the page still arriving (the
+   * comments, the danmaku bar). It now waits INTRO_SETTLE more after the rail is shown, a beat of nothing moving. */
+  const INTRO_SETTLE = 1600;
+  let introSettled = false, introTimer = 0;
+  function settleIntro() {
+    if (introSettled || introTimer || !html.hasAttribute('data-btr-sl-railshown')) return;
+    introTimer = setTimeout(() => { introTimer = 0; introSettled = true; placeIntro(); }, INTRO_SETTLE);
+  }
   function placeIntro() {
+    settleIntro();
     if (!refs?.intro || !geo) return;
     if (FRAME) FRAME.request('studio-intro', {read: readIntro, write: writeIntro});
     else requestAnimationFrame(() => writeIntro(readIntro()));
@@ -512,7 +521,7 @@ button:disabled{cursor:default;opacity:.45}
     const {rail, ws} = m;
     // Under 场记 the rail is held until it comes in as one (slate.css): the note comes with it, under the strip, rather
     // than at the bottom first and then moving up. Placed again when the rail is shown (the observer at the end).
-    if (card.style.visibility === 'hidden' && slateWatch() && !html.hasAttribute('data-btr-sl-railshown')) return;
+    if (card.style.visibility === 'hidden' && slateWatch() && !introSettled) return;
     const width = Math.round(Math.min(360, Math.max(300, (rail?.width || 344) - 8)));
     card.style.width = `${width}px`;
     const x = rail ? (s.studioSide === 'left' ? rail.right - width - 4 : rail.left + 4) : innerWidth - width - 24;
@@ -525,7 +534,9 @@ button:disabled{cursor:default;opacity:.45}
     if (m.at !== width) placeIntro();
     if (card.style.visibility !== 'hidden') return;
     card.style.visibility = '';
-    ui.animate(card, [{opacity: 0, transform: 'translateY(6px)'}, {opacity: 1, transform: 'none'}], {duration: ui.MOTION.slow});
+    html.setAttribute('data-btr-studio-intro', '');
+    // Arrives where it sits, opacity only (README: nothing moves), once the page has settled.
+    ui.animate(card, [{opacity: 0}, {opacity: 1}], {duration: ui.MOTION.slow});
   }
   function showIntro() {
     if (!active) return;
@@ -558,6 +569,7 @@ button:disabled{cursor:default;opacity:.45}
     removeEventListener('keydown', introKey, true);
     if (!refs?.intro) return;
     const card = refs.intro; refs.intro = null;
+    html.removeAttribute('data-btr-studio-intro');
     ui.fadeOut(card, ui.MOTION.fast);
   }
   function dismissIntro() {
