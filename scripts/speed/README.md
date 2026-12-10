@@ -15,6 +15,7 @@ extensions for A/B runs and causal checks. Python standard library only (no Play
 | `variant.py`, `shims/`, `relaunch.sh` | Variant builds (`nocss`, `delay-frame=500`, `hold-telemetry`, `probe`, `+file`, C8 patches) |
 | `baseline.json` | Baseline medians, causal checks, targets per package, static budgets |
 | `seed_baseline.py` | Rebuilds the measured part of `baseline.json` from raw baseline runs |
+| `perf-guard.py` | Playwright perf guard (owner, 2026-12-11): long tasks, TBT, CLS, extension script time, bar hover/press and AI-mode open latency, per build |
 | `selftest.py` | Offline test of all of the above in headless Chrome for Testing with fixtures |
 | `../../extension/tests/perf-budget.test.cjs` | Static budgets (`npm test`): injected code per page kind, repeated injections, root-invalidating selectors and writes |
 
