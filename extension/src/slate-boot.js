@@ -1607,6 +1607,11 @@
   }
   addEventListener('pagehide', backStop);
   addEventListener('pageshow', backStop);
+  // B 站 moves between videos (the right rail, 接下来) with pushState, in the same document. Back from there is a
+  // same-document traversal: this page never unloads, so neither pagehide nor pageshow comes and the paper would stay
+  // over the video for good, with the button dead (a second press is ignored while it is up). popstate is the end of
+  // that kind of Back.
+  addEventListener('popstate', backStop);
   function goBack() {
     const nav = globalThis.navigation;
     if (!backStart()) return;

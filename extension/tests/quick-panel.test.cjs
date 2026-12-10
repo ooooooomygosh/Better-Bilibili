@@ -128,7 +128,7 @@ test('the slot follows the bar from its first frame (ui-kit, document_start), no
   assert.match(fn, /docMO = new MutationObserver\(follow\); docMO\.observe\(document, \{childList: true, subtree: true\}\)/);
   assert.match(fn, /headMO = new MutationObserver\(follow\); headMO\.observe\(box, \{childList: true, subtree: true\}\)/);
   assert.match(fn, /addEventListener\('load', \(\) => \{ docMO\?\.disconnect\(\); docMO = null; \}, \{once: true\}\)/);
-  assert.match(fn, /remove\(\) \{\s*ro\?\.disconnect\(\); docMO\?\.disconnect\(\); headMO\?\.disconnect\(\);/);
+  assert.match(fn, /remove\(\) \{\s*if \(entry\.hidden\) return;\s*ro\?\.disconnect\(\); docMO\?\.disconnect\(\); headMO\?\.disconnect\(\);/);
   // quick-panel.js has no second observer and no measuring pass of its own.
   assert.match(src, /slot\.track\(\)/);
   // The homepage slot is never drawn on its own or at a remembered width: it shows with the bar's first frame. The

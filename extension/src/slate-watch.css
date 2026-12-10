@@ -231,6 +231,16 @@ html[data-btr-slate~=watch] #arc_toolbar_report :is(.video-toolbar-left-item,.vi
   html[data-btr-slate~=watch][data-btr-sl-byline] .up-panel-container :is(.up-avatar-wrap,.bili-avatar){width:40px!important;height:40px!important}
   html[data-btr-slate~=watch][data-btr-sl-byline] .up-panel-container .upinfo-btn-panel{margin:0!important}
   html[data-btr-slate~=watch][data-btr-sl-byline] .up-panel-container .follow-btn{flex:none!important}
+  /* The card is drawn over the toolbar row, but B 站's left column (position:relative, z-index:1) is a stacking context
+   * above the rail's, so the toolbar row's boxes took every click meant for the avatar, the name and 关注/充电 (the
+   * card is visible, the hit test lands on .video-toolbar-left). The row, its container and the column let clicks
+   * through where nothing of theirs is; every other child of the column and the toolbar's own button groups stay
+   * clickable. */
+  html[data-btr-slate~=watch][data-btr-sl-byline] .video-container-v1>.left-container{pointer-events:none}
+  html[data-btr-slate~=watch][data-btr-sl-byline] .video-container-v1>.left-container>:not(#arc_toolbar_report){pointer-events:auto}
+  html[data-btr-slate~=watch][data-btr-sl-byline] #arc_toolbar_report,
+  html[data-btr-slate~=watch][data-btr-sl-byline] #arc_toolbar_report .video-toolbar-left{pointer-events:none}
+  html[data-btr-slate~=watch][data-btr-sl-byline] #arc_toolbar_report .video-toolbar-left>*{pointer-events:auto}
 }
 
 /* ---------- the UP card (in the byline, or at the top of the rail as a fallback) ---------- */

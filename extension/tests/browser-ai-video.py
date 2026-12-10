@@ -148,7 +148,7 @@ def reproduce_old_conflicts(page, styles):
 def run():
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=p.chromium.executable_path)
-        ctx = browser.new_context(viewport={'width': 1440, 'height': 900}, reduced_motion='reduce')
+        ctx = browser.new_context(viewport={'width': 1440, 'height': 900}, reduced_motion='reduce', color_scheme='dark')
         ctx.set_default_timeout(7000)
         ctx.route('**/*', lambda route: route.abort())
         ctx.route(VIDEO, lambda route: route.fulfill(content_type='text/html', body=PAGE))
@@ -325,6 +325,7 @@ def run():
         save_screenshot(page, 'Workstation-Docs.jpg', type='jpeg', quality=87)
         dark_color = assistant.evaluate('el => getComputedStyle(el).color')
         page.evaluate("document.documentElement.dataset.theme = 'light'")
+        page.emulate_media(color_scheme='light')
         page.wait_for_function("""dark => {
             const host = document.querySelector('#btr-video-workspace').shadowRoot.querySelector('#btr-ai');
             return getComputedStyle(host.shadowRoot.querySelector('.panel')).color !== dark;

@@ -21,6 +21,7 @@ with sync_playwright() as p:
  script(page,'tests/browser-shim.js')
  # B 站 marks its dark theme with html.bili_dark (the fixture's .dark carries the colours). The homepage takes its
  # light/dark answer from ui-kit's one resolver, so ui-kit loads first with the real extension's chrome API mock.
+ page.emulate_media(color_scheme='dark') # the theme is ours: the OS answers (跟随系统, the default), not html.bili_dark
  page.evaluate("document.documentElement.classList.add('bili_dark');window.chrome=window.chromeMock;0")
  script(page,'src/ui-kit.js');script(page,'src/home-core.js');script(page,'src/filter-core.js')
  page.evaluate("window.fixtureLocation={get pathname(){return location.pathname},get origin(){return location.origin},get href(){return location.href},reload:()=>{throw Error('unexpected reload')}}")
@@ -83,7 +84,7 @@ with sync_playwright() as p:
  # first answer in the document_start task, before chrome.storage has answered. A light page stays as it is.
  assert json.loads(page.evaluate("localStorage.getItem('btr-flow-flags')")).get('oled') is True
  def first_oled(dark):
-  p2=ctx.new_page();p2.goto('https://www.bilibili.com/');script(p2,'tests/browser-shim.js')
+  p2=ctx.new_page();p2.emulate_media(color_scheme='dark' if dark else 'light');p2.goto('https://www.bilibili.com/');script(p2,'tests/browser-shim.js')
   p2.evaluate("d=>{document.documentElement.classList.toggle('bili_dark',d);window.chrome=window.chromeMock;}",dark)
   script(p2,'src/ui-kit.js');script(p2,'src/home-core.js');script(p2,'src/filter-core.js')
   p2.evaluate("window.fixtureLocation={get pathname(){return location.pathname},get origin(){return location.origin},get href(){return location.href},reload:()=>{}}")
@@ -91,11 +92,11 @@ with sync_playwright() as p:
   p2.close();return had
  assert first_oled(True) and not first_oled(False)
  ok('纯黑 is on from the first frame of the next dark homepage load (mirrored setting + the one theme answer), never on a light one')
- page.evaluate("document.documentElement.classList.remove('dark','bili_dark')")
+ page.emulate_media(color_scheme='light');page.evaluate("document.documentElement.classList.remove('dark','bili_dark')")
  page.wait_for_function("!document.documentElement.hasAttribute('data-btr-oled')")
  assert page.evaluate("getComputedStyle(document.body).backgroundColor")=='rgb(255, 255, 255)'
  ok('native dark-to-light change exits OLED; no self-latching black theme')
- page.evaluate("document.documentElement.classList.add('dark','bili_dark');chromeMock.storage.sync.set({homeTheme:'native',homeHideBanner:true})")
+ page.emulate_media(color_scheme='dark');page.evaluate("document.documentElement.classList.add('dark','bili_dark');chromeMock.storage.sync.set({homeTheme:'native',homeHideBanner:true})")
  page.wait_for_function("document.querySelector('.bili-header__banner').getBoundingClientRect().height===64")
  assert page.locator('.search').is_visible()
  ok('optional seasonal banner collapse keeps search and top navigation')
@@ -170,19 +171,18 @@ with sync_playwright() as p:
  assert option.evaluate("getComputedStyle(document.querySelector('.toc')).position")=='sticky'
  ok('save bar is fixed to the window bottom; section navigation is sticky')
  TH="document.documentElement.dataset.theme||''";TOK="getComputedStyle(document.documentElement).getPropertyValue('--btr-bg').trim()"
- assert option.evaluate("document.querySelector('#uiTheme').value")=='bili' and option.evaluate(TH)=='light'
- option.evaluate("chromeMock.storage.local.set({biliTheme:{dark:true,at:Date.now()}})");option.wait_for_function(f"({TH})==='dark'",timeout=2000)
+ assert option.evaluate("document.querySelector('#uiTheme').value")=='system' and option.evaluate(TH)=='light'
+ assert option.evaluate("[...document.querySelectorAll('#uiTheme option')].map(o=>o.value).join()")=='system,light,dark'
+ option.emulate_media(color_scheme='dark');option.wait_for_function(f"({TH})==='dark'",timeout=3000)
  # The options page wears 场记's card token in dark (ui-kit.js SLATE map: --btr-bg is --sl-card, #1b1b1f), as every panel does.
  assert option.evaluate(TOK)=='#1b1b1f',option.evaluate(TOK)
- option.evaluate("chromeMock.storage.local.set({biliTheme:{dark:false,at:Date.now()}})");option.wait_for_function(f"({TH})==='light'",timeout=2000)
- option.select_option('#uiTheme','dark');option.wait_for_function(f"fixtureStorage.all.sync.uiTheme==='dark'&&({TH})==='dark'",timeout=3000)
- option.emulate_media(color_scheme='dark');option.select_option('#uiTheme','system');option.wait_for_function(f"({TH})==='dark'",timeout=3000)
  option.emulate_media(color_scheme='light');option.wait_for_function(f"({TH})==='light'",timeout=3000)
- option.select_option('#uiTheme','light');option.evaluate("chromeMock.storage.local.set({biliTheme:{dark:true,at:Date.now()}})");option.wait_for_timeout(300);assert option.evaluate(TH)=='light'
- option.select_option('#uiTheme','bili');option.wait_for_function(f"({TH})==='dark'",timeout=3000)
+ option.select_option('#uiTheme','dark');option.wait_for_function(f"fixtureStorage.all.sync.uiTheme==='dark'&&({TH})==='dark'",timeout=3000)
+ option.select_option('#uiTheme','light');option.emulate_media(color_scheme='dark');option.wait_for_timeout(300);assert option.evaluate(TH)=='light'
+ option.select_option('#uiTheme','system');option.wait_for_function(f"({TH})==='dark'",timeout=3000)
  option.wait_for_timeout(500);option.screenshot(path=str(ROOT/'docs/options-dark-preview.png'))
- option.evaluate("chromeMock.storage.local.set({biliTheme:{dark:false,at:Date.now()}})");option.wait_for_function(f"({TH})==='light'",timeout=2000)
- ok('extension page theme: 跟随 B 站 (default, live from the recorded B 站 theme) / 跟随系统 / 浅色 / 深色, switching live')
+ option.emulate_media(color_scheme='light');option.wait_for_function(f"({TH})==='light'",timeout=3000)
+ ok('extension page theme: 跟随系统 (default) / 浅色 / 深色, switching live')
  assert option.locator('#proxy').count()==0 and option.locator('.toc a[href="#proxy"]').count()==0 and option.evaluate('permissionRequests')==0
  ok('no proxy section or permission request (feature removed)')
  option.locator('#restore').click();option.wait_for_selector('.modal[role=dialog][aria-modal=true]')
