@@ -1076,6 +1076,15 @@ ${FLIP}
     outlineEl.classList.toggle('held', held);
     // The CSS height is slate-boot.js's decided one (--btr-sl-outline-h), which it changes the moment it decides: the
     // shown height is pinned inline until this block takes the new one.
+    if (!p && o && outlineDrawn) {
+      // Decided, and this page (another part, say) has no 脉络: the dimmed rows go and the place closes, eased, so 选集
+      // rises into it; nothing waits as an empty slot.
+      outlineEl.replaceChildren();
+      outlineSig = ''; outlineMarks = ''; outlineDrawn = ''; outlineRows = [];
+      outlineEl.classList.remove('stale', 'held');
+      easeOutline(); outlineEl.style.removeProperty('height'); outlineH = null;
+      return;
+    }
     if (!p || held) {
       if (outlineH != null && outlineEl.style.height !== `${outlineH}px`) outlineEl.style.height = `${outlineH}px`;
       if (!p) return;

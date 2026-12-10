@@ -486,7 +486,7 @@ test('description card and 脉络 CSS: final from the first frame', () => {
   const wsrc = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/slate-watch.js'), 'utf8');
   assert.match(wsrc, /if \(b\.classList\.contains\('all'\)\) \{\n\s*\/\/[^\n]*\n\s*easeOutline\(\);/);
   assert.match(wsrc, /function easeOutline\(\) \{\n\s+if \(!outlineEl \|\| !moving\(\)\) return;\n\s+outlineEl\.classList\.add\('ease'\);/);
-  assert.equal((wsrc.match(/easeOutline\(\);/g) || []).length, 2, 'eased only for 全部 / 收起 and for a held height let go');
+  assert.equal((wsrc.match(/easeOutline\(\);/g) || []).length, 3, 'eased only for 全部 / 收起, a held height let go, and a part with no 脉络 closing its place');
   for (const [sel, body] of css.matchAll(/([^{}]*)\{([^}]*transition:height[^}]*)\}/g)) assert.match(sel, /\[data-btr-sl-railshown\]/, `a height ease before the reveal: ${sel.trim()} {${body}}`);
   // Fixed row heights matching slate-outline-core H.
   // The caption is one tier: 脉络 and its source in the label type, ink-3, on a 16px line.

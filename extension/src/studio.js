@@ -541,6 +541,18 @@ button:disabled{cursor:default;opacity:.45}
   function showIntro() {
     if (!active) return;
     if (refs?.intro) { placeIntro(); return; }
+    // Round 5 (logged-in pass 3): under 场记 the note is no card over the rail (it covered 选集's rows) but the page's
+    // one calm notice at the bottom, shown once, gone on its own, never in 网页全屏 (slate-watch.css) or full screen.
+    if (slateWatch()) {
+      if (introToasted) return;
+      introToasted = true;
+      const immersive = !!document.fullscreenElement || html.hasAttribute('data-btr-sl-webscreen');
+      if (immersive) return;
+      ui.toast({title: '视频页换了个排法', text: '视频放到最大，选集和推荐收在旁边一栏。', timeout: 9000, key: 'studio-intro',
+        actions: [{label: '调整布局', primary: true, fn: () => setEditing(true, false)}, {label: '用回原版', fn: optOut}]});
+      if (!s.studioIntroSeen) save({studioIntroSeen: true});
+      return;
+    }
     ensureUi();
     const card = el('section', 'intro');
     card.setAttribute('role', 'region');
@@ -562,6 +574,7 @@ button:disabled{cursor:default;opacity:.45}
     placeIntro();
     addEventListener('keydown', introKey, true);
   }
+  let introToasted = false;
   function introKey(e) {
     if (e.key === 'Escape' && refs?.intro && !editing) { dismissIntro(); }
   }

@@ -435,6 +435,9 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
   function showTip() {
     tipTimer = 0;
     if ((!fab && !slot) || tip || open) return;
+    // Round 5: never on a 场记 video page (the layout note is that page's one note, and the capsule leaves in 网页全屏);
+    // the note waits for the next homepage or other page.
+    if (/(?:^|s)watch(?:s|$)/.test(document.documentElement.getAttribute('data-btr-slate') || '')) return;
     if (tipBusy()) { if (++tipWaits < 120) tipTimer = setTimeout(showTip, 500); return; }
     tip = el('div', 'tip'); tip.setAttribute('role', 'status');
     tip.append(el('b', null, '常用开关都在这里'), el('p', null, slot ? '观看额度、首页、净化、播放和加速，点开就能改。' : '观看额度、首页、净化、播放和加速，点开就能改。按钮可以上下拖动。'));
