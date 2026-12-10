@@ -1018,7 +1018,10 @@ html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=web],[data-scr
 html[data-btr-slate~=watch] .bpx-player-container[data-screen=mini] .bili-subtitle-x-subtitle-panel-position[data-position=bottom]{bottom:18px!important}
 /* No fade: B 站 restyles the subtitle layer on every frame it draws a line, so a transition on it never starts (the
  * logged-in pass saw subtitles stay up under the preview frame); the step is as quick as the preview frame's own. */
-html[data-btr-slate~=watch] .bpx-player-container:has(.bpx-player-control-wrap .bpx-player-progress-wrap:is(:hover,.bpx-state-active,.bpx-state-pulling)) .bpx-player-subtitle-wrap{opacity:0!important;transition:none!important}
+/* Keyed on [data-btr-sl-scrub] (slate-watch.js, set while the pointer is on the progress area or drags from it), not
+ * :has(:hover) on the player: B 站 changes classes inside the player every frame, and each change re-ran that :has()
+ * over the player and restyled it (round 9: style 68 -> 800ms per 10s of hover over a playing video). */
+html[data-btr-slate~=watch][data-btr-sl-scrub] .bpx-player-container .bpx-player-subtitle-wrap{opacity:0!important;transition:none!important}
 
 /* The heat curve and the chapter names above the progress track; B 站's own 高能进度条 steps aside. */
 html[data-btr-slate~=watch][data-btr-sl-heat] .bpx-player-pbp{visibility:hidden!important;pointer-events:none!important}

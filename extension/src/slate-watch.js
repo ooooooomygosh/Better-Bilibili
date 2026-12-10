@@ -738,6 +738,7 @@ ${FLIP}
   function syncHeat() {
     const wrap = document.querySelector('.bpx-player-control-wrap');
     const want = !!((heatData || chapters.length) && wrap && flags().includes('glass') && embedded());
+    bindScrub(); // the subtitles step aside on [data-btr-sl-scrub] with or without the curve
     if (!want) {
       if (heatEl) { heatEl.remove(); heatEl = null; }
       setAttr('data-btr-sl-heat', null);
@@ -809,7 +810,14 @@ ${FLIP}
   // While the pointer is on the progress bar the glass grows and the curve unfolds (slate-watch.css). Keyed on an
   // attribute set here rather than :has(:hover) on the player, which re-matched on every hover change inside it.
   function onScrubIn(e) { measureScrub(); setAttr('data-btr-sl-scrub', ''); onScrub(e); }
-  function onScrubOut() { setAttr('data-btr-sl-scrub', null); }
+  // A drag that leaves the bar (B 站's .bpx-state-pulling) keeps it until the button is let go.
+  function onScrubOut(e) {
+    if (e?.buttons & 1) {
+      addEventListener('pointerup', () => { if (!scrubbed?.matches(':hover')) setAttr('data-btr-sl-scrub', null); }, {once: true, capture: true, passive: true});
+      return;
+    }
+    setAttr('data-btr-sl-scrub', null);
+  }
   function bindScrub() {
     const area = document.querySelector('.bpx-player-progress-area');
     if (area === scrubbed) return;
