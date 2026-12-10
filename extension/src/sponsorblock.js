@@ -26,6 +26,10 @@
   let lists = {local: [], server: null, chapter: [], ai: [], danmaku: []}, pointers = null, localMap = {}, health = {};
   let video = null, wired = null, house = 0, wake = 0, mutedBy = null, poiShown = false, toastSeg = null, draft = null;
   let loading = null, visit = {}, toastTimer = 0, initialized = false, fetched = '';
+  // One toast on screen across the extension (ui.claimToast): the prompt holds the slot while it is up; another toast
+  // (a 倍速 hint) takes it over, and the prompt steps back for YIELD_MS (Enter still skips meanwhile), then returns.
+  const YIELD_MS = 1600;
+  let releaseSlot = null, yieldedAt = -1e9, yieldedSeg = null;
   let host = null, rootEl = null, toastEl = null, bar = null, stopTheme = null;
   // Per-page caches: switching parts or toggling a setting does not ask again.
   let pagesCache = null;
@@ -46,11 +50,20 @@
 ${ui.scoped('.root')}
 *{box-sizing:border-box;margin:0}
 .root{position:absolute;right:16px;bottom:72px;z-index:80;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none;
-  font:13px/1.45 var(--btr-font);color:var(--btr-text1)}
+  font:13px/1.45 var(--btr-font);color:var(--btr-text1);transform:translateY(calc(-1 * var(--lift, 0px)));transition:transform var(--btr-mid,.2s) var(--btr-ease,ease)}
 .toast{pointer-events:auto;display:flex;align-items:center;gap:10px;max-width:360px;padding:9px 10px 9px 14px;border-radius:12px;background:var(--btr-bg-float);
   box-shadow:var(--btr-shadow);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--btr-line)}
 .dot{width:10px;height:10px;border-radius:3px;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.15) inset,0 0 0 1px var(--btr-line)}
-.msg{flex:1;min-width:0}.msg b{font-weight:600}.msg small{display:block;color:var(--btr-text3);font-size:12px}
+.msg{flex:1;min-width:0}.msg b{font-weight:600;text-spacing-trim:trim-start}.msg small{display:block;color:var(--btr-text3);font-size:12px;text-wrap:pretty}
+/* The colour dot sits on the title's line, whatever the line under it wraps to. The line under it breaks only between
+   its parts (a time range, the source), each moving to the next line whole; a part too long for a line ends in an
+   ellipsis. The key hint (按 Enter 跳过) is a line of its own, so no separator is ever left at a line's end. A title that
+   opens with 「 starts on the same edge as the line under it (the bracket's blank half trimmed). */
+.toast>.msg{display:grid;grid-template-columns:10px minmax(0,1fr);column-gap:10px;align-items:center}
+.toast>.msg>small{grid-column:2}
+.toast.compact>.msg{column-gap:6px}
+.msg small .k{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:top}
+.msg small .k.key{display:block}
 button{font:inherit;font-size:12px;border:0;border-radius:999px;padding:5px 12px;cursor:pointer;background:var(--btr-soft);color:var(--btr-text1);
   transition:background var(--btr-fast) var(--btr-ease),transform var(--btr-fast) var(--btr-ease)}
 button:hover{background:var(--btr-soft2)}button:active{transform:scale(.96)}button:disabled{opacity:.55;cursor:default}
@@ -72,7 +85,34 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring)
 .mine{list-style:none;margin:0 0 10px;padding:8px 0 0;border-top:1px solid var(--btr-line);display:flex;flex-direction:column;gap:4px;max-height:112px;overflow:auto}
 .mine li{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--btr-text2)}.mine span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mine button{padding:2px 9px}
-.err{color:var(--btr-danger)!important}`;
+.err{color:var(--btr-danger)!important}
+/* 场记: the prompt is the player's one toast (T4-dark, as ui-kit's player toasts, in light and dark alike): ink on
+   dark glass, a small mark instead of the category colour, the action in quiet white, the Enter key on the button
+   itself instead of a second 跳过 in words. Only the toast is dark: the marking card (.card) is paper glass, its
+   buttons the kit's own, and its category picker keeps the category colours (it is where they are chosen). */
+.root.slate .toast{padding:8px 8px 8px 14px;border-radius:var(--btr-r-md);border:var(--btr-g-border);background:var(--btr-g4-dark-tint);
+  -webkit-backdrop-filter:var(--btr-g4-dark-filter);backdrop-filter:var(--btr-g4-dark-filter);box-shadow:var(--btr-g-edge-dark),var(--btr-g-shadow-2);color:var(--btr-g-ink-on-dark);
+  font:13px/20px var(--btr-font);font-variant-numeric:tabular-nums}
+.root.slate .toast>.msg{grid-template-columns:6px minmax(0,1fr)}
+.root.slate .toast .dot{width:6px;height:6px;border-radius:50%;background:currentColor!important;box-shadow:none;opacity:.72}
+.root.slate .toast .msg b{font-weight:500}
+.root.slate .toast .msg small{color:rgba(255,255,255,.64)}
+.root.slate .toast button{background:rgba(255,255,255,.12);color:inherit;font-size:13px}
+.root.slate .toast button:hover{background:rgba(255,255,255,.2)}
+.root.slate .toast button.primary{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.16);color:var(--btr-g-ink-on-dark)}
+.root.slate .toast button.primary:hover{background:rgba(255,255,255,.24)}
+.root.slate .toast button:focus-visible{outline:2px solid rgba(255,255,255,.8)}
+.root.slate .kc{padding:0 4px;border-radius:4px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.4);font:500 11px/16px var(--btr-mono,ui-monospace,monospace);color:rgba(255,255,255,.8)}
+.root.slate .toast .x{background:transparent;color:rgba(255,255,255,.64)}
+.root.slate .toast .x:hover{background:rgba(255,255,255,.12);color:var(--btr-g-ink-on-dark)}
+.root.slate .timer{background:rgba(255,255,255,.56)}
+/* In B 站's scroll mini player (320×180) the prompt is its action alone, a small pill in the corner: the title, the
+   time range and ✕ would cover most of the picture. Enter still skips. */
+:host-context(.bpx-player-container[data-screen=mini]) .root{right:8px;bottom:8px}
+:host-context(.bpx-player-container[data-screen=mini]) .toast{padding:4px;gap:0}
+:host-context(.bpx-player-container[data-screen=mini]) .toast>:is(.msg,.x){display:none}
+.root.slate .card{border-radius:var(--btr-r-lg);border:var(--btr-g-border);background:var(--btr-g3-tint);-webkit-backdrop-filter:var(--btr-g3-filter);backdrop-filter:var(--btr-g3-filter);
+  box-shadow:var(--btr-g-edge),var(--btr-g-shadow-3)}`;
 
   /* ---------- UI ---------- */
   function findVideo() {
@@ -90,15 +130,52 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring)
     rootEl = document.createElement('div'); rootEl.className = 'root'; shadow.append(rootEl);
     if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
     box.append(host);
-    stopTheme = ui.onTheme(dark => rootEl.classList.toggle('dark', dark));
+    // .dark follows B 站's theme and .slate the look (ui-kit's tokens for either), as on every kit surface.
+    stopTheme = ui.skin ? ui.skin(rootEl) : ui.onTheme(dark => rootEl.classList.toggle('dark', dark));
     return true;
   }
   const h = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  /* B 站's interactive cards in the picture (a vote, a follow, link or score card: command danmaku, .bili-danmaku-x-*)
+   * sit where the uploader put them, often the bottom right, where the prompt is. While one is shown under the prompt,
+   * the prompt stands just above it (--lift on .root), so neither covers the other; it settles back when the card goes. */
+  const CMD_SHOWN = '.bpx-player-cmd-dm-inside .bili-danmaku-x-show';
+  let cmdWatch = null;
+  function placeToast() {
+    if (!rootEl) return;
+    const area = host?.parentElement?.getBoundingClientRect(), t = toastEl?.getBoundingClientRect();
+    let lift = 0;
+    // The prompt's own place without a lift (.root: 16px from the right, 72px from the bottom); not in the mini player.
+    if (area && t?.width && !host.parentElement.closest('.bpx-player-container[data-screen=mini]')) {
+      const R = area.right - 16, B = area.bottom - 72, L = R - t.width, T = B - t.height;
+      for (const c of host.parentElement.querySelectorAll(CMD_SHOWN)) {
+        const r = c.getBoundingClientRect();
+        if (!r.width || r.right <= L - 8 || r.left >= R + 8 || r.bottom <= T - 8 || r.top >= B + 8) continue;
+        lift = Math.max(lift, Math.round(B - r.top + 8));
+      }
+      // Never above the picture's top: a card that tall is left as it is.
+      if (B - lift - t.height < area.top + 8) lift = 0;
+    }
+    const v = lift ? `${lift}px` : '';
+    if (rootEl.style.getPropertyValue('--lift') !== v) v ? rootEl.style.setProperty('--lift', v) : rootEl.style.removeProperty('--lift');
+  }
+  function watchCards() {
+    const wrap = host?.parentElement?.querySelector('.bpx-player-cmd-dm-inside');
+    cmdWatch?.disconnect(); cmdWatch = null;
+    if (wrap) {
+      cmdWatch = new MutationObserver(() => requestAnimationFrame(placeToast));
+      cmdWatch.observe(wrap, {childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style']});
+    }
+    placeToast();
+  }
   function hideToast() {
+    cmdWatch?.disconnect(); cmdWatch = null;
+    releaseSlot?.(); releaseSlot = null;
     clearTimeout(toastTimer);
     const t = toastEl;
     toastEl = toastSeg = null;
     if (t) { t.inert = true; ui.fadeOut(t, ui.MOTION.fast); }
+    // Once it has gone, the next thing shown here (a prompt, the marking card) starts from the usual place.
+    setTimeout(() => { if (!toastEl) placeToast(); }, ui.MOTION.fast);
   }
   function styleToast() {
     if (!toastEl) return;
@@ -109,11 +186,31 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring)
   function toast(seg, title, sub, actions, seconds) {
     if (!ensureHost()) return;
     hideToast();
+    // Takes the one toast slot: the toast on screen goes; another toast later takes it from this one.
+    releaseSlot = ui.claimToast?.('btr-sb', () => {
+      if (toastEl?.dataset.kind === 'skip') { yieldedAt = performance.now(); yieldedSeg = toastSeg; }
+      hideToast();
+    }) || null;
+    const slate = rootEl.classList.contains('slate');
     const t = h('div', 'toast'); t.setAttribute('role', 'status'); t.dataset.kind = actions[0]?.kind || ''; t.dataset.source = seg.source || '';
     const dot = h('i', 'dot'); dot.style.background = sb.BY_NAME[seg.category]?.color || 'var(--btr-brand)';
-    const m = h('div', 'msg'); m.append(h('b', null, title)); if (sub) m.append(h('small', null, sub));
-    t.append(dot, m);
-    for (const a of actions) { const b = h('button', a.primary ? 'primary' : '', a.label); b.dataset.act = a.kind; b.onclick = e => { e.stopPropagation(); a.fn(); }; t.append(b); }
+    // sub: a line of text, or its parts ([range, source] and a key hint {key}), each kept whole: the line breaks only
+    // between them, after the · that joins them, never inside a time range; the key hint is a line of its own.
+    const m = h('div', 'msg'); m.append(dot, h('b', null, title));
+    if (Array.isArray(sub)) {
+      const small = h('small');
+      const parts = sub.filter(p => typeof p === 'string'), hint = sub.find(p => p && typeof p === 'object' && p.key);
+      parts.forEach((part, i) => { const last = i === parts.length - 1; small.append(h('span', 'k', last ? part : `${part}\u00a0·`)); if (!last) small.append(' '); });
+      // 场记 puts the key on the button (a keycap); classic keeps the line.
+      if (hint && !slate) small.append(h('span', 'k key', hint.key));
+      m.append(small);
+    } else if (sub) m.append(h('small', null, sub));
+    t.append(m);
+    for (const a of actions) {
+      const b = h('button', a.primary ? 'primary' : '', a.label); b.dataset.act = a.kind; b.onclick = e => { e.stopPropagation(); a.fn(); };
+      if (a.key) { b.setAttribute('aria-keyshortcuts', a.key); if (slate) { const kc = h('span', 'kc', a.key); kc.setAttribute('aria-hidden', 'true'); b.append(kc); } }
+      t.append(b);
+    }
     const x = h('button', 'x', '✕'); x.setAttribute('aria-label', '关闭'); x.onclick = e => { e.stopPropagation(); if (toastSeg) done.add(toastSeg.UUID); hideToast(); }; t.append(x);
     if (seconds) {
       const bar = h('i', 'timer'); bar.style.width = '100%'; t.append(bar);
@@ -131,6 +228,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring)
     }
     rootEl.append(t); toastEl = t; toastSeg = seg;
     styleToast();
+    watchCards();
     ui.animate(t, [{transform: 'translateY(6px) scale(.98)'}, {transform: 'none'}], {duration: ui.MOTION.mid});
   }
   const label = seg => sb.BY_NAME[seg.category]?.label || seg.category;
@@ -159,6 +257,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring)
     const track = document.querySelector('.bpx-player-progress-schedule') || document.querySelector('.bpx-player-progress');
     if (!track) return;
     if (getComputedStyle(track).position === 'static') track.style.position = 'relative';
+    const slate = !!ui.isSlate?.();
     bar = document.createElement('div'); bar.id = 'btr-sb-bar'; bar.dataset.btrFlowOwned = '';
     bar.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:3';
     for (const g of segs) {
@@ -166,7 +265,14 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring)
       const m = document.createElement('div'), poi = g.actionType === 'poi';
       const l = Math.min(100, g.start / d * 100), w = poi ? 0 : Math.max(.25, (Math.min(g.end, d) - g.start) / d * 100);
       m.className = 'btr-sb-seg'; m.dataset.category = g.category; m.dataset.source = g.source; m.title = `${label(g)} ${range(g)} · ${origin(g)}`;
-      m.style.cssText = `position:absolute;top:0;bottom:0;left:${l}%;${poi ? 'width:4px;margin-left:-2px;border-radius:2px' : `width:${w}%`};background:${sb.BY_NAME[g.category].color};opacity:${g.option === 'show' ? .45 : .8}`;
+      // 场记: one ink on the bar, the category colours stay in the options' legend: a skipped stretch white, one that
+      // asks first hatched, one only shown a 2px tick at its start; a highlight a pink dot.
+      const look = !slate ? `${poi ? 'width:4px;margin-left:-2px;border-radius:2px' : `width:${w}%`};background:${sb.BY_NAME[g.category].color};opacity:${g.option === 'show' ? .45 : .8}`
+        : poi ? 'width:6px;height:6px;top:50%;bottom:auto;margin:-3px 0 0 -3px;border-radius:50%;background:var(--sl-pink)'
+          : g.option === 'show' ? 'width:2px;background:rgba(255,255,255,.72)'
+            : g.option === 'manual' ? `width:${w}%;background:repeating-linear-gradient(135deg,rgba(255,255,255,.55) 0 2px,transparent 2px 4px)`
+              : `width:${w}%;background:rgba(255,255,255,.55)`;
+      m.style.cssText = `position:absolute;top:0;bottom:0;left:${l}%;${look}`;
       bar.append(m);
     }
     track.append(bar);
@@ -183,8 +289,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring)
   }
   function prompt(seg) {
     const title = seg.source === 'danmaku' ? `跳到 ${sb.fmt(seg.end)}` : `「${label(seg)}」`;
-    const sub = seg.source === 'danmaku' ? `${origin(seg)} · 按 Enter 跳过` : `${range(seg)} · ${origin(seg)} · 按 Enter 跳过`;
-    toast(seg, title, sub, [{label: '跳过', kind: 'skip', primary: true, fn: () => skip(seg)}], 0);
+    const hint = {key: '按 Enter 跳过'};
+    const sub = seg.source === 'danmaku' ? [origin(seg), hint] : [range(seg), origin(seg), hint];
+    toast(seg, title, sub, [{label: '跳过', kind: 'skip', primary: true, key: 'Enter', fn: () => skip(seg)}], 0);
   }
   function tick() {
     if (!video || !s.sbEnabled || !segs.length) return;
@@ -192,7 +299,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring)
     const r = sb.decide(segs, t, done);
     const shouldMute = r.type === 'mute';
     if (r.type === 'skip') skip(r.seg);
-    else if (r.type === 'prompt' && toastSeg?.UUID !== r.seg.UUID) prompt(r.seg); // by id: the list is rebuilt whenever a source answers
+    // By id: the list is rebuilt whenever a source answers. A prompt another toast took the slot from returns after it.
+    else if (r.type === 'prompt' && toastSeg?.UUID !== r.seg.UUID && !(yieldedSeg?.UUID === r.seg.UUID && performance.now() - yieldedAt < YIELD_MS)) prompt(r.seg);
     else if (r.type !== 'prompt' && toastEl?.dataset.kind === 'skip') hideToast();
     if (shouldMute && !mutedBy) { mutedBy = r.seg; if (!video.muted) video.muted = true; else mutedBy = 'already'; }
     else if (!shouldMute && mutedBy) { if (mutedBy !== 'already') video.muted = false; mutedBy = null; }
@@ -248,6 +356,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring)
   }
   // A mute segment muted the video; give the sound back whenever the segment list is rebuilt or cleared.
   function releaseMute() { if (mutedBy && mutedBy !== 'already' && video) video.muted = false; mutedBy = null; }
+  // What this page found, on <html> for the quick panel (and the tests). Every source's answer rebuilds the list, and
+  // most rebuilds change nothing here: an unchanged value is not written again, so <html> is not touched for it.
+  function rootMark(key, value) {
+    const data = document.documentElement.dataset;
+    if (value == null) { if (key in data) delete data[key]; } else if (data[key] !== value) data[key] = value;
+  }
   /** Recompute the segment list from whatever the sources have delivered so far. */
   function rebuild() {
     releaseMute();
@@ -258,8 +372,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring)
     } else segs = [];
     const count = {};
     for (const g of segs) count[g.source] = (count[g.source] | 0) + 1;
-    document.documentElement.dataset.btrSbSegments = String(segs.length);
-    document.documentElement.dataset.btrSbSources = Object.entries(count).map(([k, n]) => `${k}:${n}`).join(' ');
+    rootMark('btrSbSegments', String(segs.length));
+    rootMark('btrSbSources', Object.entries(count).map(([k, n]) => `${k}:${n}`).join(' '));
     wire(); drawBar(); onTime();
     draft?.repaint?.();
   }
@@ -286,23 +400,70 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring)
       remember(chapterCache, partCid, points);
     }
     if (!current(token, signal)) return;
-    document.documentElement.dataset.btrSbChapters = String(points.length);
+    rootMark('btrSbChapters', String(points.length));
     lists.chapter = src.chapterSegments(points, {duration}); rebuild();
+  }
+  // The danmaku list is the heaviest thing asked of B 站 here (hundreds of KB of XML, and its rate limiter answers 412
+  // after a run of video loads): it is asked for at most once per part per tab session. What it gave (the pointers and the
+  // count, a few hundred bytes) is kept in sessionStorage, so a reload or a return to the video asks nothing.
+  const DM_KEY = 'btr-sb-dm', DM_MAX = 24;
+  function sessionPointers(partCid) {
+    try {
+      const v = JSON.parse(sessionStorage.getItem(DM_KEY) || '{}')[`c${partCid}`];
+      return v && Array.isArray(v.p) ? Object.assign(v.p, {total: v.n | 0}) : null;
+    } catch (_) { return null; }
+  }
+  function keepPointers(partCid, found) {
+    try {
+      // Keys are prefixed so they keep insertion order (bare numeric keys sort by value): the oldest go first.
+      const all = JSON.parse(sessionStorage.getItem(DM_KEY) || '{}'), k = `c${partCid}`;
+      delete all[k];
+      all[k] = {p: found, n: found.total | 0};
+      const keys = Object.keys(all);
+      for (const old of keys.slice(0, Math.max(0, keys.length - DM_MAX))) delete all[old];
+      sessionStorage.setItem(DM_KEY, JSON.stringify(all));
+    } catch (_) { /* storage full or blocked: the page cache still holds it */ }
+  }
+  /* Asked for only once WATCH_S seconds of the part have played: a page opened and left, clicks through the rail, a
+   * prerendered tab ask nothing, and the intro or ad the pointers lead past is longer than that. At most one list per
+   * DM_GAP from this browser (shared across tabs): B 站's limiter counts lists. */
+  const WATCH_S = 5, DM_GAP = 30e3, DM_AT = 'sbDanmakuAt';
+  function watched(signal) {
+    return new Promise(resolve => {
+      if (signal.aborted) return resolve(false);
+      const played = () => { const r = findVideo()?.played; let t = 0; for (let i = 0; i < (r?.length | 0); i++) t += r.end(i) - r.start(i); return t; };
+      const end = ok => { document.removeEventListener('timeupdate', check, true); signal.removeEventListener('abort', off); resolve(ok); };
+      const off = () => end(false), check = () => { if (played() >= WATCH_S) end(true); };
+      // timeupdate does not bubble; capture sees it from whichever <video> the player has now.
+      document.addEventListener('timeupdate', check, true);
+      signal.addEventListener('abort', off, {once: true});
+      check();
+    });
+  }
+  async function spaced(signal) {
+    const last = Number((await chrome.storage.local.get(DM_AT).catch(() => ({})))[DM_AT]) || 0;
+    const wait = last + DM_GAP - Date.now();
+    if (wait > 0) await new Promise(resolve => { const t = setTimeout(resolve, wait); signal.addEventListener('abort', () => { clearTimeout(t); resolve(); }, {once: true}); });
+    if (signal.aborted || resting('danmaku')) return false;
+    chrome.storage.local.set({[DM_AT]: Date.now()}).catch(() => {});
+    return true;
   }
   async function fromDanmaku(partCid, signal, token) {
     if (!s.sbSrc_danmaku) return;
-    let found = danmakuCache.get(partCid);
+    let found = danmakuCache.get(partCid) || sessionPointers(partCid);
     if (!found) {
       if (resting('danmaku') || gaveUp.has(`danmaku:${partCid}`)) return;
+      if (!await watched(signal) || !await spaced(signal)) return;
       const all = await src.fetchDanmaku(partCid, {signal}).catch(() => null);
       if (signal.aborted) return;
       if (!Array.isArray(all)) return failed('danmaku', partCid, all);
       found = src.danmakuPointers(all);
       found.total = all.length;
-      remember(danmakuCache, partCid, found);
+      keepPointers(partCid, found);
     }
+    remember(danmakuCache, partCid, found);
     if (!current(token, signal)) return;
-    document.documentElement.dataset.btrSbDanmaku = `${found.total | 0}:${found.length}`;
+    rootMark('btrSbDanmaku', `${found.total | 0}:${found.length}`);
     pointers = found; rebuild();
   }
   // The AI detector costs the user money, so it is asked last, once per video part, and only when the cheaper sources
@@ -341,12 +502,16 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring)
     signal.addEventListener('abort', () => document.removeEventListener('visibilitychange', go), {once: true});
   }
   const fetchKey = () => JSON.stringify([s.sbEnabled, sb.SOURCES.map(x => s[sb.srcKey(x.name)]), sb.serverList(s)]);
+  // A prerendered page (speculate.js) asks nothing of B 站 or of the community servers until it is shown (C3): a page
+  // the reader never opens must not send a lookup. Chrome holds our fetches in that state anyway; this makes it ours.
+  const lifecycle = globalThis.__BTR_LIFECYCLE__;
   /** Ask every enabled source for the current video part. Safe to call again: answers already held are reused. */
   async function gather() {
     loading?.abort();
     loading = null;
     fetched = fetchKey();
     if (!bvid || !s.sbEnabled) return rebuild();
+    if (lifecycle?.prerendering) { const token = visit; lifecycle.whenActive(() => { if (token === visit) gather(); }); return; }
     const controller = new AbortController(), {signal} = controller, token = visit, id = bvid;
     loading = controller;
     const server = fromServer(id, signal, token);
@@ -357,9 +522,14 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring)
     rebuild();
     if (cid == null) return;
     const chapters = fromChapters(id, cid, signal, token);
+    // Danmaku pointers only fill in for a video the community has not marked: asked once the server has answered
+    // (or failed), and not at all when it returned segments.
     whenVisible(signal, () => {
-      fromDanmaku(cid, signal, token);
-      Promise.allSettled([server, chapters]).then(() => { if (current(token, signal)) fromAi(id, cid, duration, token); });
+      Promise.allSettled([server, chapters]).then(() => {
+        if (!current(token, signal)) return;
+        if (!segs.some(g => g.source === 'server' && g.actionType !== 'poi')) fromDanmaku(cid, signal, token);
+        fromAi(id, cid, duration, token);
+      });
     });
   }
   function load(id, p) {
@@ -369,8 +539,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring)
     lists = {local: [], server: null, chapter: [], ai: [], danmaku: []};
     hideToast();
     clearDraft();
-    const data = document.documentElement.dataset;
-    data.btrSbSegments = '0'; delete data.btrSbChapters; delete data.btrSbDanmaku;
+    rootMark('btrSbSegments', '0'); rootMark('btrSbChapters', null); rootMark('btrSbDanmaku', null);
     gather();
   }
 
@@ -466,7 +635,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring)
     if (!s.sbEnabled || !bvid || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     // B 站's comment box is a shadow-DOM component, so look at the real target, not the retargeted host.
     const tg = e.composedPath?.()[0] || e.target; if (tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) return;
-    if (e.key === 'Enter' && toastEl?.dataset.kind === 'skip' && toastSeg && video) { e.preventDefault(); e.stopPropagation(); skip(toastSeg); }
+    const asked = toastEl?.dataset.kind === 'skip' ? toastSeg : performance.now() - yieldedAt < YIELD_MS ? yieldedSeg : null;
+    if (e.key === 'Enter' && asked && video) { e.preventDefault(); e.stopPropagation(); yieldedSeg = null; skip(asked); }
     else if (e.key === ';' && mark()) e.preventDefault();
   }
 

@@ -81,7 +81,7 @@ with sync_playwright() as p:
  def contrast(tag):
   btn=pg.evaluate(CONTRAST,'button.primary');assert btn and min(btn)>=4.5,(tag,btn)
   knob=pg.evaluate("""()=>{const lum=c=>{const [r,g,b]=c.match(/[\\d.]+/g).slice(0,3).map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*r+.7152*g+.0722*b};
-   const i=[...document.querySelectorAll('.switch input:checked')].find(n=>n.offsetParent||n.parentElement.offsetParent);if(!i)return 0;const track=lum(getComputedStyle(i.nextElementSibling).backgroundColor);return +((1.05)/(track+.05)).toFixed(2)}""")
+   const i=[...document.querySelectorAll('.switch input:checked')].find(n=>n.offsetParent||n.parentElement.offsetParent);if(!i)return 0;const track=lum(getComputedStyle(i.nextElementSibling).backgroundColor),knob=lum(getComputedStyle(i.nextElementSibling,'::after').backgroundColor);return +((Math.max(track,knob)+.05)/(Math.min(track,knob)+.05)).toFixed(2)}""")
   assert knob>=4.5,(tag,knob)
   link=pg.evaluate(CONTRAST,'.toc a[aria-current=true]');assert link and min(link)>=4.5,(tag,link)
   return min(btn),knob,min(link)

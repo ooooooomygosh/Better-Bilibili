@@ -2,7 +2,18 @@
   "use strict";
 
   const CHANNEL = "__BILI_RANGE_ACCELERATOR_V1__";
-  const notices = globalThis.__BTR_NOTIFICATION_VIEW__;
+  // The notice log (notification-view.js) need not run before this file: it is looked up when used, what comes before
+  // it is held (a few entries), and when it arrives it calls __BTR_NOTICES_READY__ for the settings and the backlog.
+  const early = [];
+  function notices(kind, payload) {
+    const view = globalThis.__BTR_NOTIFICATION_VIEW__;
+    if (view) return view[kind](payload);
+    if (kind !== "configure" && early.length < 40) early.push([kind, payload]);
+  }
+  globalThis.__BTR_NOTICES_READY__ = (view) => {
+    if (loaded) view.configure(latestSettings);
+    for (const [kind, payload] of early.splice(0)) view[kind](payload);
+  };
   const ERROR_NOTICE_ID = "__bilibili_thread_ripper_error_notice__";
   const ERROR_NOTICE_STYLE_ID = "__bilibili_thread_ripper_error_notice_style__";
   const THREAD_OPTIONS = Object.freeze([4, 8, 16, 32, 64, 128]);
@@ -53,7 +64,33 @@
   }
 
   function postSettings() {
+    mirrorKernelSettings();
     window.postMessage({ channel: CHANNEL, type: "settings", payload: latestSettings }, "*");
+  }
+
+  // Contract C1: the four switches the playback kernel needs before its first network request
+  // (page-hook.js reads them at document_start, before this script's settings message can
+  // arrive): localStorage["BTR.kernel"] = {enabled, takeover, mode, customHosts, rev}. The page's
+  // own scripts can read localStorage on this origin, so only these go there: switches and
+  // mirror host names, nothing about the viewer. Written only when they change; rev counts the
+  // changes. The page's setItem may be patched (native-mse-player.js), so a throw is ignored.
+  const KERNEL_MIRROR_KEY = "BTR.kernel";
+  function mirrorKernelSettings() {
+    const mirror = {
+      enabled: latestSettings.enabled !== false,
+      takeover: latestSettings.takeover === "compat" ? "compat" : "full",
+      mode: latestSettings.mode,
+      customHosts: latestSettings.mode === "custom" ? latestSettings.customHosts.slice(0, 32) : []
+    };
+    try {
+      const storage = window.localStorage;
+      let stored = null;
+      try { stored = JSON.parse(storage.getItem(KERNEL_MIRROR_KEY) || "null"); } catch (_error) {}
+      const same = stored && ["enabled", "takeover", "mode"].every((key) => stored[key] === mirror[key])
+        && JSON.stringify(stored.customHosts || []) === JSON.stringify(mirror.customHosts);
+      if (same) return;
+      storage.setItem(KERNEL_MIRROR_KEY, JSON.stringify({ ...mirror, rev: (Math.trunc(Number(stored?.rev)) || 0) + 1 }));
+    } catch (_error) {}
   }
 
   // The badge shows the thread count, which moves many times a second while a video loads.
@@ -154,6 +191,18 @@
         #${ERROR_NOTICE_ID} .btr-error-retry{height:30px!important;margin:0!important;padding:0 13px!important;border:1px solid #a44949!important;border-radius:3px!important;background:#713b3b!important;color:#fff!important;font:700 12px/28px Tahoma,"Microsoft YaHei",sans-serif!important;cursor:pointer!important}
         #${ERROR_NOTICE_ID} .btr-error-retry:hover{background:#8a4545!important}
         #${ERROR_NOTICE_ID} .btr-error-retry:disabled{background:#6b4b55!important;color:#d8c5cb!important;cursor:default!important}
+        html[data-btr-slate] #${ERROR_NOTICE_ID}{border:0!important;border-radius:12px!important;background:rgba(16,16,18,.84)!important;text-shadow:none!important;
+          box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12),0 8px 24px -8px rgba(0,0,0,.5)!important;font-family:var(--sl-sans,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif)!important}
+        html[data-btr-slate] #${ERROR_NOTICE_ID} .btr-error-summary{padding:10px 12px!important}
+        html[data-btr-slate] #${ERROR_NOTICE_ID} .btr-error-title{font-weight:600!important}
+        html[data-btr-slate] #${ERROR_NOTICE_ID} .btr-error-description{font-weight:400!important;line-height:20px!important}
+        html[data-btr-slate] #${ERROR_NOTICE_ID} .btr-error-toggle{color:rgba(255,255,255,.7)!important;font:500 12px/18px var(--sl-sans,-apple-system,"PingFang SC",sans-serif)!important}
+        html[data-btr-slate] #${ERROR_NOTICE_ID} .btr-error-toggle:focus-visible,html[data-btr-slate] #${ERROR_NOTICE_ID} .btr-error-retry:focus-visible{outline:2px solid rgba(255,255,255,.9)!important}
+        html[data-btr-slate] #${ERROR_NOTICE_ID} .btr-error-details{padding:0 12px 12px!important;border-top:1px solid rgba(255,255,255,.1)!important}
+        html[data-btr-slate] #${ERROR_NOTICE_ID} .btr-error-log{border-radius:8px!important;background:rgba(255,255,255,.06)!important;color:rgba(255,255,255,.78)!important;font:400 12px/18px var(--sl-mono,ui-monospace,Menlo,Consolas,monospace)!important}
+        html[data-btr-slate] #${ERROR_NOTICE_ID} .btr-error-retry{height:32px!important;padding:0 14px!important;border:0!important;border-radius:999px!important;background:rgba(255,255,255,.14)!important;font:500 12px/32px var(--sl-sans,-apple-system,"PingFang SC",sans-serif)!important}
+        html[data-btr-slate] #${ERROR_NOTICE_ID} .btr-error-retry:hover{background:rgba(255,255,255,.22)!important}
+        html[data-btr-slate] #${ERROR_NOTICE_ID} .btr-error-retry:disabled{background:rgba(255,255,255,.08)!important;color:rgba(255,255,255,.55)!important}
       `;
       (document.head || document.documentElement).append(style);
     }
@@ -240,7 +289,7 @@
     const changed = Object.keys(DEFAULTS).filter((key) => JSON.stringify(stored[key]) !== JSON.stringify(latestSettings[key]));
     if (changed.length) chrome.storage.sync.set(Object.fromEntries(changed.map((key) => [key, latestSettings[key]])));
     loaded = true;
-    notices?.configure(latestSettings);
+    notices("configure", latestSettings);
     syncTakeoverErrorNotice();
     updateBadge();
     postSettings();
@@ -253,7 +302,7 @@
     }
     latestSettings = normalizeStoredSettings(latestSettings);
     loaded = true;
-    notices?.configure(latestSettings);
+    notices("configure", latestSettings);
     syncTakeoverErrorNotice();
     updateBadge();
     postSettings();
@@ -283,11 +332,11 @@
   window.addEventListener("message", (event) => {
     if (event.source !== window || event.data?.channel !== CHANNEL) return;
     if (event.data.type === "playback-notice") {
-      notices?.playback(event.data.payload);
+      notices("playback", event.data.payload);
       return;
     }
     if (event.data.type === "debug-notices") {
-      notices?.logs(event.data.payload);
+      notices("logs", event.data.payload);
       return;
     }
     // The settings panel and the player's gear menu save through here.

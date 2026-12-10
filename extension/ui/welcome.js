@@ -21,7 +21,7 @@ async function load() { show(await chrome.storage.sync.get(keys)); }
 document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', async () => {
   const inf = b.dataset.mode === 'infinite';
   await chrome.storage.sync.set({homeInfinite: inf, homeModeChosen: true});
-  said(inf ? '已选「无限下滑」：打开 B 站首页，一直往下刷就行。' : '已选「换一批」：推荐区上方有上一批 / 下一批 / 换一批。', 'ok');
+  said(inf ? '已选「往下刷」：打开 B 站首页，一直往下刷就行。' : '已选「换一批」：一屏一屏挑，换过的每一批都能翻回去。', 'ok');
   load();
 }));
 // Watch limits go through the service worker, so a self-discipline lock can hold back loosening.

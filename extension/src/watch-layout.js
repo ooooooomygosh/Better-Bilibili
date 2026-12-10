@@ -1,8 +1,19 @@
-/* Video-page utilities. Mount only extension UI; leave the native player and layout intact. */
+/* Video-page utilities. Mount only extension UI; leave the native player and layout intact.
+ * The workbench card 「观看工作台」: the AI assistant's dock (ai-panel.js opens into assistantSlot()), its entry and a few
+ * shortcuts. On the 场记 video page (html[data-btr-slate~=watch]) there is no card: the shortcuts live in the quick
+ * panel and the capsule, 调整布局 at the tab strip's right end, and only the dock is left, drawn while the assistant is
+ * open (under 速览 with the rail tabs, slate-watch.css), so the layout editor never lists an empty card either.
+ * Elsewhere (classic) it is the full card. */
 (function () {
   'use strict';
-  const ui = globalThis.__BTR_UI__, core = globalThis.__BTR_AI_CORE__;
-  if (!ui || !core || window.top !== window || globalThis.__BTR_WATCH__) return;
+  const ui = globalThis.__BTR_UI__;
+  if (!ui || window.top !== window || globalThis.__BTR_WATCH__) return;
+  // ai-core.js is not needed to run this card: its verdict words come with the AI panel (which loads ai-core.js), so
+  // they are read from it when there; whether the page is a video is the same test ai-core parseVideoUrl makes.
+  const verdicts = () => globalThis.__BTR_AI_CORE__?.VERDICTS || {};
+  const BV = /\/video\/(?:BV1[0-9A-Za-z]{9}|av\d{1,16})(?:\/|$)/i;
+  const isVideo = () => /\/(video|list|medialist)\//.test(location.pathname) &&
+    (BV.test(location.pathname) || /^BV1[0-9A-Za-z]{9}$/.test(new URLSearchParams(location.search).get('bvid') || ''));
 
   const KEY = 'videoWorkspace';
   const SIDE = '.right-container, #right-container';
@@ -15,9 +26,15 @@
   const settings = {[KEY]: false, aiEnabled: false, aiButton: true};
 
   let refs, host, assistantOpen = false, verdict = null, writing = false, frame = 0, ready = false;
-  let surface = null, compactAnchor = null, player = null, observedBody = null, rail = null, railWidth;
-  let immersive = false, available = false, stopTheme = null;
+  let surface = null, compactAnchor = null, player = null, observedBody = null, rail = null, railWidth, watched = '';
+  let immersive = false, available = false, stopTheme = null, observedApp = null;
   const html = document.documentElement;
+  const started = performance.now();
+  // The card goes into B 站's column only once Vue has hydrated it (studio-core vueReady): inserted earlier, Vue's
+  // hydration mismatch rebuilds the page into our node. Never later than 12 s.
+  const hydrated = () => (html.hasAttribute('data-btr-hydrated') && (globalThis.__BTR_STUDIO_CORE__?.vueReady?.(document) ?? true)) ||
+    performance.now() - started > 12000;
+  setTimeout(() => schedule(), 12050);
 
   const CSS = `
 :host{all:initial;display:block;box-sizing:border-box;min-width:0;max-width:100%;margin:12px 0 18px}
@@ -26,25 +43,31 @@
 ${ui.scoped('.root')}
 *{box-sizing:border-box}
 .root{
-  --watch-paper:var(--btr-bg);--watch-line:var(--btr-line);--watch-hover:var(--btr-soft);
+  --watch-paper:var(--btr-bg2);--watch-line:var(--btr-line);--watch-hover:var(--btr-soft2);
   --watch-accent:var(--btr-brand-text);--watch-tint:var(--btr-brand-soft);--watch-text:var(--btr-text1);--watch-muted:var(--btr-text2);
   font:14px/1.45 var(--btr-font);color:var(--watch-text)
 }
-.deck{background:var(--watch-paper);border:1px solid var(--watch-line);border-radius:var(--btr-r-md)}
+.root.dark{--watch-paper:var(--btr-soft)}
+.deck{background:var(--watch-paper);border-radius:8px}
 button{width:100%;border:0;color:inherit;background:transparent;font:inherit;cursor:pointer;text-align:left}
 button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:-2px}
 .icon,.chevron{display:block;flex:none;width:18px;height:18px}
 .chevron{width:15px;height:15px;color:var(--watch-muted);transition:transform var(--btr-fast) ease}
 .deck-head{display:flex;align-items:center}
-.head{display:flex;flex:1;align-items:center;gap:10px;min-width:0;padding:0 13px;min-height:44px;border-radius:11px;font-weight:600}
+.head{display:flex;flex:1;align-items:center;gap:8px;min-width:0;padding:0 12px;min-height:44px;border-radius:8px;font-weight:600}
 .head:hover,.tool:hover{background:var(--watch-hover)}
-.head>.icon{color:var(--watch-accent)}
-.head>.title{flex:1;min-width:0}
+.head>.icon{color:var(--watch-muted)}
+.head>.title{flex:0 1 auto;min-width:0}
+.head>.chevron{margin-right:auto}
 .head[aria-expanded=true]>.chevron{transform:rotate(180deg)}
-.compact-entry{display:grid;place-items:center;align-self:stretch;width:auto;padding:2px 9px 2px 2px;border-radius:10px;white-space:nowrap}
-.compact-entry>span{display:flex;align-items:center;gap:5px;min-height:29px;padding:0 8px;border-radius:7px;background:var(--watch-tint);color:var(--watch-accent);font-size:12px;font-weight:600}
+.compact-entry{display:grid;place-items:center;align-self:stretch;width:auto;padding:0 2px;border-radius:8px;white-space:nowrap}
+.compact-entry>span{display:flex;align-items:center;gap:5px;min-height:30px;padding:0 9px;border-radius:7px;color:var(--watch-muted);font-size:13px;font-weight:500}
+.compact-entry:hover>span{background:var(--watch-hover);color:var(--watch-text)}
 .compact-entry .icon{width:15px;height:15px}
-.compact-entry:hover>span,.assistant-entry:hover{background:color-mix(in srgb,var(--watch-tint) 88%,var(--watch-accent))}
+.layout-entry{display:grid;place-items:center;width:34px;align-self:stretch;margin:6px 6px 6px 0;border-radius:7px;color:var(--watch-muted)}
+.layout-entry:hover{background:var(--watch-hover);color:var(--watch-text)}
+.layout-entry .icon{width:17px;height:17px}
+.assistant-entry:hover{background:color-mix(in srgb,var(--watch-tint) 88%,var(--watch-accent))}
 .content{padding:0 9px 8px;min-width:0}
 .assistant-entry{
   display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 10px;
@@ -63,6 +86,18 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:-2px
 .tool .icon{width:16px;height:16px;color:var(--watch-muted)}
 .tool span{min-width:0;font-size:13px}
 .note{padding:2px 10px 8px;margin:0;color:var(--btr-danger);font-size:12px}
+/* 场记 (Slate) video page: the card sits on the paper with hairlines, in ink; under its own rail tab the tab is the
+   header, so the card opens without its head row. */
+.root.slate{--watch-paper:transparent;--watch-line:var(--sl-rule,rgba(20,20,22,.1));--watch-hover:var(--sl-state-hover,rgba(20,20,22,.06));
+  --watch-accent:var(--sl-ink,#141416);--watch-tint:transparent;--watch-text:var(--sl-ink,#141416);--watch-muted:var(--sl-ink-3,#5f6168);font:var(--sl-t-meta,400 13px/20px system-ui)}
+.root.slate .deck{border-radius:0}
+.root.slate .head{font:var(--sl-t-control,500 14px/20px system-ui)}
+.root.slate .assistant-entry{box-shadow:inset 0 0 0 1px var(--sl-rule-2,rgba(20,20,22,.18))}
+.root.slate .copy strong{font-weight:500}
+.root.slate .tool span{font:var(--sl-t-meta,400 13px/20px system-ui)}
+.root.slate .note{color:var(--sl-ink,#141416)}
+.root.bare .deck-head,.root.bare .assistant-entry,.root.bare .tools,.root.bare .note{display:none!important}
+.root.bare .content{padding:0}
 @media(any-pointer:coarse){.head,.compact-entry,.tool{min-height:44px}}
 @media(prefers-reduced-motion:reduce){.chevron{transition:none}}
 `;
@@ -74,7 +109,8 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:-2px
     play: 'm7 5 10 7-10 7Z',
     brake: 'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM12 7v5l3 2',
     speed: 'm13 2-7 11h5l-1 9 8-12h-5Z',
-    clean: 'M4 6h16M7 12h10m-7 6h4'
+    clean: 'M4 6h16M7 12h10m-7 6h4',
+    layout: 'M4.5 5.5h15v13h-15zM14 5.5v13M16.5 9h1M16.5 12h1'
   };
 
   function el(tag, cls, value) {
@@ -104,7 +140,13 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:-2px
 
   function refresh() {
     if (!refs) return;
-    const expanded = !!settings[KEY];
+    const flags = (html.getAttribute('data-btr-slate') || '').split(/\s+/);
+    const bare = flags.includes('watch');
+    refs.root.classList.toggle('slate', flags.includes('watch'));
+    refs.root.classList.toggle('bare', bare);
+    // On 场记 the card is the assistant's dock and nothing else: with the assistant closed there is nothing to draw.
+    if (host && available && !immersive) host.hidden = bare && !assistantOpen;
+    const expanded = !!settings[KEY] && !bare;
     const canLaunch = !!(settings.aiEnabled && settings.aiButton && !assistantOpen);
     refs.head.setAttribute('aria-expanded', String(expanded || assistantOpen));
     refs.content.hidden = !expanded && !assistantOpen;
@@ -114,7 +156,8 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:-2px
     refs.launch.setAttribute('aria-expanded', String(assistantOpen));
     refs.compactLaunch.hidden = expanded || !canLaunch;
     refs.compactLaunch.setAttribute('aria-expanded', String(assistantOpen));
-    const description = verdict ? core.VERDICTS[verdict] : '速览、导图、自测与追问';
+    refs.layout.hidden = !globalThis.__BTR_STUDIO__?.active();
+    const description = (verdict && verdicts()[verdict]) || '速览、导图、自测与追问';
     if (refs.description.textContent !== description) refs.description.textContent = description;
   }
 
@@ -166,8 +209,12 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:-2px
     const compactCopy = el('span');
     compactCopy.append(icon('ai'), 'AI 助手');
     compactLaunch.append(compactCopy);
+    const layout = button('layout-entry', e => globalThis.__BTR_STUDIO__?.edit(true, e.detail === 0));
+    layout.setAttribute('aria-label', '调整布局');
+    layout.title = '调整布局：隐藏、排序、调宽度';
+    layout.append(icon('layout'));
     const deckHead = el('div', 'deck-head');
-    deckHead.append(head, compactLaunch);
+    deckHead.append(head, compactLaunch, layout);
     const content = el('div', 'content');
     content.id = 'watch-content';
 
@@ -199,13 +246,16 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:-2px
     deck.append(deckHead, content, note);
     root.append(deck);
     host.attachShadow({mode: 'open'}).append(el('style', '', CSS), root);
-    refs = {root, head, content, launch, compactLaunch, description, assistant, tools, note};
+    refs = {root, head, content, launch, compactLaunch, layout, description, assistant, tools, note};
   }
 
   function usableColumn(side) {
     if (!side) return null;
+    // The layout's column can sit on either side of the player, and its width is known from the observer below (read
+    // after the browser laid the page out), so nothing is measured here.
+    if (globalThis.__BTR_STUDIO__?.active()) return side === rail && railWidth >= 270 ? side : null;
     const rect = side.getBoundingClientRect();
-    const left = side.closest('.video-container-v1, .video-container-v2')?.querySelector('.left-container');
+    const left = side.closest('.video-container-v1, .video-container-v2')?.querySelector(':scope > .left-container');
     const leftEdge = left?.getBoundingClientRect().right;
     return rect.width >= 270 && rect.height > 0 && rect.left >= 430 &&
       rect.right <= innerWidth + 2 && (leftEdge == null || leftEdge <= rect.left + 2) ? side : null;
@@ -234,9 +284,12 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:-2px
   }
 
   function isImmersive() {
+    const screen = player?.dataset.screen;
+    // 宽屏 under the layout keeps both columns (studio.js lays them out under the wider player): the card stays.
+    const kept = screen === 'wide' && !!globalThis.__BTR_STUDIO__?.active();
     return !!(document.fullscreenElement || document.webkitFullscreenElement ||
       document.body?.classList.contains('player-fullscreen-fix') ||
-      ['wide', 'web', 'full', 'fullscreen', 'widescreen'].includes(player?.dataset.screen));
+      (!kept && ['wide', 'web', 'full', 'fullscreen', 'widescreen'].includes(screen)));
   }
 
   function setAssistantOpen(open) {
@@ -247,7 +300,7 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:-2px
   }
 
   function setAssistantVerdict(value) {
-    const next = Object.hasOwn(core.VERDICTS, value) ? value : null;
+    const next = Object.hasOwn(verdicts(), value) ? value : null;
     if (verdict === next) return;
     verdict = next;
     refresh();
@@ -280,15 +333,32 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:-2px
 
   function observe(currentRail, currentPlayer) {
     const body = document.body;
-    if (body !== observedBody || currentPlayer !== player) {
+    const app = document.getElementById('app');
+    if (body !== observedBody || currentPlayer !== player || app !== observedApp) {
       modes.disconnect();
-      modes.observe(html, {attributes: true, attributeFilter: ['class', 'data-btr-hydrated']});
+      modes.observe(html, {attributes: true, attributeFilter: ['class', 'data-btr-hydrated', 'data-btr-rail-tab', 'data-btr-slate']});
       if (body) modes.observe(body, {attributes: true, attributeFilter: ['class']});
       if (currentPlayer) modes.observe(currentPlayer, {attributes: true, attributeFilter: ['data-screen']});
+      // Vue 2 drops this attribute when it hydrates the page: the moment the card may go in.
+      if (app) modes.observe(app, {attributes: true, attributeFilter: ['data-server-rendered']});
+      observedApp = app;
     }
-    if (body !== observedBody) {
+    // Only where the card's place can change: the rail's own tree (its blocks come and go), the video container and the
+    // node holding it (a column or the container swapped), and the toolbar's parent while the card sits under the
+    // toolbar. B 站 changes the rest of the page all the time; the whole body was watched before. A page without the
+    // container (another layout) keeps the body-wide watch.
+    const box = (currentRail || document.querySelector('.video-container-v1, .video-container-v2'))?.closest('.video-container-v1, .video-container-v2') || null;
+    const bar = compactAnchor?.parentElement || null;
+    const key = [body, box, box?.parentElement, currentRail, bar];
+    if (key.some((n, i) => n !== watched[i])) {
       structure.disconnect();
-      if (body) structure.observe(body, {childList: true, subtree: true});
+      if (box) {
+        structure.observe(box, {childList: true});
+        if (box.parentElement) structure.observe(box.parentElement, {childList: true});
+        if (currentRail) structure.observe(currentRail, {childList: true, subtree: true});
+        if (bar) structure.observe(bar, {childList: true});
+      } else if (body) structure.observe(body, {childList: true, subtree: true});
+      watched = key;
     }
     if (currentRail !== rail) {
       size.disconnect();
@@ -300,9 +370,14 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:-2px
     player = currentPlayer;
   }
 
+  // One frame pass with the page's other scripts (studio-core frame()): this script's layout reads (only without the
+  // layout, where its column is measured) run with theirs, before anyone writes.
+  const pass = globalThis.__BTR_FRAME__;
   function schedule() {
     if (frame) return;
-    frame = requestAnimationFrame(sync);
+    frame = 1;
+    if (pass) pass.request('watch-layout', {read: measure, write: sync});
+    else requestAnimationFrame(() => sync(measure()));
   }
 
   function mount({target, before}) {
@@ -317,11 +392,21 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:-2px
     focused?.focus({preventScroll: true});
   }
 
-  function sync() {
+  /** The frame's layout reads: which column the card can go in and, without one, where the toolbar starts. */
+  function measure() {
+    frame = 0;
+    if (!chrome.runtime?.id || !isVideo()) return null;
+    const currentRail = document.querySelector(SIDE);
+    const side = usableColumn(currentRail);
+    const bar = side ? null : document.querySelector(TOOLBAR);
+    return {currentRail, side, bar, barLeft: bar ? bar.getBoundingClientRect().left : 0};
+  }
+
+  function sync(m = measure()) {
     frame = 0;
     if (!chrome.runtime?.id) return;
     const before = available, previousMode = immersive, previousTarget = surface;
-    if (!core.parseVideoUrl(location.href)) {
+    if (!m || !isVideo()) {
       immersive = false;
       available = false;
       surface = compactAnchor = null;
@@ -331,28 +416,24 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:-2px
       modes.disconnect();
       structure.disconnect();
       size.disconnect();
-      observedBody = rail = player = null;
+      observedBody = rail = player = observedApp = null;
+      watched = '';
     } else {
-      const currentRail = document.querySelector(SIDE);
+      const {currentRail, side} = m;
       const currentPlayer = document.querySelector(PLAYER);
+      const bar = side ? null : m.bar;
+      compactAnchor = side ? null : bar;
       observe(currentRail, currentPlayer);
       immersive = isImmersive();
-      const side = usableColumn(currentRail);
-      const bar = document.querySelector(TOOLBAR);
       const slot = side ? sidebarSlot(side) : bar?.parentElement ? {target: bar.parentElement, before: bar.nextElementSibling} : null;
       surface = slot?.target || null;
-      compactAnchor = side ? null : bar;
-      available = !!(ready && html.hasAttribute('data-btr-hydrated') && slot && !immersive);
+      available = !!(ready && hydrated() && slot && !immersive);
 
       if (available) {
         if (!host) create();
         if (!stopTheme) stopTheme = ui.onTheme(dark => refs.root.classList.toggle('dark', dark));
-        host.hidden = false;
         host.classList.toggle('compact', !side);
-        if (!side) {
-          const left = bar.getBoundingClientRect().left;
-          host.style.setProperty('--watch-available', `${Math.max(0, Math.floor(innerWidth - Math.max(0, left) - 12))}px`);
-        }
+        if (!side) host.style.setProperty('--watch-available', `${Math.max(0, Math.floor(innerWidth - Math.max(0, m.barLeft) - 12))}px`);
         mount(slot);
         refresh();
       } else if (host) {
@@ -374,7 +455,13 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:-2px
     isImmersive,
     setAssistantOpen,
     setAssistantVerdict,
-    focusAssistantTrigger
+    focusAssistantTrigger,
+    // The layout editor gives focus back to what opened it: on 场记 that is 调整布局 at the tab strip's end, which
+    // slate-watch.js (loaded after this file) takes by cancelling the event.
+    focusLayoutTrigger: () => {
+      if (!window.dispatchEvent(new CustomEvent('btr-layout-entry-focus', {cancelable: true}))) return;
+      if (available && refs?.layout && !refs.layout.hidden) refs.layout.focus({preventScroll: true});
+    }
   });
 
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -393,6 +480,7 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:-2px
   });
   window.addEventListener('resize', schedule, {passive: true});
   window.addEventListener('pageshow', schedule);
+  window.addEventListener('btr-studio-change', () => { schedule(); refresh(); });
   document.addEventListener('fullscreenchange', schedule);
   document.addEventListener('webkitfullscreenchange', schedule);
   if (window.navigation) navigation.addEventListener('currententrychange', schedule);

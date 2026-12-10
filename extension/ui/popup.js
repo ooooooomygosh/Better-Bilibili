@@ -37,8 +37,8 @@ more.addEventListener('toggle',()=>{try{localStorage.setItem('btr-popup-more',mo
 // Read live from the tab every second: infinite-feed batches (current / loaded) and 换一批 history are different things.
 function homeLine(d){
  const f=d.feed,parts=['首页'];
- if(f&&f.loaded>1)parts.push(`无限下滑：正在看第 ${f.current} 批，已加载 ${f.loaded} 批${f.paused?'（已暂停）':f.loading?'（加载中…）':''}`);
- else if(f)parts.push('无限下滑已开启，往下滑自动加载');
+ if(f&&f.loaded>1)parts.push(`往下刷：正在看第 ${f.current} 批，已加载 ${f.loaded} 批${f.paused?'（已暂停）':f.loading?'（加载中…）':''}`);
+ else if(f)parts.push('往下刷已开启，快到底自动加载下一批');
  if(d.historyCount>1)parts.push(`换一批记录 ${d.historyCount} 组，可回看`);
  if(parts.length===1)parts.push('打开视频后这里显示下载速度和缓冲');
  return parts.join(' · ');

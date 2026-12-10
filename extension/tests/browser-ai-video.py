@@ -250,6 +250,9 @@ def run():
         if not baseline:
             for name in ['home-core', 'focus-core', 'filter-core', 'clean-core', 'sb-core', 'sb-sources', 'scene-core']:
                 page.add_script_tag(path=ROOT / f'src/{name}.js')
+            # The quick panel's tabs live in quick-panel-body.js, loaded through need() on real pages; the fixture has
+            # no need(), so the body is injected next to the shell.
+            page.evaluate("code => new Function('chrome', code)(chromeMock)", (ROOT / 'src/quick-panel-body.js').read_text())
             page.evaluate("code => new Function('chrome', code)(chromeMock)", (ROOT / 'src/quick-panel.js').read_text())
         for name in ['ai-client', 'watch-layout', 'ai-panel']:
             source = (subprocess.check_output(['git', 'show', f'v2.10.1:extension/src/{name}.js'], cwd=ROOT.parent, text=True)

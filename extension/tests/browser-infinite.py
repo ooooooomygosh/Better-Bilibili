@@ -103,7 +103,7 @@ with sync_playwright() as p:
  assert page.evaluate("opens")==[],page.evaluate("opens")
  assert page.evaluate("firstCard.isConnected && !document.querySelector('#btr-flow-feed .btr-gone-card')") and not page.evaluate("fixtureStorage.all.local.flowDislikes?.includes(firstBv)")
  hrefs=page.evaluate("[...firstCard.querySelectorAll('a')].map(a=>[a.getAttribute('href'),a.getAttribute('target'),a.style.pointerEvents])")
- assert all(h[0] and h[1]=='_blank' and h[2]=='' for h in hrefs if h[0]!=None) and hrefs[0][0].endswith(page.evaluate('firstBv')),hrefs
+ assert all(h[0] and h[1]=='_blank' and h[2]=='' for h in hrefs if h[0]!=None) and hrefs[0][0].rstrip('/').endswith(page.evaluate('firstBv')),hrefs  # card links use the canonical URL with a trailing slash (the prerender candidate)
  assert not ctx.pages[1:],[x.url for x in ctx.pages]
  page.wait_for_timeout(1000);assert page.evaluate(f"{c0}.dataset.bvid")==page.evaluate('firstBv')
  ok('撤销 (real mouse, plus a middle click) with B 站-style delegated window.open listeners registered first: nothing opens; the same card and its links come back')

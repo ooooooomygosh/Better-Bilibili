@@ -132,12 +132,15 @@
     const errors = [];
     let state = null;
     let nativeUiReady = false;
+    // WP-1's start-up budget and short-visit ramp have their own tests (kernel-start.test.cjs); this fixture checks
+    // the steady sliding window, so it starts past the budget and uses a hand-picked 45 s length (no ramp).
+    root.__BILI_NATIVE_MSE_PLAYER_FACTORY__.startupBudget?.lift("fixture");
     const player = root.__BILI_NATIVE_MSE_PLAYER_FACTORY__.createNativePlayer({
       container: document.querySelector(".bpx-player-container"),
       playinfo: { data: { dash: { duration: SEGMENT_COUNT * SEGMENT_SECONDS, video: [representation(80, "video/mp4", "avc1.640028", 2000000)], audio: [representation(30280, "audio/mp4", "mp4a.40.2", 128000)] } } },
       initialTime: 0,
       initialResume: false,
-      getSettings: () => ({ enabled: true, mode: "mainland", concurrency: 32, autoConcurrency: true }),
+      getSettings: () => ({ enabled: true, mode: "mainland", concurrency: 32, autoConcurrency: true, bufferAheadAuto: false, bufferAheadSeconds: 45 }),
       isNativeUiReady: () => nativeUiReady,
       nativeFetch: () => Promise.reject(new Error("no network in this test")),
       onState(next) { state = next; },
@@ -213,7 +216,8 @@
     player.destroy({ resumeNative: false });
 
     const output = { errors, filledAhead, lateStarts, removalsAfterJump, removalsAfterSmallStep, removalsAfterLargeStep, seek };
-    output.seekKeptHeaders = seek.headersBeforeSeek === 4 && seek.headersAfterSeek === 4 && seek.sessions === 1 && seek.lastSeekMs > 0 && seek.startedAtTarget;
+    // Two header requests: init and index come in one range per track (WP-1 K2).
+    output.seekKeptHeaders = seek.headersBeforeSeek === 2 && seek.headersAfterSeek === 2 && seek.sessions === 1 && seek.lastSeekMs > 0 && seek.startedAtTarget;
     output.pausedBeforeUnderflow = pausedBeforeUnderflow;
     output.resumedAfterRefill = resumedAfterRefill;
     output.ownsFiles = ownsFiles;

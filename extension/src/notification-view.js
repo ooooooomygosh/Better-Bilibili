@@ -1,5 +1,9 @@
+/* BiliThrottle kernel notices — isolated world, any run_at (meets bridge.js in either order). The log behind 显示错误
+ * / Debug: small cards at the top left, errors in their own lane; gold-edged on classic pages, the kit's dark toast
+ * material on 场记 pages. Everyday notices go through ui-kit's toast. */
 (function installNotificationView(root) {
   "use strict";
+  if (root.__BTR_NOTIFICATION_VIEW__) return;
 
   const ID = "__btr_notification_stack__";
   const MAX_CARDS = 6;
@@ -115,6 +119,16 @@
         .heading{display:block;font-weight:700;color:var(--accent)}
         .detail{display:block;margin-top:3px}
         .meta{display:block;margin-top:5px;font-size:10px;line-height:1.3;color:#c4c4bc;font-weight:400}
+        /* 场记 pages: the same dense log in the kit's dark toast material (T4-dark) and type; red stays the one
+           colour, for errors. Classic keeps the gold-edged look above. */
+        :host-context(html[data-btr-slate]) .bubble{--edge:transparent;--accent:rgba(255,255,255,.62);border:0;border-radius:10px;padding:8px 10px;
+          background:rgba(16,16,18,.8);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12),0 6px 16px -6px rgba(0,0,0,.5);color:rgba(255,255,255,.92);
+          font:500 12px/18px var(--sl-sans,-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif);text-shadow:none}
+        :host-context(html[data-btr-slate]) .bubble[data-level="success"]{--accent:rgba(255,255,255,.92)}
+        :host-context(html[data-btr-slate]) .bubble[data-level="error"]{--accent:#f28b85}
+        :host-context(html[data-btr-slate]) .heading{font-weight:600}
+        :host-context(html[data-btr-slate]) .meta{font:400 11px/16px var(--sl-mono,ui-monospace,Menlo,Consolas,monospace);color:rgba(255,255,255,.55)}
+        :host-context(html[data-btr-slate]) .debug:focus-visible{outline:2px solid rgba(255,255,255,.9);outline-offset:2px}
       `;
       stack = document.createElement("div");
       stack.className = "stack";
@@ -264,7 +278,7 @@
     syncMode();
   }
 
-  root.__BTR_NOTIFICATION_VIEW__ = Object.freeze({
+  const api = root.__BTR_NOTIFICATION_VIEW__ = Object.freeze({
     configure(next) {
       if (settings.enabled !== next.enabled || settings.debugNotices !== next.debugNotices) playback = null;
       settings = { enabled: next.enabled !== false, debugNotices: next.debugNotices === true, errorNotices: next.errorNotices === true, debugCategories: { ...next.debugCategories } };
@@ -293,7 +307,11 @@
       if (snapshots.length) appendCards(snapshots);
     }
   });
-  document.addEventListener("DOMContentLoaded", () => { if (settings.debugNotices) syncMode(); }, { once: true });
+  // Run after bridge.js (this file need not be in the document_start pass): it hands over the settings and what came
+  // before. Run before it: bridge.js finds this view when it first has something to show.
+  root.__BTR_NOTICES_READY__?.(api);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => { if (settings.debugNotices) syncMode(); }, { once: true });
+  else if (settings.debugNotices) syncMode();
   document.addEventListener("fullscreenchange", () => { if (host) mount(); });
   root.addEventListener("resize", () => { positionStack(); packUpwards(); });
   reducedMotion.addEventListener("change", () => {

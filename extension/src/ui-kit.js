@@ -1,6 +1,8 @@
-/* BiliThrottle UI kit — shared design tokens, motion values and Bilibili theme detection.
- * Loaded by every surface: the isolated-world content scripts (quick panel, focus overlay, homepage)
- * and the extension pages (popup, options, welcome). One source for colours, type and motion.
+/* BiliThrottle UI kit — design tokens, icons, the toast, the capsule's trailing slot and the one theme answer (T1),
+ * for every surface: the isolated-world content scripts and the extension pages (popup, options, welcome).
+ * Two looks share one set of names (--btr-*): classic (B 站's palette, pink accents) and 场记. scoped() + skin() give
+ * a shadow root's `.root` the classic values and `.root.slate` the --sl-* tokens of src/slate.css (contract C5: fill
+ * is ink, pink only marks), each with its own light and dark fallback where slate.css is missing (subdomains, live).
  */
 (function (root) {
   'use strict';
@@ -38,15 +40,76 @@
   const EASE_IN = 'cubic-bezier(.4,0,1,1)';
   const FONT = '-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Segoe UI",sans-serif';
 
+  /* 场记: each --btr-* name → [--sl-* token, light fallback, dark fallback]. Fill is ink, the text on it card (16:1);
+   * pink only marks (rings, dots, a meter's last 10%). Glass tiers (C6) as --btr-g*: T1 the disc (settled tint: no
+   * settle layer under it), T3 sheets and popovers, T4 toasts, T4-dark the toast over the picture. */
+  const SLATE = {
+    'brand': ['--sl-pink', '#fb7299', '#fb7299'], 'brand-hover': ['--sl-pink', '#fb7299', '#fb7299'],
+    'brand-soft': ['--sl-state-selected', 'rgba(20,20,22,.08)', 'rgba(238,235,229,.08)'], 'brand-ring': ['--sl-focus', '#b8265c', '#ff8cae'],
+    'brand-fill': ['--sl-ink', '#141416', '#eeebe5'], 'brand-fill-hover': ['--sl-ink-2', '#46484f', '#b0afaa'],
+    'on-brand': ['--sl-card', '#fbfaf7', '#1b1b1f'], 'brand-text': ['--sl-ink', '#141416', '#eeebe5'], 'blue': ['--sl-ink-2', '#46484f', '#b0afaa'],
+    'text1': ['--sl-ink', '#141416', '#eeebe5'], 'text2': ['--sl-ink-2', '#46484f', '#b0afaa'], 'text3': ['--sl-ink-3', '#5f6168', '#939398'],
+    'bg': ['--sl-card', '#fbfaf7', '#1b1b1f'], 'bg-float': ['--sl-card', '#fbfaf7', '#1b1b1f'], 'bg2': ['--sl-paper', '#f3f0ea', '#0f0f11'],
+    'soft': ['--sl-paper-2', '#ebe7df', '#161619'], 'soft2': ['--sl-sunk', '#e6e1d7', '#08080a'],
+    'line': ['--sl-rule', 'rgba(20,20,22,.10)', 'rgba(238,235,229,.10)'], 'line2': ['--sl-rule-2', 'rgba(20,20,22,.18)', 'rgba(238,235,229,.18)'],
+    'shadow': ['--sl-shadow-float', '0 12px 32px -12px rgba(20,20,22,.22),0 2px 8px -2px rgba(20,20,22,.08)', '0 16px 40px -12px rgba(0,0,0,.72),0 2px 8px rgba(0,0,0,.3)'],
+    'state-hover': ['--sl-state-hover', 'rgba(20,20,22,.06)', 'rgba(238,235,229,.06)'], 'state-press': ['--sl-state-press', 'rgba(20,20,22,.12)', 'rgba(238,235,229,.12)'],
+    'state-selected': ['--sl-state-selected', 'rgba(20,20,22,.08)', 'rgba(238,235,229,.08)'],
+    'focus-ring': ['--sl-focus-ring', '2px solid #b8265c', '2px solid #ff8cae'],
+    'font': ['--sl-sans', FONT, FONT], 'mono': ['--sl-mono', 'ui-monospace,Menlo,Consolas,monospace', 'ui-monospace,Menlo,Consolas,monospace'],
+    'ease': ['--sl-ease-out', EASE, EASE], 'ease-in': ['--sl-ease-in', EASE_IN, EASE_IN],
+    'fast': ['--sl-dur-1', '100ms', '100ms'], 'mid': ['--sl-dur-2', '180ms', '180ms'], 'slow': ['--sl-dur-3', '280ms', '280ms'],
+    'r-sm': ['--sl-r-m', '8px', '8px'], 'r-md': ['--sl-r-l', '12px', '12px'], 'r-lg': ['--sl-r-xl', '16px', '16px'], 'r-pill': ['--sl-r-full', '999px', '999px'],
+    'r-panel': ['--sl-r-panel', '24px', '24px'],
+    'g-rim': ['--sl-glass-line', 'rgba(255,255,255,.75)', 'rgba(255,255,255,.12)'],
+    // The finished C6 recipes, not rebuilt here: tint, filter (blur + saturate + brightness), rim+lens edge and shadow
+    // per tier, so reduced transparency, more contrast and forced colours (slate.css switches these tokens) reach every
+    // shadow root. The fallbacks are slate.css's own values for pages without it (subdomains, live).
+    'g1-tint': ['--sl-g-tint-1-settled', 'rgba(250,248,244,.78)', 'rgba(30,30,34,.76)'],
+    'g1-filter': ['--sl-g-filter-1', 'blur(20px) saturate(180%) brightness(1.04)', 'blur(20px) saturate(160%) brightness(.88)'],
+    'g3-tint': ['--sl-g-tint-3', 'rgba(250,248,244,.72)', 'rgba(30,30,34,.72)'],
+    'g3-filter': ['--sl-g-filter-3', 'blur(28px) saturate(180%) brightness(1.04)', 'blur(28px) saturate(160%) brightness(.88)'],
+    'g4-tint': ['--sl-g-tint-4', 'rgba(250,248,244,.8)', 'rgba(30,30,34,.8)'],
+    'g4-filter': ['--sl-g-filter-4', 'blur(12px) saturate(180%) brightness(1.04)', 'blur(12px) saturate(160%) brightness(.88)'],
+    'g4-dark-tint': ['--sl-g-dark-tint', 'rgba(20,20,24,.66)', 'rgba(20,20,24,.66)'],
+    'g4-dark-filter': ['--sl-g-filter-dark-4', 'blur(12px) saturate(140%) brightness(.9)', 'blur(12px) saturate(140%) brightness(.9)'],
+    'g-edge': ['--sl-g-edge', 'inset 0 1px 0 rgba(255,255,255,.8),inset 0 -1px 0 rgba(255,255,255,.28),inset 0 0 0 .5px rgba(255,255,255,.45),inset 0 10px 16px -12px rgba(255,255,255,.9),inset 0 -10px 16px -14px rgba(20,20,22,.14)',
+      'inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(255,255,255,.05),inset 0 0 0 .5px rgba(255,255,255,.1),inset 0 10px 16px -12px rgba(255,255,255,.1),inset 0 -10px 16px -14px rgba(0,0,0,.55)'],
+    'g-edge-dark': ['--sl-g-edge-dark', 'inset 0 1px 0 rgba(255,255,255,.16),inset 0 0 0 .5px rgba(255,255,255,.12)', 'inset 0 1px 0 rgba(255,255,255,.16),inset 0 0 0 .5px rgba(255,255,255,.12)'],
+    'g-shadow-1': ['--sl-g-shadow-1', '0 0 0 .5px rgba(20,20,22,.12),0 12px 32px -12px rgba(20,20,22,.22),0 2px 8px -2px rgba(20,20,22,.08)', '0 0 0 .5px rgba(0,0,0,.7),0 16px 40px -12px rgba(0,0,0,.72),0 2px 8px rgba(0,0,0,.3)'],
+    'g-shadow-2': ['--sl-g-shadow-2', '0 0 0 .5px rgba(0,0,0,.35),0 8px 24px -12px rgba(0,0,0,.5)', '0 0 0 .5px rgba(0,0,0,.35),0 8px 24px -12px rgba(0,0,0,.5)'],
+    'g-shadow-3': ['--sl-g-shadow-3', '0 0 0 .5px rgba(20,20,22,.12),0 24px 48px -20px rgba(20,20,22,.3),0 4px 12px -4px rgba(20,20,22,.08)', '0 0 0 .5px rgba(0,0,0,.7),0 24px 48px -20px rgba(0,0,0,.72),0 4px 12px -4px rgba(0,0,0,.4)'],
+    'g-shadow-4': ['--sl-g-shadow-4', '0 0 0 .5px rgba(20,20,22,.12),0 12px 32px -12px rgba(20,20,22,.22),0 2px 8px -2px rgba(20,20,22,.08)', '0 0 0 .5px rgba(0,0,0,.7),0 16px 40px -12px rgba(0,0,0,.72),0 2px 8px rgba(0,0,0,.3)'],
+    'g-border': ['--sl-g-border', '0 solid transparent', '0 solid transparent'],
+    'g-ink-on-dark': ['--sl-g-ink-on-dark', '#fff', '#fff'],
+    'scrim': ['--sl-g-scrim', 'rgba(243,240,234,.4)', 'rgba(15,15,17,.4)']
+  };
+  const slateDecl = i => Object.entries(SLATE).map(([k, v]) => `--btr-${k}:var(${v[0]},${v[i]})`).join(';');
+
   const decl = map => Object.entries(map).map(([k, v]) => `--btr-${k}:${v}`).join(';');
   const base = `--btr-ease:${EASE};--btr-ease-in:${EASE_IN};--btr-fast:${MOTION.fast}ms;--btr-mid:${MOTION.mid}ms;--btr-slow:${MOTION.slow}ms;--btr-font:${FONT};${decl(TYPE)};${decl(RADIUS)}`;
-  /** Token CSS for a shadow root: light on `sel`, dark on `sel.dark`. */
-  const scoped = (sel = '.root') => `${sel}{${base};${decl(LIGHT)}}${sel}.dark{${decl(DARK)}}`;
-  /** Token CSS for an extension page: <html data-theme="dark|light"> decides; without it, the OS theme. */
-  const page = () => `:root{${base};${decl(LIGHT)};color-scheme:light}:root[data-theme=dark]{${decl(DARK)};color-scheme:dark}@media (prefers-color-scheme:dark){:root:not([data-theme]){${decl(DARK)};color-scheme:dark}}`;
+  /** Token CSS for a shadow root: light on `sel`, dark on `sel.dark`, 场记 on `sel.slate` (light and dark). */
+  // Reduced transparency and more contrast: solid glass with no filter. slate.css does this through the tokens on www;
+  // the block here covers the fallbacks on pages without it.
+  const SOLID = (sel, paper, dark) => `${sel}{--btr-g1-tint:${paper};--btr-g3-tint:${paper};--btr-g4-tint:${paper};--btr-g4-dark-tint:${dark};--btr-g1-filter:none;--btr-g3-filter:none;--btr-g4-filter:none;--btr-g4-dark-filter:none}`;
+  /* Under <html data-btr-theme-flip> (one frame of a theme change, slate-boot.js) shadow roots drop their colour
+     transitions as the light DOM does, so panels change with the page; the tripled id outranks any !important. */
+  const FLIP_N = ':host-context(html[data-btr-theme-flip]) :not(#btr-n#btr-n#btr-n)';
+  const FLIP = `${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!important}`;
+  const scoped = (sel = '.root') => `${sel}{${base};${decl(LIGHT)}}${sel}.dark{${decl(DARK)}}${sel}.slate{${slateDecl(1)}}${sel}.slate.dark{${slateDecl(2)}}${FLIP}` +
+    `@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){${SOLID(`${sel}.slate`, 'var(--sl-glass-solid,#f6f4ef)', '#18181c')}${SOLID(`${sel}.slate.dark`, 'var(--sl-glass-solid,#1d1d21)', '#18181c')}}`;
+  /** 场记's tokens on one surface whatever the look: the floating button off the capsule pages (K8). `sel` light,
+   * `dark` the same surface dark; the fallbacks where slate.css is missing. */
+  const inkScoped = (sel, dark) => `${sel}{${slateDecl(1)}}${dark}{${slateDecl(2)}}` +
+    `@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){${SOLID(sel, 'var(--sl-glass-solid,#f6f4ef)', '#18181c')}${SOLID(dark, 'var(--sl-glass-solid,#1d1d21)', '#18181c')}}`;
+  /** Token CSS for an extension page: <html data-theme> decides, else the OS; <html data-slate> (场记, the default)
+   * maps the names onto 场记's values (the fallbacks: no slate.css there). */
+  const page = () => `:root{${base};${decl(LIGHT)};color-scheme:light}:root[data-theme=dark]{${decl(DARK)};color-scheme:dark}@media (prefers-color-scheme:dark){:root:not([data-theme]){${decl(DARK)};color-scheme:dark}}` +
+    `:root[data-slate]{${slateDecl(1)}}:root[data-slate][data-theme=dark]{${slateDecl(2)}}@media (prefers-color-scheme:dark){:root[data-slate]:not([data-theme]){${slateDecl(2)}}}`;
 
   const reduced = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : {matches: false};
   const darkOS = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : {matches: false, addEventListener() {}};
+  const inPage = typeof document !== 'undefined' && typeof location !== 'undefined' && /^https?:$/.test(location.protocol);
 
   /** Play a WAAPI animation unless the user asked for reduced motion. Returns the Animation or null. */
   function animate(el, frames, opts) {
@@ -70,112 +133,466 @@
     el.classList.toggle('ok', kind === 'ok');
     animate(el, [{opacity: 0, transform: 'translateY(-3px)'}, {opacity: 1, transform: 'none'}], {duration: MOTION.mid});
   }
+  /** Run fn once the page is shown: at once, or when a prerendered page is activated (contract C3, isolated world).
+   * Nothing that requests, meters or spends quota may start in a page the user has not opened. */
+  function whenActive(fn) {
+    if (typeof document !== 'undefined' && document.prerendering) document.addEventListener('prerenderingchange', () => fn(), {once: true});
+    else fn();
+  }
 
-  /* ---------- Bilibili theme detection (content scripts) ----------
-     How B 站 signals its theme today (checked against the live site, 2026-10):
-       - homepage (laputa-home): toggles class `bili_dark` on <html>; tokens such as --bg1 / --Ga0 flip with it
-       - video & older pages: swap <link> stylesheets bili-theme/light(.css|_u.css) <-> bili-theme/dark(...)
-         by changing the link's href (an attribute change, not an insertion), the new sheet loads async
-       - the server-side cookie `theme_style` only matters at page load (already reflected by the above)
-     Order: explicit markers -> theme tokens (not transitioned, so no mid-fade misreads) -> painted background -> OS. */
-  function rgbDark(text) {
+  /* ---------- icons: one set, 24 viewBox, 1.8 stroke, round ends, currentColor ---------- */
+  const ICONS = {
+    // The extension's own mark: a TV with a gauge needle (B 站's screen, our throttle).
+    throttle: '<path d="M7 3.5 9 6M17 3.5 15 6"/><rect x="2.5" y="6" width="19" height="15" rx="4.5"/><path d="M7 16.5a5 5 0 0 1 10 0"/><path d="m12 16.5 2.6-3"/>',
+    close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+    back: '<path d="m15 5-7 7 7 7"/>',
+    up: '<path d="M12 19V5M6.5 10.5 12 5l5.5 5.5"/>',
+    check: '<path d="m5 12.5 4.5 4.5L19 7"/>',
+    clock: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6M12 2v3"/>',
+    search: '<path d="m20 20-4.2-4.2M10.8 17.6a6.8 6.8 0 1 0 0-13.6 6.8 6.8 0 0 0 0 13.6Z"/>',
+    lock: '<rect x="4.5" y="10.5" width="15" height="10" rx="3"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
+    chevron: '<path d="m9 5 7 7-7 7"/>'
+  };
+  /** An icon as SVG markup (static, ours), `size` px square, decorative unless a label is given. */
+  function icon(name, {size = 20, cls = 'icon', label = ''} = {}) {
+    const body = ICONS[name] || '';
+    const a11y = label ? `role="img" aria-label="${String(label).replace(/[<>&"]/g, '')}"` : 'aria-hidden="true"';
+    return `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" ${a11y}>${body}</svg>`;
+  }
+
+  /* ---------- the theme: one answer for every surface and every page (T1) ----------
+     深浅色 (uiTheme) decides when it names a theme; by default (跟随 B 站) B 站's choice does: its theme_style cookie,
+     drawn as html.bili_dark or the bili-theme/ (空间: laputa-css/) light|dark.css sheet. B 站's markers moving is B 站
+     speaking now, and wins. First frame: this origin's last record of the choice (btr-theme); the cookie (by name only)
+     is asked right after without blocking (a synchronous read costs 2–6 ms). The cookie is what moves when the choice
+     changed elsewhere: another tab (cookieStore 'change'), or this page while cached or prerendered, where it is read
+     synchronously inside pageshow / prerenderingchange (lifecycle.onShown) to answer before the first frame shown.
+     Never on a timer. A disagreeing page is brought in line as B 站's switch would (class, sheet href); the cookie is
+     never written; snapshots carry no theme. The records (btr-theme, biliTheme) come from the cookie only: B 站's
+     markers can echo our own class. B 站's 主题 switch used while 深浅色 names a theme sets 深浅色 back to 跟随 B 站. */
+  const MODES = ['bili', 'system', 'light', 'dark'];
+  const PREF_KEY = 'btr-ui-theme-pref', THEME_KEY = 'btr-theme';
+  const lsGet = k => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+  const lsSet = (k, v) => { try { if (localStorage.getItem(k) !== v) localStorage.setItem(k, v); } catch (_) {} };
+  /** B 站's saved choice, read synchronously: true dark, false light (or signed out: B 站 then ignores theme_style;
+   * DedeUserID's name is checked, never its value), null never chosen, undefined unreadable. */
+  const SIGNED_IN = /(?:^|;\s*)DedeUserID=/;
+  let signedIn = null; // as last read; a theme_style change event alone does not say it
+  function cookieTheme() {
+    let c;
+    try { c = document.cookie || ''; } catch (_) { return undefined; }
+    if (!(signedIn = SIGNED_IN.test(c))) return false;
+    const m = /(?:^|;\s*)theme_style=([^;]*)/.exec(c);
+    return m ? m[1] === 'dark' : null;
+  }
+  /** The same without blocking the page: cb(true | false | null). Where cookieStore is missing, the synchronous read. */
+  function cookieLater(cb) {
+    const store = root.cookieStore;
+    if (typeof store?.get !== 'function') return cb(cookieTheme());
+    try { Promise.all([store.get('DedeUserID'), store.get('theme_style')]).then(([u, c]) => cb(!(signedIn = !!u) ? false : c ? c.value === 'dark' : null), () => {}); } catch (_) {}
+  }
+  // bili-theme/light.css and dark.css carry the theme (laputa-css/ on 空间, which draws nothing from the class);
+  // light_u.css is on every such page in both themes.
+  const THEME_HREF = /(bili-theme|laputa-css)\/(light|dark)(?![\w-])/i;
+  const isSheet = n => n?.nodeName === 'LINK' && /(^|\s)stylesheet(\s|$)/i.test(n.rel || '');
+  const themeSheets = () => [...document.querySelectorAll('link[href*="bili-theme/"],link[href*="laputa-css/"]')].filter(l => isSheet(l) && THEME_HREF.test(l.getAttribute('href') || ''));
+  /** What B 站 drew on this page: {cls, link, mark} each true / false / null, and their key. */
+  function pageState() {
+    const html = document.documentElement, body = document.body;
+    let link = null, mark = null;
+    for (const l of themeSheets()) {
+      if (l.disabled || (l.media && l.media !== 'all' && !matchMedia(l.media).matches)) continue;
+      const dark = THEME_HREF.exec(l.getAttribute('href'))[2].toLowerCase() === 'dark';
+      link = link === true ? true : dark;
+    }
+    for (const n of [html, body]) {
+      const m = n?.getAttribute('data-theme') || n?.getAttribute('theme');
+      if (mark == null && (m === 'dark' || m === 'light')) mark = m === 'dark';
+    }
+    const cls = !!html?.classList.contains('bili_dark') || !!body?.classList.contains('bili_dark');
+    return {cls, link, mark, key: `${cls}|${link}|${mark}`};
+  }
+  // The stylesheet first: where B 站 draws with it, the class can be one we added (see align).
+  const pageTheme = s => s.link != null ? s.link : s.mark != null ? s.mark : s.cls || null;
+  function rgbDark(text, minAlpha = .1) {
     const t = String(text || '').trim();
     let r, g, b, a = 1;
     const hex = t.match(/^#([\da-f]{3}|[\da-f]{6})$/i);
     if (hex) { const h = hex[1].length === 3 ? hex[1].replace(/./g, '$&$&') : hex[1]; r = parseInt(h.slice(0, 2), 16); g = parseInt(h.slice(2, 4), 16); b = parseInt(h.slice(4, 6), 16); }
     else { const m = t.match(/[\d.]+/g); if (!/^rgba?\(/.test(t) || !m || m.length < 3) return null; [r, g, b] = m.map(Number); if (m.length >= 4) a = Number(m[3]); }
-    if (a <= .1) return null;
+    if (a <= minAlpha) return null;
     return (r * .2126 + g * .7152 + b * .0722) < 110;
   }
-  const luminanceDark = node => rgbDark(getComputedStyle(node).backgroundColor);
-  function themeLinks() {
-    let dark = false, light = false;
-    for (const l of document.querySelectorAll('link[rel~="stylesheet"][href*="bili-theme/"]')) {
-      if (l.disabled || (l.media && l.media !== 'all' && !matchMedia(l.media).matches)) continue;
-      const name = (l.getAttribute('href').split('bili-theme/')[1] || '').toLowerCase();
-      if (/^dark/.test(name)) dark = true; else if (/^light/.test(name)) light = true;
-    }
-    return dark ? true : light ? false : null;
-  }
-  /** True when the Bilibili page itself is dark, independent of the OS setting. */
-  function isDark() {
-    if (typeof document === 'undefined') return false;
+  /** Last resort for a page with no marker: B 站's tokens, then (off 场记 only: slate.css paints <html> itself, and the
+   * answer must never be read back from our own paint) the painted background. Not before <body>. */
+  function paintedTheme() {
     const html = document.documentElement, body = document.body;
-    if (!html) return darkOS.matches;
-    if (html.classList.contains('bili_dark') || body?.classList.contains('bili_dark')) return true;
-    for (const n of [html, body]) {
-      const marker = n?.getAttribute('data-theme') || n?.getAttribute('theme');
-      if (marker === 'dark' || marker === 'light') return marker === 'dark';
-    }
-    const linked = themeLinks();
-    if (linked != null) return linked;
-    // Our own OLED override must not decide the theme it depends on.
+    if (!html || !body) return null;
     const had = html.hasAttribute('data-btr-oled');
     if (had) html.removeAttribute('data-btr-oled');
     try {
       const cs = getComputedStyle(html);
       for (const v of ['--bg1', '--Ga0']) { const d = rgbDark(cs.getPropertyValue(v)); if (d != null) return d; }
-      for (const n of [body, html]) { if (!n) continue; const l = luminanceDark(n); if (l != null) return l; }
+      if (!html.hasAttribute('data-btr-slate')) for (const n of [body, html]) { const d = rgbDark(getComputedStyle(n).backgroundColor); if (d != null) return d; }
     } finally { if (had) html.setAttribute('data-btr-oled', ''); }
-    return darkOS.matches;
+    return null;
   }
-  // One observer per isolated world, shared by every surface that cares about the theme.
+
+  const TOP = typeof window !== 'undefined' && window.top === window;
   const listeners = new Set();
-  let observer = null, last = null, pending = 0, poll = 0;
-  const late = [];
-  function notify() {
-    pending = 0;
-    const d = isDark();
-    if (d === last) return;
-    last = d;
-    record(d);
-    for (const f of listeners) { try { f(d); } catch (_) {} }
+  // bili: B 站's choice as we know it; biliFrom: where that came from ('page' its markers, 'cookie', 'cache' this
+  // origin's last record of them, 'paint' its tokens, 'default'). Only the first three are ever written into the page.
+  let started = false, last = null, pref = 'bili', bili = false, biliFrom = '', seenKey = null, seenCookie = null, cookieKnown = false, recorded = null;
+  // A page script that keeps putting its own theme back would make us chase it: past a few writes a second, stop.
+  let writes = 0, writesAt = 0;
+  // plain: this page has no dark look (see lightOnly).
+  let plain = false, looked = false, lookArmed = false;
+  /** B 站's choice before the cookie is known: its markers, then (on a page that has drawn itself) its tokens, then
+   * this origin's record of its choice. */
+  function readBili() {
+    const d = pageTheme(pageState()); if (d != null) return [d, 'page'];
+    const w = paintedTheme(); if (w != null) return [w, 'paint'];
+    const k = lsGet(THEME_KEY); if (k === 'dark' || k === 'light') return [k === 'dark', 'cache'];
+    return [false, 'default'];
   }
-  // Content scripts remember B 站's last theme so the popup / options / welcome pages can match it.
-  let recorded = null;
+  /** Bring B 站's page in line with the answer, as its own switch would: the class on <html>, and the stylesheet's
+   * href. Both, always: B 站's pages that load the stylesheet still draw parts from the class (动态 draws its whole page
+   * from it, and drops it when it injects its sheets), and its video page carries the class in dark too. */
+  function align(dark) {
+    if (!TOP || !document.documentElement) return;
+    const sheets = themeSheets(), html = document.documentElement, body = document.body;
+    const todo = [];
+    if (!dark) { if (html.classList.contains('bili_dark')) todo.push(() => html.classList.remove('bili_dark')); if (body?.classList.contains('bili_dark')) todo.push(() => body.classList.remove('bili_dark')); }
+    else if (!html.classList.contains('bili_dark')) todo.push(() => html.classList.add('bili_dark'));
+    for (const l of sheets) {
+      const href = l.getAttribute('href'), want = dark ? 'dark' : 'light';
+      if (THEME_HREF.exec(href)[2].toLowerCase() !== want) todo.push(() => l.setAttribute('href', href.replace(THEME_HREF, (_, dir) => `${dir}/${want}`)));
+    }
+    if (!todo.length) return;
+    const now = Date.now();
+    if (now - writesAt > 2000) { writesAt = now; writes = 0; }
+    if ((writes += 1) > 6) return;
+    for (const f of todo) f();
+  }
+  /** Work the answer out again. why: 'start' | 'page' (B 站's markers moved) | 'cookie' (c: the cookie as just read,
+   * true / false / null; undefined unreadable) | 'shown' (the same, read as the page is shown again) | 'pref' | 'os'
+   * | 'paint' (the page turned out to have no dark look, or to have one after all). */
+  function resolve(why, c) {
+    if (!document.documentElement) return;
+    const state = pageState();
+    if (why === 'start') {
+      [bili, biliFrom] = readBili();
+    } else if (state.key !== seenKey) {
+      // B 站 changed its markers (heard before any cookie answer is weighed): the part that moved says what it chose.
+      const was = seenKey ? seenKey.split('|') : [];
+      const said = String(state.link) !== was[1] && state.link != null ? state.link
+        : String(state.mark) !== was[2] && state.mark != null ? state.mark
+        : String(state.cls) !== was[0] ? state.cls : null;
+      if (said != null) {
+        bili = said; biliFrom = 'page';
+        // B 站's switch writes its cookie with its markers (an echo of our class does not): ask it again, after this
+        // answer, so a switch is remembered and seen as the reader's (adopt) where cookieStore is silent.
+        if (cookieKnown) Promise.resolve().then(() => cookieLater(k => resolve('cookie', k)));
+      }
+    }
+    if ((why === 'cookie' || why === 'shown') && c !== undefined && (!cookieKnown || c !== seenCookie)) {
+      // First look: the cookie settles a guess or a record; markers B 站 drew came from it and stay. Later, the cookie
+      // moving is a change elsewhere (another tab, this page cached or prerendered) and beats stale markers; moving
+      // while the reader acts here, it is B 站's switch used here.
+      if (why === 'cookie' && cookieKnown && c != null && readerActing()) adopt();
+      if (cookieKnown || biliFrom !== 'page') { bili = !!c; biliFrom = 'cookie'; }
+      cookieKnown = true; seenCookie = c;
+    }
+    const want = pref === 'light' ? false : pref === 'dark' ? true : pref === 'system' ? darkOS.matches : bili;
+    // A guess (the tokens, the default) is never written into B 站's page; its own record of its choice is. A page
+    // with no dark look is not darkened.
+    if ((pref !== 'bili' || biliFrom === 'page' || biliFrom === 'cookie' || biliFrom === 'cache') && !(want && plain)) align(want);
+    seenKey = pageState().key;
+    // Remembered from the cookie only (no cookie: B 站 draws light), by a shown top page.
+    if (TOP && cookieKnown && !document.hidden && !document.prerendering) {
+      lsSet(THEME_KEY, seenCookie ? 'dark' : 'light');
+      record(!!seenCookie);
+    }
+    // Whether this page has a dark look at all, once it is marked dark (lightOnly).
+    if (!want) looked = false; else if (!plain || pageTheme(pageState()) === true) lightOnly();
+    const worn = want && !plain;
+    if (worn === last) return;
+    last = worn;
+    for (const f of listeners) { try { f(worn); } catch (_) {} }
+  }
+  // B 站's own choice, for the extension pages (popup, options, report, welcome, AI) under 跟随 B 站. Written by a
+  // shown, top-level page only, from the cookie, and only when it differs.
   function record(d) {
     try {
-      if (!/^https?:$/.test(location.protocol) || recorded === d || !root.chrome?.storage?.local) return;
+      if (recorded === d || !root.chrome?.storage?.local) return;
       recorded = d;
       chrome.storage.local.get('biliTheme').then(v => { if (v.biliTheme?.dark !== d) return chrome.storage.local.set({biliTheme: {dark: d, at: Date.now()}}); }).catch(() => {});
     } catch (_) {}
   }
-  // Check now, and again once a swapped stylesheet has had time to load / a CSS fade to settle.
-  function schedule() {
-    if (!pending) pending = requestAnimationFrame(notify);
-    while (late.length) clearTimeout(late.pop());
-    late.push(setTimeout(notify, 350), setTimeout(notify, 1200));
+  function setMode(mode) {
+    const m = MODES.includes(mode) ? mode : 'bili';
+    lsSet(PREF_KEY, m);
+    if (m === pref) return;
+    pref = m; resolve('pref'); noteMenu();
   }
-  function startObserver() {
-    if (observer || typeof MutationObserver !== 'function' || !document.documentElement) return;
-    observer = new MutationObserver(schedule);
-    const opts = {attributes: true, attributeFilter: ['class', 'style', 'data-theme', 'theme', 'data-dark']};
-    observer.observe(document.documentElement, opts);
-    const later = () => {
-      if (document.body) observer.observe(document.body, opts);
-      // Stylesheets added, removed, or re-pointed (href / media / disabled) anywhere in <head>.
-      if (document.head) observer.observe(document.head, {childList: true, subtree: true, attributes: true, attributeFilter: ['href', 'media', 'disabled']});
-      schedule();
-    };
-    if (document.body) later(); else document.addEventListener('DOMContentLoaded', later, {once: true});
-    // A stylesheet finishing its download changes the painted colours: load events don't bubble, so capture.
-    document.addEventListener('load', e => { if (e.target?.tagName === 'LINK') schedule(); }, true);
-    darkOS.addEventListener?.('change', schedule);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) schedule(); });
-    // Last resort for theme switches we cannot observe: a cheap check every 4 s while the tab is visible.
-    poll = setInterval(() => { if (!document.hidden && listeners.size) notify(); }, 4000);
+  // The setting as this origin last mirrored it (another tab may have changed it meanwhile).
+  const prefMirror = () => { const m = lsGet(PREF_KEY); if (MODES.includes(m)) pref = m; };
+  // The setting as stored now: change events queued while cached arrive in a burst on restore, and the page moves
+  // once, to the last. An answer older than the reader's own switch here (adopt) is dropped.
+  let prefAsk = 0;
+  function syncPref() {
+    const n = ++prefAsk;
+    try { chrome.storage.sync.get({uiTheme: 'bili'}).then(v => { if (n === prefAsk) setMode(v.uiTheme); }, () => {}); } catch (_) {}
   }
-  /** Subscribe to Bilibili theme changes. Calls back immediately with the current value. */
+  /** A trusted press or key here in the last few seconds: a theme change B 站 makes now is the reader's, not a
+   * script's (navigator.userActivation can stay active long after a load). */
+  let inputAt = -Infinity;
+  const felt = e => { if (e.isTrusted) inputAt = Date.now(); };
+  function readerActing() {
+    return !document.hidden && Date.now() - inputAt < 4000;
+  }
+  /** The reader used B 站's own 主题 switch while 深浅色 names a theme: the setting goes back to 跟随 B 站 everywhere,
+   * said once. */
+  function adopt() {
+    if (pref === 'bili') return;
+    pref = 'bili'; prefAsk += 1;
+    lsSet(PREF_KEY, 'bili');
+    setThemeMode('bili');
+    try { toast({text: '深浅色已改为跟随 B 站', key: 'theme', timeout: 3000}); } catch (_) {}
+    noteMenu();
+  }
+  /** B 站's avatar menu names its own 主题. While 深浅色 names one, that row says ours instead of a second answer
+   * (R2-8): the text node's data is changed in place, so B 站's own update of it (its switch) still lands. */
+  const PREF_NAME = {system: '跟随系统', light: '浅色', dark: '深色'};
+  let menuSeen = null;
+  function noteMenu() {
+    const sp = [...document.querySelectorAll('.avatar-panel-popover .link-title > span')].find(n => /^主题|（扩展设置）$/.test(String(n.textContent || '').trim()));
+    const t = sp?.firstChild;
+    if (t?.nodeType !== 3) return;
+    const ours = /（扩展设置）$/.test(t.data), name = PREF_NAME[pref];
+    if (name) { if (!ours) sp.dataset.btrWas = t.data; const v = `主题: ${name}（扩展设置）`; if (t.data !== v) t.data = v; }
+    else if (ours) t.data = sp.dataset.btrWas || '主题';
+  }
+  /** Over the avatar while 深浅色 names a theme: B 站 builds or shows its menu under it. */
+  function watchMenu(e) {
+    const w = PREF_NAME[pref] && e.target.closest?.('.header-avatar-wrap');
+    if (!w || w === menuSeen) return;
+    menuSeen = w;
+    new MutationObserver(noteMenu).observe(w, {childList: true, subtree: true});
+    noteMenu();
+  }
+  // One family of listeners per page (this isolated world loads ui-kit once): the markers, the page shown again, the
+  // cookie, the setting, the OS.
+  function start() {
+    if (started || !inPage || typeof document === 'undefined' || !document.documentElement) return;
+    started = true;
+    prefMirror();
+    plain = plainKept(); markPlain();
+    resolve('start');
+    cookieLater(c => resolve('cookie', c));
+    if (typeof MutationObserver === 'function') {
+      const wake = () => resolve('page');
+      const watchLink = l => linkObserver.observe(l, {attributes: true, attributeFilter: ['href', 'media', 'disabled', 'rel']});
+      const linkObserver = new MutationObserver(wake);
+      const mo = new MutationObserver(records => {
+        for (const r of records) {
+          if (r.type === 'attributes') { wake(); return; }
+          // A stylesheet link added to or removed from <head>; <head> itself appearing while the page parses.
+          let hit = false;
+          for (const n of r.addedNodes) { if (n.nodeName === 'HEAD') watchHead(n); else if (isSheet(n)) { watchLink(n); hit = true; } else if (n.nodeName === 'BODY') { mo.observe(n, MARKERS); hit = true; } }
+          for (const n of r.removedNodes) if (isSheet(n)) hit = true;
+          if (hit) { wake(); return; }
+        }
+      });
+      const MARKERS = {attributes: true, attributeFilter: ['class', 'data-theme', 'theme']};
+      let headSeen = null;
+      const watchHead = h => { if (!h || h === headSeen) return; headSeen = h; mo.observe(h, {childList: true}); for (const l of h.querySelectorAll('link[rel~="stylesheet"]')) watchLink(l); };
+      mo.observe(document.documentElement, {...MARKERS, childList: true});
+      watchHead(document.head);
+      if (document.body) mo.observe(document.body, MARKERS);
+    }
+    // Restored from the cache or a prerender activated: answered inside that event, before the first frame shown, so
+    // the cookie is read synchronously (lifecycle.js owns the events; a frame without it listens itself). 'shown'
+    // never adopts: the click that brought the page back is not B 站's switch.
+    const shown = () => { prefMirror(); resolve('shown', cookieTheme()); syncPref(); };
+    const lc = root.__BTR_LIFECYCLE__;
+    if (typeof lc?.onShown === 'function') lc.onShown(shown);
+    else {
+      addEventListener('pageshow', e => { if (e.persisted) shown(); });
+      if (document.prerendering) document.addEventListener('prerenderingchange', shown, {once: true});
+    }
+    // Shown after being hidden: cookieStore already reports changes live; this covers a missed one, without blocking.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { prefMirror(); cookieLater(c => resolve('cookie', c)); } });
+    try {
+      root.cookieStore?.addEventListener?.('change', e => {
+        // Signed out is light: signing in or out asks again.
+        const names = [...(e.changed || []), ...(e.deleted || [])].map(c => c?.name);
+        if (names.includes('DedeUserID')) return cookieLater(k => resolve('cookie', k));
+        for (const c of e.changed || []) if (c?.name === 'theme_style') return resolve('cookie', signedIn !== false && c.value === 'dark');
+        for (const c of e.deleted || []) if (c?.name === 'theme_style') return resolve('cookie', null);
+      });
+    } catch (_) {}
+    darkOS.addEventListener?.('change', () => { if (pref === 'system') resolve('os'); });
+    // B 站's switch announces itself (biliThemeChange, on the document or window); a capture listener on window hears
+    // both. Its markers have moved by now, so resolve reads them in the same task.
+    addEventListener('biliThemeChange', () => { if (readerActing()) adopt(); resolve('page'); }, true);
+    addEventListener('pointerdown', felt, {capture: true, passive: true});
+    addEventListener('keydown', felt, {capture: true, passive: true});
+    if (TOP) addEventListener('pointerover', watchMenu, {capture: true, passive: true});
+    syncPref();
+    try { chrome.storage.onChanged.addListener((ch, area) => { if (area === 'sync' && ch.uiTheme) syncPref(); }); } catch (_) {}
+  }
+  /** The answer: true dark. On an extension page, its own <html data-theme>. */
+  function isDark() {
+    if (!inPage) {
+      const t = typeof document !== 'undefined' ? document.documentElement?.dataset.theme : '';
+      return t === 'dark' || (t !== 'light' && darkOS.matches);
+    }
+    start();
+    return last == null ? false : last;
+  }
+  /** Subscribe to the answer. Calls back at once with the current value, then on every change. */
   function onTheme(fn) {
-    listeners.add(fn); startObserver();
-    if (last == null) { last = isDark(); record(last); }
-    fn(last);
+    if (inPage) start(); else if (last == null) last = isDark();
+    listeners.add(fn);
+    fn(inPage ? !!last : last);
     return () => listeners.delete(fn);
   }
+  /** The 配色 setting this page goes by: 'bili' | 'system' | 'light' | 'dark'. */
+  function themeMode() { if (inPage) start(); return pref; }
+  /** Change the 配色 setting (every page and extension page follows). */
+  function setThemeMode(mode) {
+    if (!MODES.includes(mode)) return Promise.resolve();
+    try { return chrome.storage.sync.set({uiTheme: mode}); } catch (_) { return Promise.resolve(); }
+  }
 
-  /* ---------- toast: one small status card at the bottom of the page, in our style ----------
-     toast({title, text, kind: 'info'|'warn'|'error'|'ok', actions: [{label, fn, primary}], timeout, key})
-     A toast with the same key replaces the previous one. Returns {close}. Content scripts only. */
+  /* ---------- 场记 or classic: which look a surface wears ----------
+     On www slate-boot.js sets html[data-btr-slate] at document_start. Elsewhere (subdomains, live) the setting
+     decides, from a localStorage mirror for the first paint, then confirmed from storage. */
+  const WWW = inPage && location.hostname === 'www.bilibili.com';
+  const SLATE_MIRROR = 'btr-slate-on';
+  let slatePref = null, slateWatch = null, lastSlate = null;
+  const slateListeners = new Set();
+  function readPref() {
+    if (slatePref != null || WWW || !inPage) return;
+    try { const v = localStorage.getItem(SLATE_MIRROR); if (v === '1' || v === '0') slatePref = v === '1'; } catch (_) {}
+    try {
+      chrome.storage.sync.get({slateEnabled: true}).then(v => setPref(v.slateEnabled !== false), () => {});
+      chrome.storage.onChanged?.addListener((c, area) => { if (area === 'sync' && c.slateEnabled) setPref(c.slateEnabled.newValue !== false); });
+    } catch (_) {}
+  }
+  function setPref(on) {
+    slatePref = on;
+    try { localStorage.setItem(SLATE_MIRROR, on ? '1' : '0'); } catch (_) {}
+    slateChanged();
+  }
+  /** The kind of 场记 page: 'home' | 'watch' | 'other', or '' when this page is not drawn by 场记. */
+  function slateKind() {
+    const a = inPage ? ` ${document.documentElement?.getAttribute('data-btr-slate') || ''} ` : '';
+    return / home /.test(a) ? 'home' : / watch /.test(a) ? 'watch' : a.trim() ? 'other' : '';
+  }
+  /** Whether our surfaces wear the 场记 look on this page. */
+  function isSlate() {
+    if (!inPage) return false;
+    if (document.documentElement?.hasAttribute('data-btr-slate')) return true;
+    readPref();
+    return !WWW && slatePref === true;
+  }
+  function slateChanged() {
+    const now = isSlate() + '|' + slateKind();
+    if (now === lastSlate) return;
+    lastSlate = now;
+    const on = isSlate();
+    for (const f of slateListeners) { try { f(on, slateKind()); } catch (_) {} }
+  }
+  /** Subscribe to the look (and the 场记 page kind) changing. Calls back immediately. */
+  function onSlate(fn) {
+    slateListeners.add(fn);
+    if (!slateWatch && inPage && typeof MutationObserver === 'function' && document.documentElement) {
+      slateWatch = new MutationObserver(slateChanged);
+      slateWatch.observe(document.documentElement, {attributes: true, attributeFilter: ['data-btr-slate']});
+    }
+    lastSlate = isSlate() + '|' + slateKind();
+    fn(isSlate(), slateKind());
+    return () => slateListeners.delete(fn);
+  }
+  /** Dress a shadow root's `.root` element: `.dark` follows B 站's theme, `.slate` the look. Returns an unsubscribe. */
+  function skin(el) {
+    const a = onTheme(d => el.classList.toggle('dark', d));
+    const b = onSlate(on => el.classList.toggle('slate', on));
+    return () => { a(); b(); };
+  }
+
+  /* ---------- pages with no dark look (live today) ----------
+     B 站's markers say dark but the page stays white: our surfaces wear light with it (`plain`). Read once from what
+     it paints while dark, after load: the first opaque background up from six side-margin points (a player in the
+     middle is black in either theme; pictures skipped; the canvas where nothing paints). Kept per kind of page on this
+     origin for a week, so the next visit is right from its first frame. 场记 pages always have their dark look. */
+  const PLAIN_KEY = 'btr-theme-plain', PLAIN_FOR = 7 * 864e5;
+  const plainKind = () => (location.pathname.split('/')[1] || '').replace(/^\d+$/, '#');
+  function plainMap() { try { return {...JSON.parse(lsGet(PLAIN_KEY))}; } catch (_) { return {}; } }
+  function plainKept() { const at = plainMap()[plainKind()]; return typeof at === 'number' && Date.now() - at < PLAIN_FOR; }
+  // html[data-btr-theme-plain]: for settings-panel.js, in the page's world, where B 站's own bili_dark can stay.
+  function markPlain() { const h = document.documentElement; if (TOP && h && h.hasAttribute('data-btr-theme-plain') !== plain) h.toggleAttribute('data-btr-theme-plain', plain); }
+  function keepPlain(on) {
+    const m = plainMap(), k = plainKind();
+    if (on) m[k] = Date.now(); else if (k in m) delete m[k]; else return;
+    try { localStorage.setItem(PLAIN_KEY, JSON.stringify(m)); } catch (_) {}
+  }
+  /** On a page marked dark: true it stays light, false it went dark, null nothing to go by. */
+  function paintsLight() {
+    const html = document.documentElement, body = document.body;
+    if (html.hasAttribute('data-btr-slate')) return false;
+    if (!body || pageTheme(pageState()) !== true) return null;
+    const scheme = getComputedStyle(html).colorScheme || '';
+    const canvasDark = /dark/.test(scheme) && (!/light/.test(scheme) || darkOS.matches);
+    const w = html.clientWidth || innerWidth, h = innerHeight;
+    let light = 0, dark = 0;
+    for (const x of [4, w - 4]) for (const fy of [.35, .6, .85]) {
+      let d = null, ours = false;
+      for (let n = document.elementFromPoint(x, h * fy); n; n = n.parentElement) {
+        if (n.hasAttribute?.('data-btr-flow-owned') || /^btr-/.test(n.id || '')) { ours = true; break; }
+        if (/^(IMG|PICTURE|VIDEO|CANVAS|IFRAME|svg)$/i.test(n.nodeName)) continue;
+        d = rgbDark(getComputedStyle(n).backgroundColor, .5);
+        if (d != null) break;
+      }
+      if (ours) continue;
+      if (d == null) d = canvasDark;
+      if (d) dark += 1; else light += 1;
+    }
+    return light + dark < 4 ? null : light >= 4 && dark <= 1;
+  }
+  /** One look per dark answer, after load and a moment for B 站's app and colour transitions: not a poll. */
+  function lightOnly() {
+    if (looked || lookArmed || !TOP || typeof setTimeout !== 'function') return;
+    lookArmed = true;
+    const go = () => setTimeout(() => {
+      lookArmed = false;
+      // Hidden or prerendered: shown again, the resolver arms this again.
+      if (looked || document.hidden || document.prerendering || !last && !plain) return;
+      const p = paintsLight();
+      if (p == null) return;
+      looked = true;
+      keepPlain(p);
+      if (p === plain) return;
+      plain = p; markPlain();
+      // Our own darkening of B 站's markers is taken back; B 站's own stays.
+      if (plain && !(pref === 'bili' && bili)) { align(false); seenKey = pageState().key; }
+      resolve('paint');
+    }, 800);
+    if (document.readyState === 'complete') go(); else addEventListener('load', go, {once: true});
+  }
+
+  /* ---------- toast: one small status card, one at a time ----------
+     toast(text, opts) or toast({title, text, kind, actions, action, timeout, key, variant, within})
+       variant 'page' (default): bottom centre (classic card; 场记 T4 glass). 'player': inside the player, so it shows
+         in fullscreen (classic: the dark pill at the top; 场记: T4-dark, bottom right, where the SponsorBlock prompt sits).
+       kind 'info' | 'warn' | 'error' | 'ok'; actions [{label, fn, primary}] (or `action`); timeout ms, 0 = until closed
+       (string form 2.6 s, 5 s with an action; player 1.4 s).
+     A newer toast replaces the one on screen; the same key and variant still up updates in place. Returns
+     {close, host, update}.
+   claimToast(key, close): a toast a script draws itself (SponsorBlock's prompt) takes the one slot: claiming closes
+     the toast on screen, and the next toast or claim calls close(). Returns release(). */
   const TOAST_CSS = `${scoped('.root')}
 .root{position:fixed;left:50%;bottom:28px;z-index:2147483000;transform:translateX(-50%);display:flex;align-items:flex-start;gap:12px;max-width:min(520px,calc(100vw - 32px));
   padding:12px 14px 12px 16px;border-radius:14px;background:var(--btr-bg-float);color:var(--btr-text1);box-shadow:var(--btr-shadow);border:1px solid var(--btr-line);
@@ -188,55 +605,311 @@ button{font:inherit;font-size:12px;padding:5px 12px;border-radius:999px;border:1
 button:hover{border-color:var(--btr-brand);color:var(--btr-brand-text)}button.primary{background:var(--btr-brand-fill);border-color:var(--btr-brand-fill);color:var(--btr-on-brand)}button.primary:hover{background:var(--btr-brand-fill-hover);border-color:var(--btr-brand-fill-hover);color:var(--btr-on-brand)}
 button.x{border:0;padding:2px 6px;font-size:16px;line-height:1;color:var(--btr-text2)}
 button:focus-visible{outline:2px solid var(--btr-brand);outline-offset:2px}
+/* 场记 page toast: T4 paper glass (blur 12, tint .8), ink, no pink dot unless something went wrong; one line reads
+   as one line (a status, not a card with an empty title). */
+.root.slate{align-items:center;gap:var(--sl-s-3,12px);padding:10px 8px 10px 16px;border:var(--btr-g-border);border-radius:var(--btr-r-lg);background:var(--btr-g4-tint);
+  -webkit-backdrop-filter:var(--btr-g4-filter);backdrop-filter:var(--btr-g4-filter);box-shadow:var(--btr-g-edge),var(--btr-g-shadow-4);font:400 14px/22px var(--btr-font)}
+.root.slate .dot{display:none}.root.slate.error .dot,.root.slate.warn .dot{display:block;margin:0;background:var(--btr-danger)}
+.root.slate .body b{font:500 14px/22px var(--btr-font)}.root.slate .body span{font:400 13px/20px var(--btr-font);color:var(--btr-text2);margin:0}
+.root.slate .body span:only-child{color:var(--btr-text1);font:400 14px/22px var(--btr-font)}
+.root.slate .acts{gap:var(--sl-s-1,4px);margin:0}
+.root.slate button{height:32px;padding:0 12px;border:0;border-radius:var(--btr-r-pill);font:500 13px/20px var(--btr-font);color:var(--btr-text1)}
+.root.slate button:hover{background:var(--btr-state-hover);color:var(--btr-text1)}
+.root.slate button:active{background:var(--btr-state-press)}
+.root.slate button.primary{background:var(--btr-brand-fill);color:var(--btr-on-brand)}.root.slate button.primary:hover{background:var(--btr-brand-fill-hover)}
+.root.slate button.x{width:32px;padding:0;display:grid;place-items:center;color:var(--btr-text2)}
+.root.slate button:focus-visible{outline:var(--btr-focus-ring);outline-offset:2px}
+/* Over the picture. Classic: the speed hint's dark pill near the top; 场记: T4-dark at the bottom right. */
+.root.player{position:absolute;z-index:100000;left:50%;top:12%;bottom:auto;right:auto;transform:translateX(-50%);display:block;max-width:calc(100% - 32px);
+  padding:6px 16px;border:0;border-radius:999px;background:rgba(0,0,0,.72);color:#fff;box-shadow:none;white-space:nowrap;pointer-events:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none;font:500 14px/1.5 var(--btr-font)}
+.root.player .dot,.root.player .acts{display:none}.root.player .body b,.root.player .body span{display:inline;font:inherit;color:inherit;margin:0}
+.root.player.slate{left:auto;top:auto;right:16px;bottom:72px;transform:none;display:flex;padding:8px 14px;border-radius:var(--btr-r-md);
+  background:var(--btr-g4-dark-tint);-webkit-backdrop-filter:var(--btr-g4-dark-filter);backdrop-filter:var(--btr-g4-dark-filter);border:var(--btr-g-border);
+  box-shadow:var(--btr-g-edge-dark),var(--btr-g-shadow-2);color:var(--btr-g-ink-on-dark);font:500 13px/20px var(--btr-font);font-variant-numeric:tabular-nums}
+.root.player.slate .body :is(b,span){display:inline;margin:0;color:inherit;font:inherit}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}`;
-  const toasts = new Map();
-  function toast({title = '', text = '', kind = 'info', actions = [], timeout = 0, key = 'default'} = {}) {
-    if (typeof document === 'undefined' || !document.documentElement) return {close() {}};
-    toasts.get(key)?.close(true);
-    const host = document.createElement('div'); host.dataset.btrFlowOwned = ''; host.dataset.btrToast = key;
-    const sh = host.attachShadow({mode: 'open'}), style = document.createElement('style'); style.textContent = TOAST_CSS;
-    const box = document.createElement('div'); box.className = `root ${kind}${isDark() ? ' dark' : ''}`;
-    box.setAttribute('role', kind === 'error' || kind === 'warn' ? 'alert' : 'status');
-    const dot = document.createElement('i'); dot.className = 'dot';
-    const body = document.createElement('div'); body.className = 'body';
-    const b = document.createElement('b'); b.textContent = title; const sp = document.createElement('span'); sp.textContent = text;
-    body.append(b); if (text) body.append(sp);
-    const acts = document.createElement('div'); acts.className = 'acts';
-    let timer = 0, closed = false;
-    const close = instant => {
-      if (closed) return; closed = true; clearTimeout(timer); if (toasts.get(key) === handle) toasts.delete(key);
-      if (instant) host.remove(); else fadeOut(box, MOTION.fast, [{opacity: 1, transform: 'translateX(-50%)'}, {opacity: 0, transform: 'translate(-50%,8px)'}]).then(() => host.remove());
-    };
-    for (const a of actions) {
-      const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = a.label; if (a.primary) btn.className = 'primary';
-      btn.addEventListener('click', () => { close(); try { a.fn?.(); } catch (_) {} }); acts.append(btn);
+  let current = null;
+  function playerArea(within) {
+    if (within?.isConnected) return within;
+    const v = [...document.querySelectorAll('.bpx-player-video-area, #bilibili-player .bpx-player-video-area')].find(n => n.getClientRects().length);
+    return v || null;
+  }
+  function toast(a, b) {
+    const o = typeof a === 'string' ? {text: a, ...(b || {})} : {...(a || {})};
+    if (typeof document === 'undefined' || !document.documentElement) return {close() {}, update() {}};
+    const variant = o.variant === 'player' ? 'player' : 'page';
+    const key = o.key || 'default', kind = o.kind || 'info';
+    const actions = o.actions || (o.action ? [{...o.action, primary: true}] : []);
+    const timeout = o.timeout != null ? o.timeout : typeof a === 'string' ? (variant === 'player' ? 1400 : actions.length ? 5000 : 2600) : 0;
+    const area = variant === 'player' ? playerArea(o.within) : null;
+    if (variant === 'player' && !area) return toast({...o, variant: 'page', timeout});
+    if (current && !current.closed && current.key === key && current.variant === variant && current.host?.isConnected && (!area || current.host.parentNode === area)) {
+      current.update({...o, kind, actions, timeout});
+      return current.handle;
     }
-    const x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', '关闭'); x.addEventListener('click', () => close());
-    acts.append(x); box.append(dot, body, acts); sh.append(style, box);
-    (document.body || document.documentElement).append(host);
-    animate(box, [{opacity: 0, transform: 'translate(-50%,10px)'}, {opacity: 1, transform: 'translateX(-50%)'}], {duration: MOTION.mid});
-    const arm = () => { clearTimeout(timer); if (timeout > 0) timer = setTimeout(() => close(), timeout); };
+    current?.close(true);
+    const host = document.createElement('div'); host.dataset.btrFlowOwned = ''; host.dataset.btrToast = key; host.dataset.btrToastVariant = variant;
+    if (variant === 'player') host.style.cssText = 'all:initial;position:absolute;inset:0;pointer-events:none;z-index:100000';
+    const sh = host.attachShadow({mode: 'open'}), style = document.createElement('style'); style.textContent = TOAST_CSS;
+    const box = document.createElement('div');
+    box.setAttribute('role', kind === 'error' || kind === 'warn' ? 'alert' : 'status');
+    const unskin = skin(box);
+    sh.append(style, box);
+    (area || document.body || document.documentElement).append(host);
+    let timer = 0, armed = timeout;
+    const t = {key, variant, host, closed: false};
+    const draw = ({title = '', text = '', kind: k = kind, actions: acts = []}) => {
+      box.className = `root ${k}${variant === 'player' ? ' player' : ''}${box.classList.contains('dark') ? ' dark' : ''}${box.classList.contains('slate') ? ' slate' : ''}`;
+      const dot = document.createElement('i'); dot.className = 'dot';
+      const body = document.createElement('div'); body.className = 'body';
+      if (title) { const bb = document.createElement('b'); bb.textContent = title; body.append(bb); }
+      if (text) { const sp = document.createElement('span'); sp.textContent = text; body.append(sp); }
+      const row = document.createElement('div'); row.className = 'acts';
+      for (const x of acts) {
+        const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = x.label; if (x.primary) btn.className = 'primary';
+        btn.addEventListener('click', () => { t.close(); try { x.fn?.(); } catch (_) {} }); row.append(btn);
+      }
+      if (variant === 'page') {
+        const x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.setAttribute('aria-label', '关闭');
+        x.innerHTML = icon('close', {size: 16}); if (!box.classList.contains('slate')) x.textContent = '×';
+        x.addEventListener('click', () => t.close()); row.append(x);
+      }
+      box.replaceChildren(dot, body, row);
+    };
+    const arm = () => { clearTimeout(timer); if (armed > 0) timer = setTimeout(() => t.close(), armed); };
+    t.close = instant => {
+      if (t.closed) return; t.closed = true; clearTimeout(timer); unskin();
+      if (current === t) current = null;
+      if (instant) { host.remove(); return; }
+      const slate = box.classList.contains('slate'), centred = variant === 'page' || !slate;
+      const frames = centred && variant === 'page' ? [{opacity: 1, transform: 'translateX(-50%)'}, {opacity: 0, transform: 'translate(-50%,8px)'}]
+        : variant === 'player' && !slate ? [{opacity: 1}, {opacity: 0}] : [{opacity: 1}, {opacity: 0, transform: 'translateY(4px)'}];
+      fadeOut(box, MOTION.fast, frames).then(() => host.remove());
+    };
+    t.update = next => { armed = next.timeout != null ? next.timeout : armed; draw(next); arm(); };
+    t.handle = {close: () => t.close(), host, update: next => t.update({kind, actions: [], ...next})};
+    draw({...o, kind, actions});
+    const slate = box.classList.contains('slate');
+    const enter = variant === 'page' ? [{opacity: 0, transform: 'translate(-50%,10px)'}, {opacity: 1, transform: 'translateX(-50%)'}]
+      : slate ? [{opacity: 0, transform: 'translateY(6px)'}, {opacity: 1, transform: 'none'}] : [{opacity: 0}, {opacity: 1}];
+    animate(box, enter, {duration: variant === 'player' && !slate ? 160 : MOTION.mid});
     box.addEventListener('pointerenter', () => clearTimeout(timer)); box.addEventListener('pointerleave', arm); arm();
-    const handle = {close, host};
-    toasts.set(key, handle);
-    return handle;
+    current = t;
+    return t.handle;
+  }
+  function claimToast(key, close) {
+    current?.close(true);
+    const t = {key, variant: 'claimed', host: null, closed: false};
+    t.close = instant => { if (t.closed) return; t.closed = true; if (current === t) current = null; try { close(instant); } catch (_) {} };
+    current = t;
+    return () => { if (current === t) current = null; t.closed = true; };
   }
 
-  const api = Object.freeze({LIGHT, DARK, TYPE, RADIUS, MOTION, EASE, EASE_IN, FONT, scoped, page, reduced, animate, fadeOut, flash, isDark, onTheme, toast});
+  /* ---------- the capsule's trailing slot (场记 homepage and video page) ----------
+     The quick panel's entry, its 5-hour quota ring and on 无限下滑 「第 N 批 ↑」, at the capsule's end. Nothing of ours
+     goes inside B 站's header (its late-mounting Vue tree breaks), so the slot is our own fixed box over the capsule,
+     following the bar's top, height, left and width from its first frame, and on the homepage its centring and scroll
+     settle. The bar keeps the room free (wider right padding) while html[data-btr-quick-slot] is set. First frame: drawn
+     at document_start from a small snapshot (on or off, the ring's fraction); quick-panel.js takes over at idle.
+     Flights: a capsule part. Without dock offsets the morph carries it on the capsule's end; with them
+     (html[data-btr-vt-dock]) it follows the pill in btr-dock-part, the leaving picture anchored left (anchored right,
+     the old ring would land on the old avatar) and gone with the old contents (MO1-1, JR-4/5). On a video page it is
+     unseen until there is a capsule (html[data-btr-slate-back]). */
+  const SLOT_KEY = 'btr-quick-slot';
+  const SLOT_DOC_CSS = `
+html:is([data-btr-slate~=home],[data-btr-slate~=watch])[data-btr-quick-slot][data-btr-quick-slot] .bili-header__bar:not(#btr-none){padding-right:calc(var(--sl-dock-pad) + var(--sl-dock-item) + var(--sl-s-1))!important}
+html[data-btr-slate~=home][data-btr-quick-slot~=batch][data-btr-quick-slot] .bili-header__bar:not(#btr-none){padding-right:calc(var(--sl-dock-pad) + var(--sl-dock-item) + var(--sl-s-1) * 2 + var(--btr-q-batch-w,96px))!important}
+#btr-quick-slot{all:initial;display:none;position:fixed;z-index:1003;top:var(--sl-dock-top,16px);height:var(--sl-dock-h,56px);pointer-events:none;contain:layout style}
+html[data-btr-slate~=home][data-btr-quick-slot] #btr-quick-slot[data-ready]{display:block;left:0;right:0;margin:0 auto;width:var(--btr-q-w,0px)}
+html[data-btr-slate~=watch][data-btr-quick-slot] #btr-quick-slot[data-ready]{display:block;left:var(--btr-st-pad,24px);width:var(--btr-q-w,var(--sl-dock-min,0px))}
+html[data-btr-slate~=watch]:not([data-btr-slate-back]) #btr-quick-slot{visibility:hidden}
+@supports (animation-timeline:scroll()){@media (prefers-reduced-motion:no-preference){
+  html[data-btr-slate~=motion][data-btr-slate~=home] #btr-quick-slot{animation:sl-dock-settle linear both;animation-timeline:scroll(root);animation-range:0 96px}
+}}
+html[data-btr-slate][data-btr-vt] #btr-quick-slot{view-transition-name:btr-dock-slot}
+#btr-quick-slot{view-transition-class:btr-dock-part}
+::view-transition-group(btr-dock-slot){animation-duration:var(--sl-m-d-fly);animation-timing-function:var(--sl-m-ease-fly)}
+html[data-btr-slate][data-btr-vt=back]::view-transition-group(btr-dock-slot){animation-duration:var(--sl-m-d-fly-back)}
+::view-transition-old(btr-dock-slot),::view-transition-new(btr-dock-slot){inset-inline:auto 0;inline-size:auto;block-size:100%}
+html[data-btr-slate][data-btr-vt][data-btr-vt-dock]::view-transition-old(btr-dock-slot){inset-inline:0 auto;animation:sl-vt-out var(--sl-m-d-swap) linear both}`;
+  const SLOT_CSS = `
+:host{all:initial}
+*{box-sizing:border-box}
+.slot{position:absolute;top:var(--sl-dock-pad,6px);right:var(--sl-dock-pad,6px);display:flex;gap:var(--sl-s-1,4px);pointer-events:auto;font-family:var(--sl-sans,${FONT})}
+button{all:unset;box-sizing:border-box;position:relative;display:grid;place-items:center;height:var(--sl-dock-item,44px);border-radius:var(--sl-r-full,999px);
+  color:var(--sl-ink-2,#46484f);cursor:pointer;-webkit-tap-highlight-color:transparent;
+  transition:background-color var(--sl-dur-1,100ms) var(--sl-ease-out,ease),color var(--sl-dur-1,100ms) var(--sl-ease-out,ease),transform var(--sl-dur-1,100ms) var(--sl-ease-out,ease)}
+button:hover{background:var(--sl-state-hover);color:var(--sl-ink,#141416)}
+button:active{background:var(--sl-state-press);transform:scale(var(--sl-scale-press,.97))}
+button:focus-visible{outline:var(--sl-focus-ring,2px solid #b8265c);outline-offset:var(--sl-focus-offset,2px)}
+.entry{width:var(--sl-dock-item,44px)}
+.entry[aria-expanded=true]{background:var(--sl-state-selected);color:var(--sl-ink,#141416)}
+.entry .icon{grid-area:1/1}
+.ring{grid-area:1/1;width:36px;height:36px;transform:rotate(-90deg);pointer-events:none;overflow:visible}
+.ring circle{fill:none;stroke-width:2}
+.ring .track{stroke:var(--sl-rule,rgba(20,20,22,.1))}
+.ring .bar{stroke:var(--sl-ink-3,#5f6168);stroke-linecap:round}
+.ring.low .bar{stroke:var(--sl-pink,#fb7299)}
+.ring.live .bar{transition:stroke-dashoffset var(--sl-dur-4,460ms) var(--sl-ease-out,ease)}
+.batch{grid-auto-flow:column;gap:var(--sl-s-1,4px);width:var(--btr-q-batch-w,96px);padding:0 var(--sl-s-3,12px);font:var(--sl-t-control,500 14px/20px ${FONT});font-variant-numeric:tabular-nums;white-space:nowrap}
+.batch .icon{width:16px;height:16px}
+[hidden]{display:none!important}
+${FLIP}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}`;
+  const RING_R = 17, RING_C = 2 * Math.PI * RING_R;
+  let slotCtl = null;
+  /** The slot's controller: {host, entry, batch, set(state), width(px), remove()}. state: {q} the 5-hour window's
+   * used fraction or null (no ring); {low} pink; {title}; {expanded}; {batch} the batch shown, 0 none. */
+  function capsuleSlot() {
+    if (slotCtl?.host.isConnected) return slotCtl;
+    const html = document.documentElement;
+    if (!document.getElementById('btr-quick-slot-css')) {
+      const st = document.createElement('style'); st.id = 'btr-quick-slot-css'; st.textContent = SLOT_DOC_CSS;
+      (document.head || html).append(st);
+    }
+    const host = document.createElement('div');
+    host.id = 'btr-quick-slot'; host.dataset.btrFlowOwned = '';
+    const sh = host.attachShadow({mode: 'open'});
+    sh.innerHTML = `<style>${SLOT_CSS}</style><div class="slot"><button type="button" class="batch" hidden><span></span>${icon('up', {size: 16})}</button>` +
+      `<button type="button" class="entry" aria-haspopup="dialog" aria-expanded="false" aria-label="哔哩节流阀快捷面板">` +
+      `<svg class="ring" viewBox="0 0 36 36" aria-hidden="true" hidden><circle class="track" cx="18" cy="18" r="${RING_R}"/><circle class="bar" cx="18" cy="18" r="${RING_R}" stroke-dasharray="${RING_C}" stroke-dashoffset="${RING_C}"/></svg>` +
+      `${icon('throttle', {size: 20})}</button></div>`;
+    html.append(host);
+    const entry = sh.querySelector('.entry'), batch = sh.querySelector('.batch'), ring = sh.querySelector('.ring'), bar = ring.querySelector('.bar');
+    let shown = null;
+    // The bar's layout width (its `scale` settle excluded: the slot runs the same one), handed over by the observer
+    // after layout and before paint, so both change in one frame; from the bar's first frame, at document_start, not
+    // at document_idle (a slot at the remembered width sat inside the server-rendered bar until hydration, JR-12).
+    let headBar = null, ro = null, docMO = null, headMO = null;
+    const follow = () => {
+      const b = document.querySelector('.bili-header__bar');
+      if (b !== headBar) {
+        headBar = b;
+        ro ||= new ResizeObserver(es => {
+          const e = es[es.length - 1], w = Math.round(e.borderBoxSize?.[0]?.inlineSize ?? e.target.offsetWidth);
+          if (w > 0) slotCtl?.width(w); else if (slateKind() === 'watch') slotCtl?.width(0);
+        });
+        ro.disconnect();
+        if (b) ro.observe(b, {box: 'border-box'}); // The room kept for the slot is padding: border box.
+      }
+      // B 站 mounts the full header late on the video page and remounts it now and then: follow the bar it has now.
+      // Until its header box exists, the document is watched (parsing); after, only the header.
+      const box = document.getElementById('biliMainHeader') || b?.closest('.bili-header');
+      if (box && !headMO) {
+        docMO?.disconnect(); docMO = null;
+        headMO = new MutationObserver(follow); headMO.observe(box, {childList: true, subtree: true});
+      }
+    };
+    follow();
+    if (!headMO) {
+      docMO = new MutationObserver(follow); docMO.observe(document, {childList: true, subtree: true});
+      addEventListener('load', () => { docMO?.disconnect(); docMO = null; }, {once: true});
+    }
+    slotCtl = {
+      host, entry, batch,
+      /** Look for a bar swapped in since; on a video page with no bar yet, show at the width slate-boot.js remembered. */
+      track() {
+        follow();
+        if (!headBar && slateKind() === 'watch') slotCtl.width(0);
+      },
+      set({q, low, title, expanded, batch: n} = {}) {
+        if (q !== undefined) {
+          const on = typeof q === 'number' && Number.isFinite(q);
+          ring.toggleAttribute('hidden', !on);
+          if (on) {
+            const f = Math.max(0, Math.min(1, q));
+            // Moves only after it has been drawn once: the first frame shows the value, never a sweep from empty.
+            if (shown != null) ring.classList.add('live');
+            bar.setAttribute('stroke-dashoffset', String(RING_C * (1 - f)));
+            ring.classList.toggle('low', low != null ? !!low : f >= .9);
+            shown = f;
+          }
+        }
+        if (title !== undefined) entry.title = title;
+        if (expanded !== undefined) entry.setAttribute('aria-expanded', String(!!expanded));
+        if (n !== undefined) {
+          const want = n > 1;
+          batch.hidden = !want;
+          if (want) { batch.firstChild.textContent = `第 ${n} 批`; batch.setAttribute('aria-label', `回到第 ${n} 批开头`); }
+          const tokens = new Set((html.getAttribute('data-btr-quick-slot') || '').split(/\s+/).filter(Boolean));
+          tokens.add('ring'); if (want) tokens.add('batch'); else tokens.delete('batch');
+          const v = [...tokens].join(' ');
+          if (html.getAttribute('data-btr-quick-slot') !== v) html.setAttribute('data-btr-quick-slot', v);
+        }
+      },
+      /** The capsule's width in px (its layout width, before any transform), or 0 for the video page's remembered
+       * width (--sl-dock-min); the slot is shown from then on. */
+      width(px) {
+        if (px > 0) host.style.setProperty('--btr-q-w', `${Math.round(px)}px`); else host.style.removeProperty('--btr-q-w');
+        host.setAttribute('data-ready', '');
+      },
+      remove() {
+        ro?.disconnect(); docMO?.disconnect(); headMO?.disconnect(); docMO = headMO = null;
+        host.remove(); html.removeAttribute('data-btr-quick-slot'); slotCtl = null;
+      }
+    };
+    if (!html.hasAttribute('data-btr-quick-slot')) html.setAttribute('data-btr-quick-slot', 'ring');
+    return slotCtl;
+  }
+  function slotSnapshot() {
+    try { const v = JSON.parse(localStorage.getItem(SLOT_KEY) || 'null'); return v && v.v === 1 ? v : null; } catch (_) { return null; }
+  }
+  function saveSlotSnapshot(v) {
+    try { localStorage.setItem(SLOT_KEY, JSON.stringify({v: 1, on: !!v.on, q: typeof v.q === 'number' ? Math.round(v.q * 100) / 100 : null})); } catch (_) {}
+  }
+  /** Draw the slot from the snapshot, before the first paint of a 场记 home or video page. */
+  function slotEarly() {
+    const kind = slateKind();
+    if (kind !== 'home' && kind !== 'watch') return false;
+    const snap = slotSnapshot();
+    // No snapshot yet (a first visit): the entry is on by default (quickFab), so it is drawn; quick-panel.js takes it
+    // away again only for someone who turned it off and lost the snapshot.
+    if ((snap && !snap.on) || window.top !== window) return true;
+    const s = capsuleSlot();
+    s.set({q: snap ? snap.q : null});
+    // Video page: the capsule is drawn at slate-boot's remembered width (--sl-dock-min) before B 站's bar exists, and
+    // so is the slot. Homepage: the capsule is B 站's bar, and the slot shows with its first frame (the observer).
+    if (kind === 'watch' && document.documentElement.style.getPropertyValue('--sl-dock-min')) s.width(0);
+    return true;
+  }
+  if (WWW && typeof MutationObserver === 'function' && document.documentElement) {
+    try {
+      if (!slotEarly()) {
+        const mo = new MutationObserver(() => { if (slotEarly()) mo.disconnect(); });
+        mo.observe(document.documentElement, {attributes: true, attributeFilter: ['data-btr-slate']});
+        document.addEventListener('DOMContentLoaded', () => mo.disconnect(), {once: true});
+      }
+    } catch (_) {}
+  }
+
+  const api = Object.freeze({LIGHT, DARK, TYPE, RADIUS, MOTION, EASE, EASE_IN, FONT, SLATE, scoped, inkScoped, page, reduced, animate, fadeOut, flash, whenActive,
+    icon, isDark, onTheme, themeMode, setThemeMode, isSlate, onSlate, slateKind, skin, toast, claimToast, capsuleSlot, slotSnapshot, saveSlotSnapshot});
   root.__BTR_UI__ = api;
-  // Extension pages get the tokens as :root custom properties before first paint, and a theme:
-  // 跟随 B 站 (default: the last theme the content scripts saw on B 站, else the OS) / 跟随系统 / 浅色 / 深色.
+  // A top B 站 page answers from the start: an explicit 深浅色 must reach B 站's page before its theme sheet loads.
+  if (inPage && TOP) { try { start(); } catch (_) {} }
+  // Extension pages get the tokens on :root before first paint and the same answer: 深浅色 as set; 跟随 B 站 is B 站's
+  // choice as its pages recorded it (biliTheme), else the OS; asked again on changes, when shown and on restore.
   try {
     if (typeof document !== 'undefined' && typeof location !== 'undefined' && !/^https?:$/.test(location.protocol) && document.head) {
       const st = document.createElement('style'); st.id = 'btr-tokens'; st.textContent = page(); document.head.prepend(st);
       const html = document.documentElement, CACHE = 'btr-ui-theme';
       const set = mode => {
-        if (mode === 'dark' || mode === 'light') html.dataset.theme = mode; else delete html.dataset.theme;
+        if (mode === 'dark' || mode === 'light') { if (html.dataset.theme !== mode) html.dataset.theme = mode; } else delete html.dataset.theme;
         try { localStorage.setItem(CACHE, mode || ''); } catch (_) {}
+        const d = isDark();
+        if (d === last) return;
+        last = d;
+        for (const f of listeners) { try { f(d); } catch (_) {} }
       };
       // Synchronous first guess from the last visit avoids a light flash on a dark setup.
       try { const c = localStorage.getItem(CACHE); if (c === 'dark' || c === 'light') html.dataset.theme = c; } catch (_) {}
+      // The look follows the 场记 setting (on by default), from this origin's mirror on the first frame.
+      const LOOK = 'btr-ui-slate';
+      const look = on => { if (on) html.dataset.slate = ''; else delete html.dataset.slate; try { localStorage.setItem(LOOK, on ? '1' : '0'); } catch (_) {} };
+      try { if (localStorage.getItem(LOOK) !== '0') html.dataset.slate = ''; } catch (_) { html.dataset.slate = ''; }
       const store = root.chrome?.storage;
+      try { store?.sync.get({slateEnabled: true}).then(v => look(v.slateEnabled !== false), () => {}); } catch (_) {}
       const resolve = async () => {
         if (!store) return;
         try {
@@ -247,8 +920,13 @@ button:focus-visible{outline:2px solid var(--btr-brand);outline-offset:2px}
         } catch (_) {}
       };
       resolve();
-      store?.onChanged?.addListener((c, area) => { if ((area === 'sync' && c.uiTheme) || (area === 'local' && c.biliTheme)) resolve(); });
+      store?.onChanged?.addListener((c, area) => {
+        if (area === 'sync' && c.slateEnabled) look(c.slateEnabled.newValue !== false);
+        if ((area === 'sync' && c.uiTheme) || (area === 'local' && c.biliTheme)) resolve();
+      });
       darkOS.addEventListener?.('change', resolve);
+      addEventListener('pageshow', e => { if (e.persisted) resolve(); });
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) resolve(); });
     }
   } catch (_) {}
   if (typeof module === 'object') module.exports = api;

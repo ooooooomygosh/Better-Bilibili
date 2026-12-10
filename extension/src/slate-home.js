@@ -1,0 +1,258 @@
+/* BiliThrottle 场记 (Slate) — the homepage's lead card. Isolated world, document_start, homepage only.
+ *
+ * Every batch (B 站's own first screen, each 无限下滑 / AI batch) gets one lead: the card people are talking about
+ * most, which is the one with the most danmaku (plays break a tie; plays alone when no card shows danmaku), and only
+ * when a 2×2 card leaves the rows as full as they would be without it. The lead is marked with data-btr-hero (CSS
+ * spans it 2×2 and moves it first with `order`); its plays and danmaku go after its UP line, printed by CSS from an
+ * attribute on its UP link (data-btr-tally), so the lead looks the same before and after hydration. Why it was picked
+ * is not printed. B 站's card nodes are never moved or edited, only marked.
+ *
+ * In 换一批 mode B 站's own grid also ends on a full row. 换一换 replaces only the top cards and the tail it keeps is
+ * hidden as repeats; home-enhancer.js tops the grid back up to its earlier size with fresh cards of ours
+ * (data-btr-fill) and calls lead() in the same frame. Whatever still overhangs the last full row is marked
+ * data-btr-overflow (hidden by home-enhancer.js's stylesheet) until the next change, our cards first. After a warm
+ * 换一批 swap the grid carries data-btr-own: B 站's cards are hidden and only ours (data-btr-flow-owned: the swapped-in
+ * cards, a 不感兴趣 placeholder, the spares a refill brings) count.
+ *
+ * A batch's lead is decided once. B 站 keeps adding cards to its first screen after it is painted (its skeleton row,
+ * then each page its loader fetches), and some of them have more danmaku than the card leading: the lead stays with
+ * its video as long as that video is in the grid and still fits, so the 2×2 card never changes under the reader's
+ * pointer. A new batch (a 换一换 that replaced the cards, a warm swap, one of our own batches) picks afresh. A Back that
+ * puts the reader's batch back names the lead it had (hold()).
+ *
+ * No layout is read to decide any of this. The column count comes from the same breakpoints slate-home.css uses
+ * (5 / 4 / 3 columns at 1400 / 1100 px) and a cell counts unless one of our marks or a known hidden class says
+ * otherwise, so lead() and trim() are arithmetic and one write pass: they run in the same task as the change that
+ * calls for them (B 站's cards or marks landing, before the browser draws that frame), and before B 站's hydration
+ * (mark()). Either way only attributes are written, and only those that change.
+ */
+(function () {
+  'use strict';
+  /**
+   * Which card leads a batch: the most danmaku, plays breaking a tie; the most plays when no card has a danmaku count.
+   * A card needs 2000 plays and must not be a short (< 60 s); fewer than `min` such cards and nothing leads.
+   * cards: [{views, danmaku, seconds?, skip?}] → {index, why: 'talk'|'views'|''}; index -1 = none.
+   */
+  function choose(cards, min = 4) {
+    const ok = c => !!c && !c.skip && Number.isFinite(c.views) && c.views >= 2000 && !(c.seconds > 0 && c.seconds < 60);
+    const idx = cards.map((c, i) => ok(c) ? i : -1).filter(i => i >= 0);
+    if (idx.length < min) return {index: -1, why: ''};
+    const dm = i => Number.isFinite(cards[i].danmaku) && cards[i].danmaku > 0 ? cards[i].danmaku : -1;
+    const talk = idx.some(i => dm(i) >= 0);
+    const best = idx.reduce((a, b) => (talk && dm(b) !== dm(a) ? dm(b) > dm(a) : cards[b].views > cards[a].views) ? b : a);
+    return {index: best, why: talk ? 'talk' : 'views'};
+  }
+  if (typeof module === 'object' && module.exports) { module.exports = {pickLead: choose}; return; }
+  const core = globalThis.__BTR_SLATE_CORE__, site = globalThis.__BTR_BILIBILI_SITE__;
+  if (!core || window.top !== window || globalThis.__BTR_SLATE_HOME__) return;
+  const html = document.documentElement;
+  const ITEM = ':scope > :is(.feed-card,.bili-video-card,.bili-feed-card,[data-btr-fill])';
+  const on = () => /(^|\s)home(\s|$)/.test(html.getAttribute('data-btr-slate') || '') && /(^|\s)hero(\s|$)/.test(html.getAttribute('data-btr-slate') || '')
+    && html.hasAttribute('data-btr-home-clean') && !html.hasAttribute('data-btr-home-fallback');
+  const homeOn = () => /(^|\s)home(\s|$)/.test(html.getAttribute('data-btr-slate') || '') && html.hasAttribute('data-btr-home-clean') && !html.hasAttribute('data-btr-home-fallback');
+  const isHome = () => /^\/(?:index\.html)?$/.test(site ? site.withoutLanguage(location.pathname) : location.pathname);
+  if (!isHome()) return;
+  const timers = new WeakMap();
+  let gridObserver = null, watched = null;
+
+  const text = (root, sel) => root.querySelector(sel)?.textContent.trim() || '';
+  /** A count as the card shows it ("110.2万"); our own feed cards may carry a number instead. */
+  const shown = (raw, n) => typeof raw === 'string' && raw.trim() ? raw.trim() : Number.isFinite(n) && n > 0 ? core.short(n).join('') : '';
+  /** Numbers from a card: our own feed cards carry their data, B 站's are read from the text. */
+  function facts(item) {
+    if (item.hidden || item.matches('[data-btr-ad],[data-btr-filtered],[data-btr-dup],[data-btr-empty]') || item.closest('[hidden]')) return {skip: true};
+    if (owned(item)) return {skip: true};
+    if (!item.querySelector('.bili-video-card__image--link,a[href*="/video/"]') || item.querySelector('.bili-live-card,.bili-video-card__info--ad')) return {skip: true};
+    const c = item.__btrCard || item.querySelector('.feed-card')?.__btrCard;
+    if (c) {
+      const views = Number(c.viewCount) || core.count(c.views), danmaku = core.count(c.danmaku);
+      return {views, danmaku, hours: c.pubdate ? core.hoursSince(c.pubdate) : core.ageHours(c.date), exact: c.pubdate > 0 || core.ageExact(c.date), seconds: Number(c.seconds) || 0,
+        viewsText: shown(c.views, views), danmakuText: shown(c.danmaku, danmaku)};
+    }
+    // One node per stat: the item holds an icon and the number. Also listing the inner --text node read every number
+    // twice, so stats[1] was the play count again and every card's danmaku density came out as ×1.0.
+    const stats = [...item.querySelectorAll('.bili-video-card__stats--item')].map(n => n.textContent.trim());
+    const dur = text(item, '.bili-video-card__stats__duration').split(':').map(Number);
+    const seconds = dur.every(Number.isFinite) ? dur.reduce((a, b) => a * 60 + b, 0) : 0;
+    const date = text(item, '.bili-video-card__info--date');
+    return {views: core.count(stats[0]), danmaku: core.count(stats[1]), hours: core.ageHours(date), exact: core.ageExact(date), seconds,
+      viewsText: stats[0] || '', danmakuText: stats[1] || ''};
+  }
+
+  /** The lead's plays and danmaku after its UP line ("· 977.8万播放 · 8.1万弹幕"), the numbers B 站's card already
+   * shows. An attribute on the card's UP link that slate-home.css prints (::after): written in the same pass as the
+   * lead mark, before or after hydration, so the lead never changes its look once painted, and no node is added. */
+  const OWNER = '.bili-video-card__info--owner';
+  const tallyOf = c => [[c.viewsText, '播放'], [c.danmakuText, '弹幕']].filter(([n]) => n).map(([n, unit]) => `· ${n}${unit}`).join(' ');
+  function tally(item, c) {
+    const owner = item?.querySelector(OWNER);
+    for (const n of item?.parentElement?.querySelectorAll(`:scope > * ${OWNER}[data-btr-tally]`) || []) if (n !== owner) n.removeAttribute('data-btr-tally');
+    if (!owner) return;
+    const t = c ? tallyOf(c) : '';
+    if (!t) { if (owner.hasAttribute('data-btr-tally')) owner.removeAttribute('data-btr-tally'); }
+    else if (owner.getAttribute('data-btr-tally') !== t) owner.setAttribute('data-btr-tally', t);
+  }
+
+  /** 已关注 is about you, so its tag is the one pink tag on a card: mark the grid item (as home-enhancer.js marks ads). */
+  function follows(items, show) {
+    for (const n of items) {
+      const v = show && [...n.querySelectorAll('.bili-video-card__info--icon-text')].some(t => t.textContent.trim() === '已关注');
+      if (v !== n.hasAttribute('data-btr-followed')) n.toggleAttribute('data-btr-followed', v);
+    }
+  }
+
+  /** Columns the grid lays out: under 场记 the breakpoints of slate-home.css (repeat(5|4|3) at 1400 / 1100 px), read
+   * from matchMedia, which needs no layout. Elsewhere (classic look) the computed style, as before. */
+  const narrow = matchMedia('(max-width:1099px)'), medium = matchMedia('(max-width:1399px)');
+  const breakpointColumns = () => narrow.matches ? 3 : medium.matches ? 4 : 5;
+  const columns = grid => homeOn() ? breakpointColumns() : getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
+  /* A grid child that takes no cell: our marks (home-enhancer.js hides these), B 站's pieces the 场记 grid hides or
+   * positions outside the cells (carousel, floors, the 换一换 button). */
+  // B 站's loader skeletons (bare .bili-video-card with a skeleton inside; the ones 换一换 shows while it loads are
+  // .feed-card and do take their cells) and its load-more anchor: slate-home.css hides them from the first frame.
+  const NO_SLOT = '[data-btr-ad],[data-btr-filtered],[data-btr-dup],[data-btr-empty],[hidden],.recommended-swipe,.floor-single-card,.feed-roll-btn,.flexible-roll-btn,[data-btr-native-refresh],.load-more-anchor,.bili-video-card:not(.feed-card):has(>.bili-video-card__skeleton),style,script,template';
+  /** A warm 换一批 swap hides B 站's cards behind data-btr-own on the grid: only ours count there (home-enhancer.js
+   * hides every child that is not data-btr-flow-owned by the same rule). */
+  const owned = n => !!n.parentElement?.hasAttribute('data-btr-own') && !n.hasAttribute('data-btr-flow-owned');
+  /** B 站's own grid: marked data-btr-grid after hydration, found by its place in the markup before (mark()). */
+  const native = grid => grid.matches('[data-btr-grid],:is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container') && !grid.closest('[data-btr-flow-owned]');
+  // A slot takes a cell unless trim() cut it (data-btr-overflow); lead and trim decide on slots, so a pass does not need
+  // to take the cut away first and put it back (every write restyles the card).
+  const isSlot = n => !n.matches(NO_SLOT) && !owned(n);
+  const isCell = n => isSlot(n) && !n.hasAttribute('data-btr-overflow');
+  /** Cells the grid fills now: every child that takes part in the layout, by our marks. */
+  const cells = grid => [...grid.children].filter(isCell).length;
+  /** A 2×2 lead takes three more cells. Our own batches are sized for it (home-infinite.js): lead when that leaves no
+   * more empty cells in the last row than no lead would. B 站's own grid in 换一批 mode is cut to full rows, so the
+   * lead only needs two rows' worth of cells; in 无限下滑 mode it keeps growing as it loads, so there the rule is the
+   * prototype's: eight cards or more, or fewer only when the lead fills the rows exactly. */
+  function fits(grid, eligible) {
+    const c = columns(grid), n = [...grid.children].filter(isSlot).length, holes = k => (c - k % c) % c;
+    // In 换一批 mode the cards past the last full row are cut off (trim): the lead needs two full rows to stand in.
+    if (trims(grid)) return n + 3 >= 2 * c;
+    if (native(grid)) return eligible >= 8 || holes(n + 3) === 0;
+    return holes(n + 3) <= holes(n);
+  }
+  // The lead is drawn first (order:-1). Where the browser can make reading and Tab order follow the drawn order
+  // (reading-flow, slate-home.css), any card may lead; elsewhere only the first card can, so keyboard and screen
+  // reader order still match what is on screen.
+  const FLOW = typeof CSS !== 'undefined' && !!CSS.supports?.('reading-flow', 'grid-order');
+
+  /** B 站's own grid in 换一批 mode ends on a full row: the cards past it are marked data-btr-overflow. Our own
+   * batches are sized for their lead, and in 无限下滑 mode home-infinite.js tops the native row up instead. */
+  const CARD_ITEM = ITEM.replace(':scope > ', '');
+  const trims = grid => native(grid) && homeOn() && !html.hasAttribute('data-btr-infinite') && !html.hasAttribute('data-btr-ai-feed');
+  function trim(grid) {
+    const cut = new Set(), c = trims(grid) ? columns(grid) : 0;
+    if (c >= 2) {
+      const kids = [...grid.children].filter(isSlot);
+      const hero = kids.find(n => n.hasAttribute('data-btr-hero'));
+      const extra = (kids.length + (hero ? 3 : 0)) % c;
+      // Only cards go, last first (the lead is drawn first whatever its place; our top-up cards are the last ones); a
+      // grid too small to lose them stays.
+      const cards = kids.filter(n => n !== hero && n.matches(CARD_ITEM) && (!n.hasAttribute('data-btr-flow-owned') || n.hasAttribute('data-btr-fill')));
+      if (extra && cards.length - extra >= c) for (const n of cards.slice(-extra)) cut.add(n);
+    }
+    // Only what changes is written.
+    for (const n of grid.querySelectorAll(':scope > [data-btr-overflow]')) if (!cut.has(n)) n.removeAttribute('data-btr-overflow');
+    for (const n of cut) if (!n.hasAttribute('data-btr-overflow')) n.setAttribute('data-btr-overflow', '');
+  }
+
+  /** Pick the lead and cut the grid to full rows. Attribute writes only, the same before B 站's hydration (mark()) and
+   * after it, so nothing is ever inserted into B 站's Vue tree and the first painted lead is the final one. Nothing is
+   * read from the layout in between, so the browser restyles once for the whole pass. */
+  function lead(grid) {
+    if (!grid?.isConnected) return;
+    crown(grid);
+    trim(grid);
+  }
+  /** The video each grid's lead was given to (bvid). It keeps the lead while it is in the grid and fits, whatever node
+   * shows it (Vue may replace a card's node) and whatever lands after it. */
+  const leads = new WeakMap();
+  const bvOf = item => (item.querySelector('a[href*="/video/BV"]')?.getAttribute('href') || '').match(/BV[0-9A-Za-z]{10}/)?.[0] || '';
+  function crown(grid) {
+    const items = [...grid.querySelectorAll(ITEM)];
+    follows(items, homeOn());
+    if (!on()) { for (const n of grid.querySelectorAll(':scope > [data-btr-hero]')) { n.removeAttribute('data-btr-hero'); tally(n, null); } leads.delete(grid); return; }
+    const list = items.map(facts), eligible = list.filter(x => !x.skip).length, first = list.findIndex(x => !x.skip);
+    const kept = leads.get(grid), at = kept ? items.findIndex((n, i) => !list[i].skip && bvOf(n) === kept) : -1;
+    let pick;
+    if (at >= 0 && (FLOW || at === first) && fits(grid, eligible)) pick = {index: at, why: items[at].getAttribute('data-btr-hero') || 'talk'};
+    else {
+      pick = choose(list, 4);
+      if (pick.index >= 0 && !fits(grid, eligible)) pick = {index: -1, why: ''};
+      if (pick.index >= 0 && !FLOW && pick.index !== first) pick = first >= 0 && Number.isFinite(list[first].views) ? {index: first, why: 'first'} : {index: -1, why: ''};
+    }
+    const item = items[pick.index];
+    if (item) leads.set(grid, bvOf(item)); else leads.delete(grid);
+    // The same video keeps the lead when Vue reuses or replaces its node; nothing else is touched then.
+    for (const n of grid.querySelectorAll(':scope > [data-btr-hero]')) if (n !== item) { n.removeAttribute('data-btr-hero'); if (!item) tally(n, null); }
+    if (!item) return;
+    if (item.getAttribute('data-btr-hero') !== pick.why) item.setAttribute('data-btr-hero', pick.why);
+    tally(item, list[pick.index]);
+  }
+  function later(grid, ms = 180) {
+    if (!grid) return;
+    clearTimeout(timers.get(grid));
+    timers.set(grid, setTimeout(() => lead(grid), ms));
+  }
+  /** Lead and cut once the records of this task are in (a microtask: B 站's cards and the marks they get are drawn in
+   * the same frame as the cut, so no card shows in a cell it then leaves). Several records in one task: one pass. */
+  const queued = new WeakSet();
+  function now(grid) {
+    if (!grid || queued.has(grid)) return;
+    queued.add(grid);
+    clearTimeout(timers.get(grid));
+    queueMicrotask(() => { queued.delete(grid); lead(grid); });
+  }
+  /** A childList record that is about cards. */
+  const cardsMoved = records => records.some(r => [...r.addedNodes, ...r.removedNodes].some(n => n.nodeType === 1));
+
+  // B 站's own first screen: re-pick when 换一换 swaps the cards. Two observers, so that what happens inside a card
+  // (the hover preview building its player and danmaku) never wakes this script: cards arriving and leaving
+  // (childList on the grid only), and the marks they get a moment later (attributes, filtered by the engine).
+  let markObserver = null;
+  function watchNative() {
+    const grid = document.querySelector('[data-btr-grid]');
+    if (grid === watched) return;
+    gridObserver?.disconnect(); markObserver?.disconnect(); watched = grid;
+    if (!grid) return;
+    gridObserver = new MutationObserver(records => { if (cardsMoved(records)) now(grid); });
+    gridObserver.observe(grid, {childList: true});
+    // Vue may also keep a card node and give it another video (its cover link changes): that is a new card too.
+    markObserver = new MutationObserver(records => { if (records.some(r => r.target.parentElement === grid || (r.attributeName === 'href' && r.target.matches?.('a.bili-video-card__image--link')))) now(grid); });
+    markObserver.observe(grid, {subtree: true, attributes: true, attributeFilter: ['data-btr-ready', 'data-btr-filtered', 'data-btr-ad', 'data-btr-dup', 'data-btr-empty', 'href']});
+    later(grid, 60);
+  }
+  // Our own batches announce themselves (home-infinite.js fillBatch). After that their cards still change in place:
+  // 不感兴趣 swaps a card for a placeholder, a refill takes cards out and appends spares. Each grid is watched.
+  const ownGrids = new WeakSet();
+  function watchOwn(grid) {
+    if (ownGrids.has(grid)) return;
+    ownGrids.add(grid);
+    new MutationObserver(records => { if (cardsMoved(records)) now(grid); }).observe(grid, {childList: true});
+  }
+  // A new batch is announced before its section is in the page (home-infinite.js append): pick once it is, which is
+  // before the browser draws it (a microtask runs once append() is done), so no card moves after it lands.
+  document.addEventListener('btr-flow-batch', e => { const g = e.detail?.grid; if (!g) return; watchOwn(g); if (g.isConnected) lead(g); else queueMicrotask(() => lead(g)); });
+  const all = () => document.querySelectorAll('[data-btr-grid],#btr-flow-feed .btr-grid');
+  // Ready / filtered / ad marks arrive as attributes after the cards: one cheap observer on the root's flags.
+  const flags = new MutationObserver(() => { if (!isHome()) return; watchNative(); if (watched) later(watched); });
+  flags.observe(html, {attributes: true, attributeFilter: ['data-btr-slate', 'data-btr-home-clean', 'data-btr-home-fallback', 'data-btr-home-ui', 'data-btr-infinite', 'data-btr-ai-feed']});
+  document.addEventListener('btr-slate-change', () => { if (!isHome()) return; watchNative(); all().forEach(g => later(g, 0)); });
+  // A different column count changes whether a 2×2 lead fills its rows, and where the last full row ends.
+  let resizeT = 0;
+  addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (isHome() && homeOn()) all().forEach(g => later(g, 0)); }, 250); }, {passive: true});
+  // The native grid is marked after hydration, together with html[data-btr-home-ui], which the flags observer above
+  // sees: no polling. One look now covers a grid that was already marked when this script ran.
+  watchNative();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && watched) later(watched); });
+
+  /** The lead a batch had when the reader left it (a Back that restores it, home-enhancer.js): that video leads again
+   * if it is there. '' forgets the grid's lead, so the next pass picks afresh. */
+  function hold(grid, bvid) {
+    if (!grid) return;
+    if (typeof bvid === 'string' && /^BV[0-9A-Za-z]{10}$/.test(bvid)) leads.set(grid, bvid); else leads.delete(grid);
+  }
+  globalThis.__BTR_SLATE_HOME__ = Object.freeze({lead, pick: choose, mark: grid => lead(grid), hold, columns: breakpointColumns, cells});
+})();

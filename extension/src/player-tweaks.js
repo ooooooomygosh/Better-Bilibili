@@ -23,7 +23,7 @@
 
   let cfg = core.settings(), scene = 'normal', last = 0, loaded = false;
   let settleUntil = 0, ownRate = 0, ownUntil = 0, reapplied = 0, beforeStudy = 0;
-  let countdown = 0, playerPoll = 0, screenDone = false, hintTimer = 0, saveTimer = 0;
+  let countdown = 0, playerPoll = 0, screenDone = false, saveTimer = 0;
 
   const isMain = el => !!el && /^(?:video|bwp-video)$/.test(el.localName) && !!el.closest(PLAYER) && !el.closest(INLINE);
   const mainVideo = () => Array.from(document.querySelectorAll('video, bwp-video')).find(isMain) || null;
@@ -32,25 +32,12 @@
   // Study mode with a default speed set: it decides the rate, and changes made meanwhile are not remembered.
   const studySpeed = () => core.wanted({...cfg, speedRemember: false}, scene, 0);
 
-  /* ---------- a short hint over the video ---------- */
+  /* ---------- a short hint over the video ----------
+     ui-kit's toast, player variant: inside the player's picture, so it shows in fullscreen too, and one at a time
+     with every other notice. Repeated presses update the one on screen instead of stacking. */
   function hint(text) {
-    const area = mainVideo()?.closest('.bpx-player-video-area') || document.body;
-    if (!area) return;
-    let node = document.getElementById('btr-player-hint');
-    if (node?.parentNode !== area) {
-      node?.remove();
-      node = document.createElement('div');
-      node.id = 'btr-player-hint'; node.dataset.btrFlowOwned = ''; node.setAttribute('role', 'status');
-      const motion = globalThis.__BTR_UI__?.reduced?.matches ? 'none' : 'opacity .16s ease';
-      node.style.cssText = `position:${area === document.body ? 'fixed' : 'absolute'};left:50%;top:12%;transform:translateX(-50%);z-index:100000;` +
-        'padding:6px 16px;border-radius:999px;background:rgba(0,0,0,.72);color:#fff;white-space:nowrap;pointer-events:none;opacity:0;' +
-        `font:500 14px/1.5 ${globalThis.__BTR_UI__?.FONT || 'system-ui,sans-serif'};transition:${motion}`;
-      area.append(node);
-    }
-    node.textContent = text;
-    node.style.opacity = '1';
-    clearTimeout(hintTimer);
-    hintTimer = setTimeout(() => { node.style.opacity = '0'; }, 1400);
+    const ui = globalThis.__BTR_UI__;
+    ui?.toast?.(text, {variant: 'player', key: 'player-tweaks', within: mainVideo()?.closest('.bpx-player-video-area')});
   }
 
   /* ---------- playback speed ---------- */
@@ -201,7 +188,9 @@
   }
   const local = chrome.storage.local.get({speedLast: 0}).then(v => { last = core.rate(v.speedLast); }).catch(() => {});
   const sync = chrome.storage.sync.get({...core.defaults, sceneMode: 'normal'}).then(v => { cfg = core.settings(v); scene = v.sceneMode; }).catch(() => {});
-  Promise.all([local, sync]).then(start);
+  // A prerendered page waits until it is shown (contract C3): no player poll, no clicks on its buttons before that.
+  const whenActive = globalThis.__BTR_UI__?.whenActive || (fn => fn());
+  Promise.all([local, sync]).then(() => whenActive(start));
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes.speedLast) { last = core.rate(changes.speedLast.newValue); return; }
     if (area !== 'sync' || !loaded || ![...core.KEYS, 'sceneMode'].some(k => changes[k])) return;

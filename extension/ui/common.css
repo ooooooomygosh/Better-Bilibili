@@ -173,7 +173,11 @@ body.searching .set.na:not(.miss){display:flex}
 .savebar.saving .dot{background:#f0b35a}
 .savebar.error .dot{background:var(--btr-danger)}
 .wrap>.savebar{position:fixed;left:var(--col-x);bottom:0;z-index:20;width:fit-content;max-width:min(var(--col-w),calc(100vw - var(--col-x) - 24px));pointer-events:none;padding:8px 16px calc(8px + env(safe-area-inset-bottom));border:1px solid var(--btr-line);border-bottom:0;border-radius:var(--btr-r-md) var(--btr-r-md) 0 0;
-  background:color-mix(in srgb,var(--btr-bg) 92%,transparent);backdrop-filter:blur(12px) saturate(1.2);-webkit-backdrop-filter:blur(12px) saturate(1.2);box-shadow:0 -4px 20px rgba(0,0,0,.06)}
+  background:color-mix(in srgb,var(--btr-bg) 92%,transparent);backdrop-filter:blur(12px) saturate(1.2);-webkit-backdrop-filter:blur(12px) saturate(1.2);box-shadow:0 -4px 20px rgba(0,0,0,.06);
+  opacity:0;visibility:hidden;transition:opacity var(--btr-mid) ease,visibility 0s linear var(--btr-mid)}
+/* Shown while it has something to say (options.js status()), then it fades away in place and covers no row. */
+.wrap>.savebar.shown{opacity:1;visibility:visible;transition:opacity var(--btr-mid) ease}
+@media (prefers-reduced-motion:reduce){.wrap>.savebar,.wrap>.savebar.shown{transition:none}}
 body:has(.wrap>.savebar){padding-bottom:44px}
 /* Keyboard focus and in-page jumps never land behind the pinned status tab. */
 html:has(.wrap>.savebar){scroll-padding-bottom:56px}
@@ -333,3 +337,9 @@ label.p-row{cursor:pointer}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 :root[data-theme=dark] .modal-back{background:rgba(0,0,0,.55)}:root[data-theme=dark] .modal{box-shadow:0 24px 60px rgba(0,0,0,.6)}:root[data-theme=dark] .wrap>.savebar{box-shadow:0 -6px 24px rgba(0,0,0,.4)}
 @media (prefers-color-scheme:dark){:root:not([data-theme]) .modal-back{background:rgba(0,0,0,.55)}:root:not([data-theme]) .modal{box-shadow:0 24px 60px rgba(0,0,0,.6)}:root:not([data-theme]) .wrap>.savebar{box-shadow:0 -6px 24px rgba(0,0,0,.4)}}
+/* 场记 (<html data-slate>, set by ui-kit.js while 场记 is on): the tokens above already map onto paper, card and ink.
+   The controls read as the quick panel's: a card-coloured knob on the ink track, a hairline under the chosen segment,
+   and a chosen card marked by its fill and an ink edge, never a pink one. */
+:root[data-slate] .switch span::after{background:var(--btr-bg)}
+:root[data-slate] .seg button[aria-checked=true],:root[data-slate] .seg button[aria-pressed=true]{box-shadow:0 0 0 .5px var(--btr-line2),0 1px 2px rgba(0,0,0,.08)}
+:root[data-slate] .mode-card:has(input:checked){border-color:var(--btr-text1);background:var(--btr-state-selected);box-shadow:none}

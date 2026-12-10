@@ -122,6 +122,32 @@
         }
         return { bytes: output, total: file.total };
       },
+      // The longest run of kept bytes from start on, at most up to end, and the file's length;
+      // null when not even the first byte is kept. The full takeover reads the head of a segment
+      // that came with its index (one request for init, index and the first media bytes) and
+      // downloads only the rest.
+      prefix(key, start, end) {
+        const file = files.get(key);
+        if (!file || !(end >= start) || start >= file.total) return null;
+        const used = [];
+        let at = start;
+        for (const piece of file.pieces) {
+          if (piece.end < at) continue;
+          if (piece.start > at) break;
+          used.push(piece);
+          at = Math.min(piece.end, end) + 1;
+          if (at > end) break;
+        }
+        if (at === start) return null;
+        const output = new Uint8Array(at - start);
+        clock += 1;
+        for (const piece of used) {
+          const from = Math.max(start, piece.start), to = Math.min(at - 1, piece.end);
+          output.set(piece.bytes.subarray(from - piece.start, to - piece.start + 1), from - start);
+          piece.used = clock;
+        }
+        return { bytes: output, total: file.total };
+      },
       put(key, start, bytes, total) {
         const end = start + bytes.byteLength - 1;
         if (!bytes.byteLength || bytes.byteLength > limit || !Number.isSafeInteger(total) || end >= total) return;

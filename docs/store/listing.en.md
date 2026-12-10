@@ -19,6 +19,13 @@ A throttle and a brake for Bilibili: faster video loading, an endless home feed,
 ```
 BiliThrottle gives Bilibili a throttle and a brake. Browsing gets smoother, and stopping gets easier.
 
+A NEW LOOK (optional, one switch)
+- Home page, video page and header on warm paper and ink; covers and video are the only colour. Each batch enlarges its most-watched or most-discussed video.
+- Click a card and its cover flies into the player; the back button in the header returns you to the same batch at the same scroll position, without a flash or a reload.
+- While a video page loads, everything except the video sits on blank paper and fills in place, so nothing jumps.
+- The player takes the largest size the window allows; the column beside it holds the outline, episodes, up-next and the danmaku list, in the order you choose.
+- Command palette on / or Ctrl/Cmd+K.
+
 THROTTLE
 - Faster video loading: segments are fetched in parallel from several CDN nodes, with buffering tuned to your connection and the video's bitrate. If anything goes wrong, playback is handed back to Bilibili's own player.
 - Endless home feed: recommendations keep appending below, using Bilibili's own cards with hover preview and Watch Later. Old batches fold away so the page stays fast however far you scroll.
@@ -27,6 +34,8 @@ THROTTLE
 CLEANUP
 - Block lists: hide videos by title keyword (plain text or regex), uploader, or tag; filter by duration, play count or age; hide portrait videos. Allow lists override every rule.
 - Site-wide cleanup: per-item switches for carousel ads, live cards, promo cards, the end-of-video wall, in-player pop-ups, header badges and trending searches.
+- Clean share links: the Share button copies the title and a video link without tracking parameters.
+- The "ad blocker detected" bar and placeholder cards that Bilibili shows to users of AdGuard and similar blockers are hidden.
 - Segment skipping: sponsor reads, intros and outros are skipped automatically, marked on the progress bar, and can be undone with one click. Segments come from community servers, the uploader's own chapters, timestamp comments in the danmaku, and segments you mark yourself.
 
 AI ASSISTANT (optional, off by default)

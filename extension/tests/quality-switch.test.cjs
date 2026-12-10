@@ -84,7 +84,7 @@ function stage(options = {}) {
     }
 
     appendBuffer(bytes) {
-      const tag = tagOf.get(bytes) || {};
+      const tag = tagOf.get(bytes) || metaTag(bytes, 'init') || {};
       this.log.push({op: 'append', rep: tag.rep, part: tag.segment ? tag.segment.index : tag.part});
       this.finish(() => {
         if (!tag.segment) return;
@@ -173,7 +173,7 @@ function stage(options = {}) {
     location: {href: 'https://www.bilibili.com/video/BV1fixture001/', hostname: 'www.bilibili.com'},
     document: {querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, createElement: () => ({}), head: {append() {}}, documentElement: null},
     __BILI_SIDX__: {
-      parseSidx: bytes => ({segments: segmentsOf(tagOf.get(bytes).rep)}),
+      parseSidx: bytes => ({segments: segmentsOf((tagOf.get(bytes) || metaTag(bytes, 'index')).rep)}),
       segmentIndexAt: (segments, seconds) => Math.max(0, Math.min(segments.length - 1, Math.floor(seconds / SEGMENT_SECONDS)))
     },
     __BILI_CDN_RESOLVER_FACTORY__: {createResolver: representation => ({rep: Number(representation.id), status: () => []})},
@@ -184,8 +184,13 @@ function stage(options = {}) {
           const bytes = new Uint8Array(8);
           const download = {kind: request.kind, rep: resolver.rep, index: range.index, aborted: false, done: false};
           if (request.kind === 'meta') {
-            tagOf.set(bytes, {rep: resolver.rep, part: range.start === 0 ? 'init' : 'index'});
-            return {bytes, pieceCount: 1, total: null, hosts: []};
+            // init and index come in one request now (and are sliced apart): every 4-byte word
+            // of the answer names the rendition, so each slice still says whose it is.
+            const meta = new Uint8Array(range.length);
+            const view = new DataView(meta.buffer);
+            for (let at = 0; at + 4 <= meta.length; at += 4) view.setUint32(at, (0xB7 << 24) | resolver.rep);
+            env.metaRequests = (env.metaRequests || 0) + 1;
+            return {bytes: meta, pieceCount: 1, total: null, hosts: []};
           }
           env.downloads.push(download);
           request.onStartupScheduled?.();
@@ -207,7 +212,11 @@ function stage(options = {}) {
     }
   };
   const context = vm.createContext(sandbox);
-  for (const file of ['range-core.js', 'native-mse-player.js']) vm.runInContext(read(file), context, {filename: file});
+  // These tests are about the splice, not the start: the short-visit ramp (15 s ahead for the
+  // first 30 s watched) is off, and the start-up budget is lifted below.
+  const sourceOf = file => (file === 'native-mse-player.js' ? read(file).replace('const RAMP_WATCH_SECONDS = 30;', 'const RAMP_WATCH_SECONDS = 0;') : read(file));
+  for (const file of ['range-core.js', 'native-mse-player.js']) vm.runInContext(sourceOf(file), context, {filename: file});
+  sandbox.__BILI_NATIVE_MSE_PLAYER_FACTORY__.startupBudget.lift('test');
   const videos = options.videos || [rendition(80, AVC[80], 1080), rendition(64, AVC[64], 720), rendition(32, AVC[32], 480)];
   const player = sandbox.__BILI_NATIVE_MSE_PLAYER_FACTORY__.createNativePlayer({
     container, identity: {key: 'fixture:p1'},
@@ -235,6 +244,12 @@ function stage(options = {}) {
     },
     close() { player.destroy({resumeNative: false}); }
   };
+}
+
+// The rendition named by a meta answer's slice (see downloadRange above), or null.
+function metaTag(bytes, part) {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 4 || bytes[0] !== 0xB7) return null;
+  return {rep: new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0) & 0xFFFFFF, part};
 }
 
 // One that the test settles by hand.
@@ -547,4 +562,30 @@ test('the setting: on unless switched off, in the page and in storage', () => {
   assert.match(read('bridge.js'), /const DEFAULTS = \{[^\n]*smoothQualitySwitch: true/);
   assert.match(read('bridge.js'), /smoothQualitySwitch: input\?\.smoothQualitySwitch !== false/);
   assert.match(read('settings-panel.js'), /id="smooth-quality-switch"/);
+});
+
+// K6 seeks: an isolated seek starts at once; a burst (a held arrow key) starts its first and
+// its last position only, not one every 140 ms while the key is held.
+test('seeks: the first starts at once, a burst waits until it is quiet and starts its last position', async () => {
+  const page = stage();
+  try {
+    await page.playTo(3);
+    const seeks = () => page.timeline().filter(line => /^seek (outside the buffer|inside buffer)/.test(line));
+    const seekTo = seconds => { page.video.time = seconds; page.video.seeking = true; page.video.dispatchEvent(new Event('seeking')); };
+    seekTo(300);
+    await sleep(5);
+    assert.equal(seeks().length, 1, 'an isolated seek starts at once');
+    page.video.seeking = false;
+    await sleep(200);
+    // A held key: one seek every 30 ms for 600 ms.
+    const before = seeks().length;
+    for (let step = 1; step <= 20; step += 1) {
+      seekTo(400 + step * 5);
+      await sleep(30);
+    }
+    await sleep(250);
+    const burst = seeks().slice(before);
+    assert(burst.length <= 2, `${burst.length} seeks started for one burst: ${burst.join(' | ')}`);
+    assert(/500\.0$/.test(burst.at(-1)), `the last position is the one that plays (${burst.at(-1)})`);
+  } finally { page.close(); }
 });

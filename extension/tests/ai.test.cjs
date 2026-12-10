@@ -43,10 +43,11 @@ test('manifest: only storage at install; AI hosts are optional and cover custom 
   assert.deepEqual(m.permissions, ['storage']);
   assert.equal(m.host_permissions, undefined);
   for (const o of ['https://*/*', 'http://localhost/*', 'http://127.0.0.1/*']) assert.ok(m.optional_host_permissions.includes(o), o);
-  const entry = m.content_scripts.find(c => c.js.includes('src/ai-panel.js'));
-  assert.ok(entry, 'ai-panel.js is registered');
-  assert.equal(entry.world, 'ISOLATED');
-  assert.ok(entry.js.indexOf('src/ui-kit.js') < entry.js.indexOf('src/ai-panel.js') && entry.js.indexOf('src/ai-core.js') < entry.js.indexOf('src/ai-panel.js'));
+  // The AI panel is not injected by the manifest: need.js loads it (WP-4) when aiEnabled is on or something opens it.
+  const need = require('../src/need.js');
+  assert.deepEqual([...need.bundles['ai-video'].slice(-2)], ['src/ai-client.js', 'src/ai-panel.js']);
+  const war = m.web_accessible_resources[0];
+  assert.ok(war.use_dynamic_url && war.resources.includes('src/ai-panel.js'));
   for (const f of ['src/ai-core.js', 'src/ai-background.js', 'src/ai-panel.js', 'ui/ai.html', 'ui/ai.js', 'ui/ai.css']) assert.ok(fs.existsSync(path.join(__dirname, '..', f)), f);
   assert.match(fs.readFileSync(path.join(__dirname, '../src/service-worker.js'), 'utf8'), /importScripts\('ai-background\.js'\)/);
 });
