@@ -851,7 +851,8 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     assert page.evaluate(tb_vis) == ['visible', 'hidden'], page.evaluate(tb_vis)
     pill_at = "() => { const c = document.querySelector('.up-panel-container').getBoundingClientRect(), p = document.querySelector('#arc_toolbar_report .video-toolbar-left-main').getBoundingClientRect(); return [Math.round(p.left - c.right), Math.round(p.left), Math.round(p.top)]; }"
     pill_before = page.evaluate(pill_at)
-    assert pill_before[0] == 24, ('the pill 24px after the card', pill_before)
+    # ±1: the card's right edge is fractional and Linux CI fonts round the 24px gap to 25.
+    assert abs(pill_before[0] - 24) <= 1, ('the pill 24px after the card', pill_before)
     before = page.evaluate(SNAP)
     page.evaluate("document.getElementById('app').removeAttribute('data-server-rendered')")
     page.wait_for_function("document.documentElement.getAttribute('data-btr-rail-tab') && !!document.querySelector('#app #btr-sl-tabs') && !!document.querySelector('#app #btr-sl-outline')", timeout=3000)
