@@ -944,9 +944,20 @@ html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-p
 html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-move-indicator::before{content:"";position:absolute;left:3px;top:1px;width:2px;height:14px;border-radius:1px;background:rgba(255,255,255,.9);box-shadow:0 0 0 .5px rgba(0,0,0,.24)}
 /* The time readout in tabular numerals, so 1:09 to 1:10 doesn't nudge the buttons beside it. */
 html[data-btr-slate~=watch] .bpx-player-ctrl-time :is(.bpx-player-ctrl-time-label,.bpx-player-ctrl-time-current,.bpx-player-ctrl-time-duration,input){font-variant-numeric:tabular-nums}
-/* B 站's preview frame: the rail cards' radius and a soft lift; its time label a quiet chip in tabular numerals. */
-html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-preview:not(.hidden){border-radius:var(--sl-r-m);overflow:hidden;box-shadow:0 0 0 .5px rgba(255,255,255,.22),0 12px 28px -12px rgba(0,0,0,.6)}
-html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-preview-time{background-color:rgba(16,16,20,.72)!important;border-radius:var(--sl-r-xs)!important;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+/* B 站's preview frame (pass 5 read it as a hard dark box with small corners): the capsule family's 12px radius, a light
+ * hairline rim drawn over the picture (::after, so the image can't cover it), a soft lift, and a frosted fill while the
+ * frame loads instead of black. Its time label is a small glass chip in tabular numerals. Paint only: no size changes. */
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview:not(.hidden){border-radius:var(--sl-r-l,12px);overflow:hidden;isolation:isolate;
+  background-color:rgba(20,20,24,.38)!important;-webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%);
+  box-shadow:0 1px 2px rgba(0,0,0,.18),0 14px 32px -12px rgba(0,0,0,.55)}
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview:not(.hidden)::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:2;
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.32),inset 0 1px 0 rgba(255,255,255,.22)}
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview-image{border-radius:inherit}
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview-time{z-index:3;background-color:rgba(24,24,28,.46)!important;border-radius:999px!important;
+  -webkit-backdrop-filter:blur(12px) saturate(180%);backdrop-filter:blur(12px) saturate(180%);box-shadow:inset 0 .5px 0 rgba(255,255,255,.3),0 0 0 .5px rgba(255,255,255,.12),0 2px 6px -2px rgba(0,0,0,.4);
+  color:#fff!important;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+@media (prefers-reduced-transparency:reduce){
+  html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area :is(.bpx-player-progress-preview:not(.hidden),.bpx-player-progress-preview-time){-webkit-backdrop-filter:none;backdrop-filter:none;background-color:#18181c!important}}
 html[data-btr-slate~=watch]:not([data-btr-slate~=motion]) .bpx-player-progress-area :is(.bpx-player-progress-schedule-wrap,.bpx-player-progress-schedule),
 html[data-btr-slate~=watch]:not([data-btr-slate~=motion]) .bpx-player-progress-area .bpx-player-progress-thumb::after{transition:none!important}
 @media (prefers-reduced-motion:reduce){
