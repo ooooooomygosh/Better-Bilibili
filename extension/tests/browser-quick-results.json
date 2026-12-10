@@ -118,7 +118,7 @@
    "passed": true
   },
   {
-   "test": "场记 homepage: no floating button; the entry with the quota ring is the capsule's last 44px, 6px in from its end (capsule 581px wide, 102px kept free on the right: the theme button and the entry)",
+   "test": "场记 homepage: no floating button; the entry with the quota ring is the capsule's last 44px, 6px in from its end (capsule 629px wide, 150px kept free on the right: the AI button, the theme button and the entry)",
    "passed": true
   },
   {
@@ -130,15 +130,15 @@
    "passed": true
   },
   {
-   "test": "a jump to the top takes 「第 N 批」 and its room away in the frame the page arrives; painted frames have the slot at the bar's width [['chip', 681, 681, False], ['top', 581, 581, True]]",
+   "test": "a jump to the top takes 「第 N 批」 and its room away in the frame the page arrives; painted frames have the slot at the bar's width [['chip', 729, 729, False], ['top', 629, 629, True]]",
    "passed": true
   },
   {
-   "test": "through the homepage scroll settle the entry stays 6px (scaled) from the capsule's end and top: [[5.9, 5.88, 0.98], [5.78, 5.76, 0.96]]",
+   "test": "through the homepage scroll settle the entry stays 6px (scaled) from the capsule's end and top: [[5.9, 5.88, 0.98], [5.77, 5.76, 0.96]]",
    "passed": true
   },
   {
-   "test": "a bar swapped in by B 站 (581 → 701px) carries the slot in the same frame",
+   "test": "a bar swapped in by B 站 (629 → 749px) carries the slot in the same frame",
    "passed": true
   },
   {

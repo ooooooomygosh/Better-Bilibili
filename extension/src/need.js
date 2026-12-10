@@ -36,7 +36,9 @@
     'ai-feed': Object.freeze(['src/ai-core.js', 'src/ai-client.js', 'src/ai-feed.js']),
     // The quick panel's tabs and controls (every page with the quick panel): quick-panel.js asks for it when its entry
     // is hovered or focused, or when the panel opens.
-    'quick-body': Object.freeze(['src/quick-panel-body.js'])
+    'quick-body': Object.freeze(['src/quick-panel-body.js']),
+    // AI 模式 (the capsule's AI button, ui-kit.js): asked for when the button is hovered, focused or pressed.
+    'ai-mode': Object.freeze(['src/ai-mode.js'])
   });
   const files = new Map(), bundles = new Map();
   // Called just before a bundle's files run: a stand-in that would trip the real script's load guard steps aside.
@@ -62,8 +64,9 @@
 
   /* ---------- feature gates ---------- */
   // Before bilibili-site.js has run: a language prefix (/zh-Hans/, /en/ …) is stripped here by its shape alone.
-  const LANG = /^\/[a-z]{2,3}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|\d{3}))?(?=\/)/i;
-  const path = () => root.location.pathname.replace(LANG, '');
+  // "/zh-Hans" with no slash is the overseas homepage too (slate-bfcache.js reads it the same way).
+  const LANG = /^\/[a-z]{2,3}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|\d{3}))?(?=\/|$)/i;
+  const path = () => root.location.pathname.replace(LANG, '') || '/';
   const www = () => root.location.hostname === 'www.bilibili.com';
   // The same pages ai-core.js parseVideoUrl treats as a video, and the homepage as home-enhancer.js knows it.
   const isVideo = () => www() && /^\/(?:video|list|medialist)\//.test(path());

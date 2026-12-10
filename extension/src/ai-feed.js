@@ -21,6 +21,9 @@
   const client = globalThis.__BTR_AI_CLIENT__, adaptive = globalThis.__BTR_ADAPTIVE__;
   if (!client || !adaptive) return;
   const RECENT_KEY = 'aiFeedRecent', COOLDOWN = 'aiFeedSearchUntil';
+  // A theme asked for in AI 模式 (ai-mode.js) on another page: it opens the homepage and leaves the words here.
+  const PENDING_KEY = 'btr-ai-feed-pending';
+  let pendingChecked = false;
   const PAGES_PER_WORD = 3, GAP_MS = 500, RANK_SIZE = 36, MAX_WORDS = 48;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   let s = core.settings({}), status = null, hostEl = null, rootEl = null, els = null;
@@ -257,7 +260,7 @@
     draft = topicText(`想看类似《${title.slice(0, 80)}》的视频`);
     paint();
     els.input.scrollIntoView({block: 'center'});
-    els.input.focus({preventScroll: true});
+    focusEntry(draft);
     els.input.setSelectionRange(draft.length, draft.length);
   }
 
@@ -401,6 +404,68 @@ form .primary{min-height:34px;flex:none}
 @container(max-width:420px){.criteria{grid-template-columns:repeat(2,minmax(0,1fr))}.criteria .exclude{grid-column:auto}}
 @media(pointer:coarse){button,.link,input,select,.context button,.problem button,.problem .link,.terms a{min-height:44px}}
 @media(prefers-reduced-motion:reduce){.progress .tick{animation:none}}
+.lead{display:none}
+/* ---------- 场记 (:host([data-slate])): one quiet strip under the masthead ----------
+ * The masthead's field is the one place to ask (home-enhancer.js); this strip only reports: the theme (a pink dot is
+ * the only accent), its filters, progress or a problem, and the few controls that act on it. No card, no gradient, no
+ * second input; the panels it opens are wells, not surfaces. It arrives in place (opacity only). */
+:host([data-slate]){margin:0 0 8px}
+:host([data-slate]) .root{--accent:var(--sl-ink);--tint:var(--sl-state-hover);--ink:var(--sl-ink);--muted:var(--sl-ink-3);--line:var(--sl-rule);
+  font:400 13px/20px var(--sl-sans,var(--btr-font));color:var(--sl-ink-2)}
+:host([data-slate]) .surface,:host([data-slate]) .surface[data-active]{max-width:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 4px;min-height:48px;padding:8px 0;
+  border:0;border-radius:0;background:none;box-shadow:none;animation:btr-in var(--sl-dur-2,180ms) var(--sl-ease-out,ease) both}
+:host([data-slate]) :is(.top,.context){display:contents}
+:host([data-slate]) :is(.identity,.aside){display:none!important}
+/* The field: only while a theme is on, when the masthead (and its field) has stepped aside; asking again starts here. */
+:host([data-slate]) .surface:not([data-active]) form{display:none}
+:host([data-slate]) form{order:2;width:240px;height:32px;gap:0;padding:0 2px 0 12px;border:0;border-radius:var(--sl-r-full,999px);background:var(--sl-fill-well);box-shadow:none;
+  transition:width var(--sl-dur-2,180ms) var(--sl-ease-out,ease)}
+:host([data-slate]) form:focus-within{width:340px;border:0;background:var(--sl-fill-well);box-shadow:inset 0 0 0 1.5px var(--sl-ink-3)}
+:host([data-slate]) form input{height:32px;padding:0;border:0;background:none;box-shadow:none;font-size:13px}
+:host([data-slate]) form input:focus-visible{outline:0}
+:host([data-slate]) form .primary{height:28px;min-height:28px;padding:0 10px;border-radius:var(--sl-r-full,999px);background:transparent;color:var(--sl-ink-2);font-size:12px}
+:host([data-slate]) form .primary:hover{background:var(--sl-state-hover);color:var(--sl-ink)}
+:host([data-slate]) form .primary:disabled,:host([data-slate]) form .primary:disabled:hover{background:transparent;color:var(--sl-ink-4)}
+:host([data-slate]) .context .active-meta{order:1;flex:0 1 auto;gap:4px 12px;margin-inline-end:8px}
+:host([data-slate]) .lead{display:inline-flex;align-items:center;gap:8px;min-width:0;max-width:24em;font:600 15px/24px var(--sl-sans,var(--btr-font));color:var(--sl-ink);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+:host([data-slate]) .lead::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--sl-pink)}
+:host([data-slate]) .context .active-meta>span.filters-summary{min-height:0;padding:0;background:none;color:var(--sl-ink-3)}
+:host([data-slate]) .notice{order:3;flex:1 1 220px;margin:0;font-size:13px;color:var(--sl-ink-3)}
+:host([data-slate]) .filter{order:4}
+:host([data-slate]) .history{order:5}
+:host([data-slate]) .context .return{order:6;margin-inline-start:0}
+:host([data-slate]) :is(button,.link){min-height:32px;height:32px;padding:0 10px;border:0;border-radius:var(--sl-r-s,6px);font:500 13px/20px var(--sl-sans,var(--btr-font));color:var(--sl-ink-2);background:transparent;
+  transition:background-color var(--sl-dur-1,100ms) var(--sl-ease-out,ease),color var(--sl-dur-1,100ms) var(--sl-ease-out,ease)}
+:host([data-slate]) :is(button,.link):hover{background:var(--sl-state-hover);color:var(--sl-ink)}
+:host([data-slate]) :is(button,.link):active{background:var(--sl-state-press)}
+:host([data-slate]) button[aria-expanded=true]{background:var(--sl-state-selected);color:var(--sl-ink)}
+:host([data-slate]) :is(button,.link,input,select):focus-visible{outline:var(--sl-focus-ring,2px solid);outline-offset:var(--sl-focus-offset,2px)}
+:host([data-slate]) .outline{min-height:32px;border:0;background:transparent;color:var(--sl-ink-2)}
+:host([data-slate]) .filter svg{width:16px;height:16px}
+:host([data-slate]) .context .return{border:0;padding-inline:8px 10px;color:var(--sl-ink-2)}
+:host([data-slate]) .context .return::before{color:var(--sl-ink-3)}
+:host([data-slate]) .primary{background:var(--sl-ink);color:var(--sl-paper)}
+:host([data-slate]) .primary:hover{background:color-mix(in oklab,var(--sl-ink) 86%,var(--sl-paper));color:var(--sl-paper)}
+:host([data-slate]) .primary:disabled,:host([data-slate]) .primary:disabled:hover{background:var(--sl-fill-well);color:var(--sl-ink-4)}
+:host([data-slate]) .progress{gap:4px 10px}
+:host([data-slate]) .progress .tick{width:12px;height:12px;border:1.5px solid var(--sl-ink-3);border-right-color:transparent}
+:host([data-slate]) .progress[data-busy] .stage{color:var(--sl-ink-2)}
+:host([data-slate]) .problem{margin:0;padding-inline-start:10px;border-inline-start:2px solid var(--sl-pink);color:var(--sl-ink-2)}
+:host([data-slate]) .disclosure{order:10;flex:1 0 100%;margin:0 0 4px;padding:16px;border:0;border-radius:var(--sl-r-l,12px);background:var(--sl-fill-well);color:var(--sl-ink-2);
+  animation:btr-in var(--sl-dur-2,180ms) var(--sl-ease-out,ease) both}
+:host([data-slate]) .disclosure h3{font:600 13px/20px var(--sl-sans,var(--btr-font));color:var(--sl-ink)}
+:host([data-slate]) :is(input,select){height:32px;border:0;border-radius:var(--sl-r-s,6px);background:var(--sl-card);color:var(--sl-ink);box-shadow:var(--sl-shadow-raise)}
+:host([data-slate]) input::placeholder{color:var(--sl-ink-4)}
+:host([data-slate]) .criteria{gap:12px 16px}
+:host([data-slate]) .criteria label{font-size:12px;line-height:16px;color:var(--sl-ink-3);gap:6px}
+:host([data-slate]) .terms a{background:var(--sl-card)}
+:host([data-slate]) .recent-list{gap:8px}
+:host([data-slate]) .recent-list button{height:auto;min-height:48px;padding:6px 12px;border:0;border-radius:var(--sl-r-m,8px);background:var(--sl-card);color:var(--sl-ink);box-shadow:var(--sl-shadow-raise)}
+:host([data-slate]) .recent-list button:hover{background:color-mix(in oklab,var(--sl-card) 94%,var(--sl-ink))}
+:host([data-slate]) .recent-list button small{color:var(--sl-ink-3)}
+@keyframes btr-in{from{opacity:0}}
+@container(max-width:760px){:host([data-slate]) form,:host([data-slate]) form:focus-within{order:9;width:100%}}
+@media(prefers-reduced-motion:reduce){:host([data-slate]) :is(.surface,.disclosure){animation:none}:host([data-slate]) :is(button,.link,form){transition:none}}
 @keyframes spin{to{transform:rotate(360deg)}}`;
   const h = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   function button(label, act, cls, value) {
@@ -447,10 +512,12 @@ form .primary{min-height:34px;flex:none}
     top.append(identity, form, filter);
 
     const context = h('div', 'context'), examples = h('div', 'aside'), meta = h('div', 'active-meta');
-    const summary = h('span', 'filters-summary'), detail = detailsToggle('搜索详情', 'details'), history = detailsToggle('最近专题', 'recent');
+    const summary = h('span', 'filters-summary'), detail = detailsToggle('搜索详情', 'details'), history = detailsToggle('最近专题', 'recent', 'history');
+    // The theme's name on the 场记 strip (the card's title does that job in the classic look).
+    const lead = h('strong', 'lead');
     const exit = button('回到推荐', 'exit', 'return');
     for (const [label, q] of CHIPS) { const sample = button(label, 'chip', 'sample', q); sample.title = q; examples.append(sample); }
-    meta.append(summary, detail); context.append(examples, meta, history, exit);
+    meta.append(lead, summary, detail); context.append(examples, meta, history, exit);
 
     const filterPane = subsection('filters'), criteria = h('div', 'criteria'), fields = {};
     for (const {key, label, options} of FILTERS) {
@@ -479,7 +546,7 @@ form .primary{min-height:34px;flex:none}
     const problem = h('div', 'problem'), error = h('p'), setup = button('去设置', 'settings'), fallback = searchLink('在 B 站直接搜');
     error.setAttribute('role', 'alert'); problem.append(error, setup, fallback); notice.append(progress, problem);
     surface.append(top, context, notice, filterPane, info, saved); rootEl.append(surface); sh.append(st, rootEl);
-    els = {surface, title, caption, input, go, filter, context, examples, meta, summary, detail, history, exit,
+    els = {surface, title, caption, lead, input, go, filter, context, examples, meta, summary, detail, history, exit,
       filterPane, fields, apply, reset, info, intent, words, openNative, more, saved, topics, notice, progress, tick, stage, cancel, problem, error, setup, fallback};
     ui.onTheme(d => rootEl.classList.toggle('dark', d));
     rootEl.addEventListener('click', click);
@@ -488,7 +555,7 @@ form .primary{min-height:34px;flex:none}
     sh.addEventListener('keydown', e => {
       if (e.key === 'Escape' && !e.isComposing) {
         if (openPanel) closeDisclosure(true);
-        else if (pending) { cancelPending(); input.focus({preventScroll: true}); }
+        else if (pending) { cancelPending(); focusEntry(); }
         else return;
         e.preventDefault();
       }
@@ -497,6 +564,11 @@ form .primary{min-height:34px;flex:none}
     paint();
   }
 
+  /** Where focus goes when a control it was on goes away: the strip's own field, or under 场记 the masthead's. */
+  function focusEntry(text) {
+    if (hostEl?.hasAttribute('data-slate')) document.dispatchEvent(new CustomEvent('btr-ai-ask-focus', {detail: {text: typeof text === 'string' ? text : ''}}));
+    else els?.input.focus({preventScroll: true});
+  }
   function closeDisclosure(focus = false) {
     const toggle = {filters: els.filter, details: els.detail, recent: els.history}[openPanel];
     openPanel = ''; paintDisclosures();
@@ -505,16 +577,16 @@ form .primary{min-height:34px;flex:none}
   function click(e) {
     const b = e.target.closest('button[data-act]'); if (!b) return;
     const {act, value} = b.dataset;
-    if (act === 'chip') { startTheme(value); els.input.focus({preventScroll: true}); }
+    if (act === 'chip') { startTheme(value); focusEntry(); }
     else if (act === 'more') home()?.kick(true);
-    else if (act === 'exit') { stopTheme(); els.input.focus({preventScroll: true}); }
-    else if (act === 'cancel') { cancelPending(); els.input.focus({preventScroll: true}); }
+    else if (act === 'exit') { stopTheme(); focusEntry(); }
+    else if (act === 'cancel') { cancelPending(); focusEntry(); }
     else if (act === 'settings') send({type: 'ai-open-settings'});
     else if (act === 'apply') { closeDisclosure(true); startTheme(searchQuery()); }
     else if (act === 'reset') { prefs = normalizePrefs(); paintDraft(); els.fields.order.focus(); }
     else if (act === 'disclose') { openPanel = openPanel === value ? '' : value; paintDisclosures(); }
     else if (act === 'clear-recent') {
-      recent = []; closeDisclosure(); paint(); els.input.focus({preventScroll: true});
+      recent = []; closeDisclosure(); paint(); focusEntry();
       chrome.storage.local.set({[RECENT_KEY]: []}).catch(() => {});
     }
     else if (act === 'recent') {
@@ -577,9 +649,14 @@ form .primary{min-height:34px;flex:none}
     const hasTopic = !!active;
     els.surface.toggleAttribute('data-active', hasTopic);
     title.textContent = active?.label || 'AI 找视频';
+    els.lead.textContent = active?.label || ''; els.lead.title = active?.query || '';
+    // 场记: the strip is there only while something runs, a theme is on, or there is a problem to read.
+    hostEl.toggleAttribute('data-show', !!active || !!pending || state === 'error' || state === 'setup');
     title.title = active?.query || '';
     caption.textContent = hasTopic ? '当前专题' : ''; caption.hidden = !hasTopic;
-    input.placeholder = hasTopic ? '输入新主题' : '例如：10 分钟内的城市探店';
+    const slate = hostEl.hasAttribute('data-slate');
+    input.placeholder = slate ? '换个主题' : hasTopic ? '输入新主题' : '例如：10 分钟内的城市探店';
+    if (els.go.textContent !== (slate ? '找一批' : '找视频')) els.go.textContent = slate ? '找一批' : '找视频';
     if (input.value !== draft) input.value = draft;
     meta.hidden = !hasTopic; examples.hidden = hasTopic || !!pending;
     history.hidden = !recent.length; exit.hidden = !hasTopic;
@@ -596,7 +673,7 @@ form .primary{min-height:34px;flex:none}
     if (!hasTopic && openPanel === 'details') openPanel = '';
     paintDraft(); paintRecent(); paintDisclosures(); paintProgress();
     if ((focus === exit && exit.hidden) || (focus === cancel && cancel.hidden) || (focus === detail && !hasTopic) || (focus === els.go && els.go.disabled)) {
-      input.focus({preventScroll: true});
+      focusEntry();
     }
   }
 
@@ -609,9 +686,19 @@ form .primary{min-height:34px;flex:none}
       return;
     }
     ensure();
+    hostEl.toggleAttribute('data-slate', /(?:^|\s)home(?:\s|$)/.test(document.documentElement.getAttribute('data-btr-slate') || ''));
+    if (!pendingChecked) {
+      pendingChecked = true;
+      let asked = null;
+      try { asked = JSON.parse(sessionStorage.getItem(PENDING_KEY) || 'null'); sessionStorage.removeItem(PENDING_KEY); } catch (_) {}
+      if (asked && typeof asked.q === 'string' && Date.now() - Number(asked.at) < 60000) queueMicrotask(() => startTheme(asked.q));
+    }
     if (active && hf.source() !== active) { active.stop(); active = null; state = pending ? 'planning' : 'idle'; paint(); }
     const ref = hf.place();
-    if (ref && hostEl.nextElementSibling !== ref) { ref.before(hostEl); if (!els.input) paint(); }
+    // 场记: under the masthead (asking from its field moves nothing above the cards; while a theme is on the masthead
+    // steps aside and the strip is the first line). The classic card keeps its place above the toolbar.
+    const under = hostEl.hasAttribute('data-slate') && ref?.id === 'btr-flow-toolbar';
+    if (ref && (under ? hostEl.previousElementSibling !== ref : hostEl.nextElementSibling !== ref)) { if (under) ref.after(hostEl); else ref.before(hostEl); if (!els.input) paint(); }
   }
   try {
     chrome.storage.onChanged.addListener((ch, area) => {
@@ -622,7 +709,7 @@ form .primary{min-height:34px;flex:none}
           const focused = rootEl.getRootNode().activeElement;
           const inHistory = els.saved.contains(focused) || focused === els.history;
           closeDisclosure();
-          if (inHistory) els.input.focus({preventScroll: true});
+          if (inHistory) focusEntry();
         }
         paint();
       }

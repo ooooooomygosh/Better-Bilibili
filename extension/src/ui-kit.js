@@ -152,6 +152,8 @@
     search: '<path d="m20 20-4.2-4.2M10.8 17.6a6.8 6.8 0 1 0 0-13.6 6.8 6.8 0 0 0 0 13.6Z"/>',
     lock: '<rect x="4.5" y="10.5" width="15" height="10" rx="3"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
     chevron: '<path d="m9 5 7 7-7 7"/>',
+    // AI 模式: one four-point spark and a small one, drawn on the same 1.8 stroke as the rest.
+    spark: '<path d="M10 5c.7 3.8 2.4 5.5 6.2 6.2-3.8.7-5.5 2.4-6.2 6.2-.7-3.8-2.4-5.5-6.2-6.2C7.6 10.5 9.3 8.8 10 5Z"/><path d="M18 3.5v4M16 5.5h4"/>',
     // The capsule's theme button shows the theme a press switches to: the moon in light, the sun in dark.
     moon: '<path d="M20 14.2A8 8 0 1 1 9.8 4a6.4 6.4 0 0 0 10.2 10.2Z"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4"/>'
@@ -697,9 +699,9 @@ button:focus-visible{outline:2px solid var(--btr-brand);outline-offset:2px}
      unseen until there is a capsule (html[data-btr-slate-back]). */
   const SLOT_KEY = 'btr-quick-slot';
   const SLOT_DOC_CSS = `
-html:is([data-btr-slate~=home],[data-btr-slate~=watch])[data-btr-quick-slot][data-btr-quick-slot] .bili-header__bar:not(#btr-none){padding-right:calc(var(--sl-dock-pad) + (var(--sl-dock-item) + var(--sl-s-1)) * 2)!important}
-html:is([data-btr-slate~=home],[data-btr-slate~=watch])[data-btr-quick-slot~=noentry][data-btr-quick-slot] .bili-header__bar:not(#btr-none){padding-right:calc(var(--sl-dock-pad) + var(--sl-dock-item) + var(--sl-s-1))!important}
-html[data-btr-slate~=home][data-btr-quick-slot~=batch][data-btr-quick-slot] .bili-header__bar:not(#btr-none){padding-right:calc(var(--sl-dock-pad) + (var(--sl-dock-item) + var(--sl-s-1)) * 2 + var(--sl-s-1) + var(--btr-q-batch-w,96px))!important}
+html:is([data-btr-slate~=home],[data-btr-slate~=watch])[data-btr-quick-slot][data-btr-quick-slot] .bili-header__bar:not(#btr-none){padding-right:calc(var(--sl-dock-pad) + (var(--sl-dock-item) + var(--sl-s-1)) * 3)!important}
+html:is([data-btr-slate~=home],[data-btr-slate~=watch])[data-btr-quick-slot~=noentry][data-btr-quick-slot] .bili-header__bar:not(#btr-none){padding-right:calc(var(--sl-dock-pad) + (var(--sl-dock-item) + var(--sl-s-1)) * 2)!important}
+html[data-btr-slate~=home][data-btr-quick-slot~=batch][data-btr-quick-slot] .bili-header__bar:not(#btr-none){padding-right:calc(var(--sl-dock-pad) + (var(--sl-dock-item) + var(--sl-s-1)) * 3 + var(--sl-s-1) + var(--btr-q-batch-w,96px))!important}
 #btr-quick-slot{all:initial;display:none;position:fixed;z-index:1003;top:var(--sl-dock-top,16px);height:var(--sl-dock-h,56px);pointer-events:none;contain:layout style}
 html[data-btr-slate~=home][data-btr-quick-slot] #btr-quick-slot[data-ready]{display:block;left:0;right:0;margin:0 auto;width:var(--btr-q-w,0px)}
 html[data-btr-slate~=watch][data-btr-quick-slot] #btr-quick-slot[data-ready]{display:block;left:var(--btr-st-pad,24px);width:var(--btr-q-w,var(--sl-dock-min,0px))}
@@ -723,9 +725,11 @@ button{all:unset;box-sizing:border-box;position:relative;display:grid;place-item
 button:hover{background:var(--sl-state-hover);color:var(--sl-ink,#141416)}
 button:active{background:var(--sl-state-press);transform:scale(var(--sl-scale-press,.97))}
 button:focus-visible{outline:var(--sl-focus-ring,2px solid #b8265c);outline-offset:var(--sl-focus-offset,2px)}
-.entry,.theme{width:var(--sl-dock-item,44px)}
-.entry[aria-expanded=true]{background:var(--sl-state-selected);color:var(--sl-ink,#141416)}
+.entry,.theme,.ai{width:var(--sl-dock-item,44px)}
+:is(.entry,.ai)[aria-expanded=true]{background:var(--sl-state-selected);color:var(--sl-ink,#141416)}
 .entry .icon,.theme .icon{grid-area:1/1}
+/* The spark's mass sits left of its box (the small spark is lighter): 0.5px right puts it on the theme icon's centre. */
+.ai .icon{transform:translateX(.5px)}
 .ring{grid-area:1/1;width:36px;height:36px;transform:rotate(-90deg);pointer-events:none;overflow:visible}
 .ring circle{fill:none;stroke-width:2}
 .ring .track{stroke:var(--sl-rule,rgba(20,20,22,.1))}
@@ -767,13 +771,18 @@ ${FLIP}
     host.id = 'btr-quick-slot'; host.dataset.btrFlowOwned = '';
     const sh = host.attachShadow({mode: 'open'});
     sh.innerHTML = `<style>${SLOT_CSS}</style><div class="slot"><button type="button" class="batch" hidden><span></span>${icon('up', {size: 16})}</button>` +
+      `<button type="button" class="ai" aria-haspopup="dialog" aria-expanded="false" aria-label="AI 模式" title="AI 模式">${icon('spark', {size: 20})}</button>` +
       `<button type="button" class="theme"></button>` +
       `<button type="button" class="entry" aria-haspopup="dialog" aria-expanded="false" aria-label="哔哩节流阀快捷面板">` +
       `<svg class="ring" viewBox="0 0 36 36" aria-hidden="true" hidden><circle class="track" cx="18" cy="18" r="${RING_R}"/><circle class="bar" cx="18" cy="18" r="${RING_R}" stroke-dasharray="${RING_C}" stroke-dashoffset="${RING_C}"/></svg>` +
       `${icon('throttle', {size: 20})}</button></div>`;
     html.append(host);
     const entry = sh.querySelector('.entry'), batch = sh.querySelector('.batch'), ring = sh.querySelector('.ring'), bar = ring.querySelector('.bar');
-    const themeBtn = sh.querySelector('.theme');
+    const themeBtn = sh.querySelector('.theme'), aiBtn = sh.querySelector('.ai');
+    // AI 模式 lives in ai-mode.js, asked for through need.js (document_idle) once the button is hovered, focused or pressed.
+    const aiMode = () => { const n = globalThis.__BTR_NEED__; return n ? n('ai-mode') : Promise.reject(new Error('need')); };
+    for (const t of ['pointerenter', 'focus']) aiBtn.addEventListener(t, () => { aiMode().catch(() => {}); }, {once: true});
+    aiBtn.addEventListener('click', () => { aiMode().then(() => globalThis.__BTR_AI_MODE__?.toggle(aiBtn), () => {}); });
     entry.hidden = !entryOn;
     const stopTheme = onTheme(dark => {
       const label = dark ? '切换到浅色' : '切换到深色';
@@ -811,7 +820,7 @@ ${FLIP}
       addEventListener('load', () => { docMO?.disconnect(); docMO = null; }, {once: true});
     }
     slotCtl = {
-      host, entry, batch, theme: themeBtn,
+      host, entry, batch, theme: themeBtn, ai: aiBtn,
       /** Show or hide the quick panel's button (the theme button stays); the capsule keeps room for what shows. */
       entryOn(on) {
         entry.hidden = !on; if (!on) batch.hidden = true;

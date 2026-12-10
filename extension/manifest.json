@@ -630,7 +630,8 @@
         "src/ai-core.js",
         "src/ai-client.js",
         "src/ai-panel.js",
-        "src/ai-feed.js"
+        "src/ai-feed.js",
+        "src/ai-mode.js"
       ],
       "matches": [
         "https://www.bilibili.com/*"
