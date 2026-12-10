@@ -965,7 +965,7 @@ html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx
 /* The time: a frosted chip (not charcoal): a dark glass tint at half, a sheen from the top, a crisp specular line on top and a
  * darker line under, blur and saturation on what lies under it (the picture), and a shade behind the digits for bright frames.
  * Hidden while it has no time yet (an empty chip was a bare dot). */
-html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview-time{z-index:3;background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,.06) 55%,rgba(255,255,255,.1)),rgba(26,26,32,.5)!important;border-radius:999px!important;
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview-time{z-index:3;background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,.06) 55%,rgba(255,255,255,.1)),rgba(22,22,28,.58)!important;border-radius:999px!important;
   -webkit-backdrop-filter:blur(14px) saturate(200%) brightness(.92);backdrop-filter:blur(14px) saturate(200%) brightness(.92);
   box-shadow:inset 0 .5px 0 rgba(255,255,255,.6),inset 0 -.5px 0 rgba(0,0,0,.3),0 0 0 .5px rgba(255,255,255,.18),0 3px 8px -2px rgba(0,0,0,.5);
   color:#fff!important;text-shadow:0 .5px 2px rgba(0,0,0,.55);font-variant-numeric:tabular-nums;letter-spacing:.02em}
