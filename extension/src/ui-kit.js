@@ -726,9 +726,11 @@ button:hover{background:var(--sl-state-hover);color:var(--sl-ink,#141416)}
 button:active{background:var(--sl-state-press);transform:scale(var(--sl-scale-press,.97))}
 /* A thin neutral ring, keyboard only (round 5: the 2px crimson ring read heavy on a 44px round button). */
 button:focus-visible{outline:none;box-shadow:0 0 0 1.5px var(--sl-paper,#f3f0ea),0 0 0 3px color-mix(in oklab,var(--sl-ink,#141416) 42%,transparent)}
-.tip{position:absolute;top:calc(100% + 8px);left:0;transform:translateX(-50%);padding:4px 8px;border-radius:var(--sl-r-s,6px);font:500 12px/16px var(--sl-sans,system-ui,sans-serif);white-space:nowrap;
-  color:var(--sl-paper,#f3f0ea);background:color-mix(in oklab,var(--sl-ink,#141416) 90%,transparent);box-shadow:0 4px 12px -4px rgba(0,0,0,.3);pointer-events:none;opacity:0;transition:opacity var(--sl-dur-1,100ms) var(--sl-ease-out,ease)}
-.tip.on{opacity:1;transition-duration:var(--sl-dur-2,180ms)}
+.tip{position:absolute;top:calc(100% + 8px);left:0;translate:-50% 0;transform-origin:top center;transform:scale(var(--sl-pop-scale,.96));padding:4px 10px;border-radius:var(--sl-r-full,999px);font:500 12px/16px var(--sl-sans,system-ui,sans-serif);white-space:nowrap;
+  color:#fff;background:var(--sl-g-tip-tint,rgba(28,28,32,.72));-webkit-backdrop-filter:var(--sl-g-tip-filter,blur(16px));backdrop-filter:var(--sl-g-tip-filter,blur(16px));
+  box-shadow:var(--sl-g-rim,inset 0 .5px 0 rgba(255,255,255,.34)),0 6px 16px -6px rgba(0,0,0,.35);pointer-events:none;opacity:0;
+  transition:opacity var(--sl-dur-1,100ms) var(--sl-ease-in,ease-in),transform var(--sl-dur-1,100ms) var(--sl-ease-in,ease-in)}
+.tip.on{opacity:1;transform:none;transition:opacity var(--sl-dur-2,180ms) var(--sl-ease-out,ease),transform var(--sl-dur-pop,340ms) var(--sl-ease-glass,ease-out)}
 .entry,.theme,.ai{width:var(--sl-dock-item,44px)}
 :is(.entry,.ai)[aria-expanded=true]{background:var(--sl-state-selected);color:var(--sl-ink,#141416)}
 .entry .icon,.theme .icon{grid-area:1/1}
@@ -780,7 +782,10 @@ ${FLIP}
       `<button type="button" class="entry" aria-haspopup="dialog" aria-expanded="false" aria-label="哔哩节流阀快捷面板">` +
       `<svg class="ring" viewBox="0 0 36 36" aria-hidden="true" hidden><circle class="track" cx="18" cy="18" r="${RING_R}"/><circle class="bar" cx="18" cy="18" r="${RING_R}" stroke-dasharray="${RING_C}" stroke-dashoffset="${RING_C}"/></svg>` +
       `${icon('throttle', {size: 20})}</button></div>`;
-    html.append(host);
+    // Keyboard (pass 4): appended to <html> the capsule came after the whole page in Tab order and was never reached
+    // from the header; first in <body> it is the first stop, where it is drawn (fixed over the header's right end).
+    const intoBody = () => { if (document.body && host.parentNode !== document.body) document.body.prepend(host); };
+    if (document.body) intoBody(); else { html.append(host); document.addEventListener('DOMContentLoaded', intoBody, {once: true}); }
     const entry = sh.querySelector('.entry'), batch = sh.querySelector('.batch'), ring = sh.querySelector('.ring'), bar = ring.querySelector('.bar');
     const themeBtn = sh.querySelector('.theme'), aiBtn = sh.querySelector('.ai');
     // AI 模式 lives in ai-mode.js, asked for through need.js (document_idle) once the capsule is hovered or the button focused or pressed.

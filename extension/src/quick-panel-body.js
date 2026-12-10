@@ -44,6 +44,8 @@
 .tabs .slider{position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/5);border-radius:9px;background:var(--btr-bg);box-shadow:0 1px 4px rgba(0,0,0,.12);transition:transform var(--btr-mid) var(--btr-ease)}
 .body{overflow:auto;padding:4px 14px 6px;overscroll-behavior:contain;flex:1 1 auto;min-height:0}
 /* Round 5: when the panel is taller than the window allows (an 800px screen), a thin quiet scroller, not a chunky gutter. */
+/* The scroll edge fades (20px) and the last row has 24px below it, so at the end of the scroll nothing sits in the fade. */
+.body{padding-bottom:24px;-webkit-mask-image:linear-gradient(#000 calc(100% - 20px),transparent);mask-image:linear-gradient(#000 calc(100% - 20px),transparent)}
 .body,.chips ul{scrollbar-width:thin;scrollbar-color:color-mix(in oklab,currentColor 24%,transparent) transparent}
 .page{animation:page var(--btr-mid) var(--btr-ease)}
 @keyframes page{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}

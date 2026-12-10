@@ -42,10 +42,10 @@
     '  font:400 13px/20px var(--sl-sans,system-ui,sans-serif);color:var(--sl-ink-2,#46484f);-webkit-font-smoothing:antialiased;',
     '  background:var(--sl-g-tint-3,rgba(250,248,244,.72));-webkit-backdrop-filter:var(--sl-g-filter-3,blur(28px));backdrop-filter:var(--sl-g-filter-3,blur(28px));',
     '  border:var(--sl-g-border,0 solid transparent);box-shadow:var(--sl-g-edge,none),var(--sl-g-shadow-3,0 24px 48px -20px rgba(20,20,22,.3));',
-    '  animation:in var(--sl-dur-2,180ms) var(--sl-ease-out,ease) both}',
+    '  transform-origin:top right;animation:in var(--sl-dur-pop,340ms) var(--sl-ease-glass,ease-out) both}',
     '.pop.again{animation:none}',
-    ':host([data-leaving]) .pop{animation:out var(--sl-dur-1,100ms) var(--sl-ease-out,ease) both}',
-    '@keyframes in{from{opacity:0}}@keyframes out{to{opacity:0}}',
+    ':host([data-leaving]) .pop{animation:out var(--sl-dur-dismiss,150ms) var(--sl-ease-in,ease-in) both}',
+    '@keyframes in{from{opacity:0;transform:scale(var(--sl-pop-scale,.96));filter:blur(var(--sl-pop-blur,6px))}}@keyframes out{to{opacity:0;transform:scale(var(--sl-pop-out-scale,.98));filter:blur(var(--sl-pop-out-blur,3px))}}',
     'header{display:flex;align-items:center;gap:8px;padding-left:8px;margin-bottom:8px}',
     'h2{flex:1;min-width:0;font:600 15px/24px var(--sl-sans,system-ui,sans-serif);color:var(--sl-ink,#141416)}',
     'h3{font:600 12px/16px var(--sl-sans,system-ui,sans-serif);color:var(--sl-ink-3,#5f6168);margin:0 0 8px;padding-left:8px}',
@@ -308,7 +308,7 @@
     quickWatch?.disconnect(); quickWatch = null;
     if (host && !host.hidden) {
       if (reduced.matches || !document.documentElement.matches('[data-btr-slate~=motion]')) host.hidden = true;
-      else { host.setAttribute('data-leaving', ''); leaveTimer = setTimeout(() => { host.hidden = true; host.removeAttribute('data-leaving'); }, 110); }
+      else { host.setAttribute('data-leaving', ''); leaveTimer = setTimeout(() => { host.hidden = true; host.removeAttribute('data-leaving'); }, 170); }
     }
     // Back on the button: its ring only when the sheet was opened from the keyboard.
     if (refocus) opener?.focus({preventScroll: true, focusVisible: opener.dataset.via === 'key'});
