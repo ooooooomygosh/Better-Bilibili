@@ -23,7 +23,7 @@
   let player = null, container = null, uiHost = null, refs = null, loop = 0, drag = null, lastScreen = '';
   // The last pass written, with the window size it was made for; and that pass kept while the player covers the page.
   let laid = null, parked = null;
-  const BORN_SETTLED = /(?:^|; )bili_ticket=/.test(document.cookie);
+  const BORN_SETTLED = globalThis.__BTR_BORN_TICKET__ === true;
 
   /* ---------- page CSS (inert until <html data-btr-studio>) ---------- */
   const on = 'html[data-btr-studio]';
@@ -550,7 +550,7 @@ button:disabled{cursor:default;opacity:.45}
       // Wait for a page that will stay (pass 6). On a first visit B 站 sets up the visitor and reloads the video page
       // twice, ~4-9s in each (/video/BV -> /video/BV/ -> /zh-Hans/video/BV/, the same with the extension off), and a
       // notice put up in either went with it unseen. The page that stays is born with the visitor's tickets
-      // (bili_ticket in the cookie jar when its script starts): that one shows the notice 2.5s after it began; a
+      // (bili_ticket in the cookie jar when it began, studio-core.js): that one shows the notice 2.5s after it began; a
       // browser that never gets them shows it after 12s.
       const wait = Math.max(0, (BORN_SETTLED ? 2500 : 12000) - performance.now());
       setTimeout(showNotice, wait);

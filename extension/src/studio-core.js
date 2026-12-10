@@ -234,6 +234,10 @@
   const frame = root.__BTR_FRAME__ || makeFrame();
 
   const api = Object.freeze({MODULES, BY_ID, RAIL, HIDEABLE, SIDES, TITLES, LIMITS, defaults, KEYS, settings, order, move, geometry, titleRoom, vueReady, SSR_ROOT, makeFrame, frame});
+  // Whether this document began with B 站's visitor tickets in the cookie jar (bili_ticket). A first visit has none and
+  // is reloaded twice by B 站, ~4-9s in each; the page that stays is born with them. Read once, at document_start
+  // (studio.js runs at idle, when a page that is about to reload has its tickets already: too late to tell).
+  if (root.__BTR_BORN_TICKET__ === undefined) root.__BTR_BORN_TICKET__ = typeof document === 'object' && /(?:^|; )bili_ticket=/.test(document.cookie || '');
   root.__BTR_FRAME__ = frame;
   root.__BTR_STUDIO_CORE__ = api;
   if (typeof module === 'object') module.exports = api;
