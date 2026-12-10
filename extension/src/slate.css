@@ -1,0 +1,805 @@
+/* BiliThrottle 场记 (Slate) — the token system with the glass tiers (C6), the capsule header and B 站's header popovers,
+ * the video page's first frame, and the homepage → video transition.
+ * Injected by the manifest at document_start on www.bilibili.com. Every rule on B 站's page is scoped to
+ * <html data-btr-slate> (set by slate-boot.js before the first paint), so with the redesign off this file does nothing.
+ * Our own nodes (#btr-*, .btr-*) are switched on by one such rule each and styled by plain rules, which html attribute
+ * changes do not re-match.
+ * Only the homepage and the video page are redrawn. Every other page ("other": channels, activity and festival
+ * pages, 番剧 and 课堂 players, articles) gets the tokens alone, for the command palette; its own colours, banner
+ * and header stay B 站's. Hence :not([data-btr-slate~=other]) on the paper, the colour mapping and the header.
+ * Rules that must beat B 站's own styles carry the <html data-btr-slate> prefix for specificity; !important only
+ * where B 站 uses it or writes inline styles. Never display/visibility here for B 站's content: hiding is the
+ * cleaner's and the layout's job. The few exceptions (header entries the capsule has no room for; the rail and the
+ * byline row held undrawn until their final state is known, never hidden for good) are listed. */
+
+/* ---------- tokens ----------
+ * The 场记 system (design: slate-c.css + slate-v4.css, DESIGN-c.md), every name prefixed --sl-. Names marked
+ * "alias" are the earlier ones; they point at the canonical token and keep working. */
+html[data-btr-slate][data-btr-slate]{
+  /* Paper in three layers: the card is one step lighter (raised), the well one step darker (sunk). Same in dark. */
+  --sl-paper:#f3f0ea;--sl-paper-2:#ebe7df;--sl-card:#fbfaf7;--sl-sunk:#e6e1d7;--sl-scheme:light;
+  /* Ink on paper 16.2 / 8.1 / 5.4:1 (on card 17.6 / 8.8 / 5.9). ink-3 is the lightest ink text may use;
+     ink-4 is for icons, disabled and decoration only (3:1, WCAG 1.4.11). */
+  --sl-ink:#141416;--sl-ink-2:#46484f;--sl-ink-3:#5f6168;--sl-ink-4:#7f8085;
+  /* Two hairline weights: rule separates content, rule-2 outlines controls. */
+  --sl-rule:rgba(20,20,22,.10);--sl-rule-2:rgba(20,20,22,.18);
+  /* pink marks things (dots, bars, the caret) and is never text; pink-ink carries text and white-on-pink, 5.3:1 on paper. */
+  --sl-pink:#fb7299;--sl-pink-ink:#b8265c;--sl-pink-soft:rgba(251,114,153,.10);
+  /* The unread badge, both themes: white digits 4.6:1, against the glass 4.4 / 3.6:1. */--sl-pink-badge:#d6336c;
+  --sl-cover-edge:rgba(20,20,22,.07);
+  /* State layers: ink laid over whatever is below, never a new hue. Hover 6, selected 8, press 12. */
+  --sl-state-hover:color-mix(in oklab,var(--sl-ink) 6%,transparent);
+  --sl-state-selected:color-mix(in oklab,var(--sl-ink) 8%,transparent);
+  --sl-state-press:color-mix(in oklab,var(--sl-ink) 12%,transparent);
+  --sl-fill-well:color-mix(in oklab,var(--sl-ink) 5%,transparent);
+  --sl-fill-tag:color-mix(in oklab,var(--sl-ink) 8%,transparent);
+  /* Focus: 2px pink-ink ring, 2px off the element, keyboard only (:focus-visible). */
+  --sl-focus:var(--sl-pink-ink);--sl-focus-ring:2px solid var(--sl-focus);--sl-focus-offset:2px;
+
+  --sl-sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","HarmonyOS Sans SC","MiSans","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  --sl-display:-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","HarmonyOS Sans SC","MiSans","Microsoft YaHei UI",sans-serif;
+  --sl-mono:"SF Mono","JetBrains Mono","Cascadia Mono",ui-monospace,Menlo,Consolas,monospace;
+  /* Type scale: whole pixels, line heights on 4. Text with Chinese uses 400/500/600 only; 700 is for numerals. */
+  --sl-t-display:600 48px/48px var(--sl-display);
+  --sl-t-headline:600 32px/40px var(--sl-display);
+  --sl-t-title-l:600 24px/32px var(--sl-display);
+  --sl-t-title:500 15px/22px var(--sl-sans);
+  --sl-t-body:400 14px/22px var(--sl-sans);
+  --sl-t-control:500 14px/20px var(--sl-sans);
+  --sl-t-meta:400 13px/20px var(--sl-sans);
+  --sl-t-label:500 12px/16px var(--sl-sans);
+  --sl-t-code:500 11px/16px var(--sl-mono);
+  --sl-t-numeral-l:700 48px/40px var(--sl-mono);
+  --sl-t-numeral:600 20px/24px var(--sl-mono);
+  --sl-track-display:-.03em;--sl-track-title:-.015em;
+
+  /* Spacing on 4, layout on 8. */
+  --sl-s-1:4px;--sl-s-2:8px;--sl-s-3:12px;--sl-s-4:16px;--sl-s-5:20px;--sl-s-6:24px;--sl-s-8:32px;--sl-s-10:40px;--sl-s-12:48px;--sl-s-16:64px;--sl-s-20:80px;
+  /* 48 from 1600px wide, 40 from 1200, 32 below: each clamp is a step of 8px at its width (the slope is steep enough to
+     land within a tenth of a pixel), so the token needs no rule of its own per width. */
+  --sl-page-pad:calc(32px + clamp(0px, (100vw - 1199.5px) * 100, 8px) + clamp(0px, (100vw - 1599.5px) * 100, 8px));
+  --sl-dock-top:16px;--sl-dock-h:56px;--sl-dock-pad:6px;--sl-dock-item:44px;
+
+  /* Radii: nested inner = outer − gap, never below 4. */
+  --sl-r-xs:4px;--sl-r-s:6px;--sl-r-m:8px;--sl-r-l:12px;--sl-r-xl:16px;--sl-r-panel:24px;--sl-r-full:999px;
+  --sl-r-cover:var(--sl-r-l);
+  --sl-r-hero:var(--sl-r-xl);   /* alias */
+  --sl-r-control:var(--sl-r-l); /* alias */
+  --sl-hair:1px;
+
+  /* Depth: content casts nothing; only hover lift and floating layers. */
+  --sl-shadow-raise:0 1px 2px rgba(20,20,22,.10),0 0 0 .5px rgba(20,20,22,.06);
+  --sl-shadow-lift:0 16px 32px -16px rgba(20,20,22,.36),0 4px 8px -4px rgba(20,20,22,.08);
+  --sl-shadow-float:0 12px 32px -12px rgba(20,20,22,.22),0 2px 8px -2px rgba(20,20,22,.08);
+
+  /* Glass (C6), for floating controls only, in four tiers: T1 the capsule, T2 the media bar on the picture, T3 sheets,
+     popovers and menus, T4 toasts. One recipe for all of them: a single backdrop-filter, a tint, the rim and lens as
+     inset shadows on the same box, the outer shadow. Budget: the largest blur is 28px, at most two steady backdrop
+     surfaces on a page (three with a modal), and a tint at .9 or more gets no filter at all (that would be fake glass). */
+  --sl-g-blur-1:20px;--sl-g-blur-1-lens:8px;--sl-g-blur-2:20px;--sl-g-blur-3:28px;--sl-g-blur-4:12px;
+  --sl-g-sat:180%;--sl-g-bright:1.04;
+  --sl-g-filter-1:blur(var(--sl-g-blur-1)) saturate(var(--sl-g-sat)) brightness(var(--sl-g-bright));
+  --sl-g-filter-3:blur(var(--sl-g-blur-3)) saturate(var(--sl-g-sat)) brightness(var(--sl-g-bright));
+  --sl-g-filter-4:blur(var(--sl-g-blur-4)) saturate(var(--sl-g-sat)) brightness(var(--sl-g-bright));
+  /* Paper tints: the capsule at rest and settled (scrolled), sheets, toasts. --sl-g-settle is what the settled capsule
+     lays over its rest tint: (1 - .56)(1 - .5) = 1 - .78, so rest plus settle is the settled tint exactly. */
+  --sl-g-tint-1:rgba(250,248,244,.56);--sl-g-tint-1-settled:rgba(250,248,244,.78);--sl-g-settle:rgba(250,248,244,.5);
+  --sl-g-tint-3:rgba(250,248,244,.72);--sl-g-tint-4:rgba(250,248,244,.8);
+  --sl-glass-solid:#f6f4ef;
+  /* Rim and lens on the glass box itself: a bright 1px top edge, a quieter bottom one, a hairline all round, the soft
+     inner light. As inset shadows they follow any radius and cost no mask. */
+  --sl-g-edge:inset 0 1px 0 rgba(255,255,255,.8),inset 0 -1px 0 rgba(255,255,255,.28),inset 0 0 0 .5px rgba(255,255,255,.45),
+    inset 0 10px 16px -12px rgba(255,255,255,.9),inset 0 -10px 16px -14px rgba(20,20,22,.14);
+  --sl-g-outline:0 0 0 .5px rgba(20,20,22,.12);
+  /* No border, except in forced colours, where box-shadows are dropped and each glass surface needs a real edge. */
+  --sl-g-border:0 solid transparent;
+  --sl-g-shadow-1:var(--sl-g-outline),var(--sl-shadow-float);
+  --sl-g-shadow-3:var(--sl-g-outline),0 24px 48px -20px rgba(20,20,22,.3),0 4px 12px -4px rgba(20,20,22,.08);
+  --sl-g-shadow-4:var(--sl-g-outline),var(--sl-shadow-float);
+  /* Pressed glass catches a little light (a state layer, opacity only). */
+  --sl-g-press-light:rgba(255,255,255,.22);
+  /* The dark glass on the picture, whatever the theme (T2 control bar, T3-dark cards, T4-dark toasts), and its ink. */
+  --sl-g-media-tint:rgba(16,16,20,.4);--sl-g-dark-tint:rgba(20,20,24,.66);
+  --sl-g-filter-2:blur(var(--sl-g-blur-2)) saturate(160%) brightness(.9);
+  --sl-g-filter-dark-4:blur(var(--sl-g-blur-4)) saturate(140%) brightness(.9);
+  --sl-g-edge-dark:inset 0 1px 0 rgba(255,255,255,.16),inset 0 0 0 .5px rgba(255,255,255,.12),inset 0 10px 16px -12px rgba(255,255,255,.12),inset 0 -10px 16px -14px rgba(0,0,0,.5);
+  --sl-g-shadow-2:0 0 0 .5px rgba(0,0,0,.35),0 8px 24px -12px rgba(0,0,0,.5);
+  --sl-g-ink-on-dark:#fff;--sl-g-ink-on-dark-2:rgba(255,255,255,.78);
+  --sl-glass-dark-tint:var(--sl-g-media-tint);--sl-glass-dark-filter:var(--sl-g-filter-2);--sl-glass-dark-edge:var(--sl-g-edge-dark);--sl-glass-dark-shadow:var(--sl-g-shadow-2);
+  /* A modal's scrim: 40% paper, no blur (the sheet over it is the one surface that filters). */
+  --sl-g-scrim:color-mix(in oklab,var(--sl-paper) 40%,transparent);
+  /* Glass grows into place from .96 of its size. */
+  --sl-glass-from:.96;
+  --sl-chip-on-image:rgba(12,12,14,.62);
+  --sl-chip-on-image-edge:inset 0 .5px 0 rgba(255,255,255,.18);
+  --sl-glass-tint:var(--sl-g-tint-1);                                               /* alias */
+  --sl-glass-tint-settled:var(--sl-g-tint-1-settled);                               /* alias */
+  --sl-glass-filter:var(--sl-g-filter-1);                                           /* alias */
+  --sl-glass-rim:linear-gradient(165deg,rgba(255,255,255,.95),rgba(255,255,255,.4) 28%,rgba(255,255,255,.1) 55%,rgba(255,255,255,.55)); /* alias: masked rims */
+  --sl-glass-lens:inset 0 10px 16px -12px rgba(255,255,255,.95),inset 0 -10px 16px -14px rgba(20,20,22,.16); /* alias */
+  --sl-glass-outline:var(--sl-g-outline);                                           /* alias */
+  --sl-scrim:var(--sl-g-scrim);                                                     /* alias */
+  --sl-glass:var(--sl-glass-tint);                                                  /* alias */
+  --sl-glass-shadow:var(--sl-g-edge),var(--sl-g-shadow-3);                          /* alias: the whole edge in one box-shadow */
+  --sl-glass-line:rgba(255,255,255,.75);                                            /* alias: a plain 1px rim */
+  --sl-glass-edge:rgba(20,20,22,.12);                                               /* alias */
+
+  /* Motion: four durations, three curves. Springs only on things under 64px. Distances are tokens so they can go to 0. */
+  --sl-dur-1:100ms;--sl-dur-2:180ms;--sl-dur-3:280ms;--sl-dur-4:460ms;
+  --sl-ease-out:cubic-bezier(.2,.75,.25,1);--sl-ease-in:cubic-bezier(.4,0,1,1);--sl-ease-spring:cubic-bezier(.34,1.36,.64,1);
+  /* Glass motion: a quint ease-out for things that only appear, and a damped spring (3% over, at rest by the end) for
+     glass that grows into place. slate-palette.js carries the same spring for its script animation. */
+  --sl-ease-quint:cubic-bezier(.22,1,.36,1);
+  --sl-ease-glass:linear(0,.065,.213,.388,.558,.705,.821,.907,.965,1.002,1.022,1.03,1.031,1.028,1.023,1.018,1.012,1.008,1.005,1.002,1);
+  --sl-stagger:24ms;
+  --sl-move-lift:-4px;--sl-move-enter:8px;--sl-scale-press:.97;--sl-scale-press-card:.985;--sl-scale-zoom:1.03;
+  --sl-ease:var(--sl-ease-out);      /* alias */
+  --sl-spring:var(--sl-ease-spring); /* alias */
+  --sl-bloom:cubic-bezier(.16,1,.3,1);
+
+}
+html[data-btr-slate][data-btr-slate][data-btr-slate-dark]{
+  /* Dark: the card still rises (#1b1b1f) and the well still sinks (#08080a). Ink on paper 16.1 / 8.9 / 6.3:1. */
+  --sl-paper:#0f0f11;--sl-paper-2:#161619;--sl-card:#1b1b1f;--sl-sunk:#08080a;--sl-scheme:dark;
+  --sl-ink:#eeebe5;--sl-ink-2:#b0afaa;--sl-ink-3:#939398;--sl-ink-4:#6c6c71;
+  --sl-rule:rgba(238,235,229,.10);--sl-rule-2:rgba(238,235,229,.18);
+  --sl-pink-ink:#ff8cae;--sl-pink-soft:rgba(251,114,153,.16);
+  --sl-cover-edge:rgba(255,255,255,.06);
+  --sl-shadow-raise:0 1px 2px rgba(0,0,0,.5),inset 0 .5px 0 rgba(255,255,255,.10);
+  --sl-shadow-lift:0 18px 36px -16px rgba(0,0,0,.8),0 4px 8px -4px rgba(0,0,0,.4);
+  --sl-shadow-float:0 16px 40px -12px rgba(0,0,0,.72),0 2px 8px rgba(0,0,0,.3);
+  /* Dark glass: (1 - .5)(1 - .52) = 1 - .76, the settled tint again. */
+  --sl-g-sat:160%;--sl-g-bright:.88;
+  --sl-g-tint-1:rgba(36,36,40,.5);--sl-g-tint-1-settled:rgba(30,30,34,.76);--sl-g-settle:rgba(26,26,30,.52);
+  --sl-g-tint-3:rgba(30,30,34,.72);--sl-g-tint-4:rgba(30,30,34,.8);
+  --sl-glass-solid:#1d1d21;
+  --sl-g-edge:inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(255,255,255,.05),inset 0 0 0 .5px rgba(255,255,255,.1),
+    inset 0 10px 16px -12px rgba(255,255,255,.1),inset 0 -10px 16px -14px rgba(0,0,0,.55);
+  --sl-g-outline:0 0 0 .5px rgba(0,0,0,.7);
+  --sl-g-shadow-3:var(--sl-g-outline),0 24px 48px -20px rgba(0,0,0,.72),0 4px 12px -4px rgba(0,0,0,.4);
+  --sl-g-press-light:rgba(255,255,255,.08);
+  --sl-glass-rim:linear-gradient(165deg,rgba(255,255,255,.32),rgba(255,255,255,.1) 28%,rgba(255,255,255,.03) 55%,rgba(255,255,255,.14));
+  --sl-glass-lens:inset 0 10px 16px -12px rgba(255,255,255,.12),inset 0 -10px 16px -14px rgba(0,0,0,.55);
+  --sl-glass-line:rgba(255,255,255,.12);--sl-glass-edge:rgba(0,0,0,.7);
+  /* Loading blanks: dark paper swallows the light steps (5% well, 14% stripe, 16% line are about 1.1:1 on #0f0f11). */
+  --sl-ld-well:color-mix(in oklab,var(--sl-ink) 10%,transparent);
+  --sl-ld-line:color-mix(in oklab,var(--sl-ink) 24%,transparent);
+  --sl-ld-tick-off:color-mix(in oklab,var(--sl-ink) 26%,transparent);
+}
+/* OLED sits on the dark theme, so it has to out-rank it. */
+html[data-btr-slate][data-btr-slate][data-btr-slate-dark][data-btr-oled]{--sl-paper:#000;--sl-paper-2:#000;--sl-card:#0c0c0e}
+/* The theme changes in one frame. A page that is already drawn (B 站's switch, another tab, a page back from the
+ * back/forward cache, a prerendered page shown) gets <html data-btr-theme-flip> with the new theme in the same write,
+ * for one frame (slate-boot.js): no colour transition starts, so nothing is seen half in the old theme. Every
+ * colour on Slate comes from the tokens above; nothing here follows prefers-color-scheme on its own. The :not() of a
+ * thrice-repeated id nothing carries matches every element and outranks the !important transitions of the capsule
+ * and B 站's toolbar (up to two ids). A document sheet does not reach into shadow roots: each shadow sheet with colour
+ * transitions carries the same rule itself, as :host-context() of <html data-btr-theme-flip>. */
+html[data-btr-slate][data-btr-theme-flip] :not(#btr-n#btr-n#btr-n){transition:none!important}
+/* No backdrop-filter, less transparency asked for, or more contrast: every glass surface turns solid and filters
+ * nothing (a solid tint behind a filter would be fake glass); the dark glass on the picture goes solid dark. More
+ * contrast also draws every glass edge as a 1px ink line instead of light. Forced colours: Canvas, no filter.
+ * The attribute three times gives these blocks the dark theme's specificity, so one selector wins in light and dark. */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  html[data-btr-slate][data-btr-slate][data-btr-slate]{--sl-g-tint-1:var(--sl-glass-solid);--sl-g-tint-1-settled:var(--sl-glass-solid);--sl-g-settle:transparent;
+    --sl-g-tint-3:var(--sl-glass-solid);--sl-g-tint-4:var(--sl-glass-solid);--sl-g-media-tint:#16161a;--sl-g-dark-tint:#18181c}
+}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  html[data-btr-slate][data-btr-slate][data-btr-slate]{--sl-g-tint-1:var(--sl-glass-solid);--sl-g-tint-1-settled:var(--sl-glass-solid);--sl-g-settle:transparent;
+    --sl-g-tint-3:var(--sl-glass-solid);--sl-g-tint-4:var(--sl-glass-solid);--sl-g-media-tint:#16161a;--sl-g-dark-tint:#18181c;
+    --sl-g-filter-1:none;--sl-g-filter-2:none;--sl-g-filter-3:none;--sl-g-filter-4:none;--sl-g-filter-dark-4:none;
+    --sl-g-blur-1:0px;--sl-g-blur-1-lens:0px;--sl-g-blur-2:0px;--sl-g-blur-3:0px;--sl-g-blur-4:0px}
+}
+@media (prefers-contrast:more){
+  html[data-btr-slate][data-btr-slate][data-btr-slate]{--sl-g-edge:inset 0 0 0 1px var(--sl-ink-2);--sl-g-edge-dark:inset 0 0 0 1px rgba(255,255,255,.7);--sl-g-press-light:var(--sl-state-press)}
+}
+@media (forced-colors:active){
+  html[data-btr-slate][data-btr-slate][data-btr-slate]{--sl-g-tint-1:Canvas;--sl-g-tint-1-settled:Canvas;--sl-g-settle:transparent;--sl-g-tint-3:Canvas;--sl-g-tint-4:Canvas;
+    --sl-g-media-tint:Canvas;--sl-g-dark-tint:Canvas;--sl-g-border:1px solid CanvasText;--sl-g-filter-1:none;--sl-g-filter-2:none;--sl-g-filter-3:none;--sl-g-filter-4:none;--sl-g-filter-dark-4:none;
+    --sl-g-blur-1:0px;--sl-g-blur-1-lens:0px;--sl-g-blur-2:0px;--sl-g-blur-3:0px;--sl-g-blur-4:0px}
+}
+/* Less motion (the OS setting, or 动效 switched off): distances and scaling go to zero, long durations fall to 180ms. */
+@media (prefers-reduced-motion:reduce){
+  html[data-btr-slate][data-btr-slate]{--sl-move-lift:0px;--sl-move-enter:0px;--sl-scale-press:1;--sl-scale-press-card:1;--sl-scale-zoom:1;--sl-glass-from:1;--sl-dur-3:var(--sl-dur-2);--sl-dur-4:var(--sl-dur-2)}
+}
+html[data-btr-slate][data-btr-slate]:not([data-btr-slate~=motion]){--sl-move-lift:0px;--sl-move-enter:0px;--sl-scale-press:1;--sl-scale-press-card:1;--sl-scale-zoom:1;--sl-glass-from:1;--sl-dur-3:var(--sl-dur-2);--sl-dur-4:var(--sl-dur-2)}
+/* The paper, and B 站's own variables pointed at the paper and ink: one mapping recolours most of the page, comments
+ * included. The mapping sits on <body>, so <html> keeps B 站's own --bg1 and the rest. <html>'s background is our
+ * paper, so a painted colour says nothing about B 站's theme: the theme is decided once, by ui-kit's resolver, and
+ * reaches this sheet only as <html data-btr-slate-dark>. */
+html[data-btr-slate]:not([data-btr-slate~=other]){background:var(--sl-paper)!important;color-scheme:var(--sl-scheme)}
+html[data-btr-slate]:not([data-btr-slate~=other]) body{
+  --bg1:var(--sl-paper);--bg2:var(--sl-paper-2);--bg3:var(--sl-sunk);--bg1_float:var(--sl-card);--bg2_float:var(--sl-paper-2);
+  --text1:var(--sl-ink);--text2:var(--sl-ink-2);--text3:var(--sl-ink-3);--line_regular:var(--sl-rule);--line_light:var(--sl-rule);--line_bold:var(--sl-rule-2);
+  --graph_bg_thin:var(--sl-sunk);--graph_bg_regular:var(--sl-sunk);--graph_weak:var(--sl-rule);
+  background:var(--sl-paper)!important;color:var(--sl-ink);-webkit-font-smoothing:antialiased}
+html[data-btr-slate]:not([data-btr-slate~=other]) ::selection{background:var(--sl-pink-soft)}
+
+/* ---------- the capsule header (T1) ----------
+ * 56 high, 6 inside, every item 44 (the touch minimum), all of them capsule shaped. :not(#btr-none) lifts the rules
+ * over the classic header-clean and OLED rules, which paint the bar solid.
+ * The glass is three boxes of B 站's own bar, none of them ours: ::before is the glass body (the one backdrop filter,
+ * the tint, the rim and lens as inset shadows), ::after sits under it and holds the settle tint (opacity only), the
+ * bar itself casts the outer shadow. The filter is on ::before, not on the bar, so the bar is no backdrop root: B 站's
+ * popovers inside it (T3, below) blur the page, not the inside of the capsule.
+ * The capsule is centred by its margins, not a transform, so its layout box is where it is drawn: the anchor name
+ * --btr-capsule (C4) gives other parts its real place, and the settle's scale is about its own centre. */
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header .bili-header__banner{height:0!important;min-height:0!important;padding:0!important;overflow:hidden!important;background:none!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header .bili-header__banner>*{display:none!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header{min-height:0!important}
+html[data-btr-slate~=home] :is(.bili-header .bili-header__channel,.header-channel){display:none!important} /* exception: replaced by the masthead's channel row */
+html[data-btr-slate]:not([data-btr-slate~=other]) #biliMainHeader{height:calc(var(--sl-dock-top) + var(--sl-dock-h))!important;min-height:0!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar:not(#btr-none){
+  position:fixed!important;top:var(--sl-dock-top)!important;left:0!important;right:0!important;margin:0 auto!important;z-index:1002!important;transform:none!important;
+  width:fit-content!important;min-width:0!important;max-width:calc(100vw - 48px)!important;height:var(--sl-dock-h)!important;padding:var(--sl-dock-pad)!important;box-sizing:border-box!important;
+  display:flex!important;align-items:center!important;gap:var(--sl-s-1)!important;white-space:nowrap!important;isolation:isolate!important;
+  border:var(--sl-g-border)!important;border-radius:var(--sl-r-full)!important;background:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+  box-shadow:var(--sl-g-shadow-1)!important;anchor-name:--btr-capsule;
+  color:var(--sl-ink)!important;font-family:var(--sl-sans)!important;animation:none!important;transition:none!important
+}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar::before{content:""!important;display:block!important;position:absolute!important;inset:0!important;border-radius:inherit!important;pointer-events:none!important;z-index:-1!important;background:var(--sl-g-tint-1);-webkit-backdrop-filter:var(--sl-g-filter-1);backdrop-filter:var(--sl-g-filter-1);box-shadow:var(--sl-g-edge)}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar::after{content:""!important;display:block!important;position:absolute!important;inset:0!important;border-radius:inherit!important;pointer-events:none!important;z-index:-2!important;background:var(--sl-g-settle);opacity:0}
+/* On the video page the capsule starts at the page's left edge, in line with the player: B 站's server-rendered
+ * mini header and the hydrated one alike, so the swap between them does not move it. The selector must outrank the
+ * capsule rule above (the slate.test.cjs specificity check). */
+html[data-btr-slate~=watch][data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar:not(#btr-none){left:var(--btr-st-pad,24px)!important;transform:none!important}
+/* B 站 serves the video page with a mini header and mounts the full one seconds later: the capsule holds its final
+ * width from the first frame (--sl-dock-min, slate-boot.js). Until the header is complete (avatar or 登录 in) that is
+ * its maximum too: a header filling in lays out 230–260px wider for seconds with nothing drawn there. */
+html[data-btr-slate~=watch][data-btr-slate][data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar:not(#btr-none){right:auto!important;margin:0!important;min-width:var(--sl-dock-min,0px)!important}
+html[data-btr-slate~=watch][data-btr-slate][data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar:not(#btr-none):not(:has(:is(.header-avatar-wrap,.header-avatar-unlogin-wrap))){max-width:var(--sl-dock-min,calc(100vw - 48px))!important}
+/* The homepage capsule likewise (K2): B 站's server-rendered header is wider than the complete one (1003 against 785px
+ * at 1728); until it is complete the capsule keeps the last complete width, then takes its own. */
+html[data-btr-slate~=home][data-btr-slate] .bili-header__bar:not(#btr-none):not(:has(:is(.header-avatar-wrap,.header-avatar-unlogin-wrap))){min-width:var(--sl-dock-min,0px)!important;max-width:var(--sl-dock-min,calc(100vw - 48px))!important}
+/* Until the full header is mounted (its search field is in) the mini header's own entries are not drawn: the
+ * remembered face (#btr-slate-face, -ghost, below) is, in the same places; B 站's come in under it and it goes in the
+ * same frame, never a second fade (K2). A header that never mounts shows what it has after 5s. */
+html[data-btr-slate~=watch][data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar:not(:has(.center-search-container input))>*{animation:sl-dock-late var(--sl-dur-2) var(--sl-ease-out) 5s both}
+html[data-btr-slate~=watch][data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar:has(.center-search-container input)>*{animation:none}
+@keyframes sl-dock-late{from{opacity:0}to{opacity:1}}
+/* On the homepage the remembered face (below) is laid over B 站's server-rendered entries while all of it is drawn
+ * (<html data-btr-slate-face>, slate-boot.js); theirs are held under it, and drawn in the frame it goes. */
+html[data-btr-slate~=home][data-btr-slate-face] .bili-header__bar:not(#btr-none)>*{opacity:0!important}
+/* The back button (slate-boot.js) is laid over the capsule's first 44px; the capsule keeps them free. */
+html[data-btr-slate~=watch][data-btr-slate-back]:not([data-btr-slate~=other]) .bili-header__bar:not(#btr-none){padding-left:calc(var(--sl-dock-pad) + var(--sl-dock-item) + var(--sl-s-1))!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar :is(.left-entry,.right-entry,.menu-left,.menu-right,.left-entry-main,.right-entry__main){flex:none!important;margin:0!important;padding:0!important;height:var(--sl-dock-item)!important;display:flex!important;align-items:center!important;gap:var(--sl-s-1)!important;background:none!important;box-shadow:none!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar :is(.left-entry__item,.right-entry__item,.right-entry>li,.left-entry>li,.v-popover-wrap){margin:0!important;padding:0!important;width:auto!important;min-width:0!important;height:auto!important}
+/* The divider between the search and the entries (the prototype's .sep). */
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .right-entry::before{content:"";flex:none;width:var(--sl-hair);height:20px;margin:0 var(--sl-s-1);background:var(--sl-rule-2)}
+
+/* Brand: the first left entry, the pink glyph and 首页 on every page and at every scroll position. */
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .left-entry__item-trigger{height:var(--sl-dock-item)!important;min-height:0!important;padding:0 var(--sl-s-3) 0 var(--sl-s-2)!important;gap:var(--sl-s-2)!important;border-radius:var(--sl-r-full)!important;display:flex!important;align-items:center!important;color:var(--sl-ink)!important;animation:none!important;transition:background-color var(--sl-dur-2) var(--sl-ease-out)!important}
+/* Hover before press: the press fill must win while both match (登录 hovers the same way). */
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar :is(.left-entry__item-trigger,.header-avatar-unlogin-entry):hover{background:var(--sl-state-hover)!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .left-entry__item-trigger:active{background:var(--sl-state-press)!important;transition-duration:var(--sl-dur-1)!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .home-page-entry .left-entry__item-trigger svg{width:24px!important;height:24px!important;margin:0!important;color:var(--sl-pink)!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .home-page-panel-entry .trigger-icon{margin-right:0!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .left-entry :is(.trigger-text,.default-entry span){margin:0!important;font:600 15px/20px var(--sl-sans)!important;letter-spacing:-.01em!important;color:var(--sl-ink)!important}
+/* B 站 swaps the 首页 entry for its blue "bilibili" wordmark and a chevron once the header is fixed (the homepage
+ * scrolled, every video page). The capsule keeps one brand at every scroll position: the wordmark's box draws the
+ * pink 首页 glyph (B 站's own path, as a mask) and the chevron goes. */
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .home-page-panel-entry .big-logo{flex:none!important;width:24px!important;height:24px!important;margin:0!important;padding:0!important;background:var(--sl-pink)!important;
+  -webkit-mask:var(--sl-brand-glyph) center/24px 24px no-repeat!important;mask:var(--sl-brand-glyph) center/24px 24px no-repeat!important;
+  --sl-brand-glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath fill-rule='evenodd' d='M3.73252 2.67094C3.33229 2.28484 3.33229 1.64373 3.73252 1.25764C4.11291 0.890684 4.71552 0.890684 5.09591 1.25764L7.21723 3.30403C7.27749 3.36218 7.32869 3.4261 7.37081 3.49407H10.5789C10.6211 3.4261 10.6723 3.36218 10.7325 3.30403L12.8538 1.25764C13.2342 0.890684 13.8368 0.890684 14.2172 1.25764C14.6175 1.64373 14.6175 2.28484 14.2172 2.67094L13.364 3.49407H14C16.2091 3.49407 18 5.28493 18 7.49407V12.9996C18 15.2087 16.2091 16.9996 14 16.9996H4C1.79086 16.9996 0 15.2087 0 12.9996V7.49406C0 5.28492 1.79086 3.49407 4 3.49407H4.58579L3.73252 2.67094ZM4 5.42343C2.89543 5.42343 2 6.31886 2 7.42343V13.0702C2 14.1748 2.89543 15.0702 4 15.0702H14C15.1046 15.0702 16 14.1748 16 13.0702V7.42343C16 6.31886 15.1046 5.42343 14 5.42343H4ZM5 9.31747C5 8.76519 5.44772 8.31747 6 8.31747C6.55228 8.31747 7 8.76519 7 9.31747V10.2115C7 10.7638 6.55228 11.2115 6 11.2115C5.44772 11.2115 5 10.7638 5 10.2115V9.31747ZM12 8.31747C11.4477 8.31747 11 8.76519 11 9.31747V10.2115C11 10.7638 11.4477 11.2115 12 11.2115C12.5523 11.2115 13 10.7638 13 10.2115V9.31747C13 8.76519 12.5523 8.31747 12 8.31747Z'/%3E%3C/svg%3E")}
+/* The wordmark variant leaves its label empty: the capsule writes 首页 into it, so both variants are the same glyph,
+ * label and width, and B 站's swap from one to the other (on the homepage at the first scroll, on the video page while
+ * its header mounts) moves nothing. */
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .home-page-panel-entry .trigger-text:empty::before{content:"首页"}
+
+/* Search: a 44px well, the magnifier first (order only). Hover deepens it; typing turns it into a card with an ink outline. */
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar :is(.center-search-container,.menu-center){flex:none!important;width:320px!important;min-width:0!important;margin:0!important;padding:0!important;height:var(--sl-dock-item)!important;display:flex!important;background:none!important}
+html[data-btr-slate~=watch][data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar :is(.center-search-container,.menu-center){width:300px!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .center-search__bar{width:100%!important;max-width:none!important;margin:0!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar #nav-searchform{height:var(--sl-dock-item)!important;border-radius:var(--sl-r-full)!important;border:0!important;background:var(--sl-fill-well)!important;box-shadow:none!important;opacity:1!important;padding:0 var(--sl-s-4) 0 var(--sl-s-1)!important;display:flex!important;align-items:center!important;gap:var(--sl-s-1)!important;transition:background-color var(--sl-dur-2) var(--sl-ease-out),box-shadow var(--sl-dur-2) var(--sl-ease-out)!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar #nav-searchform:hover{background:var(--sl-state-selected)!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar #nav-searchform:focus-within{background:var(--sl-card)!important;box-shadow:inset 0 0 0 1px var(--sl-ink)!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .nav-search-content:not(#btr-none){background:transparent!important;border:0!important;height:var(--sl-dock-item)!important;padding:0!important;align-items:center!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .nav-search-input:not(#btr-none){background:transparent!important;color:var(--sl-ink)!important;font:400 14px/20px var(--sl-sans)!important;height:var(--sl-dock-item)!important;padding:0!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .nav-search-input::placeholder{color:var(--sl-ink-3)!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .nav-search-btn{order:-1!important;position:static!important;inset:auto!important;transform:none!important;flex:none!important;width:36px!important;height:36px!important;margin:0!important;padding:0!important;display:grid!important;place-items:center!important;background:transparent!important;border:0!important;color:var(--sl-ink-2)!important;border-radius:50%!important;transition:background-color var(--sl-dur-2) var(--sl-ease-out),color var(--sl-dur-2) var(--sl-ease-out)!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .nav-search-btn svg{width:16px!important;height:16px!important}
+
+/* The palette's key in the search well (our node, slate-palette.js): a 20px keycap at the right end, gone while
+ * the field is being typed in. A click opens the palette. */
+.btr-sl-kbd{display:none;place-items:center;flex:none;min-width:20px;height:20px;margin:0 0 0 auto;padding:0 5px;box-sizing:border-box;
+  border:0;border-radius:var(--sl-r-xs);background:transparent;box-shadow:inset 0 0 0 1px var(--sl-rule-2);font:500 12px/16px var(--sl-sans);color:var(--sl-ink-3);cursor:pointer;
+  transition:color var(--sl-dur-2) var(--sl-ease-out),box-shadow var(--sl-dur-2) var(--sl-ease-out)}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar #nav-searchform .btr-sl-kbd{display:inline-grid}
+.btr-sl-kbd:hover{color:var(--sl-ink);box-shadow:inset 0 0 0 1px var(--sl-ink-3)}
+.btr-sl-kbd:is(#nav-searchform:focus-within *){display:none!important}
+
+/* Entries: 44px round icon buttons in ink-2; hover is the 6% ink layer, press 12% and a .97 squeeze.
+   Words stay in the accessible name (title / aria from B 站's own markup). */
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar :is(.right-entry__item-trigger,.right-entry__outside,.default-entry,.entry-title){color:var(--sl-ink-2)!important;width:var(--sl-dock-item)!important;min-width:var(--sl-dock-item)!important;height:var(--sl-dock-item)!important;padding:0!important;margin:0!important;border-radius:50%!important;display:flex!important;align-items:center!important;justify-content:center!important;
+  transition:background-color var(--sl-dur-2) var(--sl-ease-out),color var(--sl-dur-2) var(--sl-ease-out),transform var(--sl-dur-3) var(--sl-ease-spring)!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar :is(.right-entry__item-trigger,.right-entry__outside,.default-entry,.entry-title,.nav-search-btn):hover{background:var(--sl-state-hover)!important;color:var(--sl-ink)!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar :is(.right-entry__item-trigger,.right-entry__outside,.default-entry,.entry-title):active{background:var(--sl-state-press)!important;transform:scale(var(--sl-scale-press))!important;transition-duration:var(--sl-dur-1)!important}
+/* B 站 draws its entry icons in two ways: filled shapes (大会员, 消息, the clock's ring) carry fill="currentColor" on the
+ * path, outline strokes (动态, 收藏, the clock's hands) carry stroke="currentColor" and inherit the svg's fill:none. The
+ * svg keeps fill:none, as B 站 sets it: a fill on the svg would pour into the outlines and draw 动态 and 收藏 as solid
+ * blobs beside outline icons (D1-15). */
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar :is(svg,.right-entry-icon){color:currentColor!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .right-entry :is(.trigger-icon,.right-entry-icon){width:20px!important;height:20px!important;margin:0!important;fill:none}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar :is(a,button,[tabindex]):focus-visible{outline:var(--sl-focus-ring)!important;outline-offset:var(--sl-focus-offset)!important}
+/* The capsule's exceptions to "never hide B 站's content", in one rule: the wordmark and chevron the brand glyph
+ * replaces (above), the entries' words (icon-only entries; the words stay in the accessible name), and the entries
+ * the capsule has no room for (they stay reachable from the avatar menu, the quick panel and the palette). */
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar :is(.home-page-panel-entry :is(.big-logo__logo,.trigger-arrow),.right-entry :is(.trigger-text,.right-entry-text),
+  .left-entry__item:not(:first-child),.left-entry>li:not(:first-child),.upload-entry,.right-entry-item--upload,.vip-wrap,.right-entry .right-entry__item:has(.trigger-text):is(:nth-last-child(2))){display:none!important}
+/* The avatar (or 登录) closes the row, as in the prototype; order only, the node stays where B 站 put it. */
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar :is(.header-avatar-wrap,.header-avatar-unlogin-wrap){order:99!important;margin:0!important;width:auto!important;height:var(--sl-dock-item)!important;display:flex!important;align-items:center!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar :is(.header-avatar-wrap--container,.header-entry-mini,.header-entry-avatar){width:var(--sl-dock-item)!important;height:var(--sl-dock-item)!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .header-avatar-unlogin-entry{width:auto!important;height:32px!important;margin:0 6px 0 var(--sl-s-1)!important;padding:0 var(--sl-s-3)!important;border-radius:var(--sl-r-full)!important;background:none!important;color:var(--sl-ink)!important;box-shadow:inset 0 0 0 1px var(--sl-rule-2)!important;font:var(--sl-t-control)!important;line-height:32px!important;transition:background-color var(--sl-dur-2) var(--sl-ease-out)!important}
+/* Unread: one badge, white digits, ringed in the glass's solid colour; the face's stand-in dot (below) has the same
+ * fill. Matched by name part as slate-boot.js does: B 站's .red-num was .red-num--message and the like. */
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar :is([class*=red-num],[class*=red-point]){background:var(--sl-pink-badge)!important;color:#fff!important;box-shadow:0 0 0 2px var(--sl-glass-solid)!important}
+/* The capsule settles as the homepage scrolls: .96 of its size and a denser tint, on a scroll timeline on the
+ * compositor (`scale` is its own property, the bar's transform stays untouched; the tint is ::after's opacity). The
+ * homepage face (#btr-slate-face, the same box) settles with it. No scroll timelines or less motion: at rest. */
+@supports (animation-timeline:scroll()){@media (prefers-reduced-motion:no-preference){
+  html[data-btr-slate~=motion][data-btr-slate~=home] :is(.bili-header__bar:not(#btr-none),#btr-slate-face){animation:sl-dock-settle linear both!important;animation-timeline:scroll(root)!important;animation-range:0 96px!important}
+  html[data-btr-slate~=motion][data-btr-slate~=home] .bili-header__bar::after{animation:sl-dock-tint linear both;animation-timeline:scroll(root);animation-range:0 96px}
+}
+  /* The same .96 as --sl-glass-from; written out so the keyframes stay a plain transform for the compositor. */
+  @keyframes sl-dock-settle{to{scale:.96}}
+  @keyframes sl-dock-tint{to{opacity:1}}
+}
+/* ui-kit's trailing slot (#btr-quick-slot) matches the capsule by being the same box on the same timeline. */
+
+/* ---------- B 站's header popovers (T3) ----------
+ * Each entry's panel (.v-popover > .v-popover-content) as a glass sheet: radius 16, 8px under the capsule, growing
+ * from .96. B 站's Vue transition runs on `scale` only and the fade is the panel's own: an opacity on .v-popover
+ * would make it a backdrop root (tint without blur until the fade ends). Vue waits for that transition, so the panel
+ * still leaves on B 站's schedule; its translateX(-50%) puts scale's origin at the visible centre. The 14px padding is
+ * B 站's hover bridge: the panel lands 8px under the capsule. The capsule's nowrap stops at the panel: inherited, it
+ * kept 收藏's and 历史's titles on one line, cut at the edge with a scrollbar under them, instead of B 站's two-line
+ * clamp (DS-POP-1). */
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .v-popover{padding-top:14px!important;opacity:1!important;transform-origin:0 0!important;white-space:normal!important;
+  transition:scale var(--sl-dur-2) var(--sl-ease-quint)!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .v-popover:is(.v-popover_bottom-enter-from,.v-popover_bottom-leave-to){scale:var(--sl-glass-from)}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .v-popover-content{border:var(--sl-g-border)!important;border-radius:var(--sl-r-xl)!important;
+  background:var(--sl-g-tint-3)!important;-webkit-backdrop-filter:var(--sl-g-filter-3);backdrop-filter:var(--sl-g-filter-3);
+  box-shadow:var(--sl-g-edge),var(--sl-g-shadow-3)!important;color:var(--sl-ink);animation:sl-pop-in var(--sl-dur-2) var(--sl-ease-quint) both;
+  --brand_blue:var(--sl-ink)}
+/* B 站's blue is one variable, --brand_blue (above): in the panels it is ink, the accent of everything else on 场记, so
+ * 历史's current tab and its underline and 收藏's 播放全部 read as ink (DS-POP-2). 收藏's current folder fills its row
+ * with that colour under white words; there it is the selected state layer instead, and its count (white in B 站's own
+ * sheet) goes back to ink-3 like the others. */
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .v-popover-content .tab-item--active{background:var(--sl-state-selected)!important;color:var(--sl-ink)!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .v-popover-content .tab-item--active .tab-item__num{color:var(--sl-ink-3)!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .v-popover.v-popover_bottom-leave-active .v-popover-content{animation:sl-pop-out var(--sl-dur-1) var(--sl-ease-in) both}
+/* The panels' own paper would hide the glass: the avatar panel and the 大会员 panel (its inner .panel-v2 too) paint the
+ * card colour edge to edge, and 动态's 「历史动态」 label paints it as a chip to cut B 站's rule line. */
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .v-popover-content :is(.v-popover-content>*,.panel-v2,.history-tip){background-color:transparent!important;border-radius:var(--sl-r-xl)!important}
+/* With the label clear, the line is cut where it sits instead: 34px each side of the centre is the label's own box
+ * (B 站's 10px padding around 48px of text), so the gaps are B 站's. */
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .v-popover-content .split-line:has(>.history-tip)::before{-webkit-mask:linear-gradient(90deg,#000 calc(50% - 34px),transparent 0 calc(50% + 34px),#000 0);mask:linear-gradient(90deg,#000 calc(50% - 34px),transparent 0 calc(50% + 34px),#000 0)}
+/* The avatar panel's 大会员中心 button is pure white in both themes: a card on the promo strip. */
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .v-popover-content .vip-entry-btn{background:var(--sl-card)!important}
+@keyframes sl-pop-in{from{opacity:0}}
+@keyframes sl-pop-out{to{opacity:0}}
+
+/* ---------- glass for our own nodes (C6) ----------
+ * .btr-sl-glass on our light-DOM elements: ::before is the body (tint, the one backdrop filter, rim), ::after under it
+ * the press light (opacity only); the element keeps its own background clear. Tier = --sl-g-tint / -filter / -shadow
+ * set by the element; unset, T3. Shadow roots use the same tokens (inherited from <html>) the same way. */
+.btr-sl-glass{position:relative;isolation:isolate;background:none;border:var(--sl-g-border);box-shadow:var(--sl-g-shadow,var(--sl-g-shadow-3))}
+.btr-sl-glass::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;
+  background:var(--sl-g-tint,var(--sl-g-tint-3));-webkit-backdrop-filter:var(--sl-g-filter,var(--sl-g-filter-3));backdrop-filter:var(--sl-g-filter,var(--sl-g-filter-3));box-shadow:var(--sl-g-edge)}
+.btr-sl-glass::after{content:"";position:absolute;inset:0;z-index:-2;border-radius:inherit;pointer-events:none;
+  background:var(--sl-g-press-light);opacity:0;transition:opacity var(--sl-dur-2) var(--sl-ease-out)}
+.btr-sl-glass:active::after{opacity:1;transition-duration:var(--sl-dur-1)}
+
+
+/* C4: the player's picture is the anchor --btr-player (the poster's landing and the return flight read it where
+ * anchor positioning exists). A name only: it changes nothing about B 站's player. */
+html[data-btr-slate~=watch] .bpx-player-video-area{anchor-name:--btr-player}
+
+/* ---------- video page: the studio layout's first frame ----------
+ * studio.js lays the video page out at document_idle, after the first frame has been drawn (and, coming from the
+ * homepage, shown live by the transition). Until it takes over, slate-boot.js sets the layout's attributes and sizes
+ * from the mirrored settings and <html data-btr-studio-early>; these are studio.js's core rules for that moment only,
+ * so the page is drawn in its final arrangement from the start. Its own sheet stands alone once it has decided. */
+html[data-btr-slate~=watch][data-btr-studio-early] .video-container-v1{display:flex!important;flex-direction:row!important;align-items:flex-start!important;justify-content:flex-start!important;
+  gap:0!important;width:auto!important;max-width:none!important;min-width:0!important;margin:var(--sl-dock-top,16px) 0 0!important;padding:0 var(--btr-st-pad-r) 0 var(--btr-st-pad)!important;box-sizing:border-box!important}
+html[data-btr-slate~=watch][data-btr-studio-early][data-btr-studio=right] .video-container-v1{flex-direction:row-reverse!important}
+html[data-btr-slate~=watch][data-btr-studio-early] .video-container-v1>*{order:9}
+html[data-btr-slate~=watch][data-btr-studio-early] .video-container-v1>.left-container{order:1;flex:none!important;width:var(--btr-st-player)!important;position:relative!important;top:auto!important;margin:0!important}
+html[data-btr-slate~=watch][data-btr-studio-early][data-btr-studio=left] .video-container-v1>.left-container{margin-right:var(--btr-st-gap)!important}
+html[data-btr-slate~=watch][data-btr-studio-early][data-btr-studio=right] .video-container-v1>.left-container{margin-left:var(--btr-st-gap)!important}
+html[data-btr-slate~=watch][data-btr-studio-early] #bilibili-player{width:var(--btr-st-player)!important;height:var(--btr-st-height)!important;position:static!important}
+html[data-btr-slate~=watch][data-btr-studio-early] #playerWrap{height:var(--btr-st-height)!important}
+html[data-btr-slate~=watch][data-btr-studio-early] .video-container-v1>.right-container{order:3;flex:none!important;width:var(--btr-st-rail)!important;margin:0!important;padding:0!important;
+  position:sticky!important;align-self:flex-start!important;overflow:hidden!important;box-sizing:border-box!important}
+html[data-btr-slate~=watch][data-btr-studio-early] .right-container .right-container-inner{position:static!important;top:auto!important;width:auto!important;padding:0 2px 40px!important;box-sizing:border-box!important}
+html[data-btr-slate~=watch][data-btr-studio-early][data-btr-studio-title=hidden] .left-container .video-info-container{display:none!important}
+/* The blocks hidden in the layout editor (studioHidden), as studio.js hides them (studio-core HIDEABLE, one rule each,
+ * the same selectors): slate-boot.js mirrors <html data-btr-studio-hide> with the early layout, so a hidden block is
+ * never drawn and then taken away when studio.js arrives. */
+html[data-btr-slate~=watch][data-btr-studio-early][data-btr-studio-hide~=up] .right-container .up-panel-container,
+html[data-btr-slate~=watch][data-btr-studio-early][data-btr-studio-hide~=danmaku] .right-container #danmukuBox,
+html[data-btr-slate~=watch][data-btr-studio-early][data-btr-studio-hide~=pod] .right-container :is(.video-pod,.base-video-sections-v1,.multi-page-v1),
+html[data-btr-slate~=watch][data-btr-studio-early][data-btr-studio-hide~=toolbar] .left-container #arc_toolbar_report,
+html[data-btr-slate~=watch][data-btr-studio-early][data-btr-studio-hide~=tags] .left-container .video-tag-container,
+html[data-btr-slate~=watch][data-btr-studio-early][data-btr-studio-hide~=desc] .left-container #v_desc,
+html[data-btr-slate~=watch][data-btr-studio-early][data-btr-studio-hide~=comments] .left-container #commentapp{display:none!important}
+/* The byline row and the UP card laid onto it come in together: the card is a node of the rail, parsed after the
+ * left column, so until slate-boot.js has seen it parsed (<html data-btr-sl-upin>, at DCL at the latest) the row keeps
+ * its place undrawn (a hold, never a hide). The card is held with the row: otherwise the rail hold's "card stays
+ * visible" rule shows it with only its avatar parsed (3.6s on a stalled stream, then 314px wider: M42-8). */
+html[data-btr-slate~=watch][data-btr-sl-byline]:not([data-btr-sl-upin]) #arc_toolbar_report{visibility:hidden}
+html[data-btr-slate~=watch][data-btr-sl-byline]:not([data-btr-sl-upin]) .video-container-v1>.right-container .right-container-inner>:is(.up-panel-container,.members-info-container){visibility:hidden!important}
+
+/* ---------- video page: the rail until 「脉络」 is decided and the rail is ready ----------
+ * The rail is drawn in its final arrangement from its first frame (slate-watch.css reserves the strip and 「脉络」 at
+ * --btr-sl-outline-h). Two things are not known at first: whether there are chapters (<html data-btr-sl-outline>,
+ * slate-boot.js, from the player's answer or its own limit) and whether every part slate-watch.js draws or sizes is
+ * final (<html data-btr-sl-railready>, or slate-boot.js after a limit, slate-core railReadyAt). Until both are set the
+ * rail keeps its place undrawn (visibility, and opacity 0 where the fade starts; an opacity held by an animation's
+ * delay is painted all the same here), then fades in once, every part together. Once <html data-btr-sl-railshown> is
+ * set nothing can replay it; hydration and moves never hide it again.
+ * The UP card laid onto the byline (data-btr-sl-byline) is a node of the rail whose place is final from the first
+ * frame: it is left out, so then the boxes that paint fade instead (the rail's other children, ::before, and the
+ * children of the wrappers studio.js flattens with display:contents). */
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-sl-byline]):not([data-btr-sl-outline][data-btr-sl-railready]) .video-container-v1>.right-container .right-container-inner{visibility:hidden;opacity:0}
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-sl-byline]:not([data-btr-sl-outline][data-btr-sl-railready]) .video-container-v1>.right-container .right-container-inner{visibility:hidden}
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-sl-byline]:not([data-btr-sl-outline][data-btr-sl-railready]) .video-container-v1>.right-container .right-container-inner>.up-panel-container{visibility:visible}
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-sl-byline]:not([data-btr-sl-outline][data-btr-sl-railready]) .video-container-v1>.right-container .right-container-inner>:not(.up-panel-container,.video-pod-above-modules,.rcmd-tab),
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-sl-byline]:not([data-btr-sl-outline][data-btr-sl-railready]) .video-container-v1>.right-container .right-container-inner>:is(.video-pod-above-modules,.rcmd-tab)>:not(.video-pod-above-modules__inner),
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-sl-byline]:not([data-btr-sl-outline][data-btr-sl-railready]) .video-container-v1>.right-container .right-container-inner>.video-pod-above-modules>.video-pod-above-modules__inner>*,
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-sl-byline]:not([data-btr-sl-outline][data-btr-sl-railready]) .video-container-v1>.right-container .right-container-inner::before{opacity:0}
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-sl-byline])[data-btr-sl-outline][data-btr-sl-railready] .video-container-v1>.right-container .right-container-inner,
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-sl-byline][data-btr-sl-outline][data-btr-sl-railready] .video-container-v1>.right-container .right-container-inner>:not(.up-panel-container,.video-pod-above-modules,.rcmd-tab),
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-sl-byline][data-btr-sl-outline][data-btr-sl-railready] .video-container-v1>.right-container .right-container-inner>:is(.video-pod-above-modules,.rcmd-tab)>:not(.video-pod-above-modules__inner),
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-sl-byline][data-btr-sl-outline][data-btr-sl-railready] .video-container-v1>.right-container .right-container-inner>.video-pod-above-modules>.video-pod-above-modules__inner>*,
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-sl-byline][data-btr-sl-outline][data-btr-sl-railready] .video-container-v1>.right-container .right-container-inner::before{animation:sl-rail-in var(--sl-dur-2) var(--sl-ease-out) both}
+/* #btr-sl-outline keeps its own (slate-watch.css: it fades in once where it is first drawn). */
+html[data-btr-slate~=watch][data-btr-sl-railshown] .video-container-v1>.right-container .right-container-inner,
+html[data-btr-slate~=watch][data-btr-sl-railshown][data-btr-sl-byline] .video-container-v1>.right-container .right-container-inner>:not(.up-panel-container,.video-pod-above-modules,.rcmd-tab,#btr-sl-outline),
+html[data-btr-slate~=watch][data-btr-sl-railshown][data-btr-sl-byline] .video-container-v1>.right-container .right-container-inner>:is(.video-pod-above-modules,.rcmd-tab)>:not(.video-pod-above-modules__inner),
+html[data-btr-slate~=watch][data-btr-sl-railshown][data-btr-sl-byline] .video-container-v1>.right-container .right-container-inner>.video-pod-above-modules>.video-pod-above-modules__inner>*,
+html[data-btr-slate~=watch][data-btr-sl-railshown][data-btr-sl-byline] .video-container-v1>.right-container .right-container-inner::before{animation:none!important}
+/* An explicit end: the fade ends at full opacity whatever else the rail's own rules say. */
+@keyframes sl-rail-in{from{opacity:0}to{opacity:1}}
+
+/* ---------- video page: back, and the stand-in capsule (our nodes, slate-boot.js) ----------
+ * Back is the prototype's first dock item: a 44px round icon button in ink-2, laid over the capsule's free first 44px.
+ * The stand-in is the capsule drawn by us when B 站's header failed to render: back, 首页, search. */
+#btr-slate-back,#btr-slate-ghost,#btr-slate-face,#btr-slate-dock{display:none}
+html[data-btr-slate~=watch][data-btr-slate-back]:not([data-btr-slate~=other]) :is(#btr-slate-back,#btr-slate-face){display:flex}
+/* On the homepage the face shows while slate-boot.js keeps it (an unread dot can outlive the rest), centred as the
+ * capsule is: its box. */
+html[data-btr-slate~=home] #btr-slate-face{display:block;left:0;right:0;margin:0 auto}
+#btr-slate-back{align-items:center;justify-content:center;position:fixed;z-index:1003;
+  top:calc(var(--sl-dock-top) + var(--sl-dock-pad));left:calc(var(--btr-st-pad,24px) + var(--sl-dock-pad));width:var(--sl-dock-item);height:var(--sl-dock-item);
+  margin:0;padding:0;border:0;border-radius:50%;background:transparent;color:var(--sl-ink-2);cursor:pointer;-webkit-tap-highlight-color:transparent;
+  transition:background-color var(--sl-dur-2) var(--sl-ease-out),color var(--sl-dur-2) var(--sl-ease-out),transform var(--sl-dur-3) var(--sl-ease-spring),opacity var(--sl-dur-2) var(--sl-ease-out)}
+#btr-slate-back:hover{background:var(--sl-state-hover);color:var(--sl-ink)}
+#btr-slate-back:active{background:var(--sl-state-press);transform:scale(var(--sl-scale-press));transition-duration:var(--sl-dur-1)}
+#btr-slate-back:focus-visible{outline:var(--sl-focus-ring);outline-offset:var(--sl-focus-offset)}
+#btr-slate-back svg{width:20px;height:20px}
+/* The capsule's search well in its final place until B 站's header has its own (slate-boot.js, #btr-slate-ghost): the
+ * same 44px well, magnifier and remembered placeholder, over the capsule, under nothing; it goes in the frame B 站's
+ * field is drawn beneath it. An html rule switches each of our capsule nodes on (watch pages only; back and face share
+ * one); their looks are plain id rules, so html attribute changes do not re-match them. */
+html[data-btr-slate~=watch][data-btr-slate-back]:not([data-btr-slate~=other]) #btr-slate-ghost{display:block;position:fixed;z-index:1003;pointer-events:none;
+  top:calc(var(--sl-dock-top) + var(--sl-dock-pad));left:calc(var(--btr-st-pad,24px) + var(--sl-dock-search-x,0px));width:300px;height:var(--sl-dock-item);
+  border-radius:var(--sl-r-full);background:var(--sl-fill-well);color:var(--sl-ink-2);transition:opacity var(--sl-dur-2) var(--sl-ease-out)}
+#btr-slate-ghost svg,#btr-slate-face>.btr-sl-face-search>svg{position:absolute;left:14px;top:14px;width:16px;height:16px}
+#btr-slate-ghost[data-btr-gone]{opacity:0}
+/* Replaced in place, in one frame (K2): no fade-out under B 站's field. */
+#btr-slate-ghost[data-btr-gone],#btr-slate-face[data-btr-gone]{transition:none}
+/* The remembered placeholder (slate-boot.js: B 站's own text from the last page) where B 站's field draws its own:
+ * 4px in, the 36px magnifier, a 4px gap. The homepage face's well is drawn the same way. */
+#btr-slate-ghost>span,#btr-slate-face>.btr-sl-face-search>span{position:absolute;left:44px;right:16px;top:12px;overflow:hidden;white-space:nowrap;
+  font:400 14px/20px var(--sl-sans);color:var(--sl-ink-3)}
+/* The rest of the face (slate-boot.js, #btr-slate-face): the 首页 glyph, the entry icons, the avatar (or 登录), each
+ * where the last complete header had it, until this page's is complete. The box is the capsule's (--sl-dock-min): the
+ * parts are absolute inside it, but a view transition captures a box's area, and a 0-wide box flew as nothing. */
+#btr-slate-face{position:fixed;z-index:1003;pointer-events:none;
+  top:var(--sl-dock-top);left:var(--btr-st-pad,24px);width:var(--sl-dock-min,0px);height:var(--sl-dock-h);color:var(--sl-ink-2);transition:opacity var(--sl-dur-2) var(--sl-ease-out)}
+#btr-slate-face>*{position:absolute;display:block;box-sizing:border-box;margin:0}
+#btr-slate-face>svg{fill:none} /* as the capsule paints B 站's icons: each path's own fill or stroke (D1-15) */
+#btr-slate-face>.btr-sl-face-glyph{color:var(--sl-pink)}
+#btr-slate-face>.btr-sl-face-text{font:600 15px/20px var(--sl-sans);letter-spacing:-.01em;color:var(--sl-ink);white-space:nowrap;display:flex;align-items:center}
+#btr-slate-face>.btr-sl-face-avatar{border-radius:50%;background:var(--sl-fill-well);object-fit:cover;overflow:hidden}
+/* The unread mark as the capsule draws B 站's (above). */
+#btr-slate-face>.btr-sl-face-dot{border-radius:var(--sl-r-full);background:var(--sl-pink-badge);box-shadow:0 0 0 2px var(--sl-glass-solid)}
+/* The homepage's well (the video page's is the ghost above), the palette's keycap (.btr-sl-kbd) and the divider before
+ * the entries (.right-entry::before), as the capsule draws them. */
+#btr-slate-face>.btr-sl-face-search{border-radius:var(--sl-r-full);background:var(--sl-fill-well)}
+#btr-slate-face>.btr-sl-face-key{display:grid;place-items:center;padding:0 5px;border-radius:var(--sl-r-xs);box-shadow:inset 0 0 0 1px var(--sl-rule-2);font:500 12px/16px var(--sl-sans);color:var(--sl-ink-3)}
+#btr-slate-face>.btr-sl-face-rule{background:var(--sl-rule-2)}
+#btr-slate-face>.btr-sl-face-login{display:grid;place-items:center;border-radius:var(--sl-r-full);box-shadow:inset 0 0 0 1px var(--sl-rule-2);font:var(--sl-t-control);color:var(--sl-ink)}
+#btr-slate-face[data-btr-gone]{opacity:0}
+/* While the capsule flies in from the homepage without the parts' offsets (data-btr-vt-dock unset) it is a
+ * picture: back, search well and face join it once it has landed. */
+html[data-btr-slate~=watch][data-btr-vt]:not([data-btr-vt-dock]) :is(#btr-slate-back,#btr-slate-ghost,#btr-slate-face){opacity:0;transition:none}
+/* Coming from the homepage the capsule flies as "btr-dock", and our parts of it (back, search well, face) fly with it
+ * (M42-6): under <html data-btr-vt-dock> slate-boot.js has put the other capsule's offset in --sl-m-dock-dx / -dy, and
+ * each part starts that far off, travels with the capsule and fades in once the old contents are out. The way back
+ * mirrors it (dockBack): a homepage that loaded afresh glides its remembered face home with the pill. vt-dock is set
+ * only on the arriving page of those two flights, so the names need no direction.
+ * B 站's own entries ride the same way: the arriving capsule's children (left, search, right) are parts too, so the
+ * arriving pill is always an empty glass body and every piece of content is a part (JY-5). Only the children of the
+ * bar slate-boot.js named btr-dock ([data-btr-slate-vt]), each under a name of its own the browser makes up
+ * (match-element: a name given twice, say by a second bar mid-remount, would cancel the whole transition). Where
+ * match-element is unknown (before Chrome 137) they stay in the pill's picture, as before. */
+html[data-btr-slate][data-btr-vt-dock] #btr-slate-back{view-transition-name:btr-dock-back}
+html[data-btr-slate][data-btr-vt-dock] #btr-slate-ghost{view-transition-name:btr-dock-ghost}
+html[data-btr-slate][data-btr-vt-dock] #btr-slate-face{view-transition-name:btr-dock-face}
+html[data-btr-slate][data-btr-vt-dock] .bili-header__bar[data-btr-slate-vt]>*{view-transition-name:match-element;view-transition-class:btr-dock-part}
+#btr-slate-back,#btr-slate-ghost,#btr-slate-face{view-transition-class:btr-dock-part} /* a class counts only with a name, given above */
+html[data-btr-slate][data-btr-vt=open][data-btr-vt-dock]::view-transition-group(*.btr-dock-part){animation:sl-vt-follow var(--sl-m-d-fly) var(--sl-m-ease-fly) both}
+html[data-btr-slate][data-btr-vt=back][data-btr-vt-dock]::view-transition-group(*.btr-dock-part){animation:sl-vt-follow var(--sl-m-d-fly-back) var(--sl-m-ease-fly) both}
+/* The contents change hands once (JY-5: two 首页, two avatars in one frame): the leaving pill, contents and all, is out
+ * by the end of the swap, then the parts come in, ui-kit's slot (#btr-quick-slot, same class) with them. Without the
+ * offsets both slot pictures keep the browser's crossfade over the whole flight, constant for one ring at one place. */
+html[data-btr-slate][data-btr-vt][data-btr-vt-dock]::view-transition-new(*.btr-dock-part){animation:sl-vt-in var(--sl-m-d-swap) var(--sl-m-d-swap) var(--sl-ease) both}
+@keyframes sl-vt-follow{from{translate:var(--sl-m-dock-dx,0px) var(--sl-m-dock-dy,0px)}}
+/* The pill takes the same path, so pill and parts are one picture: the browser's group animation interpolates width
+ * and height on the main thread, which is busy while a page loads (the pill stalled ~200ms behind its parts). The
+ * leaving pill keeps its own width (::view-transition-old(btr-dock), below) while it fades out. */
+html[data-btr-slate][data-btr-vt][data-btr-vt-dock]::view-transition-group(btr-dock){animation:sl-vt-follow var(--sl-m-d-flight) var(--sl-m-ease-fly) both}
+html[data-btr-slate~=watch]:not([data-btr-slate~=other]) #btr-slate-dock{display:flex;align-items:center;gap:var(--sl-s-1);position:fixed;z-index:1002;top:var(--sl-dock-top);left:var(--btr-st-pad,24px);
+  height:var(--sl-dock-h);padding:var(--sl-dock-pad) var(--sl-dock-pad) var(--sl-dock-pad) calc(var(--sl-dock-pad) + var(--sl-dock-item) + var(--sl-s-1));box-sizing:border-box;white-space:nowrap;
+  border:var(--sl-g-border);border-radius:var(--sl-r-full);background:var(--sl-g-tint-1);-webkit-backdrop-filter:var(--sl-g-filter-1);backdrop-filter:var(--sl-g-filter-1);
+  box-shadow:var(--sl-g-edge),var(--sl-g-shadow-1);color:var(--sl-ink);font-family:var(--sl-sans)}
+#btr-slate-dock .btr-sl-brand{display:flex;align-items:center;gap:var(--sl-s-2);height:var(--sl-dock-item);padding:0 var(--sl-s-3) 0 var(--sl-s-2);border-radius:var(--sl-r-full);
+  color:var(--sl-ink);text-decoration:none;font:600 15px/20px var(--sl-sans);letter-spacing:-.01em;transition:background-color var(--sl-dur-2) var(--sl-ease-out)}
+#btr-slate-dock .btr-sl-brand:hover{background:var(--sl-state-hover)}
+#btr-slate-dock .btr-sl-brand svg{flex:none;color:var(--sl-pink)}
+#btr-slate-dock .btr-sl-find{display:flex;align-items:center;gap:var(--sl-s-1);width:300px;height:var(--sl-dock-item);margin:0;padding:0 var(--sl-s-4) 0 var(--sl-s-3);box-sizing:border-box;
+  border-radius:var(--sl-r-full);background:var(--sl-fill-well);color:var(--sl-ink-2);transition:background-color var(--sl-dur-2) var(--sl-ease-out),box-shadow var(--sl-dur-2) var(--sl-ease-out)}
+#btr-slate-dock .btr-sl-find:hover{background:var(--sl-state-selected)}
+#btr-slate-dock .btr-sl-find:focus-within{background:var(--sl-card);box-shadow:inset 0 0 0 1px var(--sl-ink)}
+#btr-slate-dock .btr-sl-find svg{flex:none;width:16px;height:16px;margin-right:var(--sl-s-1)}
+#btr-slate-dock .btr-sl-find input{flex:1;min-width:0;height:100%;margin:0;padding:0;border:0;outline:0;background:transparent;color:var(--sl-ink);font:400 14px/20px var(--sl-sans);-webkit-appearance:none;appearance:none}
+#btr-slate-dock .btr-sl-find input::placeholder{color:var(--sl-ink-3)}
+
+/* ---------- the loading state: 空白场记单 + 场记板 ----------
+ * Everything on the video page that is not the picture waits as a blank sheet, never as a transparent, blurred page.
+ * One extension node per page, #btr-sl-blank (display:contents, aria-hidden, built by slate-boot.js), holds one blank per waiting
+ * region. A blank draws its region's final geometry in four marks only and leaves in the frame its region arrives, on the
+ * region's own fade: a crossfade in place, nothing moves.
+ *   .l  a blank line: 1px of ink at 16%, on the baseline where the text will be
+ *   .w  a well: --sl-fill-well, the fill the final control or avatar already sits on (.o: round)
+ *   .c  a cover well: --sl-sunk, the paper B 站's cover boxes already sit on
+ *   .r  a rule: the region's own hairline at its final strength (structure is never "loading")
+ * One thing moves on the whole page: the 场记板 meter, six clapper stripes, one per real step of the load; the reached
+ * ones in ink, the next one breathing (opacity only). The blanks' placement on the video page is slate-watch.css. */
+/* ---- tokens (into the token block) ---- */
+html[data-btr-slate][data-btr-slate]{
+  --sl-ld-line:color-mix(in oklab,var(--sl-ink) 16%,transparent);
+  --sl-ld-well:var(--sl-fill-well);
+  --sl-ld-cover:var(--sl-sunk);
+  --sl-ld-tick-off:color-mix(in oklab,var(--sl-ink) 14%,transparent);
+  --sl-ld-tick-on:var(--sl-ink-2);
+  --sl-ld-tick-w:8px;--sl-ld-tick-h:12px;--sl-ld-tick-gap:6px;--sl-ld-tick-skew:-24deg; /* 6 stripes: 78px */
+  --sl-ld-d-wait:1100ms;   /* the next stripe breathes .16 ↔ .6, the page's one loop */
+  --sl-ld-t-wait:400ms;    /* nothing breathes on a page that is ready within half a second */
+  --sl-ld-d-step:var(--sl-dur-3);  /* a stripe fills / the breath moves on: 280ms */
+  --sl-ld-d-swap:var(--sl-dur-2);  /* 180ms, the rail's own sl-rail-in: blank out and region in, same frame */
+  --sl-ld-limit:8s;        /* a region that never reports in: its blank goes anyway */
+}
+@media (prefers-contrast:more){html[data-btr-slate][data-btr-slate][data-btr-slate]{--sl-ld-line:var(--sl-rule-2);--sl-ld-tick-off:var(--sl-rule-2)}}
+
+/* ---- the marks (shared by the video page's blank and the homepage's sheet) ---- */
+#btr-sl-blank{display:none}
+#btr-sl-blank>*{position:absolute;box-sizing:border-box;margin:0;pointer-events:none;contain:layout paint}
+#btr-sl-blank :is(.l,.w,.c,.r){position:absolute;display:block}
+#btr-sl-blank .l{height:1px;background:var(--sl-ld-line)}
+#btr-sl-blank .w{background:var(--sl-ld-well);border-radius:var(--sl-r-l)}
+#btr-sl-blank .w.o{border-radius:50%}
+#btr-sl-blank .c{background:var(--sl-ld-cover);border-radius:var(--sl-r-m)}
+#btr-sl-blank .r{height:1px;background:var(--sl-rule)}
+/* the rail's blank: 脉络 at the decided height, the strip and its hairline, then the rows of the tab that will show */
+#btr-sl-blank>.bk-rail{display:flex;flex-direction:column;padding:0 2px;overflow:hidden}
+#btr-sl-blank .bk-ol{position:relative;flex:none;height:var(--btr-sl-outline-h,0px);overflow:hidden}
+#btr-sl-blank .bk-olr{position:absolute;left:0;right:0;top:24px;height:max(0px,var(--btr-sl-outline-h,0px) - 48px);overflow:hidden}
+#btr-sl-blank .bk-strip{position:relative;flex:none;height:41px}
+#btr-sl-blank .bk-list{position:relative;flex:1 1 auto;min-height:0;
+  -webkit-mask-image:linear-gradient(#000 calc(100% - 160px),transparent);mask-image:linear-gradient(#000 calc(100% - 160px),transparent)}
+#btr-sl-blank .bk-list>*{position:relative;height:40px}
+#btr-sl-blank[data-kind=next] .bk-list>*{height:97px}
+/* drawn when the kind is known (on the homepage at once; on the video page as the rail's SSR is parsed): one fade */
+#btr-sl-blank .bk-list.late{animation:sl-vt-in var(--sl-ld-d-swap) var(--sl-ease-out) both}
+
+/* ---- the 场记板 meter ----
+ * --n = steps reached, counted by CSS from attributes that already exist (no script writes it): 1 the click (the
+ * homepage's sheet), 2 the document is here, +1 the UP card is in (upin), +1 the danmaku bar is mounted (sendin),
+ * +1 Vue has hydrated, +1 「脉络」 is decided. railready then takes the whole rail blank away, meter included. A stripe
+ * fills in 280ms; the breathing stripe slides to the next slot on the same curve. */
+#btr-sl-blank .bk-meter,#btr-slate-backing .bk-meter{position:absolute;top:14px;right:4px;z-index:1;display:flex;gap:var(--sl-ld-tick-gap);transform:skewX(var(--sl-ld-tick-skew));
+  --n:calc(var(--btr-ld-n0,2) + var(--btr-ld-a,0) + var(--btr-ld-b,0) + var(--btr-ld-c,0) + var(--btr-ld-d,0))}
+#btr-sl-blank .bk-meter i,#btr-slate-backing .bk-meter i{position:relative;width:var(--sl-ld-tick-w);height:var(--sl-ld-tick-h);border-radius:1px;background:var(--sl-ld-tick-off)}
+#btr-sl-blank .bk-meter i::after,#btr-slate-backing .bk-meter i::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--sl-ld-tick-on);
+  opacity:clamp(0,var(--n) - var(--k) + 1,1);transition:opacity var(--sl-ld-d-step) var(--sl-ease-out)}
+#btr-sl-blank .bk-meter i:nth-child(1),#btr-slate-backing .bk-meter i:nth-child(1){--k:1}#btr-sl-blank .bk-meter i:nth-child(2),#btr-slate-backing .bk-meter i:nth-child(2){--k:2}#btr-sl-blank .bk-meter i:nth-child(3),#btr-slate-backing .bk-meter i:nth-child(3){--k:3}
+#btr-sl-blank .bk-meter i:nth-child(4),#btr-slate-backing .bk-meter i:nth-child(4){--k:4}#btr-sl-blank .bk-meter i:nth-child(5),#btr-slate-backing .bk-meter i:nth-child(5){--k:5}#btr-sl-blank .bk-meter i:nth-child(6),#btr-slate-backing .bk-meter i:nth-child(6){--k:6}
+#btr-sl-blank .bk-meter b,#btr-slate-backing .bk-meter b{position:absolute;left:0;top:0;width:var(--sl-ld-tick-w);height:var(--sl-ld-tick-h);border-radius:1px;background:var(--sl-ld-tick-on);opacity:.16;
+  translate:calc(var(--n) * (var(--sl-ld-tick-w) + var(--sl-ld-tick-gap))) 0;transition:translate var(--sl-ld-d-step) var(--sl-ease-out)}
+@media (prefers-reduced-motion:no-preference){
+  html[data-btr-slate~=motion] #btr-sl-blank .bk-meter b,html[data-btr-slate~=motion] #btr-slate-backing .bk-meter b{animation:sl-ld-wait var(--sl-ld-d-wait) ease-in-out var(--sl-ld-t-wait) infinite alternate both;will-change:opacity}
+}
+@keyframes sl-ld-wait{from{opacity:.16}to{opacity:.6}}
+html[data-btr-slate][data-btr-sl-upin] #btr-sl-blank .bk-meter{--btr-ld-a:1}
+html[data-btr-slate][data-btr-sl-sendin] #btr-sl-blank .bk-meter{--btr-ld-b:1}
+html[data-btr-slate][data-btr-hydrated] #btr-sl-blank .bk-meter{--btr-ld-c:1}
+html[data-btr-slate][data-btr-sl-outline] #btr-sl-blank .bk-meter{--btr-ld-d:1}
+html[data-btr-slate][data-btr-sl-upin][data-btr-sl-sendin][data-btr-hydrated][data-btr-sl-outline] #btr-sl-blank .bk-meter b{animation:none;opacity:0}
+/* The back press (#btr-slate-backing, below) shows the same meter fixed at its first step: the sheet is leaving, not loading. */
+#btr-slate-backing .bk-meter{--n:1}
+/* less motion: no breath (the next stripe at .35), no slide; the fills still crossfade (they move nothing) */
+@media (prefers-reduced-motion:reduce){#btr-sl-blank .bk-meter b,#btr-slate-backing .bk-meter b{animation:none;opacity:.35;transition:none}}
+html[data-btr-slate]:not([data-btr-slate~=motion]) #btr-sl-blank .bk-meter b,html[data-btr-slate]:not([data-btr-slate~=motion]) #btr-slate-backing .bk-meter b{animation:none;opacity:.35;transition:none}
+/* ---- homepage → video: lay the sheet, then cut ----
+ * The homepage is never seen through a fog or a blur on its way out. On the click #btr-slate-scrim becomes the video
+ * page's paper, opaque, in 180ms; 120ms in, the sheet's blank fades in on it (a page that is ready at once never shows
+ * a blank): the clicked card's title set where the title will be, the danmaku bar's blank, the rail's blank with the
+ * meter at 1. The cover flies over it as today; the capsule stays on top as today.
+ * At pageswap slate-boot.js marks the scrim data-btr-swapped: the meter steps to 2 without a transition and stops
+ * breathing, so the still Chrome holds until the video page can paint is a complete, quiet sheet. */
+#btr-slate-scrim>#btr-sl-blank{display:block}
+#btr-slate-scrim>:is(#btr-sl-blank,.btr-sl-sheet-title){animation:sl-vt-in var(--sl-dur-2) var(--sl-ease-out) 120ms both}
+#btr-slate-scrim .btr-sl-sheet-title{position:absolute;margin:0;font:var(--sl-t-headline);letter-spacing:-.02em;color:var(--sl-ink);text-wrap:balance;
+  word-break:keep-all;overflow-wrap:anywhere;text-spacing-trim:trim-start;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+@media (max-width:1599px){#btr-slate-scrim .btr-sl-sheet-title{font:600 28px/36px var(--sl-display)}}
+#btr-slate-scrim .bk-meter{--btr-ld-n0:1}
+#btr-slate-scrim[data-btr-swapped] .bk-meter{--btr-ld-n0:2}
+#btr-slate-scrim[data-btr-swapped] .bk-meter i::after,#btr-slate-scrim[data-btr-swapped] .bk-meter b{transition:none}
+#btr-slate-scrim[data-btr-swapped] .bk-meter b{animation:none;opacity:.35}
+/* less motion: the sheet is laid all the same (opacity only) */
+html[data-btr-slate~=home][data-btr-leaving=still] #btr-slate-scrim{animation:sl-vt-in var(--sl-dur-2) linear both}
+
+/* The swap. Sheet fully laid when the page was captured (data-btr-vt-set, from HANDOFF.set): the old picture is the
+ * video page already, so it stays put and the new page is laid over it in 120ms. Both images normal-blended: the
+ * default plus-lighter would add the two opaque papers and flash white. Not laid (a prerendered page activated within
+ * 180ms of the click, or no flight): a plain crossfade, no scale, no blur, no dim. Back is untouched here. */
+html[data-btr-slate][data-btr-vt=open][data-btr-vt-set]::view-transition-old(root){animation:none;mix-blend-mode:normal}
+html[data-btr-slate][data-btr-vt=open][data-btr-vt-set]::view-transition-new(root){animation:sl-vt-in var(--sl-m-d-swap) linear both;mix-blend-mode:normal}
+html[data-btr-slate][data-btr-vt=open]:not([data-btr-vt-set])::view-transition-old(root){animation:sl-vt-out var(--sl-dur-2) var(--sl-ease-out) both}
+html[data-btr-slate][data-btr-vt=open]:not([data-btr-vt-set])::view-transition-new(root){animation:sl-vt-in var(--sl-dur-2) var(--sl-ease-out) both}
+
+@media (forced-colors:active){
+  html[data-btr-slate~=home][data-btr-leaving] #btr-slate-scrim{background:Canvas}
+  #btr-sl-blank :is(.l,.r){background:GrayText}
+  #btr-sl-blank :is(.w,.c){background:none;outline:1px solid GrayText;outline-offset:-1px}
+  #btr-sl-blank .bk-meter i{background:none;outline:1px solid GrayText}
+  #btr-sl-blank .bk-meter i::after{background:CanvasText}
+  #btr-sl-blank .bk-meter b{display:none}
+}
+
+
+/* ---------- homepage ↔ video: press, flight, colour, the way back ----------
+ * Every duration, delay, distance and curve is a token here; slate-boot.js reads --sl-m-t-land, --sl-m-t-handover
+ * and --sl-m-d-handover. <html data-btr-vt> says which way the current cross-document transition goes. */
+html[data-btr-slate]{
+  --sl-m-d-press:100ms;--sl-m-d-reveal:340ms;--sl-m-d-fly:520ms;--sl-m-d-fly-back:440ms;--sl-m-d-swap:120ms;
+  --sl-m-d-leave:160ms;--sl-m-d-develop:1400ms;--sl-m-d-settle:420ms;--sl-m-d-handover:320ms;--sl-m-d-flight:var(--sl-m-d-fly);
+  --sl-m-t-reveal:60ms;--sl-m-t-land:480ms;--sl-m-t-handover:420ms;
+  --sl-m-ease-fly:cubic-bezier(.3,.1,.1,1);--sl-m-spring-settle:cubic-bezier(.34,1.56,.64,1);
+  --sl-m-press:.985;--sl-m-recede-blur:3px;--sl-m-return-scale:.97;--sl-m-return-blur:3px;
+  --sl-m-leave-scale:1.02;--sl-m-settle-from:.97;--sl-m-sat-fly:.6;--sl-m-dim-fly:.92;--sl-m-r-player:18px;
+  --sl-m-shadow-press:0 6px 14px -10px rgba(20,20,22,.4);--sl-m-shadow-rest:0 0 0 0 rgba(20,20,22,0);--sl-m-shadow-player:0 40px 90px -30px rgba(0,0,0,.7);
+  --sl-m-ox:50vw;--sl-m-oy:40vh}
+/* This flight's duration (--sl-m-d-flight): out and late, --sl-m-d-fly; home, --sl-m-d-fly-back. */
+html[data-btr-slate][data-btr-vt=back]{--sl-m-d-flight:var(--sl-m-d-fly-back)}
+/* A whole-page blur in a view transition is the most expensive frame of the journey: below 8 GB of memory
+ * (navigator.deviceMemory, slate-boot.js sets <html data-btr-vt-lite>) the video page leaves and the homepage returns
+ * without it. (Going forward nothing blurs any more: the sheet below.) */
+html[data-btr-slate][data-btr-vt-lite]{--sl-m-recede-blur:0px;--sl-m-return-blur:0px}
+
+/* Press: the card sinks, the hover zoom lets go. Held until the page changes (slate-boot.js). Less motion asked for by
+ * the OS: nothing scales (the rule at the end of this sheet). */
+@media (prefers-reduced-motion:no-preference){
+html[data-btr-slate~=home][data-btr-slate~=motion] .bili-video-card[data-btr-pressing] .bili-video-card__image{transform:scale(var(--sl-m-press))!important;box-shadow:var(--sl-m-shadow-press)!important;transition-duration:var(--sl-m-d-press)!important}
+html[data-btr-slate~=home][data-btr-slate~=motion] .bili-video-card[data-btr-pressing] .bili-video-card__cover img{transform:none!important;transition-duration:var(--sl-m-d-press)!important}
+}
+
+/* The click, until the video page can be drawn (slate-boot.js hold): the homepage is covered by the video page's
+ * paper (the sheet, below), the cover is lifted off it and travels to where the player will be (a transform animation
+ * from the script). The copy shows once decoded; until then the card's own cover is seen. With less motion
+ * (data-btr-leaving=still) the cover stays put. */
+#btr-slate-scrim,#btr-slate-held{display:none}
+html[data-btr-slate~=home][data-btr-leaving] #btr-slate-scrim{display:block;position:fixed;inset:0;z-index:1001;pointer-events:none;
+  background:var(--sl-paper);animation:sl-vt-in var(--sl-dur-2) var(--sl-ease-out) both}
+html[data-btr-slate~=home][data-btr-leaving] #btr-slate-held{display:block;visibility:hidden;position:fixed;z-index:1001;margin:0;overflow:hidden;pointer-events:none;
+  border-radius:var(--sl-r-cover);background:transparent;box-shadow:var(--sl-shadow-lift);animation:sl-held-lift var(--sl-dur-3) var(--sl-ease-out) both}
+html[data-btr-slate~=home][data-btr-leaving] #btr-slate-held[data-btr-ready]{visibility:visible}
+#btr-slate-held img{display:block;width:100%;height:100%;object-fit:cover}
+html[data-btr-slate~=home][data-btr-leaving] .bili-video-card[data-btr-lifted] .bili-video-card__image{background:var(--sl-sunk)!important;box-shadow:none!important}
+html[data-btr-slate~=home][data-btr-leaving] .bili-video-card[data-btr-lifted] .bili-video-card__image>*{visibility:hidden!important}
+html[data-btr-slate~=home][data-btr-leaving=still] #btr-slate-held{animation:none}
+@keyframes sl-held-lift{from{transform:scale(var(--sl-m-held-from,.985));box-shadow:var(--sl-m-shadow-press)}}
+
+/* Both ways the picture's group takes this way's flight (--sl-m-d-flight) on the fly curve. */
+html[data-btr-slate][data-btr-vt]::view-transition-group(btr-hero){animation-duration:var(--sl-m-d-flight);animation-timing-function:var(--sl-m-ease-fly)}
+/* Forward: the root swap is below (the sheet); the cover flies, corners 12 → 18, the shadow grows. */
+html[data-btr-slate][data-btr-vt=open]::view-transition-image-pair(btr-hero){animation:sl-vt-morph var(--sl-m-d-fly) var(--sl-m-ease-fly) both}
+/* Back: the video page lets go, the homepage comes forward around the card, the picture shrinks into it. */
+html[data-btr-slate][data-btr-vt=back]::view-transition-old(root){animation:sl-vt-leave var(--sl-m-d-leave) var(--sl-ease-in) both;transform-origin:50% 30%}
+html[data-btr-slate][data-btr-vt=back]::view-transition-new(root){animation:sl-vt-return var(--sl-m-d-fly-back) var(--sl-ease) both;transform-origin:var(--sl-m-ox) var(--sl-m-oy)}
+html[data-btr-slate][data-btr-vt=back]::view-transition-image-pair(btr-hero){animation:sl-vt-morph-back var(--sl-m-d-fly-back) var(--sl-m-ease-fly) both}
+/* Forward, the cover already in place (it travelled on the homepage while the video page loaded): it hands over to
+ * the poster where it is, at the player's corners, with nothing left to morph. */
+html[data-btr-slate][data-btr-vt=open][data-btr-vt-placed]::view-transition-image-pair(btr-hero){animation:none}
+/* Both ways: one picture, not two crossfading; the capsule header travels with the page. */
+html[data-btr-slate][data-btr-vt]::view-transition-image-pair(btr-hero){isolation:auto;overflow:clip;border-radius:var(--sl-m-r-player)}
+/* The old picture stays underneath for the whole flight (no animation): the new one covers it as soon as it has
+ * decoded, and if it has not yet, the flight still carries a picture instead of a black box. */
+html[data-btr-slate][data-btr-vt]::view-transition-old(btr-hero),html[data-btr-slate][data-btr-vt]::view-transition-new(btr-hero){width:100%;height:100%;object-fit:cover;mix-blend-mode:normal;animation:none}
+/* Back: the frame that was playing turns into the cover in the first fifth of the way home (88ms). Both pictures are
+ * opaque and the same size, so while the fade runs both are seen, burned-in subtitles twice: a third of the way
+ * (150ms) read as a double exposure (JY-3). */
+html[data-btr-slate][data-btr-vt=back]::view-transition-new(btr-hero){animation:sl-vt-in calc(var(--sl-m-d-fly-back) * .2) linear both}
+/* Late (a homepage that had to load afresh on Back): the pages crossfade, the picture fades where it was. */
+html[data-btr-slate][data-btr-vt=late]::view-transition-old(root),html[data-btr-slate][data-btr-vt=late]::view-transition-old(btr-hero){animation:sl-vt-out var(--sl-m-d-leave) var(--sl-ease-in) both}
+html[data-btr-slate][data-btr-vt=late]::view-transition-new(root){animation:sl-vt-in var(--sl-m-d-reveal) var(--sl-ease) both}
+html[data-btr-slate][data-btr-vt]::view-transition-group(btr-dock){animation-duration:var(--sl-m-d-flight);animation-timing-function:var(--sl-m-ease-fly)}
+/* The pills crossfade on one curve and time, added (the browser's isolation and plus-lighter): the glass stays one body
+ * mid-swap. The arriving pill is empty; its contents are parts. */
+html[data-btr-slate][data-btr-vt]::view-transition-old(btr-dock){width:auto;height:100%;animation:sl-vt-out var(--sl-m-d-swap) linear both}
+html[data-btr-slate][data-btr-vt]::view-transition-new(btr-dock){height:100%;animation:sl-vt-in var(--sl-m-d-swap) linear both}
+@keyframes sl-vt-out{to{opacity:0}}
+@keyframes sl-vt-in{from{opacity:0}}
+@keyframes sl-vt-leave{to{opacity:0;transform:scale(var(--sl-m-leave-scale));filter:blur(var(--sl-m-recede-blur))}}
+@keyframes sl-vt-return{from{opacity:0;transform:scale(var(--sl-m-return-scale));filter:blur(var(--sl-m-return-blur))}}
+@keyframes sl-vt-morph{from{border-radius:var(--sl-r-cover);box-shadow:var(--sl-m-shadow-press)}to{border-radius:var(--sl-m-r-player);box-shadow:var(--sl-m-shadow-player)}}
+@keyframes sl-vt-morph-back{from{border-radius:var(--sl-m-r-player);box-shadow:var(--sl-m-shadow-player)}to{border-radius:var(--sl-r-cover);box-shadow:var(--sl-m-shadow-rest)}}
+
+/* Back, feedback and the wait. Pressing the capsule's back button answers at once (slate-boot.js goBack sets
+ * <html data-btr-backing> and puts #btr-slate-backing, one .bk-meter inside, on the page): the video page's paper is
+ * laid over it and the meter stands at its first stripe, so a homepage that takes seconds to come back (a cache miss
+ * under memory pressure) never looks frozen. It waits 200ms first: a page that comes back from the cache at once
+ * never shows it. It sits under the capsule (1002), which keeps the button the reader pressed. */
+#btr-slate-backing{display:none}
+html[data-btr-slate~=watch][data-btr-backing] #btr-slate-backing{display:block;position:fixed;inset:0;z-index:1001;pointer-events:none;background:var(--sl-paper);
+  animation:sl-vt-in var(--sl-dur-3) var(--sl-ease-out) 200ms both}
+#btr-slate-backing .bk-meter{top:calc(var(--sl-dock-top) + var(--sl-dock-h) + 28px);left:50%;right:auto;margin-left:calc(var(--sl-ld-tick-w) * -3 - var(--sl-ld-tick-gap) * 2.5);animation:none}
+@media (forced-colors:active){
+  html[data-btr-slate~=watch][data-btr-backing] #btr-slate-backing{background:Canvas}
+  #btr-slate-backing .bk-meter i{background:none;outline:1px solid GrayText}
+  #btr-slate-backing .bk-meter i::after{background:CanvasText}
+  #btr-slate-backing .bk-meter b{display:none}
+}
+/* Back to a homepage that must load afresh: the transition waits (slate-boot.js sets <html data-btr-vt-wait> until the
+ * feed is put back, at most ~1.5s). Every animation of it stands at its first frame, so the old page is shown whole and
+ * nothing of the new one has started; removing the attribute plays the transition exactly as on a cache hit. !important:
+ * the animations here are shorthands of rules with the same specificity (and of ui-kit's, for the capsule's parts). */
+html[data-btr-slate][data-btr-vt][data-btr-vt-wait]::view-transition-group(*),
+html[data-btr-slate][data-btr-vt][data-btr-vt-wait]::view-transition-image-pair(*),
+html[data-btr-slate][data-btr-vt][data-btr-vt-wait]::view-transition-old(*),
+html[data-btr-slate][data-btr-vt][data-btr-vt-wait]::view-transition-new(*){animation-play-state:paused!important}
+/* The page being restored holds the height it had when it was left (slate-boot.js/home-enhancer.js write
+ * --btr-restore-h from the saved scrollHeight): the scroll position lands on the first frame, not after the cards. */
+html[data-btr-slate~=home][data-btr-feed-restore]{min-height:var(--btr-restore-h,0px)}
+
+/* Landing: the colour drains in the second half of the flight and blooms back; no black player box waits at the
+ * destination (it appears under the cover as it lands). 0 → 37% of the develop is the flight (520 of 1400ms). The
+ * keyframes animate the filter itself, which the compositor runs: the landing is when B 站's page is busiest, and a
+ * custom-property animation would need its main thread every frame. */
+#btr-slate-poster{position:fixed;z-index:2147480000;object-fit:cover;border-radius:var(--sl-m-r-player);pointer-events:none;
+  animation:sl-develop var(--sl-m-d-develop) linear both}
+@keyframes sl-develop{
+  0%{filter:saturate(1) brightness(1);animation-timing-function:ease-in-out}
+  15%{filter:saturate(1) brightness(1);animation-timing-function:cubic-bezier(.4,0,.6,1)}
+  37%{filter:saturate(var(--sl-m-sat-fly)) brightness(var(--sl-m-dim-fly));animation-timing-function:var(--sl-bloom)}
+  100%{filter:saturate(1) brightness(1)}}
+@media (prefers-reduced-motion:no-preference){html[data-btr-slate][data-btr-vt=open] #playerWrap{animation:sl-pad var(--sl-m-t-land) step-end both}}
+@keyframes sl-pad{from{opacity:0}}
+
+/* Back to a homepage that loaded afresh while its feed is put back (slate-boot.js returnTo): a copy of the cover
+ * where the card was, until the card is under it. */
+#btr-slate-return{display:none}
+html[data-btr-slate~=home] #btr-slate-return{display:block;position:fixed;z-index:1001;margin:0;object-fit:cover;border-radius:var(--sl-r-cover);pointer-events:none}
+/* Back on the homepage: the card lands 3% small and springs to size. */
+html[data-btr-slate~=home] .bili-video-card[data-btr-landing] .bili-video-card__image{animation:sl-card-settle var(--sl-m-d-settle) var(--sl-m-d-fly-back) var(--sl-m-spring-settle) both}
+@keyframes sl-card-settle{from{transform:scale(var(--sl-m-settle-from))}}
+
+/* Less motion asked for by the OS: no develop, no spring, nothing scaled on a pressed or landing card. The player's
+ * hold under the flight (#playerWrap) and the press itself are written only for no-preference, above. */
+@media (prefers-reduced-motion:reduce){
+  #btr-slate-poster{animation:none!important}
+  html[data-btr-slate] .bili-video-card:is([data-btr-landing],[data-btr-pressing]) :is(.bili-video-card__image,.bili-video-card__cover img){animation:none!important;transform:none!important}
+}

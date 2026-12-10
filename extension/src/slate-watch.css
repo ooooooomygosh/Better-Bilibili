@@ -1,0 +1,992 @@
+/* BiliThrottle 场记 (Slate) — the video page. Injected at document_start next to slate.css; every rule is scoped to
+ * html[data-btr-slate~=watch], so with the redesign off (or on another page) it does nothing. Geometry follows the
+ * layout (studio.js, html[data-btr-studio]); this file only restyles and places. B 站's own nodes are never moved:
+ * the left column is one flex column on the player's edges (player, title, 速览 line, byline, the description card,
+ * comments), the UP card is laid onto the byline with anchor positioning (html[data-btr-sl-byline]), and the right
+ * column's tabs work through display rules keyed on html[data-btr-rail-tab] / [data-btr-rail-show].
+ * Nothing moves after the first frame: everything that decides a size is known from the server-rendered markup and
+ * the attributes slate-boot.js sets at document_start (the 脉络 block's height, the remembered tab, the byline), and
+ * what B 站's script fills in later (the toolbar's right buttons, the UP card's buttons, the date in local time, the
+ * opened 合集 entry) has its room held from the start; the nodes slate-watch.js adds go into space already held for
+ * them. A block B 站's HTML has not finished sending is drawn only once it is whole.
+ * Extension-owned nodes: #btr-sl-tabs (shadow DOM), #btr-sl-outline, #btr-sl-railtop (before Vue has hydrated),
+ * #btr-sl-verdict, #btr-sl-more, #btr-sl-ambient, .btr-sl-heat. Per-frame values (the playhead) live on those nodes, never on <html>. Design: video-v4.html; tokens from slate.css (--sl-*). */
+
+/* ---------- page frame: 16px between the capsule and the player, as on the home page ---------- */
+html[data-btr-slate~=watch][data-btr-studio] .video-container-v1{margin-top:var(--sl-dock-top,16px)!important}
+html[data-btr-slate~=watch][data-btr-studio] .video-container-v1>.right-container{top:calc(var(--btr-st-stick) + var(--sl-dock-top,16px))!important;
+  height:calc(100vh - var(--btr-st-stick) - var(--sl-dock-top,16px))!important}
+/* 宽屏 (html[data-btr-studio-wide], studio.js): the player spans both columns and the columns follow under it at their
+ * usual widths, so nothing in them reflows; the rail starts level with the title's first line (32px under the player,
+ * the title block's padding) and sticks under the capsule as the page scrolls. */
+html[data-btr-slate~=watch][data-btr-studio-wide] .video-container-v1>.right-container{margin-top:calc(var(--btr-st-full-height) + var(--sl-s-8,32px))!important}
+/* 网页全屏: the player covers the window; the capsule header (fixed, z-index 1002) would sit on top of it. */
+html[data-btr-slate~=watch][data-btr-sl-webscreen] .bili-header__bar:not(#btr-none){visibility:hidden!important}
+/* No z-index on B 站's columns: it would trap the web-full-screen and mini players (fixed, z-index 100000) inside a
+ * stacking context under the rail and the capsule. The ambient light stays under the columns by paint order: it is
+ * an earlier sibling, and the layout positions both columns. */
+
+/* ---------- the left column: one column on the player's edges ----------
+ * Player, title, 速览 line, byline, the description card (#v_desc and the tags drawn as one), comments: every block
+ * on the player's left and right edges, in that order (a flex column ordered here; B 站's nodes stay where they are).
+ * Anything else B 站 puts in the column sits between the byline and the card. */
+html[data-btr-slate~=watch][data-btr-studio] .video-container-v1>.left-container{display:flex!important;flex-direction:column!important;align-items:stretch!important}
+html[data-btr-slate~=watch][data-btr-studio] .left-container>*{order:5;min-width:0}
+html[data-btr-slate~=watch][data-btr-studio] .left-container>#playerWrap{order:1}
+html[data-btr-slate~=watch][data-btr-studio] .left-container>.video-info-container{order:2}
+html[data-btr-slate~=watch][data-btr-studio] .left-container>#btr-sl-verdict{order:3}
+html[data-btr-slate~=watch][data-btr-studio] .left-container>#arc_toolbar_report{order:4}
+html[data-btr-slate~=watch][data-btr-studio] .left-container>#v_desc{order:6}
+html[data-btr-slate~=watch][data-btr-studio] .left-container>:is(.video-tag-container,#btr-sl-more){order:7}
+html[data-btr-slate~=watch][data-btr-studio] .left-container>#commentapp{order:8}
+/* The first frame can come while B 站's HTML is still arriving: the block being parsed is cut off part-way (the
+ * description two lines in, before the tags that set the card's lower edge; the toolbar's like group before the right
+ * buttons it sits against), and would change shape under the reader as the rest arrives. A block is whole once
+ * anything after it has been parsed, so until then it is not drawn (its room is, and nothing under it exists yet):
+ * it appears in its final shape instead of growing. Only while the page is server-rendered markup; never the player. */
+html[data-btr-slate~=watch] #app[data-server-rendered] .left-container>:not(#playerWrap):not(:has(~ *)),
+html[data-btr-slate~=watch] #app[data-server-rendered] #arc_toolbar_report:not(:has(>.video-toolbar-right))>.video-toolbar-left{visibility:hidden!important}
+/* B 站's resource strip, often with only a hidden activity banner in it: it adds no space itself (the rhythm stays the
+ * same on every video); what it shows gets 8px above. */
+html[data-btr-slate~=watch][data-btr-studio] .left-container>.video-resource-list:not(:has(> *)){display:none!important}
+html[data-btr-slate~=watch][data-btr-studio] .left-container>.video-resource-list{margin:0!important;padding:0!important}
+html[data-btr-slate~=watch][data-btr-studio] .left-container>.video-resource-list>*>*{margin-top:var(--sl-s-2,8px)!important}
+
+/* ---------- title and the data line ---------- */
+html[data-btr-slate~=watch][data-btr-slate] .left-container .video-info-container{height:auto!important;min-height:0!important;padding:var(--sl-s-8,32px) 0 0!important;box-sizing:border-box}
+html[data-btr-slate~=watch][data-btr-slate][data-btr-studio] .left-container .video-info-container{display:block!important}
+html[data-btr-slate~=watch][data-btr-slate] .left-container .video-info-title{height:auto!important;margin:0!important}
+html[data-btr-slate~=watch][data-btr-slate] .left-container .video-info-title-inner{max-height:none!important}
+/* Balanced, and broken at spaces and punctuation rather than inside a word (a run with neither still wraps). A title
+ * that opens with 【 starts at the column's edge like its second line: the bracket's blank half is trimmed on every
+ * line, not only after the first. */
+html[data-btr-slate~=watch][data-btr-slate] .left-container h1.video-title{font:var(--sl-t-headline)!important;letter-spacing:-.02em!important;color:var(--sl-ink)!important;margin:0!important;text-indent:0!important;text-wrap:balance;max-width:30em;
+  word-break:keep-all;overflow-wrap:anywhere;text-spacing-trim:trim-start}
+/* A long title gets a second line before it is cut; the full text stays in B 站's title attribute. */
+html[data-btr-slate~=watch][data-btr-slate][data-btr-studio-title=compact] .left-container h1.video-title{display:-webkit-box!important;-webkit-box-orient:vertical!important;-webkit-line-clamp:2!important;
+  white-space:normal!important;overflow:hidden!important;text-overflow:ellipsis!important;max-width:100%!important}
+html[data-btr-slate~=watch][data-btr-slate] .left-container .video-info-title .show-more{color:var(--sl-ink-3)!important;font:var(--sl-t-meta)!important}
+@media (max-width:1599px){
+  html[data-btr-slate~=watch][data-btr-slate] .left-container h1.video-title{font:600 28px/36px var(--sl-display)!important}
+}
+
+/* One line under the title: 播放 · 弹幕 · 发布时间, the way B 站 counts them. */
+/* Every item is a 20px box, centred on the line, whatever it holds: the publish time drawn short (below) or B 站's
+ * long text, an icon or none, so the line is 20px tall in every state and nothing under it moves when one changes. */
+html[data-btr-slate~=watch][data-btr-slate] .left-container .video-info-meta{display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:flex-start!important;gap:0 var(--sl-s-3,12px)!important;height:auto!important;margin:var(--sl-s-2,8px) 0 0!important}
+html[data-btr-slate~=watch] .video-info-detail-list{flex:0 1 auto!important;width:auto!important;display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:0 var(--sl-s-3,12px)!important;height:auto!important;
+  font:var(--sl-t-meta)!important;color:var(--sl-ink-3)!important;font-variant-numeric:tabular-nums;text-autospace:no-autospace}
+html[data-btr-slate~=watch] .video-info-detail-list>.item{display:inline-flex!important;align-items:center!important;gap:0;margin:0!important;color:inherit!important;font-size:inherit!important;height:20px!important;line-height:20px!important}
+html[data-btr-slate~=watch] :is(.view-text,.dm-text,.pubdate-ip-text){color:inherit!important;font:inherit!important}
+html[data-btr-slate~=watch] .view-text::after{content:"播放"}
+html[data-btr-slate~=watch] .dm-text::after{content:"弹幕"}
+html[data-btr-slate~=watch] .video-info-detail-list>.item:not(:first-child)::before{content:"";display:inline-block;width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.55;
+  margin-right:var(--sl-s-3,12px);vertical-align:middle;align-self:center}
+/* The publish time written short ("12月4日 20:00", --btr-sl-date, in the reader's time zone as B 站 shows it once its
+ * script runs) in B 站's own place, so the line keeps its items; B 站's text stays in the page, drawn at size 0. The
+ * box is the same 20px either way: a text of size 0 next to the drawn one would otherwise add its own strut. */
+html[data-btr-slate~=watch] .video-info-detail-list .pubdate-ip-text{display:inline-flex!important;align-items:center;height:20px;line-height:20px;white-space:nowrap}
+html[data-btr-slate~=watch][data-btr-sl-date] .video-info-detail-list .pubdate-ip-text{font-size:0!important}
+html[data-btr-slate~=watch][data-btr-sl-date] .video-info-detail-list .pubdate-ip-text::after{content:var(--btr-sl-date);font:var(--sl-t-meta);line-height:20px;font-variant-numeric:tabular-nums;text-autospace:no-autospace}
+html[data-btr-slate~=watch] .video-info-detail-list :is(.video-argue,.copyright){font:var(--sl-t-meta)!important;color:var(--sl-ink-3)!important}
+html[data-btr-slate~=watch] .video-info-detail-list .video-argue-inner{background:none!important;padding:0!important;color:inherit!important}
+html[data-btr-slate~=watch] .video-info-detail-list :is(.video-argue,.copyright) svg{width:14px!important;height:14px!important;opacity:.7}
+/* 播放 and 弹幕 in words, no icons. 未经作者授权 in words only too: B 站's red no-entry icon is an empty box in the
+ * server-rendered page and drawn only by its script, so it would push the words aside a second or two after the first
+ * frame. */
+html[data-btr-slate~=watch] .video-info-detail-list :is(.view,.dm,.copyright)>svg{display:none!important}
+
+/* The 速览 line: only timecodes, ink, underlined; a click seeks. One 20px line 8px under the title; when the cache has
+ * one for this video its row is held from the first frame (html[data-btr-sl-vwait]) until the line is in. */
+.btr-sl-verdict{display:flex;align-items:baseline;gap:var(--sl-s-3,12px);height:20px;margin:var(--sl-s-2,8px) 0 0;font:var(--sl-t-meta);color:var(--sl-ink-2);white-space:nowrap;overflow:hidden}
+html[data-btr-slate~=watch][data-btr-studio][data-btr-sl-vwait] .left-container:not(:has(>#btr-sl-verdict))>.video-info-container{margin-bottom:28px!important}
+.btr-sl-label{flex:none;font:var(--sl-t-label);letter-spacing:.02em;color:var(--sl-ink-3)}
+.btr-sl-go{all:unset;flex:none;cursor:pointer;font:var(--sl-t-label);letter-spacing:.02em;color:var(--sl-ink-3);transition:color var(--sl-dur-2)}
+.btr-sl-go:hover{color:var(--sl-ink)}
+.btr-sl-go:focus-visible{outline:var(--sl-focus-ring);outline-offset:2px;border-radius:2px}
+.btr-sl-vtext{text-autospace:no-autospace}
+.btr-sl-time{all:unset;cursor:pointer;font:500 12px/16px var(--sl-mono);font-variant-numeric:tabular-nums;color:var(--sl-ink);
+  text-decoration:underline;text-decoration-color:var(--sl-rule-2);text-underline-offset:4px;border-radius:4px;transition:text-decoration-color var(--sl-dur-2) var(--sl-ease-out)}
+.btr-sl-time:hover{text-decoration-color:var(--sl-ink)}
+.btr-sl-time:focus-visible{outline:var(--sl-focus-ring);outline-offset:2px}
+
+/* ---------- the byline: UP card | 三连 · 分享 · 举报 记笔记 更多, between two hairlines ----------
+ * The like pill and 分享 8px after it start the row's buttons: right after the UP card when the card is on the byline
+ * (24px after it, --btr-sl-up-w, slate-watch.js), else at the row's left edge. The icons sit at the row's other end,
+ * 更多 last on the player's right edge. The server sends the pill, 分享 and 更多, so they are drawn with the row (on
+ * the byline from the first pass that knows the card's width, html[data-btr-sl-upw]); B 站's script adds 稿件举报 and
+ * 记笔记 (and 足迹 on some videos) a second or more after Vue has hydrated. The icons are held (visibility, never a
+ * hide) until B 站 has drawn them (html[data-btr-sl-tbdone], slate-watch.js; at most 4s after hydration, 8s by the
+ * stylesheet alone) and come in with one fade; one that comes later still fills the free space at their left end.
+ * Nothing drawn moves and no room is held for an icon that never comes. The counts are tabular figures in a box of
+ * their own size, so a count that lands later (or another video's, after a move inside the page) does not move the
+ * pill's edges. */
+html[data-btr-slate~=watch] #arc_toolbar_report{display:flex!important;align-items:center!important;gap:var(--sl-s-1,4px)!important;height:auto!important;min-height:62px!important;
+  margin:var(--sl-s-6,24px) 0 var(--sl-s-16,64px)!important;padding:11px 0!important;box-sizing:border-box;
+  border:0!important;border-top:var(--sl-hair) solid var(--sl-rule)!important;border-bottom:var(--sl-hair) solid var(--sl-rule)!important;border-radius:0!important}
+/* In the layout the card under it keeps the rhythm: 24px to the card, 48px from the card to the comments. */
+html[data-btr-slate~=watch][data-btr-studio] .left-container>#arc_toolbar_report{margin-bottom:0!important}
+html[data-btr-slate~=watch] #arc_toolbar_report .video-toolbar-left{display:flex!important;flex:1 1 auto!important;min-width:0!important}
+/* margin 0: the 足迹 entry's stylesheet, which B 站 loads seconds later on the videos that have one, pulls the like
+ * group 18px to the right (margin-right:-18px). */
+html[data-btr-slate~=watch] #arc_toolbar_report .video-toolbar-left-main{display:flex!important;flex:0 1 auto!important;align-items:center!important;gap:0!important;min-width:0;margin:0!important}
+html[data-btr-slate~=watch] #arc_toolbar_report .toolbar-left-item-wrap{margin:0!important;width:auto!important}
+html[data-btr-slate~=watch] #arc_toolbar_report .toolbar-left-item-wrap:has(.video-share-wrap){margin-left:var(--sl-s-2,8px)!important;padding:0!important}
+/* 点赞 / 投币 / 收藏 as one outlined group with hairline dividers; 已赞 is the one pink icon. */
+html[data-btr-slate~=watch] #arc_toolbar_report .video-toolbar-left-item{position:relative;display:flex!important;align-items:center!important;gap:6px!important;width:auto!important;min-width:0!important;height:40px!important;
+  margin:0!important;padding:0 var(--sl-s-4,16px) 0 var(--sl-s-3,12px)!important;border-radius:0!important;background:none!important;
+  box-shadow:inset 0 1px 0 var(--sl-rule-2),inset 0 -1px 0 var(--sl-rule-2);
+  font:var(--sl-t-control)!important;font-variant-numeric:tabular-nums;text-autospace:no-autospace;color:var(--sl-ink-2)!important;cursor:pointer;white-space:nowrap;
+  transition:background-color var(--sl-dur-2) var(--sl-ease-out),color var(--sl-dur-2) var(--sl-ease-out)!important}
+html[data-btr-slate~=watch] #arc_toolbar_report .toolbar-left-item-wrap:first-child .video-toolbar-left-item{border-radius:var(--sl-r-l) 0 0 var(--sl-r-l)!important;
+  box-shadow:inset 0 1px 0 var(--sl-rule-2),inset 0 -1px 0 var(--sl-rule-2),inset 1px 0 0 var(--sl-rule-2)}
+html[data-btr-slate~=watch] #arc_toolbar_report .toolbar-left-item-wrap:has(+ .toolbar-left-item-wrap .video-share-wrap) .video-toolbar-left-item,
+html[data-btr-slate~=watch] #arc_toolbar_report .toolbar-left-item-wrap:has(.video-fav) .video-toolbar-left-item{border-radius:0 var(--sl-r-l) var(--sl-r-l) 0!important;
+  box-shadow:inset 0 1px 0 var(--sl-rule-2),inset 0 -1px 0 var(--sl-rule-2),inset -1px 0 0 var(--sl-rule-2)}
+/* The dividers are a background layer of the item (16px, centred), not a positioned line: a 1px box at a fractional x
+ * was drawn as two faint columns, and its layer left a full-height seam beside it. Hover lays its tint over it. */
+html[data-btr-slate~=watch] #arc_toolbar_report .toolbar-left-item-wrap+.toolbar-left-item-wrap:not(:has(.video-share-wrap)) .video-toolbar-left-item{
+  background:linear-gradient(var(--sl-rule-2),var(--sl-rule-2)) 0 50%/1px 16px no-repeat!important}
+html[data-btr-slate~=watch] #arc_toolbar_report .video-toolbar-left-item:hover{color:var(--sl-ink)!important;background:var(--sl-state-hover)!important}
+html[data-btr-slate~=watch] #arc_toolbar_report .toolbar-left-item-wrap+.toolbar-left-item-wrap:not(:has(.video-share-wrap)) .video-toolbar-left-item:hover{
+  background:linear-gradient(var(--sl-rule-2),var(--sl-rule-2)) 0 50%/1px 16px no-repeat,var(--sl-state-hover)!important}
+html[data-btr-slate~=watch] #arc_toolbar_report .video-toolbar-left-item>svg,
+html[data-btr-slate~=watch] #arc_toolbar_report .video-toolbar-left-item :is(.video-share-icon,.video-like-icon,.video-coin-icon,.video-fav-icon,.video-toolbar-item-icon){width:18px!important;height:18px!important;margin:0!important;color:inherit!important}
+html[data-btr-slate~=watch] #arc_toolbar_report .video-toolbar-left-item :is(span,.video-toolbar-item-text){font:inherit!important;color:inherit!important;margin:0!important}
+/* The like pill's counts: wide enough for 99.9万 or 9999, so a count that lands or changes stays inside its box. */
+html[data-btr-slate~=watch] #arc_toolbar_report .video-toolbar-left-item:not(.video-share-wrap)>.video-toolbar-item-text{min-width:44px;text-align:left}
+html[data-btr-slate~=watch] #arc_toolbar_report :is(.video-like,.video-coin,.video-fav).on{color:var(--sl-ink)!important}
+html[data-btr-slate~=watch] #arc_toolbar_report :is(.video-like,.video-coin,.video-fav).on>svg{color:var(--sl-pink)!important}
+/* 分享: a quiet 40px button right after the pill. B 站 gives its count a 56px box; it takes the count's own width.
+ * Once Vue has hydrated, the count is a <div class=video-share-info> around an absolutely positioned
+ * .video-share-info-text, so the auto width came out 0 and the count (shown in the server-rendered frame) vanished while
+ * the button shrank 80 → 48px. Kept in flow, the hydrated count is the same text at the same place. */
+html[data-btr-slate~=watch] #arc_toolbar_report .video-share-wrap.video-toolbar-left-item{box-shadow:none!important;border-radius:var(--sl-r-l)!important;padding:0 var(--sl-s-3,12px)!important;color:var(--sl-ink-3)!important;font:var(--sl-t-meta)!important}
+html[data-btr-slate~=watch] #arc_toolbar_report .video-share-wrap>span{display:flex!important;align-items:center!important;height:auto!important}
+html[data-btr-slate~=watch] #arc_toolbar_report .video-share-wrap .video-share{display:flex!important;height:auto!important;line-height:20px!important;align-items:center;gap:6px;background:none!important;color:inherit!important}
+html[data-btr-slate~=watch] #arc_toolbar_report :is(.video-share-info,.video-share-info-text){position:static!important;width:auto!important;height:20px!important;margin:0!important}
+/* The right end: 40px icons (their words stay for screen readers): 足迹 (B 站's .travel-trace-entry-root, on some
+ * videos), 记笔记, 稿件举报, and 更多 last on the player's right edge. As wide as what is there. */
+html[data-btr-slate~=watch] #arc_toolbar_report .video-toolbar-right{display:flex!important;align-items:center!important;justify-content:flex-end!important;gap:var(--sl-s-1,4px)!important;margin:0 0 0 auto!important;
+  flex:none;width:auto!important;min-width:0!important;box-sizing:border-box}
+/* The icons wait for B 站; on the byline the pill waits for the card's width (a pass, not seconds). */
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-sl-tbdone]) #arc_toolbar_report .video-toolbar-right,
+html[data-btr-slate~=watch][data-btr-studio][data-btr-sl-byline]:not([data-btr-sl-upw]) #arc_toolbar_report .video-toolbar-left-main{visibility:hidden;opacity:0;animation:btr-sl-tblate var(--sl-dur-2) var(--sl-ease-out) 8s both}
+@keyframes btr-sl-tblate{from{visibility:hidden;opacity:0}to{visibility:visible;opacity:1}}
+@media (prefers-reduced-motion:no-preference){
+  html[data-btr-slate~=watch][data-btr-slate~=motion][data-btr-studio] #arc_toolbar_report :is(.video-toolbar-right,.video-toolbar-left-main){transition:opacity var(--sl-dur-2) var(--sl-ease-out),visibility 0s}
+  /* An icon B 站 adds once they are shown (足迹, seconds later) fades into the free space at the cluster's left end, and
+   * a button B 站 shows on the UP card after hydration (充电, 关注) fades into its held slot; those already drawn do not
+   * fade again (a starting style applies to a box's first style only). */
+  @starting-style{
+    html[data-btr-slate~=watch][data-btr-slate~=motion][data-btr-sl-tbdone] #arc_toolbar_report .video-toolbar-right>*{opacity:0}
+    html[data-btr-slate~=watch][data-btr-slate~=motion][data-btr-hydrated] .up-panel-container .upinfo-btn-panel>*{opacity:0}
+  }
+  html[data-btr-slate~=watch][data-btr-slate~=motion][data-btr-sl-tbdone] #arc_toolbar_report .video-toolbar-right>*{transition:opacity var(--sl-dur-2) var(--sl-ease-out),background-color var(--sl-dur-2),color var(--sl-dur-2)}
+}
+html[data-btr-slate~=watch] #arc_toolbar_report .video-toolbar-right>*{flex:none}
+html[data-btr-slate~=watch] #arc_toolbar_report .video-toolbar-right>.travel-trace-entry-root{width:40px!important;height:40px!important;display:grid!important;place-items:center!important;margin:0!important}
+/* B 站 draws 足迹 as a 112px blue badge (a white pin on its gradient) with a 测试版 tag over it, the loudest thing on
+ * the byline. Here it is one more 40px icon: a pin in the same ink as its neighbours, the same hover; its words stay
+ * in the button's label. */
+html[data-btr-slate~=watch] #arc_toolbar_report .travel-trace-entry-root .travel-trace-entry{position:relative;display:grid!important;place-items:center!important;width:40px!important;height:40px!important;margin:0!important;padding:0!important;
+  border:0!important;border-radius:var(--sl-r-l)!important;background:none!important;box-shadow:none!important;color:var(--sl-ink-3)!important;transition:background-color var(--sl-dur-2),color var(--sl-dur-2)}
+html[data-btr-slate~=watch] #arc_toolbar_report .travel-trace-entry-root .travel-trace-entry>:not(.travel-trace-entry-icon),
+html[data-btr-slate~=watch] #arc_toolbar_report .travel-trace-entry-root .travel-trace-entry-icon>*{display:none!important}
+html[data-btr-slate~=watch] #arc_toolbar_report .travel-trace-entry-root .travel-trace-entry-icon{display:block!important;width:18px!important;height:18px!important;color:inherit!important;background:currentColor;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%23000' stroke-width='1.7' stroke-linejoin='round'%3E%3Cpath d='M9 16.2s-5.4-4.7-5.4-8.9a5.4 5.4 0 0 1 10.8 0c0 4.2-5.4 8.9-5.4 8.9z'/%3E%3Ccircle cx='9' cy='7.3' r='1.9'/%3E%3C/svg%3E") center/18px no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%23000' stroke-width='1.7' stroke-linejoin='round'%3E%3Cpath d='M9 16.2s-5.4-4.7-5.4-8.9a5.4 5.4 0 0 1 10.8 0c0 4.2-5.4 8.9-5.4 8.9z'/%3E%3Ccircle cx='9' cy='7.3' r='1.9'/%3E%3C/svg%3E") center/18px no-repeat}
+html[data-btr-slate~=watch] #arc_toolbar_report .video-toolbar-right>.travel-trace-entry-root{order:1}
+html[data-btr-slate~=watch] #arc_toolbar_report .video-toolbar-right>.video-note{order:2}
+html[data-btr-slate~=watch] #arc_toolbar_report .video-toolbar-right>.video-complaint{order:3}
+html[data-btr-slate~=watch] #arc_toolbar_report .video-toolbar-right>.video-tool-more{order:4}
+html[data-btr-slate~=watch] #arc_toolbar_report .video-toolbar-right-item{display:flex!important;align-items:center!important;justify-content:center;min-width:40px;height:40px!important;margin:0!important;padding:0 8px!important;
+  border-radius:var(--sl-r-l)!important;color:var(--sl-ink-3)!important;background:none!important;transition:background-color var(--sl-dur-2),color var(--sl-dur-2)}
+html[data-btr-slate~=watch] #arc_toolbar_report .video-toolbar-right-item svg{width:18px!important;height:18px!important}
+html[data-btr-slate~=watch] #arc_toolbar_report .video-toolbar-right>.video-toolbar-right-item :is(.video-complaint-info,.video-note-info,.video-toolbar-item-text){
+  position:absolute!important;width:1px!important;height:1px!important;margin:0!important;padding:0!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important}
+html[data-btr-slate~=watch] #arc_toolbar_report .video-toolbar-right>.video-toolbar-right-item{width:40px!important;min-width:40px!important;padding:0!important}
+html[data-btr-slate~=watch] #arc_toolbar_report .video-toolbar-right>.video-toolbar-right-item .video-toolbar-item-icon{margin:0!important}
+/* 足迹 (above) hovers and takes focus like its neighbours. */
+html[data-btr-slate~=watch] #arc_toolbar_report :is(.video-toolbar-right-item,.travel-trace-entry-root .travel-trace-entry):hover{background:var(--sl-state-hover)!important;color:var(--sl-ink)!important}
+html[data-btr-slate~=watch] #arc_toolbar_report :is(.video-toolbar-left-item,.video-toolbar-right-item,.travel-trace-entry-root .travel-trace-entry):focus-visible{outline:var(--sl-focus-ring)!important;outline-offset:var(--sl-focus-offset)}
+
+/* The UP card laid onto the left end of the byline. B 站's node stays where it is in the rail; anchor positioning
+ * draws it over the toolbar row (position: fixed escapes the rail's scroll clip and follows the row as the page
+ * scrolls). The toolbar's own buttons go right, so the card never covers them. */
+@supports (anchor-name:--btr-a) and (top:anchor(top)){
+  html[data-btr-slate~=watch][data-btr-sl-byline] #arc_toolbar_report{anchor-name:--btr-sl-byline}
+  html[data-btr-slate~=watch][data-btr-sl-byline] #arc_toolbar_report .video-toolbar-left{justify-content:flex-start!important;padding-left:calc(var(--btr-sl-up-w,0px) + var(--sl-s-6,24px))!important;box-sizing:border-box}
+  html[data-btr-slate~=watch][data-btr-sl-byline] #arc_toolbar_report .video-toolbar-left-main{flex:0 1 auto!important}
+  html[data-btr-slate~=watch][data-btr-sl-byline] .right-container .up-panel-container{position:fixed!important;position-anchor:--btr-sl-byline;
+    top:anchor(top)!important;bottom:auto!important;left:anchor(left)!important;right:auto!important;
+    width:max-content!important;max-width:var(--btr-sl-up-max,calc(anchor-size(width) - 560px))!important;height:anchor-size(height)!important;min-height:0!important;margin:0!important;padding:0!important;
+    display:flex!important;align-items:center!important;background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;z-index:2}
+  html[data-btr-slate~=watch][data-btr-sl-byline] .up-panel-container .up-info-container{gap:var(--sl-s-3,12px)!important}
+  html[data-btr-slate~=watch][data-btr-sl-byline] .up-panel-container .up-info--right{display:flex!important;align-items:center!important;gap:var(--sl-s-4,16px)!important}
+  /* The name alone on the 40px line (its description is off here): centred on the avatar and the buttons. B 站 keeps
+   * 5px under it for the description, which lifted it 2.5px off that line. */
+  html[data-btr-slate~=watch][data-btr-sl-byline] .up-panel-container .up-info__detail{min-width:0;margin:0!important}
+  html[data-btr-slate~=watch][data-btr-sl-byline] .up-panel-container :is(.up-description,.send-msg){display:none!important}
+  html[data-btr-slate~=watch][data-btr-sl-byline] .up-panel-container :is(.up-avatar-wrap,.bili-avatar){width:40px!important;height:40px!important}
+  html[data-btr-slate~=watch][data-btr-sl-byline] .up-panel-container .upinfo-btn-panel{margin:0!important}
+  html[data-btr-slate~=watch][data-btr-sl-byline] .up-panel-container .follow-btn{flex:none!important}
+}
+
+/* ---------- the UP card (in the byline, or at the top of the rail as a fallback) ---------- */
+/* In the layout editor every rail block carries a 26px name chip over its top edge (studio.js); the card starts with
+ * the UP主's name, so it gets that room above it (as the blocks with their own headers have). */
+html[data-btr-slate~=watch][data-btr-studio-edit] .right-container-inner>.up-panel-container{padding-top:var(--sl-s-6,24px)!important}
+html[data-btr-slate~=watch][data-btr-studio] .right-container-inner>.members-info-container{order:var(--btr-sl-up-order,2)!important}
+html[data-btr-slate~=watch] .right-container-inner>:is(.up-panel-container,.members-info-container){box-sizing:border-box;height:auto!important;min-height:0!important;margin:0 0 var(--sl-s-6,24px)!important;padding:0 0 var(--sl-s-4,16px)!important;
+  border-radius:0;background:none!important;border:0;border-bottom:var(--sl-hair) solid var(--sl-rule)}
+/* 直播中: B 站's three pulsing rings reach 16px past the avatar and out of the byline. One pink ring at the avatar's
+ * edge says it instead, with B 站's 直播中 label as a small tag on the avatar's foot (still a link to the room). */
+html[data-btr-slate~=watch] .up-panel-container .up-avatar-wrap{position:relative!important}
+html[data-btr-slate~=watch] .up-panel-container .up-avatar-wrap:has(.living-tips) .bili-avatar{border-radius:50%;box-shadow:0 0 0 2px var(--sl-paper),0 0 0 3px var(--sl-pink)}
+html[data-btr-slate~=watch] .up-panel-container .up-avatar-wrap .live-mask{position:absolute!important;inset:0!important;width:auto!important;height:auto!important;margin:0!important;transform:none!important;background:none!important}
+html[data-btr-slate~=watch] .up-panel-container .up-avatar-wrap .living-tips{position:absolute!important;left:50%!important;top:auto!important;bottom:-6px!important;right:auto!important;transform:translateX(-50%)!important;
+  width:auto!important;height:14px!important;margin:0!important;padding:0 4px!important;border-radius:var(--sl-r-xs,4px)!important;background:var(--sl-pink)!important;white-space:nowrap;box-shadow:0 0 0 1.5px var(--sl-paper)}
+html[data-btr-slate~=watch] .up-panel-container .up-avatar-wrap .living-text{margin:0!important;font:500 10px/14px var(--sl-sans)!important;color:#fff!important}
+/* Off in the card: the pulsing rings and the 直播中 label's icon (above), avatar frames (头像框: they overflow the 40px
+ * avatar into the name), and the 联合投稿 members' follow buttons and role tags (below). */
+html[data-btr-slate~=watch] .up-panel-container :is(.up-avatar-wrap .live-cycle,.up-avatar-wrap .living-tips .b-img,.bili-avatar-pendent-dom,.bili-avatar-pendent,.membersinfo-normal :is(.add-follow-btn,.info-tag)){display:none!important}
+html[data-btr-slate~=watch] .up-panel-container a.up-avatar{height:40px!important;background:none!important}
+/* 联合投稿: one row in either place, the avatars overlapping (UP主 first), then 「UP名 等 N人」. The avatars stay
+ * links to each member's space; B 站's grey 创作团队 box and the role tags go. */
+html[data-btr-slate~=watch] .up-panel-container .members-info-container{display:flex!important;align-items:center!important;width:max-content!important;max-width:100%;height:auto!important;min-height:0!important;
+  margin:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important}
+html[data-btr-slate~=watch] .up-panel-container .membersinfo-normal{display:flex!important;align-items:center!important;gap:var(--sl-s-3,12px)!important;width:max-content!important;height:auto!important;
+  margin:0!important;padding:0!important;border:0!important;background:none!important;overflow:visible!important}
+html[data-btr-slate~=watch] .up-panel-container .membersinfo-normal :is(.container,.membersinfo-upcard-wrap,.membersinfo-upcard){display:contents!important}
+html[data-btr-slate~=watch] .up-panel-container .membersinfo-normal>.header{order:3;display:flex!important;align-items:baseline;width:auto!important;height:auto!important;margin:0!important;padding:0!important;
+  border:0!important;border-radius:0!important;background:none!important;font-size:0!important;line-height:0!important;color:var(--sl-ink-3)!important;white-space:nowrap}
+html[data-btr-slate~=watch] .up-panel-container .membersinfo-normal>.header>:not(.staff-amt){display:none!important}
+html[data-btr-slate~=watch] .up-panel-container .membersinfo-normal .staff-amt{margin:0!important;font:var(--sl-t-meta)!important;color:var(--sl-ink-3)!important;font-variant-numeric:tabular-nums}
+html[data-btr-slate~=watch] .up-panel-container .membersinfo-normal .staff-amt::before{content:"等 "}
+html[data-btr-slate~=watch] .up-panel-container .membersinfo-normal a.avatar{order:1;position:relative;flex:none;display:block!important;width:32px!important;height:32px!important;margin:0 0 0 -20px!important;
+  border-radius:50%;box-shadow:0 0 0 2px var(--sl-paper);overflow:hidden}
+html[data-btr-slate~=watch] .up-panel-container .membersinfo-upcard-wrap:first-child a.avatar{margin-left:0!important}
+html[data-btr-slate~=watch] .up-panel-container .membersinfo-upcard-wrap:nth-child(n+6) a.avatar{display:none!important}
+html[data-btr-slate~=watch] .up-panel-container .membersinfo-normal a.avatar :is(.avatar-img,img){width:32px!important;height:32px!important;border-radius:50%!important;margin:0!important}
+html[data-btr-slate~=watch] .up-panel-container .membersinfo-normal .staff-info{display:none!important}
+html[data-btr-slate~=watch] .up-panel-container .membersinfo-upcard-wrap:first-child .staff-info{order:2;display:block!important;min-width:0;margin:0!important;padding:0!important}
+html[data-btr-slate~=watch] .up-panel-container .membersinfo-normal a.staff-name{display:block;max-width:160px;margin:0!important;font:var(--sl-t-title)!important;color:var(--sl-ink)!important;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-autospace:no-autospace}
+html[data-btr-slate~=watch] .up-panel-container .up-info-container{display:flex!important;align-items:center!important;gap:var(--sl-s-3,12px)!important;margin:0!important;padding:0!important;height:auto!important}
+html[data-btr-slate~=watch] .up-panel-container .up-info--left{flex:none!important;margin:0!important}
+/* The server sends the card without its picture (B 站 adds the <img> as it hydrates, a few hundred ms after the name is
+ * drawn): its place is a quiet disc meanwhile, the same sunk fill the held covers use, so the card never reads as a
+ * name beside a hole. The picture covers it once loaded. */
+html[data-btr-slate~=watch] .up-panel-container .up-avatar-wrap{width:40px!important;height:40px!important;border-radius:50%;background:var(--sl-sunk)}
+html[data-btr-slate~=watch] .up-panel-container .bili-avatar{width:40px!important;height:40px!important;transform:none!important}
+html[data-btr-slate~=watch] .up-panel-container .up-info--right{flex:1 1 auto!important;min-width:0!important;margin:0!important}
+html[data-btr-slate~=watch] .up-panel-container .up-detail-top{display:flex!important;align-items:baseline!important;gap:var(--sl-s-2,8px)!important;min-width:0}
+html[data-btr-slate~=watch] .up-panel-container a.up-name{font:var(--sl-t-title)!important;color:var(--sl-ink)!important;margin:0!important;max-width:100%!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-autospace:no-autospace}
+html[data-btr-slate~=watch] .up-panel-container a.up-name:hover{text-decoration:underline;text-decoration-color:var(--sl-rule-2);text-underline-offset:4px}
+html[data-btr-slate~=watch] .up-panel-container .send-msg{flex:none;margin:0!important;font:var(--sl-t-label)!important;font-weight:400!important;color:var(--sl-ink-3)!important}
+html[data-btr-slate~=watch] .up-panel-container .up-description{margin:2px 0 0!important;font:var(--sl-t-label)!important;font-weight:400!important;color:var(--sl-ink-3)!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;height:auto!important;max-height:none!important}
+html[data-btr-slate~=watch] .up-panel-container .upinfo-btn-panel{display:flex!important;gap:var(--sl-s-2,8px)!important;margin:var(--sl-s-2,8px) 0 0!important}
+/* The buttons fill in late and in steps: the server sends two empty placeholders and a hidden 关注; B 站's script
+ * shows 充电 at hydration (two small buttons, swapped for one wider one seconds later) and 关注 only once it knows
+ * whether the reader follows the UP主 (up to several seconds). Their slot is one fixed size from the first frame (the
+ * widest 充电 and a 关注 wide enough for 已关注 with its count), filled from the left with 关注 first, right after the
+ * name: 充电, when the UP主 has it, comes into the free end on its right. Whatever comes and changes later stays inside
+ * the slot, and the card, the name and 关注 never move. */
+html[data-btr-slate~=watch] .up-panel-container .upinfo-btn-panel{justify-content:flex-start!important;min-width:238px;box-sizing:border-box}
+html[data-btr-slate~=watch] .up-panel-container .upinfo-btn-panel>.follow-btn{order:-1;min-width:146px!important}
+/* 关注 and 充电 come once the card is drawn (B 站 shows 关注 once it knows whether the reader follows, 充电 at hydration):
+ * each fades in where its place is held (the starting style in the toolbar's block above), never a hard pop. */
+html[data-btr-slate~=watch] .up-panel-container .upinfo-btn-panel>.default-btn:empty{display:none!important}
+html[data-btr-slate~=watch] .up-panel-container :is(.follow-btn,.new-charge-btn,.default-btn){height:40px!important;width:auto!important;min-width:0!important;margin:0!important;padding:0 var(--sl-s-4,16px) 0 var(--sl-s-3,12px)!important;border-radius:var(--sl-r-l)!important;border:0!important;
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:var(--sl-s-1,4px);font:var(--sl-t-control)!important;font-variant-numeric:tabular-nums;text-autospace:no-autospace;
+  background:none!important;box-shadow:inset 0 0 0 1px var(--sl-rule-2)!important;color:var(--sl-ink)!important;transition:background-color var(--sl-dur-2),transform var(--sl-dur-3) var(--sl-ease-spring),opacity var(--sl-dur-2) var(--sl-ease-out)}
+html[data-btr-slate~=watch] .up-panel-container .follow-btn:not(.not-follow){color:var(--sl-ink-3)!important}
+html[data-btr-slate~=watch] .up-panel-container :is(.follow-btn-inner,.follow-btn-inner *){color:inherit!important;font:inherit!important;fill:currentColor}
+html[data-btr-slate~=watch] .up-panel-container :is(.follow-btn,.new-charge-btn):hover{background:var(--sl-state-hover)!important}
+html[data-btr-slate~=watch] .up-panel-container :is(.follow-btn,.new-charge-btn):active{transform:scale(var(--sl-scale-press,.96))}
+
+/* ---------- the description card ----------
+ * B 站's description and its tags drawn as one card under the byline: 24px below it, 48px above the comments, on both
+ * of the column's edges like every other block (the player's, the byline's, the comment box's). Inside it the text
+ * and the tag row keep a reading measure (--btr-sl-measure: 644px, about 43 characters of the body type, growing with
+ * a wide column to at most 760px, about 50, so a 2K window is not mostly bare fill), so the card's right part is quiet
+ * fill; our 展开 / 收起 sits in its bottom-right corner. Its folded height is final from the first frame: the text is cut to three lines from
+ * the server-rendered markup (B 站's own fold comes only after Vue has hydrated, at another height; its 展开更多 stays
+ * hidden) and the tags are one row, 12px under the text. #btr-sl-more (slate-watch.js) takes no height (its negative
+ * top margin and its bottom margin cancel its own height), so it can come in late without moving anything. Opened
+ * (html[data-btr-sl-descopen], the reader's doing) the card shows the whole text, the subtitle credits and every tag.
+ * No description leaves a card of tags; no tags either, no card. The server marks an empty one itself (#v_desc hidden,
+ * nothing in it), which the selectors below read from the first frame; B 站's "-" and the like are found by
+ * slate-watch.js (data-btr-sl-nodesc). */
+html[data-btr-slate~=watch][data-btr-studio] .left-container{--btr-sl-measure:clamp(644px,50%,760px)}
+html[data-btr-slate~=watch][data-btr-studio] .left-container>#v_desc{margin:var(--sl-s-6,24px) 0 0!important;padding:16px 20px!important;border-radius:var(--sl-r-l)!important;background:var(--sl-fill-well)!important;
+  font:var(--sl-t-body)!important;color:var(--sl-ink-2)!important;box-sizing:border-box}
+/* The byline's lower hairline would draw a second edge 24px above the card's fill: it stays (1px, so nothing moves) but
+ * clear while a card follows. */
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-hide~=tags]) .left-container:has(>.video-tag-container .tag-link)>#arc_toolbar_report,
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-sl-nodesc]):not([data-btr-studio-hide~=desc]) .left-container:has(>#v_desc>.basic-desc-info:not(:empty)):not(:has(>#v_desc:is([style*="display:none"],[style*="display: none"])))>#arc_toolbar_report{border-bottom-color:transparent!important}
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-hide~=tags]) .left-container:has(>.video-tag-container .tag-link)>#v_desc{padding-bottom:0!important;border-radius:var(--sl-r-l) var(--sl-r-l) 0 0!important}
+html[data-btr-slate~=watch] #v_desc :is(.desc-info-text,.basic-desc-info){font:inherit!important;color:inherit!important;word-break:normal!important;line-break:strict;overflow-wrap:anywhere}
+html[data-btr-slate~=watch][data-btr-studio] #v_desc .basic-desc-info{max-width:min(var(--btr-sl-measure),100% - 64px)!important;margin:0!important}
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-sl-descopen]) #v_desc .basic-desc-info{display:-webkit-box!important;-webkit-box-orient:vertical!important;-webkit-line-clamp:3!important;
+  height:auto!important;max-height:66px!important;overflow:hidden!important}
+html[data-btr-slate~=watch][data-btr-studio][data-btr-sl-descopen] #v_desc .basic-desc-info{height:auto!important;max-height:none!important;overflow:visible!important}
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-sl-descopen]) #v_desc .subtitle-maker-list{display:none!important}
+html[data-btr-slate~=watch][data-btr-studio][data-btr-sl-descopen] #v_desc .subtitle-maker-list{display:block!important;max-width:min(var(--btr-sl-measure),100% - 64px);margin:var(--sl-s-2,8px) 0 0!important;padding:0!important;list-style:none;font:var(--sl-t-meta)!important;color:var(--sl-ink-3)!important}
+html[data-btr-slate~=watch][data-btr-studio] #v_desc .subtitle-maker-list :is(li,a){font:inherit!important;color:inherit!important}
+html[data-btr-slate~=watch][data-btr-studio] #v_desc .toggle-btn{display:none!important}
+html[data-btr-slate~=watch][data-btr-studio][data-btr-sl-nodesc] .left-container>#v_desc,
+html[data-btr-slate~=watch][data-btr-studio] .left-container:is(:has(>#v_desc:is([style*="display:none"],[style*="display: none"])),:has(>#v_desc>.basic-desc-info:empty))>#v_desc{display:none!important}
+html[data-btr-slate~=watch] #v_desc .toggle-btn{margin-top:var(--sl-s-1,4px)!important;color:var(--sl-ink-3)!important;font:var(--sl-t-meta)!important;text-decoration:underline;text-decoration-color:var(--sl-rule-2);text-underline-offset:4px}
+html[data-btr-slate~=watch] .video-tag-container{height:auto!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important}
+html[data-btr-slate~=watch] .video-tag-container .tag-panel{display:flex!important;flex-wrap:wrap!important;gap:var(--sl-s-1,4px) var(--sl-s-3,12px)!important}
+html[data-btr-slate~=watch] .video-tag-container .tag{margin:0!important}
+html[data-btr-slate~=watch][data-btr-studio] .left-container>.video-tag-container{margin:0!important;padding:12px 20px 16px!important;border-radius:0 0 var(--sl-r-l) var(--sl-r-l)!important;background:var(--sl-fill-well)!important;box-sizing:border-box}
+html[data-btr-slate~=watch][data-btr-studio][data-btr-sl-nodesc] .left-container>.video-tag-container,
+html[data-btr-slate~=watch][data-btr-studio] .left-container:is(:has(>#v_desc:is([style*="display:none"],[style*="display: none"])),:has(>#v_desc>.basic-desc-info:empty))>.video-tag-container{margin-top:var(--sl-s-6,24px)!important;padding-top:16px!important;border-radius:var(--sl-r-l)!important}
+html[data-btr-slate~=watch][data-btr-studio] .left-container>.video-tag-container:not(:has(.tag-link)){display:none!important}
+/* One row while folded, at the text's measure; B 站 hides the tags past its own fold and adds a 更多 chip: every tag
+ * stays, the row cuts them. */
+html[data-btr-slate~=watch][data-btr-studio] .left-container>.video-tag-container .tag-panel{height:20px;max-width:min(var(--btr-sl-measure),100% - 64px);overflow:hidden;gap:var(--sl-s-1,4px) var(--sl-s-4,16px)!important}
+html[data-btr-slate~=watch][data-btr-studio][data-btr-sl-descopen] .left-container>.video-tag-container .tag-panel{height:auto}
+html[data-btr-slate~=watch][data-btr-studio] .left-container>.video-tag-container .tag-panel>.tag:not(:has(.show-more-btn)){display:flex!important;height:20px;align-items:center}
+html[data-btr-slate~=watch][data-btr-studio] .left-container>.video-tag-container .tag-panel>.tag:has(.show-more-btn){display:none!important}
+html[data-btr-slate~=watch][data-btr-studio] .left-container>#commentapp{margin-top:var(--sl-s-12,48px)!important}
+/* 展开 / 收起: the card's own control, on its last line (22px, centred on the 20px tag row), right after the text's
+ * measure: its right edge 64px past where the text and the tags can end, so it never covers them and stays next to
+ * what it opens at every width (on a narrow card, 20px in from the card's right edge). Its right edge is put there by
+ * its left margin less its own width (the translate), so it needs no measuring. */
+#btr-sl-more{display:none}
+html[data-btr-slate~=watch][data-btr-studio] .left-container>#btr-sl-more{display:flex;align-items:center;gap:6px;align-self:flex-start;position:relative;height:22px;margin:-38px 0 16px min(calc(100% - 20px),calc(var(--btr-sl-measure,644px) + 84px));
+  transform:translateX(-100%);padding:0 2px;border:0;border-radius:var(--sl-r-xs,4px);
+  background:none;cursor:pointer;font:var(--sl-t-meta);color:var(--sl-ink-2);white-space:nowrap;transition:color var(--sl-dur-2) var(--sl-ease-out)}
+html[data-btr-slate~=watch][data-btr-studio] .left-container>#btr-sl-more::after{content:"";flex:none;width:5px;height:5px;margin:-3px 1px 0;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);
+  transition:transform var(--sl-dur-3) var(--sl-ease-out),margin var(--sl-dur-3) var(--sl-ease-out)}
+html[data-btr-slate~=watch][data-btr-studio][data-btr-sl-descopen] .left-container>#btr-sl-more::after{margin-top:3px;transform:rotate(-135deg)}
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-hide~=tags]) .left-container:has(>.video-tag-container .tag-link)>#btr-sl-more{margin-top:-37px;margin-bottom:15px}
+html[data-btr-slate~=watch][data-btr-studio] .left-container>#btr-sl-more:hover{color:var(--sl-ink)}
+html[data-btr-slate~=watch][data-btr-studio] .left-container>#btr-sl-more:focus-visible{outline:var(--sl-focus-ring);outline-offset:2px}
+html[data-btr-slate~=watch][data-btr-studio] .left-container>#btr-sl-more[hidden]{display:none}
+/* Tags are quiet text: #name, and B 站's topic and music links with their icons in the same ink (B 站 paints the icons
+ * its blue), every one on the 20px row. */
+html[data-btr-slate~=watch] .video-tag-container :is(.tag-link,.show-more-btn){display:inline-flex!important;align-items:center;gap:var(--sl-s-1,4px);height:20px!important;padding:0!important;border:0!important;border-radius:0!important;
+  background:none!important;font:var(--sl-t-meta)!important;color:var(--sl-ink-3)!important;transition:color var(--sl-dur-2)}
+html[data-btr-slate~=watch] .video-tag-container .tag-link{max-width:20em}
+html[data-btr-slate~=watch] .video-tag-container .tag-link :is(svg,.tag-txt){flex:none;margin:0!important;color:inherit!important;font:inherit!important}
+/* A music link names the whole track: cut with an ellipsis inside its own box, never over the next tag. */
+html[data-btr-slate~=watch] .video-tag-container .tag-link .tag-txt{flex:0 1 auto;min-width:0;max-width:none!important;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+html[data-btr-slate~=watch] .video-tag-container .tag-link .tag-icon{width:14px!important;height:14px!important}
+html[data-btr-slate~=watch] .video-tag-container .tag-link .tag-arrow-icon{width:5px!important;height:8px!important;opacity:.7}
+html[data-btr-slate~=watch] .video-tag-container .ordinary-tag .tag-link::before{content:"#"}
+html[data-btr-slate~=watch] .video-tag-container :is(.tag-link,.show-more-btn):hover{color:var(--sl-ink)!important}
+/* Comments: typography and the colours B 站's variables already carry into the shadow roots. */
+html[data-btr-slate~=watch] #commentapp{margin:0!important;border:0!important;font-family:var(--sl-sans);--bili-comments-font-family:var(--sl-sans)}
+/* Dark: the row dividers and the reply box edge read B 站's thick-graph and line colours, far brighter than our
+ * hairlines; they take the hairline colour (inherited into the comment shadow roots). */
+html[data-btr-slate~=watch][data-btr-slate-dark] #commentapp{--graph_bg_thick:var(--sl-rule);--line_regular:var(--sl-rule);--line_light:var(--sl-rule)}
+/* The reply box's edge (--Ga1, --graph_weak when focused), in both themes. The 「UP主觉得很赞」 chip sets its colours
+ * inline per comment, so it is restyled inside the comment component (slate-watch.js); no --bili-comment-tag-* here:
+ * defined on an ancestor they would paint B 站's empty placeholder tag as a 12px square. */
+html[data-btr-slate~=watch] #commentapp{--Ga1:var(--sl-rule-2);--graph_weak:var(--sl-rule-2)}
+/* B 站's floating 小窗 / 客服 / 顶部 stack: nothing floats over the page but the capsule. 小窗 is the mini player that
+ * docks by itself on scroll, back to top is the Home key, 客服 serves no reader here. Without the stack the layout
+ * needs no lane kept free for it on the right (studio.js), and the page has the same margin on both sides. */
+html[data-btr-slate~=watch] .fixed-sidenav-storage{display:none!important}
+
+/* ---------- the right column: 脉络 ----------
+ * The video's outline above the tab strip (#btr-sl-outline, slate-watch.js): a caption row (脉络 and where the rows
+ * come from), then the chapters, timecode and title; AI rows may carry their note as a second line. Every row type has
+ * a fixed height (slate-outline-core.js H), so the block is exactly as tall as slate-boot.js decided before the first
+ * frame (--btr-sl-outline-h, the 24px above the strip included).
+ * A new height is taken in one frame when the decision is (for another video that is B 站's content swap: an eased
+ * one would slide the cards the reader just clicked under the pointer). It eases (.ease from slate-watch.js while it
+ * runs) only for what the reader does (全部 / 收起), and when a height held for a reader pointing into the rail (another
+ * part, .held) is let go once the pointer has left. */
+#btr-sl-outline{display:none}
+html[data-btr-slate~=watch][data-btr-rail-tab] .right-container #btr-sl-outline,
+html[data-btr-slate~=watch] #btr-sl-railtop>#btr-sl-outline{display:block;flex:none;box-sizing:border-box;height:var(--btr-sl-outline-h,0px);margin:0 -2px!important;padding:0 2px;overflow:hidden;pointer-events:auto;
+  font:var(--sl-t-meta);color:var(--sl-ink-2);transition:opacity var(--sl-dur-2) var(--sl-ease-out)}
+html[data-btr-slate~=watch][data-btr-sl-railshown][data-btr-rail-tab] .right-container #btr-sl-outline.ease{transition:height var(--sl-dur-3) var(--sl-ease-out),opacity var(--sl-dur-2) var(--sl-ease-out)}
+/* The rows lie on the 选集 rows' geometry: the rail's full width inside its clip (.right-container clips at its edge;
+ * the column inside it has 2px of padding, which the block steps over), 8px of padding, the timecode in the 选集
+ * number's column (--btr-sl-lead) and the title where the 选集 titles start. The caption stays on the column's edge,
+ * with the tab labels. B 站 takes pointer events off its rail (pointer-events:none) and gives them back to its own
+ * blocks: ours too. The rows drawn while the next part's (or, until B 站's new title is up, the next video's) are
+ * decided stay at their height, dimmed and inert (.stale). Held at the old height (.held), the new rows are drawn
+ * inside it: a row that does not fit is cut at the 24px left above the strip, not shown in half. */
+html[data-btr-slate~=watch][data-btr-rail-tab] .right-container #btr-sl-outline.stale{opacity:.4;pointer-events:none}
+#btr-sl-outline.held{clip-path:inset(0 0 24px)}
+/* The block and the strip have no entrance of their own while the rail comes in: they enter with the rest of it, in
+ * slate.css's one fade (sl-rail-in, a direct child of the column), whenever they were drawn. Our own fade (an id
+ * selector) would win over that one, and a block drawn while the rail was held would then show at full ink on the
+ * frame the rail starts to fade. Only a block first put into a rail already shown (html[data-btr-sl-railshown]) fades
+ * in by itself (.in, slate-watch.js). Drawn in the early layer and moved into the rail, they come over as they are:
+ * the layer faded them in already, and the rail's fade must not start over on them. */
+html[data-btr-slate~=watch] #btr-sl-outline.in{animation:btr-sl-fade var(--sl-dur-3) var(--sl-ease-out) both}
+html[data-btr-slate~=watch] .right-container :is(#btr-sl-outline.still,#btr-sl-tabs[data-still]){animation:none!important}
+.btr-sl-ol-cap{display:flex;align-items:center;justify-content:space-between;gap:var(--sl-s-3,12px);height:16px;margin:0 0 var(--sl-s-2,8px);font:var(--sl-t-label);color:var(--sl-ink-3)}
+.btr-sl-src{font:var(--sl-t-label);font-weight:400;color:var(--sl-ink-3)}
+.btr-sl-ol{list-style:none;margin:0 -2px;padding:0}
+.btr-sl-ol>li{margin:0;padding:0}
+.btr-sl-ol button{all:unset;box-sizing:border-box;position:relative;display:grid;grid-template-columns:var(--btr-sl-lead,36px) minmax(0,1fr);align-items:center;column-gap:var(--sl-s-2,8px);width:100%;height:32px;padding:0 var(--sl-s-2,8px);
+  border-radius:var(--sl-r-m,8px);cursor:pointer;font:var(--sl-t-meta);color:var(--sl-ink-2);transition:background-color var(--sl-dur-2),color var(--sl-dur-2)}
+.btr-sl-ol .tc{font:var(--sl-t-code);color:var(--sl-ink-3);font-variant-numeric:tabular-nums}
+.btr-sl-ol :is(.nm,.nt){min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-autospace:no-autospace;text-spacing-trim:trim-start}
+/* The title in the 选集 titles' type (14/20), so the two lists on one grid read as one; the timecode in the numbers'. */
+.btr-sl-ol .nm{font:400 14px/20px var(--sl-sans)}
+.btr-sl-ol .nt{grid-column:2;font:400 12px/16px var(--sl-sans);color:var(--sl-ink-3)}
+#btr-sl-outline.notes .btr-sl-ol button:not(.all){height:48px;grid-template-rows:20px 16px;align-content:center}
+/* Three steps, in the 选集 list's language: played chapters recede (ink-4), the playing one is the selected row (fill,
+ * an ink bar at its left, ink and weight), the ones to come read normally. A hovered row only tints (--btr-sl-row-hover,
+ * lighter than the selected fill), and the playing row keeps its own look under the pointer: the two never read the
+ * same. */
+.btr-sl-ol .done,.btr-sl-ol .done .tc{color:var(--sl-ink-4)}
+.btr-sl-ol button:hover{background:var(--btr-sl-row-hover);color:var(--sl-ink)}
+.btr-sl-ol .on,.btr-sl-ol .on:hover{background:var(--sl-state-selected);color:var(--sl-ink)}
+.btr-sl-ol .on::after{content:"";position:absolute;left:0;top:10px;bottom:10px;width:2px;border-radius:1px;background:var(--sl-ink)}
+.btr-sl-ol .on .nm{font-weight:500}
+.btr-sl-ol .on .tc{color:var(--sl-ink-2)}
+.btr-sl-ol button:focus-visible{outline:var(--sl-focus-ring);outline-offset:-2px}
+/* 全部 N 段 / 收起: the page's one expander, as the description's 展开 / 收起 draws it (label, chevron, ink-2). */
+.btr-sl-ol .all{display:flex;gap:6px;color:var(--sl-ink-2)}
+.btr-sl-ol .all::after{content:"";flex:none;width:5px;height:5px;margin:-3px 1px 0;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);
+  transition:transform var(--sl-dur-3) var(--sl-ease-out),margin var(--sl-dur-3) var(--sl-ease-out)}
+.btr-sl-ol .all[aria-expanded=true]::after{margin-top:3px;transform:rotate(-135deg)}
+/* No outline yet, AI set up: one quiet offer on the caption's line (32px); it runs only on this click. A text button
+ * like 全部 N 段 (label type, ink-3, a hairline underline), its hit area the line's full 32px. */
+#btr-sl-outline[data-kind=ask] .btr-sl-ol-cap{height:32px;margin:0}
+.btr-sl-ol-ask{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;height:32px;margin-right:-2px;padding:0 2px 0 var(--sl-s-2,8px);border-radius:var(--sl-r-m,8px);cursor:pointer;
+  font:var(--sl-t-label);font-weight:400;color:var(--sl-ink-3);text-decoration:underline;text-decoration-color:var(--sl-rule-2);text-underline-offset:4px;
+  transition:color var(--sl-dur-2),text-decoration-color var(--sl-dur-2)}
+.btr-sl-ol-ask:hover{color:var(--sl-ink);text-decoration-color:var(--sl-ink)}
+.btr-sl-ol-ask:focus-visible{outline:var(--sl-focus-ring);outline-offset:-2px}
+/* A heat curve in any box: two stacked layers split at the playback position. */
+.btr-sl-heat-curve{position:relative;width:100%;height:100%}
+.btr-sl-heat-curve>:is(.rest,.played){position:absolute;inset:0}
+.btr-sl-heat-curve svg{display:block;width:100%;height:100%;overflow:visible}
+.btr-sl-heat-curve .played{clip-path:inset(0 calc(100% - var(--btr-sl-progress,0) * 100%) 0 0)}
+.btr-sl-heat-curve .rest{clip-path:inset(0 0 0 calc(var(--btr-sl-progress,0) * 100%))}
+
+/* ---------- the rail's blocks under the tabs ----------
+ * Rules that place a block under the strip hold both before slate-watch.js has drawn it (its place is held, below) and
+ * after: keyed on the layout being on with a strip, not on the strip being there. */
+/* (:not(#btr-none) outranks the layout's own margin rule, whose list holds ids.) */
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-sl-notabs]) .right-container:not(#btr-none) :is(.video-pod,.base-video-sections-v1,.multi-page-v1,.recommend-list-v1,.recommend-list-pr,#danmukuBox,#btr-video-workspace){margin-top:var(--sl-s-2,8px)!important}
+html[data-btr-slate~=watch] .right-container :is(.video-pod,.base-video-sections-v1,.multi-page-v1,.recommend-list-v1,.recommend-list-pr){box-sizing:border-box;border-radius:0!important;background:none!important;border:0!important;padding:0!important}
+html[data-btr-slate~=watch] .right-container #danmukuBox:not(.overseas-hidden) .danmaku-wrap{border-radius:0!important;background:none!important;border:0!important;box-shadow:none!important;overflow:hidden}
+/* The danmaku list on the paper: B 站's white docker, body and panels go transparent, hairlines only. */
+html[data-btr-slate~=watch] .right-container #danmukuBox :is(.bpx-docker,.bpx-player-auxiliary,.bui-collapse,.bui-collapse-wrap,.bui-collapse-body,.bpx-player-wraplist,.bpx-player-filter-wrap){
+  background:transparent!important;box-shadow:none!important;border-radius:0!important}
+html[data-btr-slate~=watch] .right-container #danmukuBox .bui-collapse-header{height:40px!important;background:none!important;box-shadow:none!important;color:var(--sl-ink-2)!important;font:var(--sl-t-control)!important;padding:0!important;
+  border:0!important;border-bottom:var(--sl-hair) solid var(--sl-rule)!important;border-radius:0!important}
+html[data-btr-slate~=watch] .right-container #danmukuBox :is(.bui-dropdown-name,.bui-dropdown-display){color:var(--sl-ink-2)!important;font:var(--sl-t-meta)!important}
+/* Inside the list B 站 paints its column header, the list, the loading note and the settings view white, and the
+ * 查看历史弹幕 footer grey: all on the paper, separated by hairlines. */
+html[data-btr-slate~=watch] .right-container #danmukuBox :is(.bpx-player-dm-management,.bpx-player-dm-function,.bpx-player-dm-wrap,.bpx-player-dm-wrap-child,.bpx-player-dm-load-status,.bpx-player-setting,.bpx-player-dm-btn-footer){
+  background:transparent!important;box-shadow:none!important}
+html[data-btr-slate~=watch] .right-container #danmukuBox .bpx-player-dm-function{border-bottom:var(--sl-hair) solid var(--sl-rule)!important;color:var(--sl-ink-3)!important;font:var(--sl-t-label)!important}
+html[data-btr-slate~=watch] .right-container #danmukuBox .bpx-player-dm-function span{color:inherit!important;font:inherit!important}
+html[data-btr-slate~=watch] .right-container #danmukuBox .bpx-player-dm-btn-history{background:none!important;border:0!important;border-top:var(--sl-hair) solid var(--sl-rule)!important;border-radius:0!important;
+  color:var(--sl-ink-3)!important;font:var(--sl-t-meta)!important;transition:color var(--sl-dur-2)}
+html[data-btr-slate~=watch] .right-container #danmukuBox .bpx-player-dm-btn-history:hover{color:var(--sl-ink)!important}
+html[data-btr-slate~=watch] .right-container #danmukuBox .dm-info-row:hover{background:var(--sl-state-hover)!important}
+html[data-btr-slate~=watch] .right-container #danmukuBox :is(.dm-info-block-btn,.dm-info-report-btn){height:20px!important;line-height:20px!important;margin-top:2px!important;padding:0 var(--sl-s-2,8px)!important;border:0!important;border-radius:var(--sl-r-s,6px)!important;
+  background:var(--sl-card)!important;box-shadow:inset 0 0 0 1px var(--sl-rule-2)!important;color:var(--sl-ink-2)!important;font:var(--sl-t-label)!important;font-weight:400!important}
+html[data-btr-slate~=watch] .right-container #danmukuBox :is(.dm-info-block-btn,.dm-info-report-btn):hover{color:var(--sl-ink)!important;background:var(--sl-paper-2)!important}
+html[data-btr-slate~=watch] .right-container #danmukuBox .bui-dropdown-icon :is(svg,svg path){fill:currentColor!important}
+html[data-btr-slate~=watch] .right-container #danmukuBox .bscroll-indicator{background:var(--sl-rule-2)!important;border:0!important}
+html[data-btr-slate~=watch] .right-container #danmukuBox .bui-dropdown-items{background:var(--sl-card)!important;border:0!important;border-radius:var(--sl-r-m)!important;box-shadow:0 0 0 1px var(--sl-rule),0 8px 24px -12px rgba(0,0,0,.3)!important}
+html[data-btr-slate~=watch] .right-container #danmukuBox .bui-dropdown-item{color:var(--sl-ink-2)!important;font:var(--sl-t-meta)!important;background:none!important}
+html[data-btr-slate~=watch] .right-container #danmukuBox .bui-dropdown-item:hover{background:var(--sl-state-hover)!important;color:var(--sl-ink)!important}
+html[data-btr-slate~=watch] .right-container #danmukuBox :is(.player-auxiliary-danmaku-list,.dm-info-row,.danmaku-info-row){font:var(--sl-t-meta)!important;color:var(--sl-ink-2)!important}
+/* Under the 弹幕 tab the tab is the header: the list opens with it (slate-watch.js) and B 站's fold arrow goes, so a
+ * click on the header row cannot fold it away; the 弹幕列表 / 屏蔽设定 menu stays. */
+html[data-btr-slate~=watch][data-btr-rail-tab=danmaku] .right-container #danmukuBox .bui-collapse-arrow{display:none!important}
+html[data-btr-slate~=watch][data-btr-rail-tab=danmaku] .right-container #danmukuBox .bui-collapse-header{pointer-events:none}
+html[data-btr-slate~=watch][data-btr-rail-tab=danmaku] .right-container #danmukuBox .bui-collapse-header .bui-dropdown{pointer-events:auto}
+/* The header row itself goes: the tab already says 弹幕. Its menu (弹幕列表 / 屏蔽设定 / 高级弹幕) moves up to the right
+ * end of the tab row as a ⋮ (the tab strip is 40px tall plus its hairline, 8px above the box, as over every tab's
+ * blocks); the view's name only shows while it is not the list. */
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-rail-tab=danmaku] .right-container #danmukuBox{position:relative!important}
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-rail-tab=danmaku] .right-container #danmukuBox :is(.danmaku-wrap,.bpx-docker,.bpx-player-auxiliary,.bui-collapse,.bui-collapse>.bui-area,.bui-collapse-wrap){overflow:visible!important}
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-rail-tab=danmaku] .right-container #danmukuBox .bui-collapse-header{position:absolute!important;right:0!important;top:-49px!important;z-index:1;
+  width:auto!important;height:40px!important;border:0!important}
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-rail-tab=danmaku] .right-container #danmukuBox .bui-collapse-header :is(.bui-dropdown,.bui-dropdown>.bui-area){padding:0!important;margin:0!important;height:40px!important}
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-rail-tab=danmaku] .right-container #danmukuBox .bui-dropdown-display{display:flex!important;align-items:center;gap:var(--sl-s-1,4px);height:40px!important;line-height:40px!important}
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-rail-tab=danmaku] .right-container #danmukuBox .bui-dropdown:has(.bui-dropdown-items>.bui-dropdown-item.bui-hide:first-child) .bui-dropdown-name{
+  position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important}
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-rail-tab=danmaku] .right-container #danmukuBox .bui-dropdown-icon{display:grid!important;place-items:center;width:24px!important;height:24px!important;border-radius:var(--sl-r-s,6px);color:var(--sl-ink-3)}
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-rail-tab=danmaku] .right-container #danmukuBox .bui-dropdown:hover .bui-dropdown-icon{background:var(--sl-state-hover);color:var(--sl-ink)}
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-rail-tab=danmaku] .right-container #danmukuBox .bui-dropdown-items{left:auto!important;right:0!important}
+
+/* The rail's two lists (脉络 and 选集) share one row geometry: rows the rail's full width, 8px in, a lead column for the
+ * timecode or the number (36px: an 11px mono 00:00 is 33px; 48px while 脉络 lists times past an hour,
+ * html[data-btr-sl-lead=long], set before the rail is shown), then the title. Hover tints less than the selected
+ * fill, so the current row always reads as the stronger. */
+html[data-btr-slate~=watch]{--btr-sl-lead:36px;--btr-sl-row-hover:color-mix(in oklab,var(--sl-ink) 4%,transparent)}
+html[data-btr-slate~=watch][data-btr-sl-lead=long]{--btr-sl-lead:48px}
+/* 合集 / 分P: numbered rows (number, title, plays), the current one with an ink bar; covers stay out of the rail. */
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__header{padding:var(--sl-s-1,4px) 0 var(--sl-s-2,8px)!important;border:0!important}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__header .header-top .left{display:flex;align-items:baseline;gap:var(--sl-s-2,8px)}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__header .title{font:var(--sl-t-meta)!important;font-weight:500!important;color:var(--sl-ink-2)!important}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__header :is(.amt,.total-view,.description){font:var(--sl-t-label)!important;font-weight:400!important;color:var(--sl-ink-3)!important;font-variant-numeric:tabular-nums}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__header .header-bottom{margin-top:var(--sl-s-1,4px)!important;padding:0!important;border:0!important}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__header .subscribe-btn{height:28px!important;padding:0 var(--sl-s-3,12px)!important;border:0!important;border-radius:var(--sl-r-full)!important;line-height:28px!important;
+  background:none!important;box-shadow:inset 0 0 0 1px var(--sl-rule-2);font:var(--sl-t-label)!important;color:var(--sl-ink-2)!important}
+/* The server sends the header's icons as empty <svg>s and B 站's script fills them in as it hydrates, a second or more
+ * after the rail is shown. The 展开合集详情 chevron is drawn here from the first frame, in the ink; the eye before 简介
+ * goes (the word says it). 订阅合集, which B 站 takes out and puts back while it learns whether the reader follows the
+ * 合集, fades in where it was rather than popping. */
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__header .description .icon{display:none!important}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__header .pod-expand-btn{color:var(--sl-ink-3)!important}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__header .pod-expand-btn:hover{color:var(--sl-ink)!important}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__header .pod-expand-btn>svg{width:16px!important;height:16px!important;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath stroke-width='1.2' d='M5 6l3-3 3 3M5 10l3 3 3-3'/%3E%3C/svg%3E") center/16px no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath stroke-width='1.2' d='M5 6l3-3 3 3M5 10l3 3 3-3'/%3E%3C/svg%3E") center/16px no-repeat}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__header .pod-expand-btn>svg>*{display:none}
+@media (prefers-reduced-motion:no-preference){
+  html[data-btr-slate~=watch][data-btr-slate~=motion] .right-container .video-pod .video-pod__header .subscribe-btn{animation:btr-sl-fade var(--sl-dur-2) var(--sl-ease-out) both}
+}
+/* The 选集 tab already says 11/34: the header's own count goes. 分P's header holds nothing else but the generic 视频选集
+ * title and B 站's list / grid toggle, so it goes whole (a 合集's keeps its linked title, plays and 订阅). */
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-sl-notabs]) .right-container .video-pod .video-pod__header:not(:has(a.title,.header-bottom)){display:none!important}
+html[data-btr-slate~=watch][data-btr-sl-podcount] .right-container .video-pod .video-pod__header .amt,
+html[data-btr-slate~=watch][data-btr-sl-podcount] .right-container .video-pod .video-pod__header .header-top .title:not(a),
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs]):not([data-btr-studio-hide~=pod]) .right-container:has(:is(.video-pod .video-pod__item+.video-pod__item,.video-pod .page-item+.page-item,.base-video-sections-v1 .video-episode-card+.video-episode-card)) .video-pod .video-pod__header .amt,
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs]):not([data-btr-studio-hide~=pod]) .right-container:has(:is(.video-pod .video-pod__item+.video-pod__item,.video-pod .page-item+.page-item,.base-video-sections-v1 .video-episode-card+.video-episode-card)) .video-pod .video-pod__header .header-top .title:not(a){display:none!important}
+html[data-btr-slate~=watch][data-btr-sl-podcount] .right-container .video-pod .video-pod__header .header-top .left,
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs]):not([data-btr-studio-hide~=pod]) .right-container:has(:is(.video-pod .video-pod__item+.video-pod__item,.video-pod .page-item+.page-item,.base-video-sections-v1 .video-episode-card+.video-episode-card)) .video-pod .video-pod__header .header-top .left{flex:1 1 auto;min-width:0}
+html[data-btr-slate~=watch][data-btr-sl-podcount] .right-container .video-pod .video-pod__header .header-top .view-mode,
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs]):not([data-btr-studio-hide~=pod]) .right-container:has(:is(.video-pod .video-pod__item+.video-pod__item,.video-pod .page-item+.page-item,.base-video-sections-v1 .video-episode-card+.video-episode-card)) .video-pod .video-pod__header .header-top .view-mode{margin-left:auto}
+/* Rows count on from the sections before the one shown (--btr-sl-pod-from, slate-watch.js), as the tab does. */
+/* B 站 eases the list's height (0.3s) and scrolls it smoothly: its size and place are set once, at their final values,
+ * so neither may animate (a smooth scroll would also run through every row between the top and the current one). */
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__body{counter-reset:btr-pod var(--btr-sl-pod-from,0);margin:0 calc(var(--sl-s-2,8px) * -1)!important;
+  transition:opacity var(--sl-dur-2) var(--sl-ease-out)!important;scroll-behavior:auto!important}
+/* The list is shown once slate-watch.js has sized it and put the current row in view (html[data-btr-sl-podready]), in
+ * the same frame; on a slow page that can be after the rail itself is drawn, and the list then fades into its held
+ * place rather than being seen at B 站's size and scroll first. A limit of its own (6s) in case the script never comes. */
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-sl-podready]) .right-container .video-pod .video-pod__body{opacity:0;animation:btr-sl-podlate var(--sl-dur-2) var(--sl-ease-out) 6s both}
+@keyframes btr-sl-podlate{from{opacity:0}to{opacity:1}}
+/* The current entry of a 合集 that has parts is opened by B 站's script as it hydrates (P1, P2… under it); the server
+ * sends it closed. Opened from the first frame, the list does not change length under the reader. */
+html[data-btr-slate~=watch] #app[data-server-rendered] .right-container .video-pod .multi-p:has(>.simple-base-item.head.active)>.page-list{display:block!important}
+/* Under the 选集 tab the list fills the column's free height instead of B 站's 250px window, so there is one scroller
+ * and no blank column under it: the room slate-watch.js measured with 脉络 left out (--btr-sl-pod-room) less 脉络's
+ * decided height, so the list is final as soon as both are known, in whichever order (slate-watch-core podFit). */
+html[data-btr-slate~=watch][data-btr-rail-tab=pod] .right-container .video-pod .video-pod__body,
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs]):not([data-btr-studio-hide~=pod]):not([data-btr-sl-memtab-pod=next],[data-btr-sl-memtab-pod=danmaku],[data-btr-sl-memtab-pod=brief]) .right-container:has(:is(.video-pod .video-pod__item+.video-pod__item,.video-pod .page-item+.page-item,.base-video-sections-v1 .video-episode-card+.video-episode-card)) .video-pod .video-pod__body{height:auto!important;max-height:max(240px,var(--btr-sl-pod-room,250px) - var(--btr-sl-outline-h,0px))!important;box-sizing:border-box!important;padding:var(--sl-s-2,8px) 0!important}
+/* A long list scrolls on its own: 8px at both ends (above, whatever its length, so the rows never shift) and a 16px
+ * fade, so rows pass under the edges instead of being cut; its height is whole rows and slate-watch.js starts it on
+ * the row grid, before the rail is first drawn. A short one has the recommendations under it. */
+html[data-btr-slate~=watch][data-btr-rail-tab=pod][data-btr-sl-podscroll] .right-container .video-pod .video-pod__body,
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs]):not([data-btr-studio-hide~=pod]):not([data-btr-sl-memtab-pod=next],[data-btr-sl-memtab-pod=danmaku],[data-btr-sl-memtab-pod=brief])[data-btr-sl-podscroll] .right-container:has(:is(.video-pod .video-pod__item+.video-pod__item,.video-pod .page-item+.page-item,.base-video-sections-v1 .video-episode-card+.video-episode-card)) .video-pod .video-pod__body{
+  max-height:calc(16px + max(40px,round(down,max(240px,var(--btr-sl-pod-room,250px) - var(--btr-sl-outline-h,0px)) - 16px,40px)))!important;
+  -webkit-mask-image:linear-gradient(180deg,transparent,#000 16px,#000 calc(100% - 16px),transparent);mask-image:linear-gradient(180deg,transparent,#000 16px,#000 calc(100% - 16px),transparent)}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__item{counter-increment:btr-pod;margin:0!important;padding:0!important}
+/* Collapsed rows hold the title and the stats side by side (number | title | time); expanded rows wrap both in .info. */
+html[data-btr-slate~=watch] .right-container .video-pod :is(.simple-base-item,.normal-base-item){position:relative;display:grid!important;grid-template-columns:var(--btr-sl-lead,36px) minmax(0,1fr);align-items:center;gap:var(--sl-s-2,8px);
+  min-height:40px;height:auto!important;padding:0 var(--sl-s-2,8px)!important;margin:0!important;border-radius:var(--sl-r-m)!important;background:none!important;color:var(--sl-ink-2);cursor:pointer;transition:background-color var(--sl-dur-2)}
+html[data-btr-slate~=watch] .right-container .video-pod .simple-base-item{grid-template-columns:var(--btr-sl-lead,36px) minmax(0,1fr) auto}
+html[data-btr-slate~=watch] .right-container .video-pod :is(.simple-base-item,.normal-base-item)::before{content:counter(btr-pod);font:var(--sl-t-code);color:var(--sl-ink-3);font-variant-numeric:tabular-nums}
+/* A list whose every title already starts with its own number ("1- 入门…", "P2 …", "第3集", as many 分P uploads are
+ * named) does not say it twice: the number column stays, empty, so every title in the rail (脉络's, a 合集's, a 分P's)
+ * starts at the same x (html[data-btr-sl-podnum=own], slate-watch.js reads it off the titles before the list is first
+ * shown). Parts under a 合集 entry keep their P1, P2. */
+html[data-btr-slate~=watch][data-btr-sl-podnum=own] .right-container .video-pod .video-pod__list :is(.simple-base-item,.normal-base-item):not(.page-item)::before{content:""}
+html[data-btr-slate~=watch] .right-container .video-pod .simple-base-item>.stats{grid-column:3;justify-self:end}
+/* An episode with parts (分P inside a 合集): the parts count P1, P2… under it, indented; only the playing part has
+ * the ink bar, the episode keeps a medium weight. */
+html[data-btr-slate~=watch] .right-container .video-pod .page-list{counter-reset:btr-pod-p;margin:0!important;padding:0!important}
+html[data-btr-slate~=watch] .right-container .video-pod .page-list>.page-item{counter-increment:btr-pod-p;padding-left:var(--sl-s-6,24px)!important}
+html[data-btr-slate~=watch] .right-container .video-pod .page-list>.page-item::before{content:"P" counter(btr-pod-p)}
+html[data-btr-slate~=watch] .right-container .video-pod .multi-p:has(>.page-list:not([style*="none"]) .active)>.simple-base-item.head{background:none!important;color:var(--sl-ink)}
+html[data-btr-slate~=watch] .right-container .video-pod .multi-p:has(>.page-list:not([style*="none"]) .active)>.simple-base-item.head::after{content:none!important}
+html[data-btr-slate~=watch] .right-container .video-pod .simple-base-item.head .expand-btn{display:flex!important;align-items:center;color:var(--sl-ink-3)!important}
+html[data-btr-slate~=watch] .right-container .video-pod .simple-base-item.head .expand-btn svg{display:block!important;width:16px!important;height:16px!important}
+/* Sections of a 合集 (387的日常 / 北京地铁 …): a filter inside 选集, not a second tab bar under the strip, so quiet chips
+ * in the meta type (the current one on the row-hover fill, no underline, no hairline), scrolling sideways with a fade
+ * instead of clipping; B 站's 更多 arrow stays at the end, outside the row. */
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__slide{display:flex!important;align-items:center!important;gap:var(--sl-s-2,8px);height:auto!important;margin:0 0 var(--sl-s-2,8px)!important;padding:0!important;
+  border:0!important}
+/* The fades follow the strip's scroll (a scroll timeline): none at an end it rests on, 16px on the left once scrolled,
+ * 32px on the right while more follows. */
+@property --btr-sl-fade-l{syntax:"<length>";inherits:false;initial-value:0px}
+@property --btr-sl-fade-r{syntax:"<length>";inherits:false;initial-value:0px}
+@keyframes btr-sl-edges{0%{--btr-sl-fade-l:0px;--btr-sl-fade-r:32px}4%{--btr-sl-fade-l:16px}96%{--btr-sl-fade-r:32px}100%{--btr-sl-fade-l:16px;--btr-sl-fade-r:0px}}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__slide .slide-viewport{flex:1 1 auto;min-width:0;height:36px!important;margin-left:calc(var(--sl-s-2,8px) * -1)!important;overflow:auto hidden!important;scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--btr-sl-fade-l),#000 calc(100% - var(--btr-sl-fade-r)),transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 var(--btr-sl-fade-l),#000 calc(100% - var(--btr-sl-fade-r)),transparent);
+  animation:btr-sl-edges linear both;animation-timeline:scroll(self inline)}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__slide .slide-viewport::-webkit-scrollbar{display:none}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__slide .slide-inner{position:static!important;left:auto!important;display:flex!important;align-items:center!important;gap:var(--sl-s-2,8px)!important;width:max-content!important;height:36px!important;padding-right:32px;transform:none!important}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__slide .slide-inner>.slide-item{position:relative;flex:none;display:flex!important;align-items:center;height:28px!important;width:auto!important;max-width:none!important;
+  margin:0!important;padding:0 var(--sl-s-2,8px)!important;border:0!important;border-radius:var(--sl-r-s,6px)!important;background:none!important;box-shadow:none!important;
+  font:var(--sl-t-meta)!important;color:var(--sl-ink-3)!important;white-space:nowrap;cursor:pointer;transition:color var(--sl-dur-2),background-color var(--sl-dur-2)}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__slide .slide-inner>.slide-item:hover{color:var(--sl-ink)!important;background:var(--btr-sl-row-hover)!important}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__slide .slide-inner>.slide-item.active{color:var(--sl-ink)!important;font-weight:500!important;background:var(--sl-state-selected)!important}
+/* B 站 fills the current section with its blue under the text; the ink underline is the only mark. */
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__slide .slide-item::before{content:none!important;background:none!important}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__slide .show-more{position:static!important;flex:none;height:36px!important;width:auto!important;padding:0!important;background:none!important}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__slide .show-more-trigger{width:auto!important;padding:0!important;background:none!important}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__slide .show-more-btn{width:24px!important;height:36px!important;color:var(--sl-ink-3)!important;background:none!important}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__slide .pod-slide-more-panel{background:var(--sl-paper)!important;border-radius:var(--sl-r-m)!important;box-shadow:0 0 0 1px var(--sl-rule),0 8px 24px -12px rgba(0,0,0,.3)!important}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__slide .pod-slide-more-panel .slide-item{background:none!important;font:var(--sl-t-meta)!important;color:var(--sl-ink-2)!important}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__slide .pod-slide-more-panel .slide-item.active{color:var(--sl-ink)!important;font-weight:500!important}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__item .cover,html[data-btr-slate~=watch] .right-container .video-pod :is(.playing-gif,.stat-item.danmaku,.stat-item svg){display:none!important}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__item .info{display:flex!important;flex-direction:row!important;justify-content:space-between!important;text-align:left!important;align-items:center!important;gap:var(--sl-s-2,8px);min-width:0;height:auto!important;margin:0!important}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__item .title{flex:1 1 auto;min-width:0;display:block!important;height:auto!important;max-height:none!important;-webkit-line-clamp:unset!important;
+  white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;font:400 14px/20px var(--sl-sans)!important;color:inherit!important;text-autospace:no-autospace;text-spacing-trim:trim-start;text-indent:0!important}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__item .title-txt{font:inherit!important;color:inherit!important}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__item .stats{flex:none;margin:0!important;height:auto!important}
+/* Expanded (B 站's 展开合集详情) rows carry the plays instead of the time: with the play glyph, as on the cards. */
+html[data-btr-slate~=watch] .right-container .video-pod .normal-base-item .stat-item.views{display:inline-flex!important;align-items:center;gap:2px}
+html[data-btr-slate~=watch] .right-container .video-pod .normal-base-item .stat-item.views svg{display:block!important;flex:none;width:12px!important;height:12px!important;margin:0!important;opacity:.7}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__item .stat-item{font:var(--sl-t-label)!important;font-weight:400!important;color:var(--sl-ink-3)!important;font-variant-numeric:tabular-nums;text-autospace:no-autospace;margin:0!important}
+html[data-btr-slate~=watch] .right-container .video-pod :is(.simple-base-item,.normal-base-item):hover{background:var(--btr-sl-row-hover)!important}
+html[data-btr-slate~=watch] .right-container .video-pod :is(.simple-base-item,.normal-base-item).active{background:var(--sl-state-selected)!important;color:var(--sl-ink)}
+html[data-btr-slate~=watch] .right-container .video-pod :is(.simple-base-item,.normal-base-item).active::after{content:"";position:absolute;left:0;top:10px;bottom:10px;width:2px;border-radius:1px;background:var(--sl-ink)}
+html[data-btr-slate~=watch] .right-container .video-pod :is(.simple-base-item,.normal-base-item).active .title{font-weight:500!important}
+html[data-btr-slate~=watch] .right-container .video-pod .video-pod__item:not(.active) .single-p+*{color:var(--sl-ink-3)}
+
+/* 接下来: 144px covers (128 under 1600), two-line titles, quiet hover. A title that opens with 【 or 《 starts on the
+ * column's edge through text-spacing-trim; B 站 hangs the same bracket with its own text-indent (-.6em), and the two
+ * together pushed the bracket out of the clamped box, where it was cut off. */
+html[data-btr-slate~=watch] .right-container .rec-list,html[data-btr-slate~=watch] .right-container .next-play{margin:0 calc(var(--sl-s-2,8px) * -1)!important}
+html[data-btr-slate~=watch] .right-container .video-page-card-small{margin:0!important;padding:var(--sl-s-2,8px)!important;border-radius:var(--sl-r-xl);transition:background-color var(--sl-dur-2)}
+html[data-btr-slate~=watch] .right-container .video-page-card-small:hover{background:var(--sl-state-hover)}
+html[data-btr-slate~=watch] .right-container .video-page-card-small .card-box{display:flex!important;gap:var(--sl-s-3,12px)!important;align-items:flex-start!important;min-height:81px;height:auto!important}
+@media (max-width:1599px){html[data-btr-slate~=watch] .right-container .video-page-card-small .card-box{min-height:72px}}
+html[data-btr-slate~=watch] .right-container .video-page-card-small .pic-box{flex:none!important;width:144px!important;height:81px!important;margin:0!important;border-radius:var(--sl-r-m)!important;overflow:hidden!important;background:var(--sl-sunk)}
+@media (max-width:1599px){html[data-btr-slate~=watch] .right-container .video-page-card-small .pic-box{width:128px!important;height:72px!important}}
+html[data-btr-slate~=watch] .right-container .video-page-card-small :is(.pic,.framepreview-box,.video-awesome-img,.b-img,picture,img){width:100%!important;height:100%!important;border-radius:var(--sl-r-m)!important}
+/* B 站 offsets the cover link 10px down inside its box; the cover fills the box from the top. */
+html[data-btr-slate~=watch] .right-container .video-page-card-small .video-awesome-img{top:0!important;left:0!important}
+html[data-btr-slate~=watch] .right-container .video-page-card-small img{object-fit:cover;transition:transform var(--sl-dur-4) var(--sl-ease-out)}
+html[data-btr-slate~=watch] .right-container .video-page-card-small:hover img{transform:scale(var(--sl-scale-zoom,1.03))}
+html[data-btr-slate~=watch] .right-container .video-page-card-small .duration{right:4px!important;bottom:4px!important;height:16px!important;line-height:16px!important;padding:0 4px!important;border-radius:var(--sl-r-xs)!important;background:var(--sl-chip-on-image)!important;
+  display:flex!important;align-items:center;font:var(--sl-t-code)!important;color:#fff!important}
+html[data-btr-slate~=watch] .right-container .video-page-card-small .info{flex:1 1 auto!important;min-width:0!important;margin:0!important;padding:0!important}
+html[data-btr-slate~=watch] .right-container .video-page-card-small .title{display:-webkit-box!important;-webkit-line-clamp:2!important;-webkit-box-orient:vertical!important;overflow:hidden!important;
+  height:auto!important;max-height:none!important;margin:0!important;white-space:normal!important;font:500 14px/20px var(--sl-sans)!important;color:var(--sl-ink)!important;
+  word-break:normal!important;line-break:strict!important;overflow-wrap:anywhere!important;text-spacing-trim:trim-start;text-indent:0!important}
+html[data-btr-slate~=watch] .right-container .video-page-card-small:hover .title{color:var(--sl-ink)!important}
+html[data-btr-slate~=watch] .right-container .video-page-card-small .upname{margin-top:var(--sl-s-1,4px)!important;height:16px!important;font:var(--sl-t-label)!important;font-weight:400!important;color:var(--sl-ink-2)!important;text-autospace:no-autospace}
+html[data-btr-slate~=watch] .right-container .video-page-card-small .upname :is(a,.name){color:inherit!important;height:16px!important;line-height:16px!important}
+html[data-btr-slate~=watch] .right-container .video-page-card-small .playinfo{margin-top:0!important;font:var(--sl-t-label)!important;font-weight:400!important;font-variant-numeric:tabular-nums;color:var(--sl-ink-3)!important;text-autospace:no-autospace}
+html[data-btr-slate~=watch] .right-container .video-page-card-small :is(.upname,.playinfo) svg{width:12px!important;height:12px!important;opacity:.7}
+/* The cards' icons (UP, plays, danmaku) come from the server as empty <svg>s that B 站's script fills in at hydration;
+ * they are drawn here from the first frame (B 站's paths stay hidden), so nothing on a card appears late but its cover. */
+html[data-btr-slate~=watch] .right-container .video-page-card-small :is(.upname,.playinfo) svg{flex:none;background:currentColor;-webkit-mask:center/12px no-repeat;mask:center/12px no-repeat}
+html[data-btr-slate~=watch] .right-container .video-page-card-small :is(.upname,.playinfo) svg>*{display:none}
+html[data-btr-slate~=watch] .right-container .video-page-card-small .upname svg{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='1' y='2.5' width='10' height='7' rx='1.8' stroke-width='1.1'/%3E%3Cpath stroke-width='1' d='M3.4 4.7v1.5a1 1 0 0 0 2 0V4.7M7 7.3V4.7h.9a.9.9 0 0 1 0 1.8H7'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='1' y='2.5' width='10' height='7' rx='1.8' stroke-width='1.1'/%3E%3Cpath stroke-width='1' d='M3.4 4.7v1.5a1 1 0 0 0 2 0V4.7M7 7.3V4.7h.9a.9.9 0 0 1 0 1.8H7'/%3E%3C/svg%3E")}
+html[data-btr-slate~=watch] .right-container .video-page-card-small .playinfo svg.play{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='1' y='2' width='10' height='8' rx='2' stroke-width='1.1'/%3E%3Cpath d='M5.1 4.6v2.8l2.4-1.4z' fill='%23000' stroke-width='.6'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='1' y='2' width='10' height='8' rx='2' stroke-width='1.1'/%3E%3Cpath d='M5.1 4.6v2.8l2.4-1.4z' fill='%23000' stroke-width='.6'/%3E%3C/svg%3E")}
+html[data-btr-slate~=watch] .right-container .video-page-card-small .playinfo svg.dm{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='1' y='2' width='10' height='8' rx='2' stroke-width='1.1'/%3E%3Cpath stroke-width='1.1' d='M3.6 4.9h2.6M3.6 7.1h4.8'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='1' y='2' width='10' height='8' rx='2' stroke-width='1.1'/%3E%3Cpath stroke-width='1.1' d='M3.6 4.9h2.6M3.6 7.1h4.8'/%3E%3C/svg%3E")}
+/* The next video: a 下一个 label over its title and a hairline under it. */
+html[data-btr-slate~=watch] .right-container .next-play{padding:0 0 var(--sl-s-1,4px)!important;margin-bottom:var(--sl-s-2,8px)!important;border-bottom:var(--sl-hair) solid var(--sl-rule)}
+html[data-btr-slate~=watch] .right-container .next-play .split-line{height:0!important;margin:0!important;background:none!important;border:0!important}
+html[data-btr-slate~=watch] .right-container .next-play .rec-title{display:flex!important;align-items:center!important;justify-content:space-between!important;margin:0!important;padding:var(--sl-s-2,8px) var(--sl-s-2,8px) var(--sl-s-1,4px)!important;height:auto!important;
+  font:var(--sl-t-label)!important;color:var(--sl-ink-3)!important}
+html[data-btr-slate~=watch] .right-container .next-play :is(.title-txt,.continuous-btn,.continuous-btn .txt){font:inherit!important;color:inherit!important}
+/* With 连播 on the tab strip, B 站's own header row is not needed. */
+html[data-btr-slate~=watch][data-btr-sl-auto] .right-container .next-play .rec-title{display:none!important}
+/* Always, whether 连播 is on or not (it is the video that comes next either way): keyed on the switch, the label came
+ * and went when B 站's script replaced the server's 连播 state with the reader's own, and moved the titles by a line. */
+html[data-btr-slate~=watch] .right-container .next-play .video-page-card-small .info::before{content:"下一个";display:block;height:16px;margin:0 0 var(--sl-s-1,4px);font:var(--sl-t-label);color:var(--sl-ink-3)}
+
+/* A short 选集 list has the recommendations under it (data-btr-rail-show="pod related", before the strip is live
+ * html[data-btr-sl-podshort]): a hairline and a quiet 接下来, the tab labels' type. B 站's own 接下来 / 连播 header stays
+ * for the 接下来 tab. */
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-rail-tab=pod][data-btr-rail-show~=related] .right-container :is(.recommend-list-v1,.recommend-list-pr)::before,
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs]):not([data-btr-studio-hide~=pod])[data-btr-sl-podshort] .right-container:has(:is(.video-pod .video-pod__item+.video-pod__item,.video-pod .page-item+.page-item,.base-video-sections-v1 .video-episode-card+.video-episode-card)) :is(.recommend-list-v1,.recommend-list-pr)::before{
+  content:"接下来";display:flex;align-items:center;height:40px;margin:0;border-top:var(--sl-hair) solid var(--sl-rule);font:var(--sl-t-control);color:var(--sl-ink-3)}
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-rail-tab=pod] .right-container .next-play .rec-title{display:none!important}
+
+/* ---------- the right column's tabs (active only with the layout; editor open = everything shows) ---------- */
+html[data-btr-slate~=watch]:not([data-btr-rail-tab]) .right-container :is(#btr-sl-tabs,#btr-sl-outline){display:none!important}
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-rail-tab]:not([data-btr-rail-show~=workspace]) .right-container #btr-video-workspace,
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-rail-tab]:not([data-btr-rail-show~=danmaku]) .right-container #danmukuBox,
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-rail-tab]:not([data-btr-rail-show~=pod]) .right-container :is(.video-pod,.base-video-sections-v1,.multi-page-v1),
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit])[data-btr-rail-tab]:not([data-btr-rail-show~=related]) .right-container :is(.recommend-list-v1,.recommend-list-pr){display:none!important}
+
+/* ---------- the rail before slate-watch.js has arranged it ----------
+ * slate-watch.js draws the strip and 脉络 only once Vue has hydrated the page, a second or more after the rail is first
+ * drawn (slate.css shows it as soon as slate-boot.js has decided 脉络). Until then their place is held: 脉络's decided
+ * height and the 40px strip with its hairline, in the slot the strip will take (after the UP card when it stays in the
+ * rail). Under it only the blocks of the tab that will show: the remembered one (html[data-btr-sl-memtab], or
+ * -memtab-pod for a video in a list of episodes), else 选集 for a list of two or more, else 接下来. A remembered tab
+ * this video turns out not to have (速览 without AI, say) is replaced on <html> by the one that shows instead
+ * (slate-watch.js, before the rail is shown), so the blocks under the place are always that tab's. */
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs]) .video-container-v1>.right-container .right-container-inner::before{content:"";display:block;flex:none;order:calc(var(--btr-sl-up-order,2) + 1);
+  height:calc(var(--btr-sl-outline-h,0px) + 40px);border-bottom:1px solid var(--sl-rule);anchor-name:--btr-sl-reserve}
+/* A decision that changes once the rail is on screen (the player's answer came after slate-boot.js stopped waiting
+ * for it) resizes the held place once, eased, never in a jump; the first decision is made while the rail is not drawn
+ * yet and takes its place at once (html[data-btr-sl-railshown] comes a moment after it, slate-watch.js). */
+@media (prefers-reduced-motion:no-preference){
+  html[data-btr-slate~=watch][data-btr-slate~=motion][data-btr-sl-railshown][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs]) .video-container-v1>.right-container .right-container-inner::before{
+    transition:height var(--sl-dur-3) var(--sl-ease-out)}
+}
+/* 脉络 and the strip's labels are drawn into that place as soon as 脉络 is decided, before Vue has hydrated: in a layer
+ * of their own outside B 站's tree (#btr-sl-railtop, a child of <body>; Vue never meets it), laid over the held place
+ * with anchor positioning, so it follows the place wherever the column puts or scrolls it. slate-watch.js moves the
+ * same nodes into the rail once Vue owns it, at the same spot: nothing on screen moves or blinks. A tab clicked before
+ * then is remembered and shown at once through html[data-btr-sl-memtab(-pod)], which picks the blocks under the held
+ * place (below); B 站's tree is not touched. The layer is held with the rail and comes in with it, in the same fade on
+ * the same frame (slate.css sl-rail-in, keyed on the same pair); put in after the rail is shown, it fades in alone. The
+ * 速览 starter under the strip (in the strip's own root) hangs below the layer, where it stays once the strip is in the
+ * rail. */
+#btr-sl-railtop{display:none}
+@supports (anchor-name:--btr-a) and (top:anchor(top)){
+  html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs]) #btr-sl-railtop{display:flex;flex-direction:column;position:absolute;position-anchor:--btr-sl-reserve;
+    top:anchor(top);left:anchor(left);width:anchor-size(width);height:anchor-size(height);margin:0;z-index:1;position-visibility:anchors-visible}
+  html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs]):not([data-btr-sl-outline][data-btr-sl-railready]) #btr-sl-railtop{visibility:hidden;opacity:0}
+  html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs])[data-btr-sl-outline][data-btr-sl-railready] #btr-sl-railtop{animation:sl-rail-in var(--sl-dur-2) var(--sl-ease-out) both}
+  /* In the layer 脉络 takes whatever the held place leaves above the strip, so it follows that place as it eases. */
+  html[data-btr-slate~=watch] #btr-sl-railtop>#btr-sl-outline{flex:1 1 auto;height:auto!important;min-height:0}
+  html[data-btr-slate~=watch] #btr-sl-railtop>#btr-sl-tabs{flex:none;height:41px}
+}
+/* The blocks under the held place: on a page with a list of episodes, 选集 (with the recommendations under a short list,
+ * html[data-btr-sl-podshort]) unless another tab is remembered; elsewhere 接下来. The AI panel's dock (the workbench
+ * card, watch-layout.js) shows only under 速览 once the strip is live. */
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs]) .right-container #btr-video-workspace,
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs]):not([data-btr-studio-hide~=pod]):not([data-btr-sl-memtab-pod=danmaku]) .right-container:has(:is(.video-pod .video-pod__item+.video-pod__item,.video-pod .page-item+.page-item,.base-video-sections-v1 .video-episode-card+.video-episode-card)) #danmukuBox,
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs]):not([data-btr-sl-memtab=danmaku]) .right-container:not(:has(:is(.video-pod .video-pod__item+.video-pod__item,.video-pod .page-item+.page-item,.base-video-sections-v1 .video-episode-card+.video-episode-card))) #danmukuBox,
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs])[data-btr-studio-hide~=pod]:not([data-btr-sl-memtab=danmaku]) .right-container #danmukuBox,
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs]):not([data-btr-studio-hide~=pod]):is([data-btr-sl-memtab-pod=next],[data-btr-sl-memtab-pod=danmaku],[data-btr-sl-memtab-pod=brief]) .right-container:has(:is(.video-pod .video-pod__item+.video-pod__item,.video-pod .page-item+.page-item,.base-video-sections-v1 .video-episode-card+.video-episode-card)) :is(.video-pod,.base-video-sections-v1,.multi-page-v1),
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs]):is([data-btr-sl-memtab=danmaku],[data-btr-sl-memtab=brief]) .right-container:not(:has(:is(.video-pod .video-pod__item+.video-pod__item,.video-pod .page-item+.page-item,.base-video-sections-v1 .video-episode-card+.video-episode-card))) :is(.video-pod,.base-video-sections-v1,.multi-page-v1),
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs])[data-btr-studio-hide~=pod]:is([data-btr-sl-memtab=danmaku],[data-btr-sl-memtab=brief]) .right-container :is(.video-pod,.base-video-sections-v1,.multi-page-v1),
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs]):not([data-btr-studio-hide~=pod]):not([data-btr-sl-memtab-pod=next]):not([data-btr-sl-podshort]) .right-container:has(:is(.video-pod .video-pod__item+.video-pod__item,.video-pod .page-item+.page-item,.base-video-sections-v1 .video-episode-card+.video-episode-card)) :is(.recommend-list-v1,.recommend-list-pr),
+/* A short list keeps its recommendations under it (podshort) unless a remembered 弹幕 or 速览 tab has taken the column. */
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs]):not([data-btr-studio-hide~=pod]):is([data-btr-sl-memtab-pod=danmaku],[data-btr-sl-memtab-pod=brief]) .right-container:has(:is(.video-pod .video-pod__item+.video-pod__item,.video-pod .page-item+.page-item,.base-video-sections-v1 .video-episode-card+.video-episode-card)) :is(.recommend-list-v1,.recommend-list-pr),
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs]):is([data-btr-sl-memtab=danmaku],[data-btr-sl-memtab=brief]) .right-container:not(:has(:is(.video-pod .video-pod__item+.video-pod__item,.video-pod .page-item+.page-item,.base-video-sections-v1 .video-episode-card+.video-episode-card))) :is(.recommend-list-v1,.recommend-list-pr),
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs])[data-btr-studio-hide~=pod]:is([data-btr-sl-memtab=danmaku],[data-btr-sl-memtab=brief]) .right-container :is(.recommend-list-v1,.recommend-list-pr){display:none!important}
+/* Under 接下来 the 连播 switch moves onto the strip (data-btr-sl-auto): B 站's own row is not drawn meanwhile either; under
+ * a short 选集 list the recommendations have the strip's quiet 接下来 instead. */
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs]):not([data-btr-studio-hide~=pod])[data-btr-sl-memtab-pod=next] .right-container:has(:is(.video-pod .video-pod__item+.video-pod__item,.video-pod .page-item+.page-item,.base-video-sections-v1 .video-episode-card+.video-episode-card)) .next-play:has(.switch-btn) .rec-title,
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs]):not([data-btr-studio-hide~=pod])[data-btr-sl-podshort] .right-container:has(:is(.video-pod .video-pod__item+.video-pod__item,.video-pod .page-item+.page-item,.base-video-sections-v1 .video-episode-card+.video-episode-card)) .next-play .rec-title,
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs]):not([data-btr-sl-memtab=danmaku],[data-btr-sl-memtab=brief]) .right-container:not(:has(:is(.video-pod .video-pod__item+.video-pod__item,.video-pod .page-item+.page-item,.base-video-sections-v1 .video-episode-card+.video-episode-card))) .next-play:has(.switch-btn) .rec-title,
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-rail-tab]):not([data-btr-sl-notabs])[data-btr-studio-hide~=pod]:not([data-btr-sl-memtab=danmaku],[data-btr-sl-memtab=brief]) .right-container .next-play:has(.switch-btn) .rec-title{display:none!important}
+
+/* ---------- ambient light: a blurred copy of the cover behind the player, kept low ----------
+ * The 64×36 cover stretched to the player and blurred 16px (the largest blur on the page stays at the glass's 28px):
+ * one static layer, drawn once per cover, its fade on opacity and transform only. */
+#btr-sl-ambient{display:none}
+html[data-btr-slate~=watch][data-btr-studio] #btr-sl-ambient{display:block;position:absolute;left:var(--btr-sl-amb-bx,0px);top:calc(var(--btr-sl-amb-by,0px) - 80px);width:var(--btr-sl-amb-bw,100%);overflow:hidden;pointer-events:none;
+  height:calc(var(--btr-sl-amb-y,0px) + var(--btr-sl-amb-h,0px) + 380px);
+  -webkit-mask-image:radial-gradient(ellipse calc(var(--btr-sl-amb-w,0px) * .66) calc(var(--btr-sl-amb-h,0px) * .8) at calc(var(--btr-sl-amb-x,0px) + var(--btr-sl-amb-w,0px) / 2) calc(var(--btr-sl-amb-y,0px) + 80px + var(--btr-sl-amb-h,0px) * .45),#000 30%,transparent 100%);
+  mask-image:radial-gradient(ellipse calc(var(--btr-sl-amb-w,0px) * .66) calc(var(--btr-sl-amb-h,0px) * .8) at calc(var(--btr-sl-amb-x,0px) + var(--btr-sl-amb-w,0px) / 2) calc(var(--btr-sl-amb-y,0px) + 80px + var(--btr-sl-amb-h,0px) * .45),#000 30%,transparent 100%)}
+html[data-btr-slate~=watch] #btr-sl-ambient[hidden]{display:none}
+/* Only with the layout on: then both columns are positioned and paint over the light. */
+html[data-btr-slate~=watch]:not([data-btr-studio]) #btr-sl-ambient{display:none}
+html[data-btr-slate~=watch] #btr-sl-ambient img{position:absolute;left:var(--btr-sl-amb-x,0px);top:calc(var(--btr-sl-amb-y,0px) + 80px);width:var(--btr-sl-amb-w,0px);height:var(--btr-sl-amb-h,0px);
+  max-width:none;object-fit:cover;filter:blur(16px) saturate(1.3);transform:scale(1.25);opacity:0}
+html[data-btr-slate~=watch] #btr-sl-ambient img.in{opacity:.07}
+html[data-btr-slate~=watch][data-btr-slate-dark] #btr-sl-ambient img.in{opacity:.3}
+@media (prefers-reduced-motion:no-preference){
+  html[data-btr-slate~=watch][data-btr-slate~=motion] #btr-sl-ambient img.in{animation:btr-sl-amb 1s .36s var(--sl-ease-out) both}
+}
+@keyframes btr-sl-amb{from{opacity:0;transform:scale(1.06)}}
+
+/* The clicked related video's cover in the player box until the next video has a frame (slate-watch.js); on the page,
+ * at the picture's place, under the capsule header. */
+#btr-sl-poster{display:none}
+html[data-btr-slate~=watch] #btr-sl-poster{display:block;position:absolute;z-index:1000;margin:0;object-fit:cover;border-radius:var(--sl-r-panel);background:#000;pointer-events:none;
+  transition:opacity var(--sl-dur-3,.32s) var(--sl-ease-out,ease)}
+html[data-btr-slate~=watch] #btr-sl-poster.out{opacity:0}
+@media (prefers-reduced-motion:reduce){html[data-btr-slate~=watch] #btr-sl-poster{transition:none}}
+
+/* ---------- the player ---------- */
+/* 宽屏 on and off (slate-watch.js, a same-document view transition of type btr-wide): the picture is one picture that
+ * changes size, not two crossfading (the old frame and the new one at another scale showed the logo and the subtitles
+ * twice). It is captured on its own, so only the page around it crossfades; its old image is not drawn, and the live
+ * new one moves and scales from the old box to the new. */
+html[data-btr-slate~=watch]:active-view-transition-type(btr-wide) .bpx-player-container .bpx-player-video-area{view-transition-name:btr-wide-picture}
+html:active-view-transition-type(btr-wide)::view-transition-old(btr-wide-picture){animation:none;opacity:0}
+html:active-view-transition-type(btr-wide)::view-transition-new(btr-wide-picture){animation:none;opacity:1}
+html[data-btr-slate~=watch][data-btr-studio] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-video-area,
+html[data-btr-slate~=watch][data-btr-studio] #bilibili-player-placeholder-top{border-radius:var(--sl-r-panel);overflow:hidden}
+/* B 站's command-danmaku layer gets its place (absolute, over the picture) from a player stylesheet that arrives after
+ * the layer is in the page: until then it sits under the picture, and the move to its place counted as a 0.23 layout
+ * shift on every landing (JY-7). It is put there from the first frame, where B 站 puts it anyway. */
+html[data-btr-slate~=watch] .bpx-player-video-area .bpx-player-cmd-dm-wrap{position:absolute;top:0;left:0}
+/* No glow around the player: the picture's edge is enough. */
+html[data-btr-slate~=watch][data-btr-studio] .bpx-player-container:is([data-screen=normal],[data-screen=wide]){box-shadow:none!important}
+html[data-btr-slate~=watch][data-btr-studio] #bilibili-player-placeholder{box-shadow:none!important}
+html[data-btr-slate~=watch][data-btr-studio] #bilibili-player-placeholder-bottom{background:transparent!important}
+/* B 站's grey skeleton blocks under the picture stay painted after the player mounts; on the transparent bar they would
+ * show through as a chip behind 「N人正在看」. */
+html[data-btr-slate~=watch][data-btr-studio] #bilibili-player-placeholder-bottom>*{visibility:hidden!important}
+/* The danmaku bar under the picture sits on the paper, quiet: a count, the switch and an input well. */
+html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) :is(.bpx-player-sending-area,.bpx-player-sending-bar){background:transparent!important;color:var(--sl-ink-3)!important;box-shadow:none!important;border:0!important}
+html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-sending-area::before{content:none!important}
+html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-sending-bar{padding:0 var(--sl-s-1,4px)!important}
+/* In the layout every block under the player sits on its edges (the title, the byline, 更多, the card, the comments):
+ * the viewer count starts on the left one and 发送 ends on the right one. */
+html[data-btr-slate~=watch][data-btr-studio] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-sending-bar{padding:0!important}
+html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-video-info{font:var(--sl-t-label)!important;font-weight:400!important;color:var(--sl-ink-3)!important;text-autospace:no-autospace}
+html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-video-info :is(span,div){color:inherit!important;font:inherit!important}
+html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-sending-bar :is(.bpx-player-dm-switch,.bpx-player-dm-setting){color:var(--sl-ink-3)!important;fill:currentColor}
+/* The switch's 'on' badge is B 站 blue in B 站's sheet; on the paper bar it takes the ink of the bar's own text. */
+html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-sending-bar .bpx-player-dm-switch .bui-danmaku-switch-on path:not(:first-child){fill:var(--sl-ink)!important}
+html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-video-inputbar{height:36px!important;border-radius:var(--sl-r-l)!important;background:var(--sl-fill-well)!important;border:0!important;overflow:hidden}
+html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-video-inputbar-wrap{background:none!important;border:0!important;height:36px!important}
+html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) :is(.bpx-player-dm-input,.bpx-player-dm-wrap,.bpx-player-dm-hint){font:var(--sl-t-meta)!important;color:var(--sl-ink-3)!important;background:none!important}
+html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-dm-wrap :is(a,span[class*=link]),
+html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-dm-wrap .bpx-player-dm-login{color:var(--sl-ink-2)!important;text-decoration:underline;text-decoration-color:var(--sl-rule-2);text-underline-offset:3px}
+html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-dm-btn-send{height:36px!important;border-radius:0 var(--sl-r-l) var(--sl-r-l) 0!important;overflow:hidden}
+html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-dm-btn-send .bui-button-blue{height:36px!important;line-height:36px!important;border-radius:0!important;background:var(--sl-state-hover)!important;color:var(--sl-ink-2)!important;font:var(--sl-t-control)!important}
+html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-dm-btn-send .bui-button-blue:hover{background:var(--sl-state-press)!important;color:var(--sl-ink)!important}
+
+/* B 站's notices on the picture (「登录免费享高清视频」 and the like) as small dark chips above the control bar. */
+html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-toast-wrap{left:var(--sl-s-3,12px)!important;bottom:96px!important}
+html[data-btr-slate~=watch][data-btr-slate~=glass][data-btr-sl-scrub] .bpx-player-container .bpx-player-toast-wrap{opacity:0;transition:opacity var(--sl-dur-2)}
+/* Two-line notices (充电专属 试看) grow; one-line ones stay 32px. */
+/* A chip, not glass: no backdrop filter (the page's steady glass is the capsule and the control bar, two surfaces at
+ * most), so its tint is dense enough to read on any picture by itself. */
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-toast-item{height:auto!important;min-height:32px;padding:6px 6px 6px var(--sl-s-2,8px)!important;box-sizing:border-box;border-radius:var(--sl-r-m)!important;background:var(--sl-chip-on-image)!important;box-shadow:var(--sl-chip-on-image-edge);
+  border:var(--sl-g-border,0)!important;font:var(--sl-t-meta)!important;color:#fff!important}
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-toast-item .bpx-player-toast-text{line-height:20px!important;height:auto!important;white-space:normal!important}
+
+/* B 站's scroll mini player opens at the bottom-right of the window, which is the rail. While it is at that default
+ * spot (html[data-btr-sl-minidock], slate-watch.js) it sits in the video column's bottom-right corner instead, its
+ * right edge on the column's (the edge the player, the toolbar, the card and the reply box all end on), over
+ * the comments' quiet right end, 24px above the window's edge, or 12px above B 站's reply bar while that bar is fixed
+ * to the window's bottom (--btr-sl-mini-lift), so its 发布 stays clear. It glides up as the bar appears (asked for in
+ * the frame the bar is first drawn, on the quick quintic ease, most of the way in its first frames) and back down once
+ * the bar has gone, never a jump. Its corners are the rail cards' radius. Once dragged it stays where it was put: B 站
+ * writes a dragged spot as left/top on the player, which these rules step aside for in the same frame (slate-watch.js
+ * sets the attribute ahead of the switch, while the player is still in the page, so the first mini frame is docked). */
+html[data-btr-slate~=watch][data-btr-studio=left][data-btr-sl-minidock] .bpx-player-container[data-screen=mini]:not([style*=left],[style*=top]){left:auto!important;top:auto!important;border-radius:var(--sl-r-l)!important;overflow:hidden;
+  right:calc(var(--btr-st-pad-r,24px) + var(--btr-st-rail,360px) + var(--btr-st-gap,24px))!important;bottom:max(var(--sl-s-6,24px),var(--btr-sl-mini-lift,0px))!important}
+html[data-btr-slate~=watch][data-btr-studio=right][data-btr-sl-minidock] .bpx-player-container[data-screen=mini]:not([style*=left],[style*=top]){left:auto!important;top:auto!important;border-radius:var(--sl-r-l)!important;overflow:hidden;
+  right:var(--btr-st-pad-r,24px)!important;bottom:max(var(--sl-s-6,24px),var(--btr-sl-mini-lift,0px))!important}
+@media (prefers-reduced-motion:no-preference){
+  html[data-btr-slate~=watch][data-btr-slate~=motion][data-btr-sl-minidock] .bpx-player-container[data-screen=mini]:not([style*=left],[style*=top]){transition:bottom var(--sl-dur-2) var(--sl-ease-quint,var(--sl-ease-out))}
+}
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-toast-item .bpx-player-toast-cancel{width:20px!important;height:20px!important;margin-right:4px!important;opacity:.72}
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-toast-item .bpx-player-toast-confirm:not(:has(.bpx-player-toast-confirm-login)){color:#fff!important;text-decoration:underline;text-decoration-color:rgba(255,255,255,.4);text-underline-offset:3px}
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-toast-item .bpx-player-toast-confirm-login{height:24px!important;line-height:24px!important;margin-left:var(--sl-s-3,12px)!important;padding:0 var(--sl-s-2,8px)!important;border-radius:var(--sl-r-s)!important;
+  background:rgba(255,255,255,.92)!important;color:#141416!important;font:var(--sl-t-label)!important}
+
+/* ---------- the glass control bar (normal and wide screen only) ----------
+ * Always dark glass on the picture, whatever the theme. The glass is a pseudo-element of the control wrap, so no
+ * ancestor of the speed / quality menus or the progress preview gets a transform, filter or backdrop-filter: their
+ * positioning stays B 站's. While the pointer is on the progress bar the glass grows upwards and the heat curve
+ * and chapter names unfold above the bar; the wrap itself never changes size, so nothing moves under the pointer. */
+html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-control-wrap{
+  left:12px!important;right:12px!important;bottom:12px!important;top:auto!important;width:auto!important;height:auto!important;padding:0 0 6px!important}
+html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-control-wrap::before{
+  content:"";position:absolute;inset:0;z-index:-1;border-radius:var(--sl-r-l);pointer-events:none;box-sizing:border-box;
+  background:var(--sl-g-media-tint,rgba(16,16,20,.4));border:var(--sl-g-border,0);
+  -webkit-backdrop-filter:var(--sl-g-filter-2,blur(20px) saturate(160%) brightness(.9));backdrop-filter:var(--sl-g-filter-2,blur(20px) saturate(160%) brightness(.9));
+  box-shadow:var(--sl-g-edge-dark,inset 0 0 0 1px rgba(255,255,255,.1)),var(--sl-g-shadow-2,0 8px 24px -12px rgba(0,0,0,.5));
+  transition:opacity var(--sl-dur-2) var(--sl-ease-out),top var(--sl-dur-3) var(--sl-ease-out),visibility 0s}
+html[data-btr-slate~=watch][data-btr-slate~=glass][data-btr-sl-heat][data-btr-sl-scrub] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-control-wrap::before{top:-60px}
+html[data-btr-slate~=watch][data-btr-slate~=glass][data-btr-sl-heat=lane][data-btr-sl-scrub] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-control-wrap::before{top:-20px}
+html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-control-mask{opacity:0!important}
+html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-control-top{top:8px!important;padding:0 12px!important}
+html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-control-bottom{margin-top:22px!important;padding:0 6px!important}
+/* When the controls hide, the glass goes with them; B 站's hairline progress stays on the picture's bottom edge. */
+/* Once faded it is also visibility:hidden, so a hidden bar is no backdrop surface (nothing is filtered under it). */
+html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([data-screen=normal],[data-screen=wide])[data-ctrl-hidden=true] .bpx-player-control-wrap::before{opacity:0;visibility:hidden;
+  transition:opacity var(--sl-dur-2) var(--sl-ease-out),top var(--sl-dur-3) var(--sl-ease-out),visibility 0s linear var(--sl-dur-2)}
+html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-shadow-progress-area{top:auto!important;bottom:-12px!important;left:-12px!important;right:-12px!important}
+/* Pink only for the played part; the buffer is white. */
+/* The scroll mini player draws a thin progress line of its own (B 站 blue): the same pink as the main bar's. */
+html[data-btr-slate~=watch] :is(.bpx-player-progress-schedule-current,.bpx-player-container[data-screen=mini] .bpx-player-mini-progress-tempo){background:var(--sl-pink)!important}
+html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-progress-schedule-buffer{background:rgba(255,255,255,.26)!important}
+/* The preview frame B 站 shows over the bar moves above the unfolded curve. */
+html[data-btr-slate~=watch][data-btr-slate~=glass][data-btr-sl-heat] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-progress-popup{bottom:72px!important}
+
+/* The heat curve and the chapter names above the progress track; B 站's own 高能进度条 steps aside. */
+html[data-btr-slate~=watch][data-btr-sl-heat] .bpx-player-pbp{visibility:hidden!important;pointer-events:none!important}
+.btr-sl-heat{display:none}
+html[data-btr-slate~=watch][data-btr-slate~=glass][data-btr-sl-heat] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .btr-sl-heat{
+  display:block;position:absolute;left:12px;right:12px;bottom:calc(100% - 6px);height:56px;z-index:1;pointer-events:none;color:#fff}
+.btr-sl-heat-box{position:absolute;left:0;right:0;bottom:0;height:40px;opacity:0;transform:scaleY(0);transform-origin:50% 100%;
+  transition:opacity var(--sl-dur-2) var(--sl-ease-out),transform var(--sl-dur-3) var(--sl-ease-out)}
+.btr-sl-lane{position:absolute;left:0;right:0;top:0;height:16px}
+.btr-sl-lane .chn{position:absolute;top:0;font:var(--sl-t-label);color:rgba(255,255,255,.56);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;transform:translateY(4px);
+  transition:opacity var(--sl-dur-2) var(--sl-ease-out),transform var(--sl-dur-3) var(--sl-ease-out),color var(--sl-dur-1)}
+.btr-sl-lane .chn.on{color:#fff}
+.btr-sl-lane .chn.one{color:#fff;max-width:240px;transform:translate(-50%,4px)}
+html[data-btr-slate~=watch][data-btr-sl-heat=lane] .btr-sl-lane{top:24px}
+html[data-btr-slate~=watch][data-btr-sl-scrub] .btr-sl-heat :is(.btr-sl-heat-box,.btr-sl-lane .chn){opacity:1;transform:none}
+html[data-btr-slate~=watch][data-btr-sl-scrub] .btr-sl-heat .btr-sl-lane .chn.one{transform:translateX(-50%)}
+html[data-btr-slate~=watch] .bpx-player-container[data-ctrl-hidden=true] .btr-sl-heat{opacity:0}
+
+/* ---------- motion ----------
+ * No arrival choreography: the page is drawn as it stays from the first frame, and nothing already on screen is
+ * hidden and brought back, on the first load or on a move to another video inside the page (B 站 swaps the text in
+ * place). Only what comes in later fades in where its place was held (the strip's labels, 脉络's rows). */
+@keyframes btr-sl-fade{from{opacity:0}}
+html[data-btr-slate~=watch]:not([data-btr-slate~=motion]) :is(#btr-sl-outline,#btr-sl-railtop){animation:none!important;transition:none!important}
+html[data-btr-slate~=watch]:not([data-btr-slate~=motion]) .right-container .video-pod .video-pod__body{transition:none!important}
+@media (prefers-reduced-motion:reduce){
+  html[data-btr-slate~=watch] :is(#btr-sl-outline,#btr-sl-railtop){animation:none!important;transition:none!important}
+  html[data-btr-slate~=watch] .right-container .video-pod .video-pod__body{transition:none!important}
+}
+@media (prefers-reduced-motion:reduce){
+  html[data-btr-slate~=watch] :is(#arc_toolbar_report .video-toolbar-left-item,.btr-sl-heat-box,.btr-sl-lane .chn){transition:none!important}
+  html[data-btr-slate~=watch] .bpx-player-container .bpx-player-control-wrap::before{transition:none!important}
+}
+html[data-btr-slate~=watch]:not([data-btr-slate~=motion]) :is(.btr-sl-heat-box,.btr-sl-lane .chn){transition:none!important}
+
+/* ---------- the loading state: a blank sheet for everything on the page that is not the picture ----------
+ * #btr-sl-blank (slate-boot.js builds it before the first frame; its marks .l .w .c .r and the 场记板 meter are in
+ * slate.css) holds one blank per waiting region. Each is laid on its region's final box, so nothing moves when the
+ * real content arrives: the blank leaves on the frame its region is let in (the same 180ms fade, a crossfade in
+ * place), and the region fades in on the same frame instead of cutting. Anchor positioning is the only way to know
+ * these boxes at document_start; without it no blank is drawn and the regions are shown as before. */
+@keyframes sl-ld-out{to{opacity:0;visibility:hidden}}
+@keyframes sl-ld-unhide{to{visibility:visible}}
+@supports (anchor-name:--btr-a) and (top:anchor(top)){
+  html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]) #btr-sl-blank{display:contents}
+  /* position-visibility:always: the anchors are held at visibility:hidden (the rail, the byline row) and the default
+   * would hide the blanks with them. A blank whose region never reports in goes after 8s anyway. */
+  html[data-btr-slate~=watch] #btr-sl-blank>*{position-visibility:always;animation:sl-ld-out var(--sl-ld-d-swap,180ms) var(--sl-ease-out) var(--sl-ld-limit,8s) both}
+  html[data-btr-slate~=watch] #commentapp{anchor-name:--btr-sl-cmt}
+  /* the danmaku bar's strip is on #playerWrap (server-rendered); --btr-player exists only once the player mounts */
+  html[data-btr-slate~=watch] #playerWrap{anchor-name:--btr-sl-playerwrap}
+  /* Every anchor() and anchor-size() below has a fallback: the layout's own sizes (--btr-st-*, set on <html> at
+   * document_start by slate-boot.js) give the same boxes. A slow document has no #playerWrap, byline or rail for
+   * seconds after the first frame, and the rail's held place is gone again once slate-watch.js has arranged the rail
+   * (data-btr-rail-tab); with no anchor an absolute box would collapse to its static position and its 4px content.
+   * The fallback and the anchored box are the same rect, so the switch between them moves nothing. --btr-fb-p is the
+   * player column's left edge, --btr-fb-r the rail's (the layout may be reversed). */
+  html[data-btr-slate~=watch] #btr-sl-blank{--btr-fb-p:var(--btr-st-pad);--btr-fb-r:calc(var(--btr-st-pad) + var(--btr-st-player) + var(--btr-st-gap));
+    --btr-fb-by:calc(var(--btr-st-top) + var(--btr-st-height) + 24px + 96px)}
+  html[data-btr-slate~=watch][data-btr-studio=right] #btr-sl-blank{--btr-fb-p:calc(100% - var(--btr-st-pad-r) - var(--btr-st-player));--btr-fb-r:var(--btr-st-pad)}
+  @media (min-width:1600px){html[data-btr-slate~=watch] #btr-sl-blank{--btr-fb-by:calc(var(--btr-st-top) + var(--btr-st-height) + 24px + 100px)}}
+  html[data-btr-slate~=watch] #btr-sl-blank>.bk-send{position-anchor:--btr-sl-playerwrap;left:anchor(left,var(--btr-fb-p));width:anchor-size(width,var(--btr-st-player));
+    top:calc(anchor(top,var(--btr-st-top)) + var(--btr-st-player) * 9 / 16);height:calc(var(--btr-st-height) - var(--btr-st-player) * 9 / 16);animation-delay:6s}
+  html[data-btr-slate~=watch] #btr-sl-blank>.bk-by{position-anchor:--btr-sl-byline;left:anchor(left,var(--btr-fb-p));top:anchor(top,var(--btr-fb-by));
+    width:anchor-size(width,var(--btr-st-player));height:anchor-size(height,64px)}
+  /* the rail: from the held place (脉络 + strip, --btr-sl-reserve, 2px inside the column) down to the window's foot */
+  html[data-btr-slate~=watch] #btr-sl-blank>.bk-rail{position-anchor:--btr-sl-reserve;left:anchor(left,calc(var(--btr-fb-r) + 2px));top:anchor(top,var(--btr-st-top));
+    width:anchor-size(width,calc(var(--btr-st-rail) - 4px));height:calc(100vh - var(--btr-st-stick,88px) - 16px)}
+  /* the comments are under the fold until #commentapp exists: parked far off until then */
+  html[data-btr-slate~=watch] #btr-sl-blank>.bk-cmt{position-anchor:--btr-sl-cmt;left:anchor(left,-9999px);top:anchor(top,-9999px);width:anchor-size(width,var(--btr-st-player));height:560px;
+    -webkit-mask-image:linear-gradient(#000 60%,transparent);mask-image:linear-gradient(#000 60%,transparent)}
+  html[data-btr-slate~=watch]:not([data-btr-sl-byline]) #btr-sl-blank>.bk-by{display:none}
+  html[data-btr-slate~=watch]:not([data-btr-slate~=motion]) #btr-sl-blank{--sl-ld-lag:0s}
+  /* each blank leaves on the frame its region arrives, after a lag of half the region's own fade: the region fades in
+   * from that frame, and a blank that finished before the region's first step (a busy frame lets the exit run its
+   * whole 180ms in one) left plain paper between them (J-02) */
+  html[data-btr-slate~=watch][data-btr-sl-outline][data-btr-sl-railready] #btr-sl-blank>.bk-rail,
+  html[data-btr-slate~=watch][data-btr-sl-upin] #btr-sl-blank>.bk-by,
+  html[data-btr-slate~=watch][data-btr-sl-sendin] #btr-sl-blank>.bk-send,
+  html[data-btr-slate~=watch][data-btr-sl-cmtin] #btr-sl-blank>.bk-cmt{animation:sl-ld-out var(--sl-ld-d-swap,180ms) var(--sl-ease-out) var(--sl-ld-lag,90ms) both}
+}
+/* The regions that used to cut in come in on the same fade (backwards fill only: nothing is left animated, so no
+ * stacking context stays behind on B 站's nodes). The UP card is a fixed node of its own, so it fades with the row. */
+@media (prefers-reduced-motion:no-preference){
+  html[data-btr-slate~=watch][data-btr-slate~=motion][data-btr-sl-byline][data-btr-sl-upin]:not([data-btr-sl-railshown]) :is(#arc_toolbar_report,.right-container .up-panel-container){animation:sl-rail-in var(--sl-dur-2) var(--sl-ease-out) backwards}
+  html[data-btr-slate~=watch][data-btr-slate~=motion][data-btr-sl-sendin]:not([data-btr-sl-railshown]) .bpx-player-sending-area{animation:sl-rail-in var(--sl-dur-2) var(--sl-ease-out) backwards}
+  html[data-btr-slate~=watch][data-btr-slate~=motion][data-btr-sl-cmtin]:not([data-btr-sl-railshown]) #commentapp{animation:sl-rail-in var(--sl-dur-2) var(--sl-ease-out) backwards}
+}
+/* B 站's bar under the picture while the player boots (a white shell for ~1.4s, a grey one, then the real bar with
+ * 「n人正在看」 and the input) is not drawn until it is the real bar (data-btr-sl-sendin); the blank stands there. If
+ * the signal never comes the bar shows after 6s (the blank goes with it). */
+html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-sl-sendin]) #playerWrap .bpx-player-sending-area{visibility:hidden;animation:sl-ld-unhide 0s 6s both}
+/* avatars wait as wells, not as an empty frame or B 站's default face */
+html[data-btr-slate~=watch] :is(.up-panel-container,#arc_toolbar_report) .bili-avatar{border-radius:50%;background:var(--sl-fill-well)}

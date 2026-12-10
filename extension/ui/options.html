@@ -13,9 +13,9 @@
 <section class="sec" id="home"><div class="sec-head"><h2>首页</h2></div>
 <p class="sec-desc">保留 B 站原生的推荐和卡片，只减干扰。</p>
 <div class="group" data-group="home.mode" data-title="刷首页的方式">
-<div class="set block" data-kw="首页模式 换一批 无限下滑"><div class="modes" role="radiogroup" aria-label="首页模式">
-<label class="mode-card"><input type="radio" name="homeMode" value="batch"><span><b>换一批</b>一屏一屏挑。推荐区上方有「上一批 / 下一批 / 换一批」，换过的每一批都能翻回去。</span></label>
-<label class="mode-card"><input type="radio" name="homeMode" value="infinite"><span><b>无限下滑</b>一路往下刷。快到底时自动加载下一批接在下面，右侧显示看到第几批。</span></label></div></div>
+<div class="set block" data-kw="首页模式 换一批 往下刷 无限下滑"><div class="modes" role="radiogroup" aria-label="首页模式">
+<label class="mode-card"><input type="radio" name="homeMode" value="batch"><span><b>换一批</b>一屏一屏挑，换过的每一批都能翻回去。</span></label>
+<label class="mode-card"><input type="radio" name="homeMode" value="infinite"><span><b>往下刷</b>一路往下刷。快到底时自动加载下一批接在下面，右侧显示看到第几批。</span></label></div></div>
 </div>
 <div class="group" data-group="home.look" data-title="外观"></div>
 <div class="group" data-group="home.hide" data-title="隐藏这些内容"></div>
@@ -25,11 +25,11 @@
 </section>
 
 <section class="sec" id="filter"><div class="sec-head"><h2>屏蔽</h2><span class="pill plain" id="filterCount">0 条规则</span></div>
-<p class="sec-desc">不想看的就别出现。换一批和无限下滑每加载一批都会过滤；规则跟着浏览器同步，换电脑也在。</p>
+<p class="sec-desc">不想看的就别出现。换一批和往下刷每加载一批都会过滤；规则跟着浏览器同步，换电脑也在。</p>
 <div class="group" data-group="filter.main"><i data-fields></i></div>
 <div class="group" data-group="filter.block" data-title="按内容屏蔽">
 <div class="set block list-editor" data-list="filterKeywords"><span class="lbl">标题关键词</span><p class="hint">标题里出现就屏蔽，不分大小写和全角半角。写成 <code>/正则/</code> 可用正则表达式，例如 <code>/第\d+集/</code>。</p><div class="add"><input type="text" maxlength="80" placeholder="例如：开箱、/^【.*切片】/" aria-label="添加关键词"><button type="button">添加</button></div><ul class="chiplist" aria-label="已屏蔽的关键词"></ul></div>
-<div class="set block list-editor" data-list="filterUps"><span class="lbl">UP 主</span><p class="hint">填名字（要完全一致）或 UID。无限下滑卡片的 ⋮ 菜单里也能一键屏蔽，按 UID 记录，改名也有效。</p><div class="add"><input type="text" maxlength="80" placeholder="名字或 UID" aria-label="添加 UP 主"><button type="button">添加</button></div><ul class="chiplist" aria-label="已屏蔽的 UP 主"></ul></div>
+<div class="set block list-editor" data-list="filterUps"><span class="lbl">UP 主</span><p class="hint">填名字（要完全一致）或 UID。往下刷时卡片的 ⋮ 菜单里也能一键屏蔽，按 UID 记录，改名也有效。</p><div class="add"><input type="text" maxlength="80" placeholder="名字或 UID" aria-label="添加 UP 主"><button type="button">添加</button></div><ul class="chiplist" aria-label="已屏蔽的 UP 主"></ul></div>
 <div class="set block list-editor" data-list="filterTags"><span class="lbl">视频标签</span><p class="hint">视频页下方的标签，完全一致才屏蔽。推荐接口不带标签，设了标签规则后才逐个查询（每次最多 3 个，结果缓存在本机）。</p><div class="add"><input type="text" maxlength="80" placeholder="例如：手游、鬼畜" aria-label="添加标签"><button type="button">添加</button></div><ul class="chiplist" aria-label="已屏蔽的标签"></ul></div>
 </div>
 <div class="group" data-group="filter.cond" data-title="按条件过滤"><i data-fields></i></div>
@@ -86,6 +86,7 @@
 <div class="group" id="scene" data-group="play.scene" data-title="观看场景">
 <section class="scene-controls set block" aria-label="观看场景" data-kw="场景 日常 学习 美食"><div class="row"><span class="lbl">当前场景</span><div class="seg" role="group" aria-label="选择观看场景"><button type="button" data-scene-mode="normal">日常</button><button type="button" data-scene-mode="study">学习</button><button type="button" data-scene-mode="food">美食</button></div></div><p class="hint" data-scene-hint></p><p class="hint" data-scene-status role="status"></p></section>
 </div>
+<div class="group" data-group="play.layout" data-title="页面布局"></div>
 <div class="group" data-group="play.autoplay" data-title="自动连播"></div>
 <div class="group" data-group="play.speed" data-title="倍速"></div>
 <div class="group" data-group="play.comments" data-title="评论"></div>
@@ -131,6 +132,7 @@
 </section>
 
 <section class="sec" id="quick"><div class="sec-head"><h2>外观与快捷键</h2></div>
+<div class="group" data-group="quick.slate" data-title="场记界面"></div>
 <div class="group" data-group="quick.look"></div>
 <div class="group" data-group="quick.keys" data-title="快捷键">
 <div class="set" data-kw="快捷键 热键 Alt+T 键盘"><div class="set-text"><span class="lbl">打开 / 关闭快捷面板</span><p class="hint">在浏览器的扩展快捷键页面里改。换成别的键以后，B 站页面上的 Alt+T 不再响应。</p></div><div class="set-ctl"><span id="hotkey" class="row" style="gap:4px"><kbd>Alt</kbd><kbd>T</kbd></span><button type="button" class="small" id="hotkeyEdit">修改</button></div></div>
@@ -156,4 +158,4 @@
 </form>
 <div class="no-hit" id="noHit" hidden><b></b><button type="button" id="searchClear" class="small">清除搜索</button></div>
 <div class="savebar" id="savebar"><span class="dot" aria-hidden="true"></span><p id="saved" class="status" role="status" aria-live="polite">改动会自动保存。</p></div></main>
-<script src="../src/home-core.js"></script><script src="../src/focus-core.js"></script><script src="../src/lock-core.js"></script><script src="../src/filter-core.js"></script><script src="../src/clean-core.js"></script><script src="../src/sb-core.js"></script><script src="../src/stats-core.js"></script><script src="../src/scene-core.js"></script><script src="../src/player-tweaks-core.js"></script><script src="scene-controls.js"></script><script src="options.js"></script></body></html>
+<script src="../src/home-core.js"></script><script src="../src/focus-core.js"></script><script src="../src/lock-core.js"></script><script src="../src/filter-core.js"></script><script src="../src/clean-core.js"></script><script src="../src/sb-core.js"></script><script src="../src/stats-core.js"></script><script src="../src/scene-core.js"></script><script src="../src/player-tweaks-core.js"></script><script src="../src/studio-core.js"></script><script src="../src/slate-core.js"></script><script src="scene-controls.js"></script><script src="options.js"></script></body></html>

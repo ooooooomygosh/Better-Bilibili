@@ -55,7 +55,7 @@ AUDIT = r'''(()=>{const N=window.MutationObserver,log=window.__moLog=[];let id=0
  observe(t,o){if((new Error().stack||'').includes('comment-location.js'))log.push({id:this.__id,op:'observe',target:t===document?'document':t.nodeType===11?'shadow':t.localName+(t.id?'#'+t.id:'')});return super.observe(t,o);}
  disconnect(){if((new Error().stack||'').includes('comment-location.js'))log.push({id:this.__id,op:'disconnect'});return super.disconnect();}};})()'''
 ACTIVE = "(()=>{const live=new Map();for(const e of window.__moLog||[]){if(e.op==='observe'){const a=live.get(e.id)||[];a.push(e.target);live.set(e.id,a);}else live.delete(e.id);}return [...live.values()].flat().sort()})()"
-STATE = "({rate:document.querySelector('video').playbackRate,screen:document.querySelector('.bpx-player-container').dataset.screen,handoff:document.querySelector('.bui-radio-input:checked').value,mark:localStorage.getItem('btr-autoplay-handoff'),jumped,cancelled,hint:document.getElementById('btr-player-hint')?.textContent||''})"
+STATE = "({rate:document.querySelector('video').playbackRate,screen:document.querySelector('.bpx-player-container').dataset.screen,handoff:document.querySelector('.bui-radio-input:checked').value,mark:localStorage.getItem('btr-autoplay-handoff'),jumped,cancelled,hint:(document.querySelector('[data-btr-toast=player-tweaks]')?.shadowRoot.querySelector('.root')?.textContent||'')})"
 
 with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
     exe = os.environ.get('CHROMIUM_PATH') or None
@@ -110,13 +110,13 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
     cfg(speedRemember=True); page.wait_for_timeout(1300)
     page.evaluate("document.querySelector('video').playbackRate=1.5"); page.wait_for_function("document.querySelector('video').playbackRate===1.5"); page.wait_for_timeout(700)
     assert local() == 1.5, local()
-    page.evaluate('load()'); page.wait_for_function("document.querySelector('video').playbackRate===1.5&&document.getElementById('btr-player-hint')?.textContent.includes('已恢复上次的倍速')")
+    page.evaluate('load()'); page.wait_for_function("document.querySelector('video').playbackRate===1.5&&(document.querySelector('[data-btr-toast=player-tweaks]')?.shadowRoot.querySelector('.root')?.textContent||'').includes('已恢复上次的倍速')")
     page.wait_for_timeout(600); assert local() == 1.5, local()
     ok('记忆倍速：手动改的倍速被记住；换视频时播放器重置为 1x 后恢复，重置本身不会覆盖记忆')
     page.close(); page = open_(SINGLE); page.evaluate('load()'); page.wait_for_function("document.querySelector('video').playbackRate===1.5")
     ok('新打开的视频页从记住的倍速开始')
     cfg(speedSteps=True); page.wait_for_timeout(1300); page.locator('#bilibili-player').click(position={'x': 300, 'y': 60})
-    page.keyboard.press('Shift+Period'); page.wait_for_function("document.querySelector('video').playbackRate===1.75&&document.getElementById('btr-player-hint').textContent==='1.75x'")
+    page.keyboard.press('Shift+Period'); page.wait_for_function("document.querySelector('video').playbackRate===1.75&&(document.querySelector('[data-btr-toast=player-tweaks]')?.shadowRoot.querySelector('.root')?.textContent||'')==='1.75x'")
     for _ in range(12): page.keyboard.press('Shift+Period')
     assert page.evaluate(STATE)['rate'] == 4
     for _ in range(20): page.keyboard.press('Shift+Comma')
@@ -128,7 +128,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
     cfg(speedSteps=False, sceneStudySpeed=2); sw.evaluate("chrome.storage.local.set({speedLast:1.25})"); page.wait_for_timeout(400)
     page.locator('#bilibili-player').click(position={'x': 300, 'y': 60}); page.keyboard.press('Shift+Period'); page.wait_for_timeout(200); assert page.evaluate(STATE)['rate'] == 0.25
     page.evaluate('load()'); page.wait_for_function("document.querySelector('video').playbackRate===1.25")
-    cfg(sceneMode='study'); page.wait_for_function("document.querySelector('video').playbackRate===2&&document.getElementById('btr-player-hint').textContent.includes('学习模式')")
+    cfg(sceneMode='study'); page.wait_for_function("document.querySelector('video').playbackRate===2&&(document.querySelector('[data-btr-toast=player-tweaks]')?.shadowRoot.querySelector('.root')?.textContent||'').includes('学习模式')")
     page.wait_for_timeout(1200); page.evaluate("document.querySelector('video').playbackRate=3"); page.wait_for_timeout(700); assert local() == 1.25, local()
     page.evaluate('load()'); page.wait_for_function("document.querySelector('video').playbackRate===2")
     cfg(sceneMode='normal'); page.wait_for_function("document.querySelector('video').playbackRate===1.25")
@@ -165,12 +165,16 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
     ok('评论属地：找到评论区后不再观察整个页面，只看评论容器和组件自身；现行操作栏结构（#pubdate 直接在 shadow root 下）能显示属地')
     cfg(commentLocation=False); page.wait_for_function("!actions.shadowRoot.querySelector('.btr-comment-location')"); assert page.evaluate(ACTIVE) == ['html']
     cfg(commentLocation=True); page.wait_for_function("!!actions.shadowRoot.querySelector('.btr-comment-location')")
-    home = open_('https://www.bilibili.com/'); assert home.evaluate('window.__BTR_COMMENT_LOCATION__') is True and home.evaluate(ACTIVE) == ['html'], home.evaluate(ACTIVE)
-    home.evaluate("history.pushState({},'','/opus/123')"); home.wait_for_function(f"{ACTIVE}.includes('document')")
-    home.evaluate("history.pushState({},'','/')"); home.wait_for_function(f"!{ACTIVE}.includes('document')")
+    # The homepage has no comments and its manifest entry leaves comment-location out (WP-4).
+    home = ctx.new_page(); home.on('pageerror', lambda e: errors.append(str(e))); home.goto('https://www.bilibili.com/'); home.wait_for_timeout(800)
+    assert home.evaluate('typeof window.__BTR_COMMENT_LOCATION__') == 'undefined'
+    # Another page without comments has it, idle until B 站's router moves to one that has them, and idle again after.
+    pop = open_('https://www.bilibili.com/v/popular/all'); assert pop.evaluate('window.__BTR_COMMENT_LOCATION__') is True and pop.evaluate(ACTIVE) == ['html'], pop.evaluate(ACTIVE)
+    pop.evaluate("history.pushState({},'','/opus/123')"); pop.wait_for_function(f"{ACTIVE}.includes('document')")
+    pop.evaluate("history.pushState({},'','/v/popular/all')"); pop.wait_for_function(f"!{ACTIVE}.includes('document')")
     live = open_('https://live.bilibili.com/123'); assert live.evaluate('typeof window.__BTR_COMMENT_LOCATION__') == 'undefined' and live.evaluate(ACTIVE) == []
     assert live.evaluate('typeof window.__BTR_PLAYER_TWEAKS__') == 'undefined'
-    ok('没有评论区的页面（首页）不观察、随路由切换启停；直播间完全不注入')
+    ok('首页不注入评论属地；没有评论区的页面（热门）不观察、随路由切换启停；直播间完全不注入')
     assert not errors, errors
     ok('全程无未捕获异常')
     ctx.close()

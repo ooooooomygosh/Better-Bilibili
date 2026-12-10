@@ -1567,7 +1567,7 @@ em[hidden]{display:none}
   function htmlNotes() {
     const layout = results.mindmap.state === 'done' ? fullLayout() : null;
     return core.buildHtmlNotes({meta: data.meta, bvid: data.bvid, p: data.p, sections: sections(), sources: results.brief.sources, model: usedModel(), date: today(),
-      svgLight: layout ? core.mindmapSvg(layout, {dark: false}) : '', svgDark: layout ? core.mindmapSvg(layout, {dark: true}) : ''});
+      svgLight: layout ? core.mindmapSvg(layout, {dark: false}) : '', svgDark: layout ? core.mindmapSvg(layout, {dark: true}) : '', theme: dark ? 'dark' : 'light'});
   }
   async function exportPng() {
     const layout = fullLayout(); if (!layout) return;

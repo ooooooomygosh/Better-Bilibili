@@ -2,6 +2,9 @@
  * Injects one stylesheet (inert until its attributes are set) and switches rules on per page.
  * The last state is mirrored in this origin's localStorage so the rules apply before chrome.storage
  * answers: ads never flash in and then disappear.
+ * The document_start pass, which the parser waits on, does only what the first frame needs: the mirrored switches and
+ * the text of the rules they turn on for this kind of page (others are added when a setting or a same-document move
+ * turns them on). The chrome.storage read and the listeners start in a task of their own right after it.
  */
 (function () {
   'use strict';
@@ -15,12 +18,22 @@
 
   const style = document.createElement('style');
   style.id = 'btr-clean-style'; style.dataset.btrFlowOwned = '';
-  style.textContent = core.css();
   const mount = () => { if (html() && !style.isConnected) html().append(style); };
+  // The sheet holds the rules switched on for the pages seen so far in this document; a rule's text is added once,
+  // the first time it is on (its attribute still gates it, so switching it off later needs no rebuild).
+  const built = new Set();
+  function build(rules) {
+    const add = rules.filter(rule => !built.has(rule.key));
+    if (!add.length) return;
+    for (const rule of add) built.add(rule.key);
+    style.textContent += (style.textContent ? '\n' : '') + core.css(add);
+  }
 
   function apply(s) {
     const r = html(); if (!r) return;
-    const on = new Set(core.forPage(where()).filter(rule => s[rule.key]).map(rule => rule.key));
+    const here = core.forPage(where()).filter(rule => s[rule.key]);
+    build(here);
+    const on = new Set(here.map(rule => rule.key));
     for (const rule of core.RULES) { const a = core.attr(rule.key); if (r.hasAttribute(a) !== on.has(rule.key)) r.toggleAttribute(a, on.has(rule.key)); }
     watchKinds(on.has('cleanHomeLive') || on.has('cleanHomeFloor'));
   }
@@ -54,15 +67,8 @@
   mount();
   try { const early = JSON.parse(localStorage.getItem(FLAGS) || 'null'); if (early) apply(core.settings(early)); } catch (_) {}
   if (!html()) document.addEventListener('DOMContentLoaded', () => { mount(); if (settings) apply(settings); }, {once: true});
-  chrome.storage.sync.get(core.defaults).then(s => { settings = core.settings(s); mount(); apply(settings); mirror(settings); }).catch(() => {});
-  chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'sync' || !core.KEYS.some(k => changes[k])) return;
-    const next = {...(settings || core.defaults)};
-    for (const k of core.KEYS) if (changes[k]) next[k] = changes[k].newValue;
-    settings = core.settings(next); apply(settings); mirror(settings);
-  });
 
-  // Keep route-specific rules in sync with same-document navigation.
+  // Keep route-specific rules in sync with same-document navigation (lifecycle.js's route bus).
   let last = where();
   function routeChanged() {
     const path = where();
@@ -70,6 +76,20 @@
     last = path;
     if (settings) apply(settings);
   }
-  if (window.navigation) navigation.addEventListener('currententrychange', routeChanged);
-  else window.addEventListener('popstate', routeChanged);
+  function listen() {
+    chrome.storage.sync.get(core.defaults).then(s => { settings = core.settings(s); mount(); apply(settings); mirror(settings); }).catch(() => {});
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'sync' || !core.KEYS.some(k => changes[k])) return;
+      const next = {...(settings || core.defaults)};
+      for (const k of core.KEYS) if (changes[k]) next[k] = changes[k].newValue;
+      settings = core.settings(next); apply(settings); mirror(settings);
+    });
+    const lc = globalThis.__BTR_LIFECYCLE__;
+    if (lc) lc.onRoute(routeChanged);
+    else if (window.navigation) navigation.addEventListener('currententrychange', routeChanged);
+    else window.addEventListener('popstate', routeChanged);
+  }
+  // The settings answer is a task away anyway. A plain timer: the first scheduler.postTask in this world costs more
+  // (0.2 ms, measured) than the call it would move.
+  setTimeout(listen, 0);
 })();

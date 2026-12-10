@@ -42,7 +42,7 @@
         `.video-page-card-small:has(${AD_LINK})`, '.bili-video-card:has(.bili-video-card__info--ad)']},
     {key: 'cleanVideoLive', group: '视频页', label: '小窗直播推荐', hint: '视频页角落弹出的直播小窗', def: false, page: VIDEO,
       css: ['.pop-live-small-mode', '.video-page-card-small:has(a[href*="live.bilibili.com"])']},
-    {key: 'cleanVideoRelated', group: '视频页', label: '右侧的相关推荐', hint: '整列收起「接下来播放」和推荐视频，分 P 与合集列表照常显示', def: false, page: VIDEO,
+    {key: 'cleanVideoRelated', group: '视频页', label: '视频旁的相关推荐', hint: '收起「接下来播放」和推荐视频，分 P 与合集照常显示', def: false, page: VIDEO,
       css: RELATED},
     {key: 'cleanVideoEndWall', group: '视频页', label: '播完后的推荐墙', hint: '视频播完时铺满播放器的那一墙相关视频，重播和点赞投币还在', def: false, page: VIDEO,
       css: END_WALL, style: [['.bpx-player-ending-content', 'display:flex!important;align-items:center!important']]},
@@ -50,6 +50,9 @@
       css: ['.bpx-player-cmd-dm-wrap']},
     {key: 'cleanVideoCharge', group: '视频页', label: '「充电」按钮', hint: 'UP 主名片和播完面板上的充电入口', def: false, page: VIDEO,
       css: ['.upinfo-btn-panel .default-btn:is(.old-charge-btn,.new-charge-btn)', '.bpx-player-ending-functions-electric']},
+    // No CSS: share-clean.js (page world) reads this rule's attribute when B 站 copies a share link.
+    {key: 'cleanShareLink', group: '视频页', label: '分享时复制干净链接', hint: '点「分享」复制的链接去掉 share_source、vd_source 等追踪参数，标题和链接分两行', def: true, page: VIDEO,
+      css: []},
     // 搜索 / 动态
     {key: 'cleanSearchAds', group: '搜索与动态', label: '搜索结果里的广告', hint: '带「广告」标记的搜索结果和品牌推广', def: true, page: SEARCH,
       css: ['.video-list > div:has(.ad-feedback-entry)', '.video-list-item:has(.bili-video-card__info--ad)', '.bili-video-card:has(.bili-video-card__info--ad)',
@@ -57,8 +60,15 @@
     {key: 'cleanDynAds', group: '搜索与动态', label: '动态里的广告与带货', hint: '动态页的广告位和商品卡片', def: true, page: DYN,
       css: ['.bili-dyn-ads', '.bili-dyn-list__item:has(.bili-dyn-card-goods)', '.bili-dyn-item__ads']},
     // 全站
-    {key: 'cleanAdblockTips', group: '全站', label: '「检测到广告拦截」提示', hint: 'B 站发现广告被隐藏后插进来的提示块', def: true, page: ANY,
-      css: ['.adblock-tips', '.__adblockhidden']},
+    // B 站's homepage hides a bait link (<a href="//cm.bilibili.com" data-target-url="**">) and calls the page "ad-blocked" when its computed
+    // display is none. AdGuard's Chinese filter hides exactly that link, so its users get the orange bar (.adblock-tips), a 「该内容被
+    // AdGuard/AdBlock类插件屏蔽」 placeholder in place of each ad card (a lone child div with a random class, text drawn by ::before/::after)
+    // and the same note under carousel slides (.extension-tips-v2). Real cards always have a bili-video-card__* child, so the placeholder
+    // rule cannot catch them; it is scoped to the feed grids.
+    {key: 'cleanAdblockTips', group: '全站', label: '「检测到广告拦截」提示', hint: 'B 站发现广告被隐藏后插进来的提示条和「被插件屏蔽」占位块', def: true, page: ANY,
+      css: ['.adblock-tips', '.__adblockhidden', '.extension-tips-v2',
+        ':is(.bili-feed4,[data-btr-grid]) :is(.feed-card,.bili-feed-card):has(.bili-video-card > div:only-child:not([class*="bili-video-card"]))',
+        ':is(.bili-feed4,[data-btr-grid]) .bili-video-card:has(> div:only-child:not([class*="bili-video-card"]))']},
     {key: 'cleanLoginTips', group: '全站', label: '未登录时的登录提示', hint: '视频页和首页反复弹出的「登录看更多」浮层（登录窗口本身不受影响）', def: false, page: ANY,
       css: ['.login-tip', '.login-panel-popover', '.lt-row > .lt-col > .vip-login-tip', '.bili-mini-login-tip']},
     {key: 'cleanOpenApp', group: '全站', label: '「打开 App」按钮与弹窗', hint: '移动版页面里引导下载客户端的按钮', def: true, page: ANY,
@@ -83,9 +93,9 @@
   function settings(raw = {}) { return Object.fromEntries(RULES.map(r => [r.key, typeof raw[r.key] === 'boolean' ? raw[r.key] : r.def])); }
   /** Rules that apply to a page; `where` is hostname + pathname, e.g. "www.bilibili.com/video/BV…/". */
   const forPage = where => RULES.filter(r => r.page.test(where));
-  /** One stylesheet for every rule; inert until its attribute is on <html>. */
+  /** The stylesheet for `rules` (all of them by default); each rule is inert until its attribute is on <html>. */
   const gate = (r, sel) => `html[${attr(r.key)}] ${sel}`;
-  const css = () => RULES.flatMap(r => [r.css.map(sel => gate(r, sel)).join(',\n') + '{display:none!important}',
+  const css = (rules = RULES) => rules.flatMap(r => [...(r.css.length ? [r.css.map(sel => gate(r, sel)).join(',\n') + '{display:none!important}'] : []),
     ...(r.style || []).map(([sel, decl]) => `${gate(r, sel)}{${decl}}`)]).join('\n');
   const groups = () => [...new Set(RULES.map(r => r.group))].map(g => ({group: g, rules: RULES.filter(r => r.group === g)}));
 

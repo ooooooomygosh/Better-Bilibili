@@ -1,5 +1,6 @@
 (function installStatsPanel(root) {
   "use strict";
+  if (root.__BILI_STATS_PANEL__) return;
 
   // BTR 统计信息: BTR's own statistics panel. It lies over the video the way the player's own
   // 视频统计信息 does, shows what BTR is doing with the video in numbers and small graphs, and
@@ -8,6 +9,8 @@
   // numbers once a second while it is open, and costs nothing while it is closed.
   // Of Bilibili's page it knows the player's container and the menu of the right click.
   // Where that menu is gone the entry is not there, and nothing else is affected.
+  // Nothing here is needed before the reader right-clicks the player, so the file can run after the document_start
+  // pass; page-hook.js and this file find each other in either order (see the end).
   const HOST_ID = "__bilibili_thread_ripper_stats__";
   const NAME = "BTR 统计信息";
   // The graphs go back a minute. A node's speed is what it brought in ten seconds.
@@ -214,7 +217,10 @@
   }
 
   function install(nextRead) {
+    if (typeof nextRead !== "function") return;
+    const first = !read;
     read = nextRead;
+    if (!first) return;
     // Bilibili's player builds the menu of a right click anew every time; the entry is added
     // once it has, and a menu the entry pushes out of the player is moved up.
     document.addEventListener("contextmenu", (event) => {
@@ -242,4 +248,7 @@
   }
 
   root.__BILI_STATS_PANEL__ = Object.freeze({ install, open, close, available: () => Boolean(read && playerOf()) });
+  // Either order works, so this file need not run in the document_start pass: page-hook.js, if it ran first, left its
+  // reader at __BTR_STATS_READER__ (and calls install() itself when this file was first).
+  if (typeof root.__BTR_STATS_READER__ === "function") install(root.__BTR_STATS_READER__);
 })(globalThis);

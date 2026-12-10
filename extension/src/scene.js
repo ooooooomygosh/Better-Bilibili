@@ -7,7 +7,7 @@
   let cfg = core.settings(), hub = null, badge = null, previous = '';
   const style = document.createElement('style');
   // The same related-video selectors as the 净化 rules (clean-core shares this isolated world), so a mode and
-  // 「右侧的相关推荐」/「播完后的推荐墙」 hide the same things and neither undoes the other.
+  // 「视频旁的相关推荐」/「播完后的推荐墙」 hide the same things and neither undoes the other.
   const clean = globalThis.__BTR_CLEAN_CORE__;
   const related = [...new Set([...(clean?.RELATED || []), ...(clean?.END_WALL || []), '.recommend-list-v1', '.rec-list', '.video-page-card-small-list', '.bpx-player-ending-related'])].join(',');
   style.textContent = `

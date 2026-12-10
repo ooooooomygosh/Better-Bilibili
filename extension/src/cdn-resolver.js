@@ -196,12 +196,117 @@
     });
   }
 
+  // What this browser learned about the fixed mirror nodes, kept across pages (contract C2):
+  // localStorage["BTR.cdnScore"] = {v:1, hosts:[{h,bps,okAt,failAt}], level, at}. Every video
+  // used to start by exploring a dozen mirrors from nothing, cold handshakes included. With
+  // this, the first requests of a video go to nodes that were fast a moment ago, and the hover
+  // preconnect on the homepage (WP-2) knows where to open sockets.
+  // Only the fixed mirror names (upos-*) and speeds are kept: no address, no signature, nothing
+  // about the account. B站's per-request ISP edges (cn-*) change with every playinfo and are left
+  // out. The page's own scripts can read localStorage on this origin, so nothing personal may
+  // ever go into it. level is the thread count 自动线程数 had last (idm-downloader.js), valid for
+  // LEVEL_TTL_MS after at; hosts expire after SCORE_TTL_MS.
+  const SCORE_KEY = "BTR.cdnScore";
+  const SCORE_TTL_MS = 24 * 3600 * 1000;
+  const LEVEL_TTL_MS = 30 * 60 * 1000;
+  const SCORE_TOP = 8;
+  const SCORE_SAVE_MS = 5000;
+  const MIRROR_HOST_RE = /^upos-[a-z0-9-]+\.(?:bilivideo\.com|akamaized\.net)$/i;
+  function createScoreboard(storage = () => root.localStorage) {
+    let data = { v: 1, hosts: [], level: 0, at: 0 };
+    let timer = null;
+    const store = () => { try { return storage() || null; } catch (_error) { return null; } };
+    const fresh = (item, now) => Math.max(item.okAt || 0, item.failAt || 0) > now - SCORE_TTL_MS;
+    try {
+      const parsed = JSON.parse(store()?.getItem(SCORE_KEY) || "null");
+      if (parsed?.v === 1 && Array.isArray(parsed.hosts)) {
+        const now = Date.now();
+        data = {
+          v: 1,
+          hosts: parsed.hosts.map((item) => ({ h: String(item?.h || "").toLowerCase(), bps: Math.max(0, Number(item?.bps) || 0), okAt: Math.max(0, Number(item?.okAt) || 0), failAt: Math.max(0, Number(item?.failAt) || 0) }))
+            .filter((item) => MIRROR_HOST_RE.test(item.h) && fresh(item, now)).slice(0, SCORE_TOP),
+          level: Math.max(0, Math.trunc(Number(parsed.level)) || 0),
+          at: Math.max(0, Number(parsed.at) || 0)
+        };
+      }
+    } catch (_error) {}
+    function save() {
+      clearTimeout(timer);
+      timer = null;
+      try { store()?.setItem(SCORE_KEY, JSON.stringify({ ...data, at: data.at || Date.now() })); } catch (_error) {}
+    }
+    function schedule() {
+      if (!timer) timer = setTimeout(save, SCORE_SAVE_MS);
+    }
+    // A page that goes away writes what it learned since the last save.
+    try { root.addEventListener?.("pagehide", () => { if (timer) save(); }); } catch (_error) {}
+    // Usable means: answered last time it was asked, within the day.
+    const usable = (item, now) => fresh(item, now) && item.okAt > (item.failAt || 0);
+    function rank() {
+      const now = Date.now();
+      data.hosts.sort((a, b) => Number(usable(b, now)) - Number(usable(a, now)) || b.bps - a.bps || b.okAt - a.okAt);
+      data.hosts = data.hosts.filter((item) => fresh(item, now)).slice(0, SCORE_TOP);
+    }
+    return Object.freeze({
+      // bps: a measured speed (0 for none); ok: the node delivered; failed: it delivered nothing.
+      record(host, { bps = 0, ok = false, failed = false } = {}) {
+        host = String(host || "").toLowerCase();
+        if (!MIRROR_HOST_RE.test(host) || (!ok && !failed)) return;
+        const now = Date.now();
+        let item = data.hosts.find((entry) => entry.h === host);
+        if (!item) data.hosts.push(item = { h: host, bps: 0, okAt: 0, failAt: 0 });
+        if (bps > 0) item.bps = item.bps ? Math.round(item.bps * 0.7 + bps * 0.3) : Math.round(bps);
+        if (ok) item.okAt = now;
+        if (failed) item.failAt = now;
+        rank();
+        schedule();
+      },
+      // What is known of a node, for ranking only: stale by design, so it is still re-measured.
+      seed(host) {
+        const item = data.hosts.find((entry) => entry.h === String(host || "").toLowerCase());
+        return item && usable(item, Date.now()) ? { bps: item.bps, okAt: item.okAt } : null;
+      },
+      // The best usable nodes; allowed(host) narrows them to the CDN mode in force.
+      top(count = 2, allowed = null) {
+        const now = Date.now();
+        return data.hosts.filter((item) => usable(item, now) && (!allowed || allowed(item.h))).slice(0, Math.max(0, count)).map((item) => item.h);
+      },
+      // The last thread count of 自动线程数 while it is recent, otherwise 0.
+      level() { return data.level > 0 && Date.now() - data.at < LEVEL_TTL_MS ? data.level : 0; },
+      setLevel(threads) {
+        const value = Math.max(0, Math.trunc(Number(threads)) || 0);
+        data.at = Date.now();
+        if (value === data.level) return;
+        data.level = value;
+        schedule();
+      },
+      flush: save,
+      snapshot: () => JSON.parse(JSON.stringify(data))
+    });
+  }
+  const scoreboard = createScoreboard();
+
+  // Which mirror names a CDN mode allows (custom: the servers picked by hand).
+  function modeAllows(mode, customHosts = []) {
+    const custom = customServers(mode, customHosts);
+    if (custom.length) return (host) => custom.includes(host);
+    if (mode === "mainland") return (host) => MAINLAND_HOSTS.includes(host);
+    if (mode === "overseas") return (host) => OVERSEAS_HOSTS.includes(host);
+    return () => true;
+  }
+
   // How long a measured speed counts. A node in use is measured again with every segment; one
   // that was left out for being slow goes back to the untested ones after this, and gets
   // another try through the exploration slot.
   const MEASUREMENT_TTL_MS = 90000;
+  // A media range goes to at most this many nodes (fewer, warmer connections: the start of a
+  // video was spread over a dozen mirrors, most of them cold).
+  const RANGE_MAX_HOSTS = 4;
+  // The first request of a track (init + index) races this many addresses, staggered, and as
+  // many more only when none of them has answered after about a second (idm-downloader.js).
+  const STARTUP_RACE = 3;
 
-  function createResolver(representation, getMode, bans = null, getCustomHosts = null) {
+  function createResolver(representation, getMode, bans = null, getCustomHosts = null, board = scoreboard) {
     const health = new Map();
     // What is known about a node's speed, per node and file, without the query. An address
     // with a fresh signature is the same route, so it starts with what its predecessor
@@ -220,7 +325,16 @@
       }
       return key;
     };
-    const measurement = (url) => routes.get(routeOf(url)) || null;
+    // A node this page has not used yet starts from what the scoreboard keeps of it: ranked by
+    // that, but stale (lastMeasuredAt 0), so it is measured again before it carries weight.
+    const measurement = (url) => {
+      const own = routes.get(routeOf(url));
+      if (own) return own;
+      const seeded = board?.seed(hostOf(url));
+      return seeded ? { lastSuccessAt: seeded.okAt, lastMeasuredAt: 0, bps: seeded.bps, seeded: true } : null;
+    };
+    // Proven on this page: it answered one of this file's requests.
+    const proven = (url) => Boolean(routes.get(routeOf(url))?.lastSuccessAt);
     // Only a transfer long enough to measure a speed renews it. The short tail of a resumed
     // piece proves the node works, and must not keep an old speed alive for ever.
     const measuredNow = (url, now = Date.now()) => {
@@ -233,7 +347,6 @@
       return Number(Boolean(bm.lastSuccessAt)) - Number(Boolean(am.lastSuccessAt)) || (bm.bps || 0) - (am.bps || 0);
     };
     let cursor = 0;
-    let mediaRangeCount = 0;
     let rangeCursor = 0;
 
     function allUrls() {
@@ -264,55 +377,69 @@
       return rotated;
     }
 
-    function rangeCandidates() {
+    // The nodes a media range is spread over. Nodes that delivered (measured now, or known from
+    // an earlier answer: the header race's winner, the scoreboard) carry it in speed order; the
+    // downloader gives the fast ones the larger share. Only when options.explore is on (the
+    // player has a comfortable buffer, ahead >= 15 s) one node nobody has heard from rides along,
+    // and the downloader gives it a single trial piece: routes change, so a node left out once
+    // is not left out for good, but the start of a video is no time to find out. A range never
+    // goes to fewer than two nodes when there are two (no rescue otherwise), nor to more than
+    // options.maxHosts (RANGE_MAX_HOSTS by default; three while a video starts).
+    // The first range used to go to every node of the mode at once, ~13 in 自动, most of them
+    // cold; four ranges more explored them.
+    function rangeCandidates(options = {}) {
       const now = Date.now();
       const pool = urls()
         .filter((url) => (health.get(url)?.blockedUntil || 0) <= now)
         .sort(bySpeed);
       if (!pool.length) return urls();
-      const firstRange = mediaRangeCount === 0;
-      const width = Math.min(firstRange ? pool.length : 6, pool.length);
-      let selected;
-      const warmupRanges = getMode?.() === "mainland" ? 1 : 4;
-      if (mediaRangeCount < warmupRanges) {
-        selected = pool.slice(0, width);
-        rangeCursor = width % pool.length;
-      } else {
-        // After the warm-up the measured nodes carry the segments in speed order; the
-        // downloader gives the fast ones the larger share. One other node rides along per
-        // segment: one that never answered, or one whose measurement has gone stale because
-        // it was too slow to be used. Routes change, so a slow node is not slow for good.
-        // While fewer nodes are measured than a segment uses, the free places go to the others
-        // as well: the downloader gives an unmeasured node only a trial piece or two, so
-        // finding the good nodes quickly costs little.
-        const measured = pool.filter((url) => measuredNow(url, now));
-        const rest = pool.filter((url) => !measuredNow(url, now));
-        const places = Math.min(rest.length, Math.max(1, width - measured.length));
-        const explore = Array.from({ length: places }, (_item, index) => rest[(rangeCursor + index) % rest.length]);
-        rangeCursor = (rangeCursor + places) % Math.max(1, pool.length);
-        selected = [...measured.slice(0, width - explore.length), ...explore];
-        for (const url of pool) {
-          if (selected.length >= Math.min(3, pool.length)) break;
-          if (!selected.includes(url)) selected.push(url);
-        }
+      const width = Math.min(Math.max(2, Math.trunc(Number(options.maxHosts)) || RANGE_MAX_HOSTS), pool.length);
+      // Nodes that answered on this page come before nodes only the scoreboard knows: a seeded
+      // speed is from another page, maybe another network, and must not push the node that
+      // just delivered this file's index out of a three-node start. Seeded speeds only order
+      // the seeded nodes among themselves.
+      const proven = pool.filter((url) => measuredNow(url, now) || routes.get(routeOf(url))?.lastSuccessAt);
+      const seeded = pool.filter((url) => !proven.includes(url) && measurement(url)?.lastSuccessAt);
+      const known = [...proven, ...seeded];
+      const unknown = pool.filter((url) => !known.includes(url));
+      const explore = options.explore !== false && unknown.length > 0;
+      const selected = known.slice(0, width - (explore ? 1 : 0));
+      if (explore) {
+        selected.push(unknown[rangeCursor % unknown.length]);
+        rangeCursor = (rangeCursor + 1) % 4096;
       }
-      mediaRangeCount += 1;
+      for (const url of pool) {
+        if (selected.length >= Math.min(2, width)) break;
+        if (!selected.includes(url)) selected.push(url);
+      }
       return selected;
     }
 
+    // The first request of a track: Bilibili's own addresses for this file (its baseUrl and
+    // backupUrl, the nodes the playinfo itself picked, usually warm and preconnected), and the
+    // best node the scoreboard knows, STARTUP_RACE of them; then the rest, which the downloader
+    // only starts when none of these has answered for about a second. The custom mode keeps to
+    // the picked servers.
     function startupCandidates() {
       const now = Date.now();
       const primary = representation?.baseUrl || representation?.base_url;
       const backup = representation?.backupUrl || representation?.backup_url || representation?.backup_url_list || [];
-      // The first request also races the addresses Bilibili handed out, except in the custom
-      // mode, which keeps to the picked servers.
-      const originals = customServers(getMode?.(), getCustomHosts?.()).length ? [] : [primary, ...(Array.isArray(backup) ? backup : [])]
+      const mode = getMode?.();
+      const custom = customServers(mode, getCustomHosts?.());
+      const originals = custom.length ? [] : [primary, ...(Array.isArray(backup) ? backup : [])]
         .map(safeMediaUrl)
         .filter(Boolean);
-      const candidates = unbanned([...originals, ...allUrls()]
-        .filter((url, index, all) => all.indexOf(url) === index))
+      const all = allUrls();
+      const allows = modeAllows(mode, getCustomHosts?.() || []);
+      const best = (board?.top(SCORE_TOP, allows) || [])
+        .map((host) => all.find((url) => hostOf(url) === host))
+        .filter(Boolean);
+      const first = [...originals.slice(0, STARTUP_RACE - (best.length ? 1 : 0)), ...best.slice(0, 1)];
+      const rest = all.slice().sort(bySpeed);
+      const candidates = unbanned([...first, ...originals, ...rest]
+        .filter((url, index, list) => list.indexOf(url) === index))
         .filter((url) => (health.get(url)?.blockedUntil || 0) <= now);
-      return candidates.slice(0, 8);
+      return candidates.slice(0, STARTUP_RACE * 2);
     }
 
     function rescueCandidates() {
@@ -327,6 +454,7 @@
       const old = measurement(url) || {};
       const now = Date.now();
       const measured = bps > 0;
+      board?.record(hostOf(url), { bps: measured ? bps : 0, ok: true });
       health.set(url, { failures: 0, blockedUntil: 0, lastSuccessAt: now });
       routes.set(routeOf(url), {
         lastSuccessAt: now,
@@ -354,6 +482,10 @@
     function failure(url, error, receivedBytes = 0) {
       if (error?.name === "AbortError") return;
       if (![412, 429].includes(error?.status)) bans?.record(url, receivedBytes, error);
+      // A node that sent nothing at all (down, unreachable, timed out) counts against it on
+      // later pages; a refused address (4xx) says nothing about the node.
+      const status = Number(error?.status) || 0;
+      if (!(Number(receivedBytes) > 0) && !(status >= 400 && status < 500)) board?.record(hostOf(url), { failed: true });
       const old = health.get(url) || {};
       const failures = (old.failures || 0) + 1;
       health.set(url, {
@@ -384,7 +516,7 @@
     // The measured download speed of an address, for weighting piece assignments. 0 when
     // there is none or it has gone stale.
     const speed = (url) => (measuredNow(url) ? measurement(url)?.bps || 0 : 0);
-    return Object.freeze({ allows, retryAfter, failure, ordered, rangeCandidates, rescueCandidates, sample, speed, startupCandidates, status, success, urls });
+    return Object.freeze({ allows, retryAfter, failure, ordered, proven, rangeCandidates, rescueCandidates, sample, speed, startupCandidates, status, success, urls });
   }
 
   root.__BILI_CDN_RESOLVER_FACTORY__ = Object.freeze({
@@ -393,9 +525,12 @@
     OVERSEAS_HOSTS,
     createBanList,
     createResolver,
+    createScoreboard,
     isAkamaiUrl,
     isRelayUrl,
+    modeAllows,
     representationUrls,
+    scoreboard,
     swapOrdinaryHost
   });
 })(globalThis);

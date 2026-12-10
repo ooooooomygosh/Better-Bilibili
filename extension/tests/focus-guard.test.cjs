@@ -34,7 +34,7 @@ class El {
 
 /** A page with one main <video>. answer(msg) plays the service worker; throw there to make it unreachable. */
 function page({url = 'https://www.bilibili.com/video/BV1SVkHzwEPF/', top = true, sync = {}, answer = () => state(0, 0, {enabled: false}), videos = 1, playing = true, local = {}} = {}) {
-  const p = {now: 1000, sent: [], timers: [], cleared: 0, created: [], active: null, doc: {}, win: {}, onMessage: [], onSync: [], fetches: [], cookie: '', answer, runtimeId: 'ext'};
+  const p = {now: 1000, sent: [], timers: [], toasts: [], cleared: 0, created: [], active: null, doc: {}, win: {}, onMessage: [], onSync: [], fetches: [], cookie: '', answer, runtimeId: 'ext'};
   class HTMLVideoElement { constructor() { this.offsetWidth = 818; this.paused = !playing; this.ended = false; this.readyState = 4; this.pauses = 0; } pause() { this.paused = true; this.pauses++; } }
   p.videos = Array.from({length: videos}, () => new HTMLVideoElement());
   const root = new El('html', p);
@@ -56,8 +56,11 @@ function page({url = 'https://www.bilibili.com/video/BV1SVkHzwEPF/', top = true,
       onChanged: {addListener() { throw new Error('the generic storage.onChanged delivers every local write to this page'); }}}
   };
   const ctx = {chrome, document, location: {href: u.href, hostname: u.hostname, pathname: u.pathname}, performance: {now: () => p.now}, console, URL, URLSearchParams, Date, Promise, Math, Set,
-    HTMLVideoElement, matchMedia: () => ({matches: true}), setInterval: f => { p.timers.push(f); return p.timers.length; }, clearInterval: () => { p.cleared++; }, setTimeout: () => 0, clearTimeout() {},
+    HTMLVideoElement, matchMedia: () => ({matches: true}), setInterval: f => { p.timers.push(f); p.ids.set(f, ++p.nextId); return p.nextId; }, clearInterval: id => { const f = [...p.ids].find(([, i]) => i === id)?.[0]; if (!f) return; p.cleared++; p.ids.delete(f); p.timers.splice(p.timers.indexOf(f), 1); }, setTimeout: () => 0, clearTimeout() {},
     addEventListener: (t, f, c) => (p.win[t] ||= []).push(f), fetch: async (url, init) => { p.fetches.push({url, init}); return {json: async () => p.later}; }};
+  p.ids = new Map(); p.nextId = 0;
+  // ui-kit's one toast, as a record: the overlay is drawn by focus-guard itself, every notice goes through this.
+  ctx.__BTR_UI__ = {toast: (text, o = {}) => { p.toasts.push({text, ...o}); }, scoped: () => '', skin: () => () => {}, isSlate: () => false, icon: () => '', whenActive: fn => fn()};
   ctx.window = ctx; ctx.globalThis = ctx; ctx.top = top ? ctx : {};
   vm.createContext(ctx);
   for (const f of ['focus-core.js', 'focus-guard.js']) vm.runInContext(fs.readFileSync(path.join(SRC, f), 'utf8'), ctx, {filename: f});
@@ -67,7 +70,7 @@ function page({url = 'https://www.bilibili.com/video/BV1SVkHzwEPF/', top = true,
   p.message = async msg => { p.onMessage.forEach(f => f(msg, {id: 'ext'})); await tick(); };
   p.ticks = () => p.sent.filter(m => m.type === 'focus-tick');
   p.seconds = () => p.ticks().reduce((n, m) => n + m.seconds, 0);
-  p.texts = () => root.all().flatMap(h => (h.shadow ? h.shadow.all() : [])).map(n => n.text).filter(Boolean);
+  p.texts = () => [...root.all().flatMap(h => (h.shadow ? h.shadow.all() : [])).map(n => n.text).filter(Boolean), ...p.toasts.map(t => t.text)];
   p.overlay = () => root.all().map(h => h.shadow?.querySelector('.backdrop')).find(Boolean) || null;
   p.button = label => root.all().flatMap(h => (h.shadow ? h.shadow.all() : [])).find(n => n.tag === 'button' && n.text && n.text.includes(label));
   p.key = (key, more = {}, type = 'keydown') => { const e = {type, key, stopped: false, prevented: false, stopImmediatePropagation() { this.stopped = true; }, preventDefault() { this.prevented = true; }, ...more}; (p.win[type] || []).forEach(f => f(e)); return e; };
@@ -182,7 +185,8 @@ test('after an extension update the old script stops its timer and says so once'
   for (let i = 0; i < 5; i++) await p.step();
   assert.equal(p.cleared, 1, 'timer stopped');
   assert.deepEqual(p.texts().filter(t => t.includes('扩展已更新')), ['扩展已更新，请刷新页面']);
-  assert.ok(p.button('刷新'), 'with a button to reload');
+  assert.equal(p.toasts.find(t => t.text.includes('扩展已更新')).action.label, '刷新', 'with a button to reload, and no time limit');
+  assert.equal(p.toasts.find(t => t.text.includes('扩展已更新')).timeout, 0);
   const sent = p.sent.length;
   await p.fire('pause'); await p.fire('play'); (p.win.pagehide || []).forEach(f => f());
   assert.equal(p.sent.length, sent, 'nothing is sent any more');
@@ -191,10 +195,11 @@ test('after an extension update the old script stops its timer and says so once'
   await q.step(); for (let i = 0; i < 40; i++) await q.step();
   assert.equal(q.cleared, 1); assert.equal(q.ticks().length, 1);
   assert.equal(q.texts().filter(t => t.includes('扩展已更新')).length, 1);
-  // A page that was not being metered (search, dynamics) retires silently.
-  const quiet = page({url: 'https://search.bilibili.com/all?keyword=x'}); await tick();
-  await quiet.step(); quiet.runtimeId = undefined; await quiet.step();
-  assert.equal(quiet.cleared, 1); assert.deepEqual(quiet.texts(), []);
+  // A page with nothing playing (search, dynamics) has no timer at all, and so nothing to retire or say.
+  const quiet = page({url: 'https://search.bilibili.com/all?keyword=x', videos: 0}); await tick();
+  assert.equal(quiet.timers.length, 0);
+  quiet.runtimeId = undefined; await quiet.step();
+  assert.deepEqual(quiet.texts(), []);
 });
 
 test('player frame on live.bilibili.com: idle until a video plays, then meters and pauses, and never draws anything', async () => {
@@ -310,6 +315,41 @@ test('settings are read once and listened for on the sync area only', async () =
   await p.step(); for (let i = 0; i < 16; i++) await p.step();
   assert.equal(p.sent.filter(m => m.type === 'focus-tick').length, 1, 'statistics still meter with the quota off');
   p.onSync[0]({statsEnabled: {newValue: false}}); p.sent.length = 0;
+  assert.equal(p.timers.length, 0, 'both off: no timer');
   for (let i = 0; i < 40; i++) await p.step();
   assert.equal(p.sent.length, 0, 'both off: nothing is sent');
+});
+
+test('the 1 s timer exists only while a main video plays (or a block is held), and never measures videos per tick', async () => {
+  const p = page({playing: false}); await tick();
+  assert.equal(p.timers.length, 0, 'paused: no timer');
+  let reads = 0; const v = p.videos[0], w = v.offsetWidth; Object.defineProperty(v, 'offsetWidth', {get: () => { reads++; return w; }});
+  v.paused = false; await p.fire('playing');
+  assert.equal(p.timers.length, 1, 'playing: one timer');
+  const before = reads;
+  for (let i = 0; i < 20; i++) await p.step();
+  assert.equal(reads, before, 'no size reads while it ticks');
+  v.paused = true; await p.fire('pause');
+  assert.equal(p.timers.length, 0, 'paused again: the timer is gone');
+  // A hover preview (narrow) never counts as the main video.
+  const q = page({playing: false}); await tick();
+  const small = q.videos[0]; Object.defineProperty(small, 'offsetWidth', {value: 200}); small.paused = false;
+  const r = page({playing: false, videos: 0}); await tick();
+  r.document.querySelectorAll = () => [small]; small.paused = false; await r.fire('playing', small);
+  assert.equal(r.timers.length, 0, 'a 200px preview playing starts nothing');
+});
+
+test('feature gate: with the quota and the statistics both off the script listens to nothing, and arms when one is turned on', async () => {
+  const p = page({sync: {focusEnabled: false, statsEnabled: false}}); await tick();
+  assert.deepEqual(Object.keys(p.doc).filter(t => ['playing', 'pause', 'play', 'visibilitychange', 'fullscreenchange'].includes(t)), []);
+  assert.deepEqual(Object.keys(p.win).filter(t => /^key|pagehide/.test(t)), []);
+  assert.equal(p.onMessage.length, 0);
+  assert.equal(p.timers.length, 0);
+  assert.equal(p.sent.length, 0, 'the service worker is not woken');
+  // 观看周报 switched on in the options: the media listeners and the clock come with it, a playing video included.
+  p.onSync.forEach(f => f({statsEnabled: {newValue: true}})); await tick();
+  assert.ok((p.doc.playing || []).length === 1 && (p.win.keydown || []).length === 1 && p.onMessage.length === 1);
+  assert.equal(p.timers.length, 1);
+  p.onSync.forEach(f => f({focusEnabled: {newValue: true}})); await tick();
+  assert.equal((p.doc.playing || []).length, 1, 'armed once');
 });

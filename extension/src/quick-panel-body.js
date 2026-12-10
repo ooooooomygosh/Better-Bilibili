@@ -1,0 +1,687 @@
+/* BiliThrottle quick panel body — isolated world, loaded on demand, top frame only.
+ * The inside of the quick panel: the five tabs (额度 首页 净化 播放 加速), their controls, saving, and the sheet's CSS.
+ * quick-panel.js (the shell) runs on every page and keeps what has to be there before anyone asks: the entry (the
+ * capsule's slot or the floating button), placement, Alt+T, the settings and the usage. It loads this file through
+ * need() (src/need.js: a web-accessible module behind a dynamic URL) when the entry is hovered or focused, and at the
+ * latest when the panel opens, so the code here never runs on the pages where nobody opens the panel.
+ *   __BTR_QUICK_BODY__(Q) → {CSS, TABS, build, render, rebuildOrPatch, reset, measureTallest, refreshFoot}
+ * Q is the shell: its cores and helpers, and its live state through accessors (s, usage, lock, tab, panel, shadow),
+ * so a value the shell replaces (settings read again, a new lock state) is what the next control reads.
+ */
+(function () {
+  'use strict';
+  if (globalThis.__BTR_QUICK_BODY__) return;
+  globalThis.__BTR_QUICK_BODY__ = function body(Q) {
+    const {ui, focus, filt, clean, sbc, scene, el, btn, toast, close, refreshLock, isHome, isOverseasHome, isPlayer, capsuleKind, keyName, VERSION, FOCUS_KEYS} = Q;
+    const {MOTION} = ui;
+    // The shell's own extension API object (in tests, the mock it was handed), not whatever `chrome` is global here.
+    const chrome = Q.chrome || globalThis.chrome;
+    const RELOAD_KEYS = new Set(['enabled', 'liveEnabled']); // Player hooks are installed at page start.
+    const PRESETS = [
+      {name: '自律', hint: '每 5 小时 45 分 · 每周 5 小时', v: {focusWindowMinutes: 45, focusWeeklyHours: 5, focusWindowVideos: 0, focusSessionMinutes: 25, focusBreakMinutes: 5}},
+      {name: '适中', hint: '每 5 小时 90 分 · 每周 10 小时', v: {focusWindowMinutes: 90, focusWeeklyHours: 10, focusWindowVideos: 0, focusSessionMinutes: 25, focusBreakMinutes: 5}},
+      {name: '放纵', hint: '每 5 小时 3 小时 · 每周 20 小时', v: {focusWindowMinutes: 180, focusWeeklyHours: 20, focusWindowVideos: 0, focusSessionMinutes: 50, focusBreakMinutes: 10}}
+    ];
+    let controls = [], structure = '';
+    const meterSeen = new Map();
+
+    const CSS = `
+.panel:focus{outline:none}
+.panel{position:fixed;right:22px;z-index:var(--btr-panel-z,1001);width:348px;max-width:calc(100vw - 24px);max-height:min(640px,calc(100vh - 32px));display:flex;flex-direction:column;
+  border-radius:20px;background:var(--bg);box-shadow:var(--btr-shadow),0 0 0 1px var(--line);backdrop-filter:blur(18px) saturate(1.2);-webkit-backdrop-filter:blur(18px) saturate(1.2);
+  transform-origin:100% 100%;overflow:hidden}
+.head{display:flex;align-items:center;gap:10px;padding:14px 14px 10px 16px}
+.logo{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:linear-gradient(140deg,var(--pink),var(--fill) 70%);color:#fff;flex:none}
+.logo svg{width:20px;height:20px}
+.head h2{display:flex;align-items:baseline;gap:8px;font-size:15px;font-weight:700;line-height:1.2}
+.head small{color:var(--muted);font-size:12px;font-weight:400}
+.x{margin-left:auto;width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;display:grid;place-items:center;padding:0;transition:background-color var(--btr-fast) ease}
+.x:hover{background:var(--soft)}
+.tabs{position:relative;display:grid;grid-template-columns:repeat(5,1fr);margin:0 14px 6px;padding:3px;border-radius:12px;background:var(--soft)}
+.tabs button{position:relative;z-index:1;border:0;background:transparent;color:var(--muted);font:inherit;font-weight:600;padding:6px 0;border-radius:9px;cursor:pointer;transition:color var(--btr-mid) ease}
+.tabs button[aria-selected=true]{color:var(--fg)}
+.tabs button:focus-visible{outline:2px solid var(--fill);outline-offset:-2px}
+.tabs .slider{position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/5);border-radius:9px;background:var(--btr-bg);box-shadow:0 1px 4px rgba(0,0,0,.12);transition:transform var(--btr-mid) var(--btr-ease)}
+.body{overflow:auto;padding:4px 14px 6px;overscroll-behavior:contain;flex:1 1 auto;min-height:0}
+.page{animation:page var(--btr-mid) var(--btr-ease)}
+@keyframes page{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.lead{color:var(--muted);font-size:12px;margin:6px 2px 10px}
+.row{display:flex;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row .t{flex:1;min-width:0}
+.row .t b{display:block;font-weight:600}
+.row .t span{display:block;color:var(--muted);font-size:12px;line-height:1.45}
+.group{margin:4px 0 10px;padding:2px 12px;border-radius:14px;background:var(--soft);transition:opacity var(--btr-mid) ease}
+.group.off>:not(.offhint){opacity:.45}
+.group[inert]{cursor:not-allowed}
+.offhint{display:flex;gap:6px;align-items:center;padding:8px 2px 2px;color:var(--muted);font-size:12px}
+.switch{position:relative;flex:none;width:40px;height:23px}
+.switch input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer;z-index:1}
+.switch i{position:absolute;inset:0;border-radius:999px;background:var(--btr-line2);transition:background-color var(--btr-mid) ease}
+.switch i::after{content:"";position:absolute;top:3px;left:3px;width:17px;height:17px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform var(--btr-mid) var(--btr-ease)}
+.switch input:checked+i{background:var(--fill)}
+.switch input:checked+i::after{transform:translateX(17px)}
+.switch input:focus-visible+i{outline:2px solid var(--fill);outline-offset:2px}
+.seg{position:relative;display:flex;gap:2px;padding:2px;border-radius:10px;background:var(--soft2);flex:none}
+.seg .thumb{position:absolute;top:2px;bottom:2px;left:0;width:0;border-radius:8px;background:var(--btr-bg);box-shadow:0 1px 3px rgba(0,0,0,.12);pointer-events:none;opacity:0}
+.seg .thumb.ready{transition:transform var(--btr-mid) var(--btr-ease),width var(--btr-mid) var(--btr-ease)}
+.seg button{position:relative;z-index:1;border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;padding:3px 9px;border-radius:8px;cursor:pointer;transition:color var(--btr-fast) ease}
+.seg button[aria-pressed=true]{color:var(--fg)}
+.row.stack{flex-wrap:wrap;gap:8px}.row.stack .t{flex-basis:100%}.row.stack .seg{flex:1}.row.stack .seg button{flex:1}
+.seg button:hover{color:var(--fg)}
+.meter{padding:10px 2px 4px}
+.meter .h{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+.meter .h b{color:var(--fg);font-variant-numeric:tabular-nums}
+.meter .track{height:7px;margin:6px 0 4px;border-radius:999px;background:var(--soft2);overflow:hidden}
+.meter .track i{display:block;height:100%;width:100%;border-radius:inherit;background:var(--pink);transform-origin:0 50%;transform:scaleX(0);transition:transform .6s var(--btr-ease)}
+.meter .track i.full{background:var(--btr-danger)}
+.meter small{color:var(--muted);font-size:12px}
+.presets{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 6px}
+.presets button{border:1px solid var(--line);background:var(--btr-bg);color:var(--fg);font:inherit;border-radius:12px;padding:8px 4px 6px;cursor:pointer;text-align:center;transition:border-color var(--btr-fast) ease,background-color var(--btr-fast) ease,transform var(--btr-fast) ease}
+.presets button:hover{border-color:var(--pink)}
+.presets button:active{transform:scale(.97)}
+.presets button[aria-pressed=true]{border-color:var(--fill);background:var(--btr-brand-soft);color:var(--pinkt)}
+.presets b{display:block;font-size:13px}
+.presets span{display:block;font-size:12px;color:var(--muted);line-height:1.35;margin-top:2px}
+.wide{width:100%;margin:8px 0 4px;border:0;border-radius:12px;padding:9px;background:var(--soft);color:var(--fg);font:inherit;font-weight:600;cursor:pointer;transition:background-color var(--btr-fast) ease}
+.wide:hover{background:var(--soft2)}
+.lock{margin:4px 0 10px;padding:10px 12px;border-radius:14px;background:var(--btr-brand-soft);color:var(--fg)}
+.lock>b{display:flex;align-items:center;gap:6px}
+.lock p{color:var(--muted);font-size:12px;margin-top:2px}
+.lock ul{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px}
+.lock li{display:flex;align-items:center;gap:8px;font-size:12px}
+.lock li span{flex:1;min-width:0}
+.lock li small{display:block;color:var(--muted)}
+.lock .mini{border:1px solid var(--line);background:var(--btr-bg);color:var(--fg);font:inherit;font-size:12px;border-radius:8px;padding:2px 8px;cursor:pointer}
+.lock .mini:hover{border-color:var(--pink)}
+.lock form{display:flex;gap:6px;margin-top:8px}
+.lock input{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:5px 8px;background:var(--btr-bg);color:var(--fg);font:inherit;font-size:12px}
+.lock input:focus{outline:none;border-color:var(--pink);box-shadow:0 0 0 3px var(--btr-brand-soft)}
+.lock .pwerr{margin:6px 0 0;font-size:12px;color:var(--btr-danger)}.lock .pwerr[hidden]{display:none}
+.lock input[aria-invalid]{border-color:var(--btr-danger)}
+.lock form button{border:0;border-radius:8px;padding:5px 10px;background:var(--fill);color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:2px 0 10px}
+.modes button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1.5px solid var(--line);background:var(--btr-bg);color:var(--fg);font:inherit;border-radius:14px;padding:10px 12px;cursor:pointer;transition:border-color var(--btr-fast) ease,background-color var(--btr-fast) ease,transform var(--btr-fast) ease}
+.modes button:hover{border-color:var(--pink)}.modes button:active{transform:scale(.98)}
+.modes button[aria-checked=true]{border-color:var(--fill);background:var(--btr-brand-soft)}
+.modes b{font-size:13px}.modes button[aria-checked=true] b{color:var(--pinkt)}
+.modes span{font-size:12px;color:var(--muted);line-height:1.4}
+.sub{margin:12px 2px 4px;font-size:12px;font-weight:600;color:var(--muted)}
+.chips{padding:8px 2px 4px}
+.chips .add{display:flex;gap:6px;margin:8px 0 6px}
+.chips input{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:5px 8px;background:var(--btr-bg);color:var(--fg);font:inherit;font-size:12px}
+.chips input:focus{outline:none;border-color:var(--pink);box-shadow:0 0 0 3px var(--btr-brand-soft)}
+.chips .add button{border:0;border-radius:8px;padding:5px 10px;background:var(--fill);color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.chips ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px;max-height:118px;overflow:auto}
+.chips li{display:inline-flex;align-items:center;gap:2px;max-width:100%;padding:2px 4px 2px 10px;border-radius:999px;background:var(--btr-bg);border:1px solid var(--line);font-size:12px}
+.chips li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chips li button{border:0;background:transparent;color:var(--muted);font:14px/1 sans-serif;width:18px;height:18px;border-radius:50%;cursor:pointer;padding:0}
+.chips li button:hover{background:var(--soft2);color:var(--fg)}
+.chips .empty{color:var(--muted);font-size:12px;padding:2px 0 4px}
+.chips .more{border:0;background:transparent;color:var(--pinkt);font:inherit;font-size:12px;cursor:pointer;padding:6px 0 0}
+.row .act{flex:none;border:1px solid var(--btr-line2);border-radius:8px;padding:4px 12px;background:var(--btr-bg);color:var(--fg);font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:border-color var(--btr-fast) ease,background-color var(--btr-fast) ease}
+.row .act:hover{border-color:var(--pink)}
+.note .act{margin-left:6px;border:0;background:transparent;color:var(--pinkt);font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:0}
+.num{flex:none;display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
+.num input{width:58px;border:1px solid var(--btr-line2);border-radius:8px;padding:4px 6px;background:var(--btr-bg);color:var(--fg);font:inherit;font-size:13px;text-align:right;font-variant-numeric:tabular-nums;outline:none}
+.num input:focus{border-color:var(--fill);box-shadow:0 0 0 3px var(--btr-brand-soft)}
+.num input::-webkit-inner-spin-button{display:none}
+.modes button:disabled{opacity:.45;cursor:default;border-color:var(--line)}.modes button:disabled:active{transform:none}
+.note.warn{background:var(--btr-warn-bg);color:var(--btr-warn-fg)}
+.note{margin:6px 2px 10px;padding:8px 10px;border-radius:10px;background:var(--soft);color:var(--muted);font-size:12px;line-height:1.5}
+.foot{display:flex;gap:4px;align-items:center;padding:8px 12px 12px;border-top:1px solid var(--line)}
+.foot button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;padding:5px 8px;border-radius:8px;cursor:pointer;transition:background-color var(--btr-fast) ease,color var(--btr-fast) ease}
+.foot button:hover{background:var(--soft);color:var(--fg)}
+.foot .grow{flex:1}
+.panel{transition:opacity var(--btr-mid) var(--btr-ease)}.panel.veiled{opacity:0;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.panel{transition:none}}
+@media(max-width:480px){.foot{flex-wrap:wrap}}
+.root.slate .panel{border:var(--btr-g-border);border-radius:var(--btr-r-panel);background:var(--btr-g3-tint);
+  -webkit-backdrop-filter:var(--btr-g3-filter);backdrop-filter:var(--btr-g3-filter);box-shadow:var(--btr-g-edge),var(--btr-g-shadow-3)}
+.root.slate .head{padding:16px 12px 8px 16px}
+.root.slate .logo{width:32px;height:32px;border-radius:var(--btr-r-sm);background:var(--btr-state-selected);color:var(--btr-text1)}
+.root.slate .head h2{font:600 15px/22px var(--btr-font);letter-spacing:-.01em}
+.root.slate .head small{font:400 12px/16px var(--btr-mono);color:var(--btr-text3)}
+.root.slate .x{width:32px;height:32px;border-radius:var(--btr-r-pill);display:grid;place-items:center}
+.root.slate .x:hover{background:var(--btr-state-hover);color:var(--btr-text1)}
+.root.slate .tabs{margin:0 16px 4px;padding:0;border-radius:0;background:none;box-shadow:inset 0 -1px 0 var(--btr-line)}
+.root.slate .tabs button{padding:10px 0;border-radius:0;font-weight:500;color:var(--btr-text2)}
+.root.slate .tabs button:hover,.root.slate .tabs button[aria-selected=true]{color:var(--btr-text1)}
+.root.slate .tabs button:focus-visible{outline:var(--btr-focus-ring);outline-offset:-2px;border-radius:var(--btr-r-sm)}
+.root.slate .tabs .slider{top:auto;bottom:0;left:0;width:20%;height:2px;border:0 solid transparent;border-width:0 18px;border-radius:0;background:var(--btr-text1);background-clip:padding-box;box-shadow:none}
+.root.slate .group{border-radius:var(--btr-r-md)}
+.root.slate .switch i::after{background:var(--btr-bg)}
+.root.slate .seg .thumb{background:var(--btr-bg);box-shadow:0 0 0 .5px var(--btr-line2),0 1px 2px rgba(0,0,0,.08)}
+.root.slate .meter .h b{font-weight:600}
+.root.slate .meter .track{height:6px}
+.root.slate .meter .track i,.root.slate .meter .track i.full{background:var(--btr-text2)}
+.root.slate .meter .track i.low{background:var(--btr-brand)}
+.root.slate .presets button,.root.slate .modes button{background:transparent}
+.root.slate :is(.presets,.modes) button:hover,.root.slate .row .act:hover,.root.slate .lock .mini:hover{border-color:var(--btr-text3)}
+.root.slate :is(.lock,.chips) input:focus{border-color:var(--btr-text1);box-shadow:0 0 0 3px var(--btr-state-selected)}
+.root.slate .note.warn{background:var(--btr-state-selected);color:var(--btr-text1);box-shadow:inset 2px 0 0 var(--btr-danger)}
+.root.slate :is(.lock form button,.chips .add button){background:var(--btr-brand-fill);color:var(--btr-on-brand)}
+.root.slate .foot{padding:8px 12px 12px}
+.root.slate button:focus-visible{outline:var(--btr-focus-ring);outline-offset:2px}
+`;
+
+    /* ---------- saving ---------- */
+    const fmtAt = at => focus.fmtReset(at);
+    // Watch-limit keys go through the service worker so the self-discipline lock can defer loosening.
+    // Block lists can be split over several storage items; filter-core reads and writes them whole.
+    const FILTER_KEYS = new Set(filt.KEYS);
+    async function save(obj, password) {
+      const f = {}, other = {}, rules = {};
+      for (const [k, v] of Object.entries(obj)) (FOCUS_KEYS.has(k) ? f : FILTER_KEYS.has(k) ? rules : other)[k] = v;
+      try {
+        if (Object.keys(other).length) await chrome.storage.sync.set(other);
+        if (Object.keys(rules).length) {
+          const r = await filt.save(chrome.storage.sync, rules);
+          if (!r.ok) throw new Error(r.error);
+          const gone = Object.values(r.dropped || {}).reduce((n, a) => n + a.length, 0);
+          Object.assign(Q.s, r.values);
+          if (gone) { toast(`列表放满了，最早的 ${gone} 条没保存`); rebuildOrPatch(); }
+        }
+        if (Object.keys(f).length) {
+          const r = await chrome.runtime.sendMessage({type: 'focus-set', changes: f, password});
+          if (r?.lock) Q.lock = r.lock;
+          if (r?.error) { toast(r.error); patch(); return r; }
+          const later = Object.values(r?.deferred || {});
+          if (later.length) {
+            toast(`自律锁：放宽的改动将在 ${fmtAt(Math.max(...later))} 生效`, {label: '管理', fn: () => openOptions('lock')});
+            rebuildOrPatch();
+          }
+          return r;
+        }
+      } catch (_) { toast('保存失败，请稍后再试'); patch(); }
+      return null;
+    }
+    /** Ask the service worker to open a page; a worker that is just waking up can drop the first
+     * request, so wait for its answer and try once more before telling the user. */
+    async function openPage(type, hash) {
+      for (let i = 0; i < 2; i++) {
+        const r = await Promise.race([
+          chrome.runtime.sendMessage({type, hash}).catch(() => null),
+          new Promise(res => setTimeout(res, 1500, null))
+        ]);
+        if (r?.ok) return true;
+      }
+      toast('没能打开页面，请从扩展图标的菜单进入「选项」');
+      return false;
+    }
+    const openOptions = hash => openPage('flow-open-options', hash);
+
+    /* ---------- controls: build once, then patch in place ---------- */
+    function sw(key, label, hint, opts = {}) {
+      const r = el('div', 'row'), t = el('div', 't'), lab = el('label', 'switch'), input = el('input'), id = `q-${key}`;
+      input.type = 'checkbox'; input.id = id; input.setAttribute('role', 'switch');
+      const read = () => !!Q.s[key];
+      input.checked = read();
+      input.addEventListener('change', () => {
+        save({[key]: input.checked});
+        if (RELOAD_KEYS.has(key) && isPlayer()) toast('刷新页面后对当前视频生效', {label: '刷新', fn: () => location.reload()});
+        if (opts.onChange) opts.onChange(input.checked);
+      });
+      const b = el('b', null, label); t.append(b);
+      const hs = hint ? el('span', null, typeof hint === 'function' ? hint() : hint) : null; if (hs) t.append(hs);
+      const l = el('label'); l.htmlFor = id; l.append(t); l.style.flex = '1'; l.style.cursor = 'pointer';
+      lab.append(input, el('i')); r.append(l, lab);
+      controls.push(() => { if (input.checked !== read()) input.checked = read(); if (hs && typeof hint === 'function') hs.textContent = hint(); });
+      return r;
+    }
+    function seg(key, label, hint, options, stack) {
+      const r = el('div', stack ? 'row stack' : 'row'), t = el('div', 't'), g = el('div', 'seg'), thumb = el('i', 'thumb');
+      t.append(el('b', null, label)); if (hint) t.append(el('span', null, typeof hint === 'function' ? hint() : hint));
+      g.append(thumb);
+      const buttons = options.map(([value, text]) => {
+        const b = btn(text, null, () => {
+          if (String(Q.s[key]) === String(value)) return;
+          save({[key]: value});
+          if (!FOCUS_KEYS.has(key)) { Q.s[key] = value; update(); } // Watch limits wait for the lock's answer.
+        });
+        b.dataset.v = String(value); g.append(b); return b;
+      });
+      g.setAttribute('role', 'group'); g.setAttribute('aria-label', label);
+      function update() {
+        let on = null;
+        for (const b of buttons) { const p = b.dataset.v === String(Q.s[key]); b.setAttribute('aria-pressed', String(p)); if (p) on = b; }
+        if (typeof hint === 'function') t.querySelector('span').textContent = hint();
+        requestAnimationFrame(() => {
+          if (!on || !on.offsetWidth) { thumb.style.opacity = '0'; return; }
+          thumb.style.width = `${on.offsetWidth}px`; thumb.style.transform = `translateX(${on.offsetLeft}px)`; thumb.style.opacity = '1';
+          if (!thumb.classList.contains('ready')) requestAnimationFrame(() => thumb.classList.add('ready')); // No slide on first paint.
+        });
+      }
+      update(); controls.push(update);
+      r.append(t, g);
+      return r;
+    }
+    // Usage meters grow from 0 only the first time they are shown; later updates move from where they were.
+    function meter(id, label, get, extra) {
+      const w = el('div', 'meter'), h = el('div', 'h'), name = el('span', null, label), val = el('b'), tr = el('div', 'track'), fill = el('i'), note = el('small');
+      h.append(name, val); tr.append(fill); w.append(h, tr, note);
+      tr.setAttribute('role', 'progressbar'); tr.setAttribute('aria-label', label); tr.setAttribute('aria-valuemin', '0'); tr.setAttribute('aria-valuemax', '100');
+      let shown = false;
+      function update() {
+        const m = get(); if (!m) return;
+        const pct = m.limit ? m.percent : 0;
+        val.textContent = m.limit ? `已用 ${m.percent}%` : `已看 ${focus.fmt(m.seconds)}`;
+        note.textContent = `${m.limit ? `${focus.fmt(m.seconds)} / ${focus.fmt(m.limit)} · ` : ''}${focus.fmtReset(m.resetAt)}${m.resetAt ? ' 重置' : ''}${extra ? extra() : ''}`;
+        fill.classList.toggle('full', !!(m.limit && m.seconds >= m.limit));
+        fill.classList.toggle('low', !!(m.limit && pct >= 90)); // 场记: the last 10% is the one place it turns pink.
+        tr.setAttribute('aria-valuenow', String(pct));
+        const target = `scaleX(${pct / 100})`;
+        meterSeen.set(id, pct);
+        if (shown) { fill.style.transform = target; return; }
+        shown = true; // Two frames so the starting width is committed before the transition runs.
+        requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.transform = target; }));
+      }
+      // Start where the bar was last time (0 on first open), then animate to the current value.
+      fill.style.transform = `scaleX(${(meterSeen.get(id) || 0) / 100})`;
+      update(); controls.push(update);
+      return w;
+    }
+    function group(cls, on, offHint, ...children) {
+      const g = el('div', 'group' + (cls ? ' ' + cls : ''));
+      g.append(...children);
+      if (on !== undefined) {
+        const hint = el('div', 'offhint', offHint || ''); g.append(hint);
+        const apply = () => { const off = !on(); g.classList.toggle('off', off); g.inert = off; hint.hidden = !off; };
+        apply(); controls.push(apply);
+      }
+      return g;
+    }
+
+    /** A row with one small button at the right, for things that are done rather than switched. */
+    function act(label, hint, text, fn) {
+      const r = el('div', 'row'), t = el('div', 't');
+      t.append(el('b', null, label));
+      if (hint) {
+        const h = el('span', null, typeof hint === 'function' ? hint() : hint); t.append(h);
+        if (typeof hint === 'function') controls.push(() => { h.textContent = hint(); });
+      }
+      r.append(t, btn(text, 'act', fn));
+      return r;
+    }
+
+    /** A small number field with its unit. `scale` converts what is typed (minutes) to what is stored (seconds). */
+    function num(key, label, hint, {scale = 1, max, unit, commit}) {
+      const r = el('div', 'row'), t = el('div', 't'), w = el('div', 'num'), input = el('input');
+      input.type = 'number'; input.id = `q-${key}`; input.min = '0'; input.max = String(max); input.step = '1'; input.inputMode = 'numeric';
+      input.setAttribute('aria-label', `${label}（${unit}，0 表示不限）`);
+      t.append(el('b', null, label)); if (hint) t.append(el('span', null, hint));
+      const show = () => { if (Q.shadow.activeElement !== input) input.value = String(Math.round((Number(Q.s[key]) || 0) / scale * 100) / 100); };
+      input.addEventListener('change', () => {
+        let v = Number(input.value); if (!Number.isFinite(v) || v < 0) v = 0;
+        v = Math.min(max, v); input.value = String(v);
+        commit(Math.round(v * scale));
+      });
+      input.addEventListener('keydown', e => { if (e.key === 'Enter') input.blur(); });
+      show(); controls.push(show);
+      w.append(input, el('span', null, unit)); r.append(t, w);
+      return r;
+    }
+
+    /* ---------- pages ---------- */
+    function lockBox() {
+      const box = el('div', 'lock'); box.setAttribute('aria-live', 'polite');
+      const title = el('b', null, '自律锁已开启');
+      box.append(title, el('p', null, Q.lock.hasPassword
+        ? `收紧立即生效；放宽要等 ${Q.lock.cooldownHours} 小时冷却期，或输入密码。`
+        : `收紧立即生效；放宽要等 ${Q.lock.cooldownHours} 小时冷却期。`));
+      const pend = Object.entries(Q.lock.pending || {});
+      if (pend.length) {
+        const ul = el('ul');
+        for (const [k, p] of pend) {
+          const li = el('li'), t = el('span', null, describe(k, p.value));
+          t.append(el('small', null, `${fmtAt(p.effectiveAt)} 生效`));
+          li.append(t, btn('撤销', 'mini', async () => { await chrome.runtime.sendMessage({type: 'lock-cancel', key: k}).catch(() => {}); await refreshLock(); rebuildOrPatch(true); toast('已撤销这项放宽'); }));
+          ul.append(li);
+        }
+        box.append(ul);
+        if (Q.lock.hasPassword) {
+          const f = el('form'), pw = el('input'); pw.type = 'password'; pw.placeholder = '输入密码立即生效'; pw.autocomplete = 'off'; pw.setAttribute('aria-label', '自律锁密码');
+          const err = el('p', 'pwerr'); err.id = 'q-pwerr'; err.setAttribute('role', 'alert'); err.hidden = true;
+          pw.setAttribute('aria-describedby', 'q-pwerr');
+          f.append(pw, btn('立即生效'));
+          f.querySelector('button').type = 'submit';
+          pw.addEventListener('input', () => { err.hidden = true; pw.removeAttribute('aria-invalid'); });
+          f.addEventListener('submit', async e => {
+            e.preventDefault();
+            if (!pw.value) { pw.focus(); return; }
+            const r = await applyPendingNow(pw.value);
+            if (r?.error) {
+              // Wrong password: say so right under the field and nudge it, keep the panel as it is.
+              err.textContent = r.error; err.hidden = false; pw.setAttribute('aria-invalid', 'true'); pw.select();
+              ui.animate(pw, [{transform: 'translateX(0)'}, {transform: 'translateX(-6px)'}, {transform: 'translateX(5px)'}, {transform: 'translateX(-3px)'}, {transform: 'translateX(0)'}], {duration: 320, easing: 'ease-out'});
+              return;
+            }
+            pw.value = ''; await refreshLock(); rebuildOrPatch(true); toast('密码正确，已立即生效');
+          });
+          box.append(f, err);
+        }
+      }
+      return box;
+    }
+    function describe(k, v) {
+      const L = {focusEnabled: v ? '开启观看额度' : '关闭观看额度', focusStrict: v ? '开启严格模式' : '关闭严格模式', remove: '解除自律锁', cooldownHours: `冷却期改为 ${v} 小时`};
+      if (L[k]) return L[k];
+      const n = {focusWindowMinutes: ['每 5 小时', '分钟'], focusWeeklyHours: ['每周', '小时'], focusWindowVideos: ['每 5 小时视频', '个'], focusSessionMinutes: ['番茄钟', '分钟'], focusBreakMinutes: ['休息', '分钟']}[k] || [k, ''];
+      return `${n[0]}改为 ${Number(v) === 0 && k !== 'focusBreakMinutes' ? '不限' : v + ' ' + n[1]}`;
+    }
+    async function applyPendingNow(password) {
+      const p = Q.lock.pending || {}, changes = {};
+      for (const [k, x] of Object.entries(p)) if (FOCUS_KEYS.has(k)) changes[k] = x.value;
+      let r = null;
+      try {
+        if (Object.keys(changes).length) r = await chrome.runtime.sendMessage({type: 'focus-set', changes, password});
+        if (!r?.error && p.cooldownHours) r = await chrome.runtime.sendMessage({type: 'lock-cooldown', cooldownHours: p.cooldownHours.value, password});
+        if (!r?.error && p.remove) r = await chrome.runtime.sendMessage({type: 'lock-remove', password});
+      } catch (e) { r = {error: String(e?.message || e)}; }
+      if (r?.error) await refreshLock(); // Fail count / lockout changed; the caller keeps the form on screen.
+      return r;
+    }
+
+    function brake() {
+      const p = el('div', 'page');
+      p.append(el('p', 'lead', '5 小时窗口加每周额度，到点自动重置。'));
+      if (Q.lock.locked) p.append(lockBox());
+      if (Q.usage?.saveError) { const n = el('div', 'note warn', '用量没能保存，浏览器存储可能已满。'); n.setAttribute('role', 'alert'); p.append(n); }
+      p.append(sw('focusEnabled', '启用观看额度', '额度用完时暂停视频并提示'));
+      if (Q.usage?.window) {
+        p.append(group('', () => Q.s.focusEnabled, '开启「启用观看额度」后开始计量',
+          meter('window', '当前 5 小时窗口', () => Q.usage?.window, () => Q.usage?.videoLimit ? ` · 视频 ${Q.usage.videos}/${Q.usage.videoLimit}` : ''),
+          meter('week', '本周', () => Q.usage?.week)));
+      }
+      const pr = el('div', 'presets');
+      for (const preset of PRESETS) {
+        const b = btn('', null, () => save({...preset.v, focusEnabled: true}));
+        b.append(el('b', null, preset.name), el('span', null, preset.hint));
+        const upd = () => b.setAttribute('aria-pressed', String(Object.entries(preset.v).every(([k, v]) => Q.s[k] === v)));
+        upd(); controls.push(upd);
+        pr.append(b);
+      }
+      p.append(pr);
+      p.append(group('', undefined, '', sw('focusStrict', '严格模式', '不给“再看 5 分钟 / 跳过休息”'),
+        seg('focusSessionMinutes', '番茄钟', () => `连续看满后休息 ${Q.s.focusBreakMinutes} 分钟`, [[0, '关'], [25, '25'], [45, '45']])));
+      if (!Q.lock.locked) p.append(btn('开启自律锁，防止随手放宽额度', 'wide', () => openOptions('lock')));
+      p.append(btn('本周观看报告', 'wide', () => { close(); openPage('flow-open-report'); }));
+      return p;
+    }
+    let chipKind = 'keywords';
+    const CHIP = {keywords: ['filterKeywords', '关键词', '标题里出现就屏蔽；/正则/ 也行'], ups: ['filterUps', 'UP 主', '名字（完全一致）或 UID'], tags: ['filterTags', '标签', 'B 站视频标签，完全一致']};
+    /** Inline editor for the three block lists: pick a list, type + Enter to add, × to remove. */
+    function chips() {
+      const w = el('div', 'chips');
+      const kinds = el('div', 'seg'), thumb = el('i', 'thumb'); kinds.append(thumb); kinds.setAttribute('role', 'group'); kinds.setAttribute('aria-label', '屏蔽列表');
+      const kb = Object.entries(CHIP).map(([k, [, label]]) => { const b = btn(label, null, () => { chipKind = k; rebuildOrPatch(true); }); b.dataset.v = k; kinds.append(b); return b; });
+      const head = el('div', 'row'); head.style.borderBottom = '0'; head.style.padding = '2px'; const t = el('div', 't'); t.append(el('b', null, '屏蔽列表'));
+      head.append(t, kinds);
+      const [key, , hint] = CHIP[chipKind];
+      const form = el('form', 'add'), input = el('input'); input.placeholder = `添加${CHIP[chipKind][1]}（${hint}）`; input.setAttribute('aria-label', input.placeholder); input.maxLength = 80;
+      form.append(input, btn('添加')); form.querySelector('button').type = 'submit';
+      form.addEventListener('submit', e => {
+        e.preventDefault();
+        const v = input.value.trim(); if (!v) { input.focus(); return; }
+        const entry = chipKind === 'ups' && /^\d{3,20}$/.test(v) ? filt.upEntry(v) : v;
+        const bad = chipKind === 'keywords' && filt.regexProblem?.(entry); if (bad) { toast(bad); input.select(); return; }
+        const next = filt.add(Q.s[key], entry, chipKind);
+        if (!next) { toast('已经在列表里了'); input.select(); return; }
+        Q.s[key] = next; save({[key]: next}); input.value = ''; draw(); input.focus();
+      });
+      const ul = el('ul'); ul.setAttribute('aria-label', `已屏蔽的${CHIP[chipKind][1]}`);
+      const empty = el('div', 'empty');
+      function draw() {
+        const items = Q.s[key] || [];
+        ul.replaceChildren(...items.slice().reverse().map(e => {
+          const li = el('li'), label = chipKind === 'ups' ? filt.upLabel(e) : chipKind === 'tags' ? `#${e}` : e;
+          const x = btn('×', null, () => { const next = filt.remove(Q.s[key], e); Q.s[key] = next; save({[key]: next}); draw(); });
+          x.setAttribute('aria-label', `移除 ${label}`); li.title = e; li.append(el('span', null, label), x); return li;
+        }));
+        empty.textContent = items.length ? '' : (chipKind === 'tags' ? '还没有屏蔽标签。往下刷时，卡片的 ⋮ 菜单里也能按标签屏蔽。' : chipKind === 'ups' ? '还没有屏蔽 UP 主。卡片的 ⋮ 菜单里也能一键屏蔽。' : '还没有屏蔽词。');
+        empty.hidden = !!items.length;
+      }
+      draw(); controls.push(draw);
+      // The segmented thumb follows the chosen list.
+      requestAnimationFrame(() => { const on = kb.find(b => b.dataset.v === chipKind); for (const b of kb) b.setAttribute('aria-pressed', String(b === on)); if (on?.offsetWidth) { thumb.style.width = `${on.offsetWidth}px`; thumb.style.transform = `translateX(${on.offsetLeft}px)`; thumb.style.opacity = '1'; } });
+      w.append(head, form, ul, empty, btn('在完整设置里管理全部规则 ›', 'more', () => openOptions('filter')));
+      return w;
+    }
+    function modeCards(overseas) {
+      const g = el('div', 'modes'); g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', '首页模式');
+      const opt = (inf, title, text) => {
+        const b = btn('', null, () => { if (Q.s.homeInfinite === inf && Q.s.homeModeChosen) return; save({homeInfinite: inf, homeModeChosen: true}); });
+        b.setAttribute('role', 'radio'); b.append(el('b', null, title), el('span', null, text));
+        const dead = overseas && !inf; // 换一批 needs B 站's 换一换, which the overseas homepage does not have.
+        if (dead) b.disabled = true;
+        const upd = () => b.setAttribute('aria-checked', String(!dead && Q.s.homeInfinite === inf)); upd(); controls.push(upd);
+        return b;
+      };
+      g.append(opt(false, '换一批', '一屏一屏挑，可回看上一批，自动去掉重复'), opt(true, '往下刷', '一路往下刷，自动按批加载，不用点'));
+      return g;
+    }
+    function homepage() {
+      const p = el('div', 'page');
+      p.append(el('p', 'lead', isHome() ? '改动立即作用在当前首页。' : '这些设置作用在 B 站首页。'));
+      if (Q.s.sceneMode !== 'normal') {
+        // 观看场景 lives in 播放; here it only explains why the feed below is not showing.
+        const note = el('div', 'note', `现在是「${scene?.MODES[Q.s.sceneMode]?.label || Q.s.sceneMode}」场景，首页推荐换成了主题入口。`);
+        note.append(btn('回到日常', 'act', () => save({sceneMode: 'normal'})));
+        p.append(note);
+      }
+      const overseas = isOverseasHome();
+      p.append(modeCards(overseas));
+      if (overseas) p.append(el('div', 'note', '海外版首页没有「换一换」，B 站自己会一直往下加载，所以「换一批」在这里用不了。屏蔽规则照常生效。'));
+      if (!overseas || Q.s.homeInfinite) p.append(Q.s.homeInfinite
+        ? group('', () => Q.s.homeEnabled, '开启「首页净化与操作栏」后生效',
+          seg('homeInfiniteSize', '每批视频数', '每次请求 12 个，与 B 站相同', [[12, '12'], [24, '24'], [36, '36']]),
+          seg('homeInfiniteThreads', '加载速度', '同时请求数；越快越容易被限流', [[1, '稳'], [2, '标准'], [3, '快']]),
+          seg('homePreview', '悬停预览', '鼠标停在封面上时：像 B 站一样静音播放，或逐帧拖动预览', [['video', '视频播放'], ['frames', '逐帧预览'], ['off', '关闭']]),
+          sw('homePreviewMuted', '悬停播放静音', '也可以直接点视频右下角的喇叭切换，会记住'))
+        : group('', () => Q.s.homeEnabled, '开启「首页净化与操作栏」后生效',
+          sw('homeHistory', '可回看上一批', '本地保存每一批，手滑了能翻回去'),
+          sw('filterDedupe', '去掉重复推荐', '前几批出现过的视频，换一批后不再显示')));
+      p.append(el('div', 'sub', '屏蔽'));
+      const CONDITIONS = ['filterDurationMin', 'filterDurationMax', 'filterViewsMin', 'filterMaxAgeDays', 'filterHideVertical'];
+      p.append(sw('filterEnabled', '启用屏蔽规则', () => `${(Q.s.filterKeywords?.length || 0) + (Q.s.filterUps?.length || 0) + (Q.s.filterTags?.length || 0) + CONDITIONS.filter(k => Q.s[k]).length} 条规则 · 每次刷新都会过滤`));
+      // 最短 / 最长时长 are one range and go into the same save; an upper end below the lower one counts as off.
+      const duration = key => v => {
+        const next = {filterDurationMin: Q.s.filterDurationMin, filterDurationMax: Q.s.filterDurationMax, [key]: v};
+        if (next.filterDurationMax > 0 && next.filterDurationMax < next.filterDurationMin) { next.filterDurationMax = 0; toast('最长时长比最短时长还短，按不限处理'); }
+        Object.assign(Q.s, next); save(next); patch();
+      };
+      p.append(group('', () => Q.s.filterEnabled, '开启「启用屏蔽规则」后生效', chips(),
+        num('filterDurationMin', '最短时长', '更短的视频不显示，0 表示不限', {scale: 60, max: 1440, unit: '分钟', commit: duration('filterDurationMin')}),
+        num('filterDurationMax', '最长时长', '更长的视频不显示，0 表示不限', {scale: 60, max: 1440, unit: '分钟', commit: duration('filterDurationMax')}),
+        sw('filterHideVertical', '隐藏竖屏视频', '要逐个多查一次画面比例，结果缓存在本机')));
+      p.append(el('div', 'sub', '卡片'));
+      p.append(group('', () => Q.s.homeEnabled, '开启「首页净化与操作栏」后生效',
+        sw('homeHideAds', '广告卡片', '只按明确的广告标记'), sw('cleanHomeLive', '直播卡片'), sw('cleanHomeFloor', '番剧 / 影视 / 课堂楼层'),
+        sw('cleanHomeCarouselAds', '轮播图里的广告'), sw('homeHideCarousel', '整个大图轮播'), sw('homeHideBanner', '顶部季节横幅'),
+        sw('cleanHomeBackToTop', '原生回顶部按钮')));
+      p.append(el('div', 'sub', '外观'));
+      p.append(sw('homeEnabled', '首页净化与操作栏', '关闭即恢复 B 站原生首页'));
+      p.append(seg('homeTheme', '首页背景', 'B 站深色模式下可换成纯黑', [['native', '原生'], ['oled', '纯黑']]));
+      return p;
+    }
+    function cleaner() {
+      const p = el('div', 'page');
+      p.append(el('p', 'lead', '去掉 B 站各处的广告和烦人的东西。只认明确的广告标记和广告位，不看标题。'));
+      for (const {group: name, rules} of clean.groups()) {
+        if (name === '首页') continue; // Those live in the 首页 tab, next to the cards they hide.
+        p.append(el('div', 'sub', name));
+        p.append(group('', undefined, '', ...rules.map(r => sw(r.key, r.label, r.hint))));
+      }
+      p.append(el('div', 'note', '可以和 AdGuard、uBlock Origin 一起用。哪个页面排版乱了，先关掉这里对应的开关试试。'));
+      return p;
+    }
+    // 播放: what you reach for while watching.
+    const SB_SOURCE = Object.fromEntries((sbc.SOURCES || []).map(x => [x.name, x.label]));
+    /** "本视频 3 个片段：社区 2、章节 1" from what sponsorblock.js leaves on <html>. */
+    function sbFound() {
+      const d = document.documentElement.dataset, n = Number(d.btrSbSegments) || 0;
+      if (!isPlayer() || !Q.s.sbEnabled || !n) return '改动立即生效，不用刷新';
+      const from = String(d.btrSbSources || '').split(' ').map(x => x.split(':')).filter(([k, c]) => k && Number(c) > 0).map(([k, c]) => `${SB_SOURCE[k] || k} ${c}`).join('、');
+      return `本视频 ${n} 个片段${from ? `：${from}` : ''}`;
+    }
+    async function openAi() {
+      close();
+      let ok = false;
+      try { ok = globalThis.__BTR_AI__ ? globalThis.__BTR_AI__.open() : !!(await chrome.runtime.sendMessage({type: 'ai-open-panel'}))?.ok; } catch (_) {}
+      if (!ok) toast('这个页面打不开 AI 助手，到视频页再试');
+    }
+    const AUTOPLAY_HINT = {native: 'B 站自己的「自动连播」开关说了算', listOnly: '分 P 和合集照常，播完不跳去推荐视频', off: '每个视频播完都停下'};
+    function playback() {
+      const p = el('div', 'page'), video = isPlayer() && location.hostname !== 'live.bilibili.com';
+      p.append(el('div', 'sub', '空降助手'));
+      const sb = [sw('sbEnabled', '跳过恰饭和片头', sbFound)];
+      if (video && globalThis.__BTR_SB__) sb.push(act('标记片段', '开头点一次，结尾再点一次；也可以按 ;', '标记', () => {
+        if (!Q.s.sbEnabled) { toast('先打开上面的「跳过恰饭和片头」'); return; }
+        if (globalThis.__BTR_SB__.mark()) close(); else toast('这个页面还没有可以标记的视频');
+      }));
+      sb.push(act('来源、分类和你的标注', null, '设置', () => { close(); openOptions('sponsor'); }));
+      p.append(group('', undefined, '', ...sb));
+      p.append(el('div', 'sub', 'AI 助手'));
+      p.append(group('', undefined, '',
+        sw('aiEnabled', 'AI 助手', '判断值不值得看、总结、列大纲'),
+        video ? act('打开 AI 助手', () => Q.s.aiEnabled ? '在当前视频旁边打开' : '先打开上面的开关', '打开', () => { if (!Q.s.aiEnabled) { toast('先打开上面的「AI 助手」开关'); return; } openAi(); })
+          : act('模型与 API Key', null, '配置', () => { close(); openPage('ai-open-settings'); })));
+      p.append(el('div', 'sub', '观看场景'));
+      p.append(group('', undefined, '',
+        seg('sceneMode', '场景', '学习和美食会换掉首页推荐，收起视频的相关推荐', [['normal', '日常'], ['study', '学习'], ['food', '美食']]),
+        sw('sceneStudyComments', '学习模式保留评论', '想看讨论或做笔记时打开')));
+      p.append(el('div', 'sub', '播放'));
+      const more = [
+        seg('autoplayMode', '自动连播', () => AUTOPLAY_HINT[Q.s.autoplayMode] || '', [['native', '跟随 B 站'], ['listOnly', '只连合集'], ['off', '播完就停']], true),
+        sw('speedRemember', '记住倍速', '换视频、重新打开都沿用上次的倍速'),
+        sw('commentLocation', '评论 IP 属地', '显示 B 站公开的省份或地区')];
+      // The layout editor lives on the page; from here it is one click away, also after switching back to B 站's own layout.
+      if (video && document.querySelector('.video-container-v1')) more.push(act('页面布局',
+        () => globalThis.__BTR_STUDIO__?.active() ? '隐藏、排序、调宽度' : '现在是 B 站原版布局',
+        globalThis.__BTR_STUDIO__?.active() ? '调整' : '换新布局', () => {
+          if (globalThis.__BTR_STUDIO__?.active()) { close(); globalThis.__BTR_STUDIO__.edit(true, true); return; }
+          chrome.storage.sync.set({studioEnabled: true}).then(() => toast('已换成新布局'), () => toast('没能保存，请重试'));
+        }));
+      const clean = scene?.shareURL(location.href);
+      if (clean) more.push(act('复制干净链接', '去掉追踪参数，只留视频地址', '复制', async () => {
+        try { await navigator.clipboard.writeText(scene.shareURL(location.href)); toast('链接已复制'); }
+        catch (_) { toast('复制失败，请从地址栏复制'); }
+      }));
+      p.append(group('', undefined, '', ...more));
+      return p;
+    }
+    // 油门: load acceleration only.
+    function throttle() {
+      const p = el('div', 'page');
+      p.append(el('p', 'lead', '多 CDN、分段并发下载。清晰度仍由 B 站播放器决定。'));
+      p.append(sw('enabled', '视频加速', '出现黑屏时先关掉这里试试'));
+      p.append(group('', () => Q.s.enabled, '开启「视频加速」后这些选项才生效',
+        seg('mode', 'CDN 路线', null, [['auto', '自动'], ['mainland', '大陆'], ['overseas', '海外']]),
+        seg('strategy', '观看策略', null, [['auto', '自动'], ['smooth', '稳播'], ['fast', '起播'], ['economy', '省流']]),
+        sw('episodeEnabled', '剧集加速', '番剧 / 影视仅兼容模式，保留版权保护'),
+        sw('liveEnabled', '直播与回放加速')));
+      if (isPlayer()) p.append(btn('高级播放设置（线程数、播放内核、诊断）', 'wide', () => {
+        close();
+        window.postMessage({channel: '__BILI_RANGE_ACCELERATOR_V1__', type: 'open-settings', payload: {toggle: true}}, '*');
+      }));
+      return p;
+    }
+
+
+    /** Natural height of the tallest tab (capped by the panel's max height), measured off screen. */
+    function measureTallest() {
+      const cur = Q.tab; let tallest = 0;
+      for (const [id] of TABS) {
+        Q.tab = id; render(); heightAnim?.cancel(); heightAnim = null;
+        tallest = Math.max(tallest, Q.panel.getBoundingClientRect().height);
+      }
+      Q.tab = cur; render(); heightAnim?.cancel(); heightAnim = null;
+      return Math.ceil(tallest);
+    }
+
+    const TABS = [['brake', '额度'], ['home', '首页'], ['clean', '净化'], ['play', '播放'], ['speed', '加速']];
+    const PAGES = {brake, home: homepage, clean: cleaner, play: playback, speed: throttle};
+    const sig = () => [Q.tab, Q.s.homeInfinite, Q.s.sceneMode !== 'normal', chipKind, !!Q.usage?.window, !!Q.usage?.saveError, isOverseasHome(), Q.lock.locked, Q.lock.hasPassword, Q.lock.cooldownHours, JSON.stringify(Q.lock.pending || {}), isPlayer()].join('|');
+
+    let heightAnim = null;
+    function render() {
+      if (!Q.panel) return;
+      const body = Q.panel.querySelector('.body'), switched = body.dataset.tab !== Q.tab, keep = switched ? 0 : body.scrollTop;
+      // Measure before and after so a tab switch (or a toggle revealing more controls) glides to the new height.
+      const shown = body.dataset.tab != null && Q.panel.isConnected;
+      const from = shown ? Q.panel.getBoundingClientRect().height : 0;
+      heightAnim?.cancel(); heightAnim = null;
+      controls = [];
+      const page = (PAGES[Q.tab] || brake)();
+      if (!switched) page.style.animation = 'none'; // A structural rebuild after a toggle: no entrance motion.
+      body.replaceChildren(page); body.dataset.tab = Q.tab;
+      body.setAttribute('aria-labelledby', `q-tab-${Q.tab}`);
+      body.scrollTop = keep;
+      structure = sig();
+      if (shown) {
+        const to = Q.panel.getBoundingClientRect().height;
+        if (Math.abs(to - from) > 2) {
+          heightAnim = ui.animate(Q.panel, [{height: `${from}px`}, {height: `${to}px`}], {duration: MOTION.mid});
+          if (heightAnim) heightAnim.onfinish = heightAnim.oncancel = () => { heightAnim = null; };
+        }
+      }
+      const tabs = [...Q.panel.querySelectorAll('.tabs button')];
+      tabs.forEach((b, i) => {
+        const on = b.dataset.tab === Q.tab;
+        b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1;
+        if (on) Q.panel.querySelector('.slider').style.transform = `translateX(${i * 100}%)`;
+      });
+    }
+    /** Sync every live control with `s` without rebuilding the DOM, so switch knobs keep their motion. */
+    function patch() { for (const f of controls) { try { f(); } catch (_) {} } }
+    function rebuildOrPatch(force) { if (!Q.panel) return; if (force || sig() !== structure) render(); else patch(); }
+
+    function selectTab(id, focusIt) {
+      Q.tab = id; chrome.storage.local.set({flowQuickTab: id}).catch(() => {}); render();
+      if (focusIt) Q.panel.querySelector(`#q-tab-${id}`)?.focus();
+    }
+
+    function build() {
+      Q.panel = el('div', 'panel'); Q.panel.tabIndex = -1; Q.panel.setAttribute('role', 'dialog'); Q.panel.setAttribute('aria-modal', 'false'); Q.panel.setAttribute('aria-label', '哔哩节流阀快捷面板');
+      const head = el('div', 'head'), logo = el('div', 'logo'); logo.innerHTML = ui.icon('throttle'); // The kit's one icon set, in both looks.
+      const h = el('div'); const title = el('h2', null, '哔哩节流阀'); title.append(el('small', null, `v${VERSION}`)); h.append(title);
+      head.append(logo, h, btn('', 'x', close));
+      head.querySelector('.x').innerHTML = ui.icon('close', {size: 18});
+      head.querySelector('.x').setAttribute('aria-label', '关闭');
+      const tabs = el('div', 'tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', '快捷面板分类');
+      tabs.append(el('span', 'slider'));
+      for (const [id, text] of TABS) {
+        const b = btn(text, null, () => selectTab(id));
+        b.dataset.tab = id; b.id = `q-tab-${id}`; b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'q-panel'); tabs.append(b);
+      }
+      // Arrow keys move between tabs (roving tabindex), Home / End jump to the ends.
+      tabs.addEventListener('keydown', e => {
+        const i = TABS.findIndex(([id]) => id === Q.tab);
+        const n = TABS.length, next = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+        if (next < 0) return;
+        e.preventDefault(); selectTab(TABS[next][0], true);
+      });
+      const body = el('div', 'body'); body.id = 'q-panel'; body.setAttribute('role', 'tabpanel'); body.tabIndex = -1;
+      const foot = el('div', 'foot');
+      foot.append(btn('完整设置', null, () => openOptions()),
+        btn('使用指南', null, () => openPage('flow-open-welcome')),
+        el('span', 'grow'),
+        btn(entryLabel(), 'fabtoggle', () => {
+          const next = !Q.s.quickFab; save({quickFab: next});
+          toast(next ? (capsuleKind() ? '入口已放回顶栏' : globalThis.__BTR_WATCH__?.ownsEntry() ? '已开启悬浮按钮，视频页可使用观看工作台' : '悬浮按钮已显示')
+            : `已隐藏，按 ${keyName()} 或从扩展图标打开快捷面板`);
+          if (!next) close();
+        }));
+      Q.panel.append(head, tabs, body, foot);
+      Q.root().append(Q.panel);
+    }
+
+    const entryLabel = () => capsuleKind() ? (Q.s.quickFab ? '从顶栏移除入口' : '放回顶栏入口') : (Q.s.quickFab ? '隐藏悬浮按钮' : '显示悬浮按钮');
+
+    /** The panel closed: its controls are gone with it. */
+    function reset() { controls = []; structure = ''; }
+    /** The foot's entry switch follows the setting while the panel is open. */
+    function refreshFoot() { const f = Q.panel?.querySelector('.foot .fabtoggle'); if (f) f.textContent = entryLabel(); }
+    return {CSS, TABS, build, render, rebuildOrPatch, reset, measureTallest, refreshFoot};
+  };
+})();

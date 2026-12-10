@@ -1,0 +1,5755 @@
+{
+ "meta": {
+  "date": "2026-12-10",
+  "what": "Real logged-in Bilibili pages, warm cache, the shared test Chrome (Chrome for Testing 159.0.8154.6) on a 16 GB Apple-silicon Mac at memory-pressure \"warn\", viewport 1728x1000 emulated, extension 2.11.0 + the 2.12 working tree. Video: 6 videos x 3 direct loads (n=18) and 1 homepage-card click each (n=6); homepage: the 6 loads before those clicks, collected at 5 s.",
+  "harness": "The baseline came from the Playwright harness that preceded run.py (same page-side marks; no player-mount, rVFC, CLS, root-write, memory or probe data). run.py adds those; compare like with like (videoRS2 is the baseline first-frame mark, firstFrame is rVFC presentation time).",
+  "metrics": "Times in ms from navigation start; *.kb in KiB of bytes that ARRIVED in the window (run.py records per-arrival bytes; older records count a request's bytes at its start); .n and hosts count requests STARTED in it. A request is ours when the first initiator frame outside our fetch/XHR wrappers (nav-gate, page-hook, live-hook) is an extension file. net.ours500.* = the 500 ms after the kernel's first segment request; seg-ours.hosts = the kernel's media hosts. api.lateBurst = most API/telemetry/report requests that took >= 1 s and finished within one 300 ms window. LoAF cannot see extension scripts (Chrome leaves them out); our script cost comes from --trace runs (trace.*). Kinds: video = the 12 unscrolled direct loads (what run.py --page video does); video-scroll3s = the 6 that scrolled to the comments at 3 s (run.py --scroll-comments-at 3000); video-plan18 = all 18, the plan's own medians (baseline.md), valid for the numbers before 3 s.",
+  "source": {
+   "dir": "/private/tmp/claude-501/s/861062787220/scratchpad/real/speed",
+   "runs": 30,
+   "harness": "Playwright 1.65.3 over CDP (pre-run.py)"
+  }
+ },
+ "causal": {
+  "hydrationFollowsFrame": {
+   "status": "pending",
+   "question": "Does B站 hydration follow the first video frame? Correlated in 24/24 baseline runs (video.js requested ~50 ms after first frame).",
+   "variant": "delay-frame=500",
+   "compare": [
+    "hydration",
+    "videoRS2",
+    "firstFrame"
+   ],
+   "n": 12,
+   "decides": "WP-1 hydration target: hydration moves >= 400 ms with the 500 ms frame delay -> the target stands; < 150 ms -> dropped, only first frame counts.",
+   "how": "variant.py --out <dir> --flag delay-frame=500; relaunch a Chrome you own with it (relaunch.sh); run.py --page video -n 12 --ext-dir <dir>; compare.py against a run of the unmodified build in the same browser state. compare.py checks the run first: the kernel's MediaSource must have been held (delay.extHeld = 1; the shim holds each MediaSource from its own first append) and firstFrame/videoRS2 must have moved >= 0.8 x 500 ms; otherwise it prints INVALID and the check stays pending."
+  },
+  "ourCssIsStyleCost": {
+   "status": "pending",
+   "question": "Is our CSS (html[data-btr-*] selectors, :has) the 1.1-1.4 s of style recalculation per video load?",
+   "variant": "nocss",
+   "compare": [
+    "cpu.preHyd.style",
+    "cpu.w8s.style",
+    "trace.style_ms",
+    "hydration"
+   ],
+   "n": 12,
+   "decides": "WP-6 R5/C10 priority: the style-recalc delta is our share; WP-6 targets -70% of it.",
+   "how": "variant.py --flag nocss; run.py --page video -n 12 (add --trace on 3 runs) against the unmodified build. Check nocss.disabled > 0 in the variant runs (styles the shim switched off)."
+  },
+  "telemetryContention": {
+   "status": "pending",
+   "question": "Does holding data.bilibili.com log sends until hydration (cap 4 s) speed up api.bilibili.com or hydration?",
+   "variant": "hold-telemetry=4000",
+   "compare": [
+    "api.0to4s.p50",
+    "api.0to4s.p90",
+    "hydration",
+    "api.lateBurst"
+   ],
+   "n": 12,
+   "decides": "WP-2 step 3 ships only if api.bilibili.com latency or hydration improves >= 100 ms; otherwise dropped.",
+   "how": "variant.py --flag hold-telemetry=4000; run.py --page video -n 12 against the unmodified build."
+  }
+ },
+ "targets": {
+  "wp1.frameAfterVideoEl": {
+   "kind": "video",
+   "metric": "frameAfterVideoEl",
+   "max": 200,
+   "owner": "WP-1",
+   "note": "first frame - B站 <video> in its player container (fixed anchor: what the kernel waits for); validation p50 984 (n=6), the plan assumed ~600. frameAfterBiliMse is reported beside it with mountIsBiliMseRate"
+  },
+  "wp1.firstFrame": {
+   "kind": "video",
+   "metric": "videoRS2",
+   "max": 1950,
+   "owner": "WP-1",
+   "note": "set exactly once WP-0 reports mount; floor = mount"
+  },
+  "wp1.hydration": {
+   "kind": "video",
+   "metric": "hydration",
+   "max": 2600,
+   "owner": "WP-1",
+   "when": "causal.hydrationFollowsFrame answered yes; otherwise no regression"
+  },
+  "wp1.clickFirstFrame": {
+   "kind": "click",
+   "metric": "videoRS2",
+   "max": 2400,
+   "owner": "WP-1"
+  },
+  "wp1.segBeforeHyd": {
+   "kind": "video",
+   "metric": "net.preHyd.seg-ours.kb",
+   "max": 4096,
+   "owner": "WP-1"
+  },
+  "wp1.ours500": {
+   "kind": "video",
+   "metric": "net.ours500.seg-ours.n",
+   "max": 10,
+   "owner": "WP-1",
+   "note": "kernel media requests in the 500 ms after its first one (baseline p50 50)"
+  },
+  "wp1.ours500hosts": {
+   "kind": "video",
+   "metric": "net.ours500.seg-ours.hosts",
+   "max": 3,
+   "owner": "WP-1",
+   "note": "kernel media hosts in that window (baseline p50 8); net.ours500.ours.hosts also counts our non-media requests (SponsorBlock, page-hook playurl)"
+  },
+  "wp1.apiLatency": {
+   "kind": "video",
+   "metric": "api.0to4s.p50",
+   "max": 350,
+   "owner": "WP-1"
+  },
+  "wp1.aheadAtExit10": {
+   "kind": "video",
+   "metric": "exit.aheadS",
+   "max": 20,
+   "owner": "WP-1",
+   "note": "run.py --exit-at 10"
+  },
+  "wp2.prefetchResponse": {
+   "kind": "click",
+   "metric": "responseStart",
+   "max": 150,
+   "owner": "WP-2",
+   "note": "prefetch hit"
+  },
+  "wp2.prefetchFirstFrame": {
+   "kind": "click",
+   "metric": "videoRS2",
+   "max": 2100,
+   "owner": "WP-2",
+   "note": "prefetch hit, with WP-1"
+  },
+  "wp2.prerenderActivation": {
+   "kind": "prerender",
+   "metric": "prerender.clickToActivation",
+   "max": 500,
+   "owner": "WP-2",
+   "note": "first frame <= 500 ms after click when activated; report hit rate x gain"
+  },
+  "wp3.finalLayout": {
+   "kind": "home",
+   "metric": "btrHomeUi",
+   "max": 1000,
+   "owner": "WP-3",
+   "note": "final Slate layout at first card paint"
+  },
+  "wp3.clsOurs": {
+   "kind": "home",
+   "metric": "cls.oursAfterFcp",
+   "max": 0,
+   "owner": "WP-3"
+  },
+  "wp3.lcp": {
+   "kind": "home",
+   "metric": "lcp",
+   "max": 1500,
+   "owner": "WP-3"
+  },
+  "wp3.refreshWarm": {
+   "kind": "refresh",
+   "metric": "refresh.warm.toPaint.p50",
+   "max": 20,
+   "owner": "WP-3",
+   "note": "plan: p50 <= 16 ms, i.e. the next frame. The probe measures pointerup -> main-thread paint of the frame that shows the new grid; its floor on a synchronous swap is one frame (16-18 ms at 60 Hz, matching Event Timing). Read with refresh.frameMs: <= 1 frame + 3 ms"
+  },
+  "wp3.refreshFirst": {
+   "kind": "refresh",
+   "metric": "refresh.press1.toPaint",
+   "max": 200,
+   "owner": "WP-3"
+  },
+  "wp3.skeleton": {
+   "kind": "scroll",
+   "metric": "scroll.skeletonMs",
+   "max": 0,
+   "owner": "WP-3"
+  },
+  "wp5.rootWrites": {
+   "kind": "video",
+   "metric": "root.pre.writes",
+   "max": 10,
+   "owner": "WP-5"
+  },
+  "wp5.clsAfterHyd": {
+   "kind": "video",
+   "metric": "cls.oursAfterHyd",
+   "max": 0,
+   "owner": "WP-5"
+  },
+  "wp5.slateWatch": {
+   "kind": "video",
+   "metric": "trace.script.EXT:slate-watch.js",
+   "max": 35,
+   "owner": "WP-5"
+  },
+  "wp5.ourJs": {
+   "kind": "video",
+   "metric": "trace.ext_total_ms",
+   "max": 90,
+   "owner": "WP-5",
+   "note": "with WP-4, WP-7"
+  },
+  "wp6.dropped": {
+   "kind": "video",
+   "metric": "play.droppedPct",
+   "max": 0.5,
+   "owner": "WP-6",
+   "note": "controls shown, 10 s; no increase vs controls hidden"
+  },
+  "wp7.quickPanel": {
+   "kind": "quick",
+   "metric": "quick.openToPaint",
+   "max": 50,
+   "owner": "WP-7"
+  },
+  "wp10.farSeek": {
+   "kind": "seek",
+   "metric": "seek.far.toFrame",
+   "max": 400,
+   "owner": "WP-10"
+  },
+  "bfcache": {
+   "kind": "bfcache",
+   "metric": "bfcache.hit",
+   "min": 0.9,
+   "owner": "WP-5",
+   "note": "hit rate video -> homepage Back"
+  }
+ },
+ "budgets": {
+  "static": {
+   "home.injectedKB": {
+    "ceiling": 1040,
+    "target": 450,
+    "note": "unique extension JS+CSS on the homepage (WP-4). 2026-12-10 WP-4 per-kind entries: 1665 -> 1004 KB on the merged tree (video bundle, AI panel/feed and comment badges off the homepage); ceiling = that + ~3%. Pass 2: the in-page settings panel and its three cores (range-core, cdn-resolver, diagnostics-core, 85 KB) leave pages without a player (it was reachable only from players): 973 -> 888; ceiling = that + ~3%. Pass 4: comments early (its own file, comments-early.js, video and playlist pages only) and the dead telemetry-pacing experiment out of nav-gate.js, which every www page runs: 914 -> 903 (JS 786 -> 774); ceiling = that + 2. 3.0 (2026-12-10, measured on the tree all owners had then, not lowered by anything in it): 957. What grew since the last ceiling: one theme resolver for every page and shadow root (ui-kit, T1), the back/forward-cache hover hold and the video page's cache helper (slate-bfcache.js now on video and playlist pages, B1), prerender on hover with the click aimed at it and the warm start's remembered quality (speculate, page-hook, P1/JY-2), the rail's cover wait, the cache-miss feed restore and its placeholders. Ceiling = that + ~1.5%. Re-measure on the final merge; the next cut is lazy-loading the homepage's saved-batch view and hover preview through need.js. 3.0 final merge (2026-12-10, measured after the loading state, cache-miss Back stage, share-clean and opener-guard landed): 1012. What grew: the loading-state blank builder and sheet (slate-boot, slate.css, slate-watch.css), the Back stage and scroll hold (home-enhancer, home-infinite), opener-guard.js (2 KB on every www page) and share-clean.js (4 KB, video pages). Ceiling = that + ~1.5%. Nothing was lowered; the next cut is still lazy-loading the saved-batch view and the blank builder through need.js. Acceptance wave (2026-12-10): measured 1024 after the deep-Back stage, prerender click wait, painted-frame hand-over and direct-open well; ceiling = that + ~1.5%."
+   },
+   "home.injectedJsKB": {
+    "ceiling": 888,
+    "target": 400,
+    "note": "3.0 (2026-12-10, measured on the tree all owners had then, not lowered by anything in it): 823. What grew since the last ceiling: one theme resolver for every page and shadow root (ui-kit, T1), the back/forward-cache hover hold and the video page's cache helper (slate-bfcache.js now on video and playlist pages, B1), prerender on hover with the click aimed at it and the warm start's remembered quality (speculate, page-hook, P1/JY-2), the rail's cover wait, the cache-miss feed restore and its placeholders. Ceiling = that + ~1.5%. Re-measure on the final merge; the next cut is lazy-loading the homepage's saved-batch view and hover preview through need.js. 3.0 final merge (2026-12-10, measured after the loading state, cache-miss Back stage, share-clean and opener-guard landed): 862. What grew: the loading-state blank builder and sheet (slate-boot, slate.css, slate-watch.css), the Back stage and scroll hold (home-enhancer, home-infinite), opener-guard.js (2 KB on every www page) and share-clean.js (4 KB, video pages). Ceiling = that + ~1.5%. Nothing was lowered; the next cut is still lazy-loading the saved-batch view and the blank builder through need.js. Acceptance wave (2026-12-10): measured 875 after the deep-Back stage, prerender click wait, painted-frame hand-over and direct-open well; ceiling = that + ~1.5%."
+   },
+   "video.injectedKB": {
+    "ceiling": 1696,
+    "target": 1000,
+    "note": "Pass 3: ai-core.js (97 KB) off the video entry; it loads with the AI panel ('ai-video') or alone when the AI cache has answers (slate-watch). 1581 -> 1484; ceiling = that + ~3%. 3.0 (2026-12-10, measured on the tree all owners had then, not lowered by anything in it): 1598. What grew since the last ceiling: one theme resolver for every page and shadow root (ui-kit, T1), the back/forward-cache hover hold and the video page's cache helper (slate-bfcache.js now on video and playlist pages, B1), prerender on hover with the click aimed at it and the warm start's remembered quality (speculate, page-hook, P1/JY-2), the rail's cover wait, the cache-miss feed restore and its placeholders. Ceiling = that + ~1.5%. Re-measure on the final merge; the next cut is lazy-loading the homepage's saved-batch view and hover preview through need.js. 3.0 final merge (2026-12-10, measured after the loading state, cache-miss Back stage, share-clean and opener-guard landed): 1663. What grew: the loading-state blank builder and sheet (slate-boot, slate.css, slate-watch.css), the Back stage and scroll hold (home-enhancer, home-infinite), opener-guard.js (2 KB on every www page) and share-clean.js (4 KB, video pages). Ceiling = that + ~1.5%. Nothing was lowered; the next cut is still lazy-loading the saved-batch view and the blank builder through need.js. Acceptance wave (2026-12-10): measured 1671 after the deep-Back stage, prerender click wait, painted-frame hand-over and direct-open well; ceiling = that + ~1.5%."
+   },
+   "video.injectedJsKB": {
+    "ceiling": 1475,
+    "target": 850,
+    "note": "WP-4: unique extension JS, video page <= 0.85 MB. WP-4 per-kind entries: 1863 -> 1414 KB (homepage bundle and the AI panel off video pages, the AI panel loads through need.js when aiEnabled). 3.0 (2026-12-10, measured on the tree all owners had then, not lowered by anything in it): 1399. What grew since the last ceiling: one theme resolver for every page and shadow root (ui-kit, T1), the back/forward-cache hover hold and the video page's cache helper (slate-bfcache.js now on video and playlist pages, B1), prerender on hover with the click aimed at it and the warm start's remembered quality (speculate, page-hook, P1/JY-2), the rail's cover wait, the cache-miss feed restore and its placeholders. Ceiling = that + ~1.5%. Re-measure on the final merge; the next cut is lazy-loading the homepage's saved-batch view and hover preview through need.js. 3.0 final merge (2026-12-10, measured after the loading state, cache-miss Back stage, share-clean and opener-guard landed): 1446. What grew: the loading-state blank builder and sheet (slate-boot, slate.css, slate-watch.css), the Back stage and scroll hold (home-enhancer, home-infinite), opener-guard.js (2 KB on every www page) and share-clean.js (4 KB, video pages). Ceiling = that + ~1.5%. Nothing was lowered; the next cut is still lazy-loading the saved-batch view and the blank builder through need.js. Acceptance wave (2026-12-10): measured 1453 after the deep-Back stage, prerender click wait, painted-frame hand-over and direct-open well; ceiling = that + ~1.5%."
+   },
+   "search.injectedKB": {
+    "ceiling": 274,
+    "target": 120,
+    "note": "WP-4 pass 2: 362 -> 236 KB. The settings panel stack off pages without a player (-85 KB, load) and the quick panel's body behind need() (-42 KB, kit). Ceiling = that + ~2.5% (pass 3: 245 -> 242, space 240 -> 235). 3.0 (2026-12-10, measured on the tree all owners had then, not lowered by anything in it): 265. What grew since the last ceiling: one theme resolver for every page and shadow root (ui-kit, T1), the back/forward-cache hover hold and the video page's cache helper (slate-bfcache.js now on video and playlist pages, B1), prerender on hover with the click aimed at it and the warm start's remembered quality (speculate, page-hook, P1/JY-2), the rail's cover wait, the cache-miss feed restore and its placeholders. Ceiling = that + ~1.5%. Re-measure on the final merge; the next cut is lazy-loading the homepage's saved-batch view and hover preview through need.js. 3.0 final merge (2026-12-10, measured after the loading state, cache-miss Back stage, share-clean and opener-guard landed): 270. What grew: the loading-state blank builder and sheet (slate-boot, slate.css, slate-watch.css), the Back stage and scroll hold (home-enhancer, home-infinite), opener-guard.js (2 KB on every www page) and share-clean.js (4 KB, video pages). Ceiling = that + ~1.5%. Nothing was lowered; the next cut is still lazy-loading the saved-batch view and the blank builder through need.js."
+   },
+   "space.injectedKB": {
+    "ceiling": 255,
+    "target": 120,
+    "note": "3.0 (2026-12-10, measured on the tree all owners had then, not lowered by anything in it): 250. What grew since the last ceiling: one theme resolver for every page and shadow root (ui-kit, T1), the back/forward-cache hover hold and the video page's cache helper (slate-bfcache.js now on video and playlist pages, B1), prerender on hover with the click aimed at it and the warm start's remembered quality (speculate, page-hook, P1/JY-2), the rail's cover wait, the cache-miss feed restore and its placeholders. Ceiling = that + ~1.5%. Re-measure on the final merge; the next cut is lazy-loading the homepage's saved-batch view and hover preview through need.js. 3.0 final merge (2026-12-10, measured after the loading state, cache-miss Back stage, share-clean and opener-guard landed): 253. What grew: the loading-state blank builder and sheet (slate-boot, slate.css, slate-watch.css), the Back stage and scroll hold (home-enhancer, home-infinite), opener-guard.js (2 KB on every www page) and share-clean.js (4 KB, video pages). Ceiling = that + ~1.5%. Nothing was lowered; the next cut is still lazy-loading the saved-batch view and the blank builder through need.js."
+   },
+   "home.repeatedInjections": {
+    "ceiling": 0,
+    "target": 0,
+    "note": "same file run again in the same world in a later run_at pass (Chrome runs a file once per pass, in the first entry listing it, whatever the world). WP-4: 8 -> 0 on home and video, 1 -> 0 on search/space (21/24 static listings before); tests/manifest.test.cjs also fails on any listing Chrome would skip."
+   },
+   "video.repeatedInjections": {
+    "ceiling": 0,
+    "target": 0
+   },
+   "search.repeatedInjections": {
+    "ceiling": 0,
+    "target": 0
+   },
+   "space.repeatedInjections": {
+    "ceiling": 0,
+    "target": 0
+   },
+   "htmlBtrSelectors": {
+    "ceiling": 1074,
+    "target": 300,
+    "note": "rules keyed on html[data-btr-*] (WP-6 R5). 2026-12-10 WP-6 glass: slate.css 187 -> 163 (one-selector a11y token blocks, scheme token, reduced-motion via no-preference, plain rules for our own nodes); with watch (slate-watch.css 458 -> 451) and home (slate-home.css 251 -> 250) the tree went 1027 -> 998, the ceiling now. 3.0 (2026-12-10, measured on the tree all owners had then, not lowered by anything in it): 1008. What grew since the last ceiling: one theme resolver for every page and shadow root (ui-kit, T1), the back/forward-cache hover hold and the video page's cache helper (slate-bfcache.js now on video and playlist pages, B1), prerender on hover with the click aimed at it and the warm start's remembered quality (speculate, page-hook, P1/JY-2), the rail's cover wait, the cache-miss feed restore and its placeholders. Ceiling = that + ~1.5%. Re-measure on the final merge; the next cut is lazy-loading the homepage's saved-batch view and hover preview through need.js. 3.0 final merge: measured 1054 (loading-state rules in slate.css and slate-watch.css); ceiling = that + ~1.5%. Acceptance wave (2026-12-10): measured 1058 after the deep-Back stage, prerender click wait, painted-frame hand-over and direct-open well; ceiling = that + ~1.5%."
+   },
+   "rootSetPropertySites": {
+    "ceiling": 4,
+    "target": 1,
+    "note": "C10: one batched root write site. 2026-12-10 WP-5 boot: slate-boot.js 12 -> 1 (put(); parse-time and measured writes staged through __BTR_FRAME__.root), tree 15 -> 4 (slate-boot put, slate-watch setVar fallback, studio-core root() flush, studio setVar)."
+   }
+  },
+  "note": "Ceilings sit ~5% above the 2026-12-10 working tree for sizes and selector counts (room for Wave A files such as nav-gate.js), and at the current value for repeated injections. A package that improves a number lowers the ceiling in the same change. 2026-12-10 merge: the video-page round 4 (outline index, frame pass, early byline) and Wave A landed together; ceilings that the merged tree exceeded were raised to its exact value. WP-4/WP-6 bring them down."
+ },
+ "requests": {
+  "status": "partly measured",
+  "note": "Plan section 6: requests per video visit (0-60 s), per homepage visit with and without a 换一批 press, and per feed hour must not rise. video/click net.visit.* below are ~10 s visits from the baseline; the 0-60 s and homepage-with-press numbers come from run.py --hold 60 and --refresh and are filled in from the first such runs.",
+  "video60s": {
+   "n": 1,
+   "all": 563,
+   "note": "BV1z1yYzdERG, --hold 60: all requests and ours over 0-60 s are in validation runs; n=1, re-measure at n>=6"
+  }
+ },
+ "kinds": {
+  "click": {
+   "n": 6,
+   "metrics": {
+    "api.0to4s.max": {
+     "n": 6,
+     "p50": 1671,
+     "p90": 4165,
+     "min": 910,
+     "max": 4646
+    },
+    "api.0to4s.n": {
+     "n": 6,
+     "p50": 26,
+     "p90": 32,
+     "min": 19,
+     "max": 33
+    },
+    "api.0to4s.p50": {
+     "n": 6,
+     "p50": 340,
+     "p90": 947,
+     "min": 322,
+     "max": 1018
+    },
+    "api.0to4s.p90": {
+     "n": 6,
+     "p50": 1336,
+     "p90": 2216,
+     "min": 766,
+     "max": 2397
+    },
+    "api.0to8s.max": {
+     "n": 6,
+     "p50": 1671,
+     "p90": 4165,
+     "min": 910,
+     "max": 4646
+    },
+    "api.0to8s.n": {
+     "n": 6,
+     "p50": 36,
+     "p90": 40,
+     "min": 34,
+     "max": 42
+    },
+    "api.0to8s.p50": {
+     "n": 6,
+     "p50": 338,
+     "p90": 354,
+     "min": 311,
+     "max": 358
+    },
+    "api.0to8s.p90": {
+     "n": 6,
+     "p50": 1362,
+     "p90": 2016,
+     "min": 766,
+     "max": 2020
+    },
+    "api.lateBurst": {
+     "n": 6,
+     "p50": 7.0,
+     "p90": 12,
+     "min": 0,
+     "max": 13
+    },
+    "api.lateBurst10": {
+     "n": 6,
+     "p50": 0.5,
+     "p90": 1.0,
+     "min": 0,
+     "max": 1
+    },
+    "biliComments": {
+     "n": 6,
+     "p50": 4045,
+     "p90": 4675,
+     "min": 2763,
+     "max": 4847
+    },
+    "btrHydrated": {
+     "n": 6,
+     "p50": 3633,
+     "p90": 3932,
+     "min": 3174,
+     "max": 3946
+    },
+    "btrSlate": {
+     "n": 6,
+     "p50": 1140,
+     "p90": 1219,
+     "min": 1026,
+     "max": 1227
+    },
+    "btrTabs": {
+     "n": 6,
+     "p50": 3678,
+     "p90": 3932,
+     "min": 3481,
+     "max": 3946
+    },
+    "commentThread": {
+     "n": 1,
+     "p50": 6099,
+     "p90": 6099,
+     "min": 6099,
+     "max": 6099
+    },
+    "dcl": {
+     "n": 6,
+     "p50": 1872,
+     "p90": 2080,
+     "min": 1586,
+     "max": 2115
+    },
+    "fcp": {
+     "n": 6,
+     "p50": 1672,
+     "p90": 1818,
+     "min": 1472,
+     "max": 1828
+    },
+    "hydration": {
+     "n": 6,
+     "p50": 3428,
+     "p90": 3747,
+     "min": 2621,
+     "max": 3809
+    },
+    "lcp": {
+     "n": 6,
+     "p50": 2954,
+     "p90": 3096,
+     "min": 2056,
+     "max": 3136
+    },
+    "load": {
+     "n": 6,
+     "p50": 1892,
+     "p90": 2098,
+     "min": 1598,
+     "max": 2135
+    },
+    "loaf.all.forced": {
+     "n": 6,
+     "p50": 200,
+     "p90": 278,
+     "min": 123,
+     "max": 308
+    },
+    "loaf.blocking": {
+     "n": 6,
+     "p50": 462,
+     "p90": 687,
+     "min": 373,
+     "max": 752
+    },
+    "loaf.frames": {
+     "n": 6,
+     "p50": 15,
+     "p90": 16,
+     "min": 9,
+     "max": 17
+    },
+    "loaf.ours.forced": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "loaf.ours.ms": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "loaf.script.<event-listener:SCRIPT[src=\"//s1.hdslb.com/bfs>": {
+     "n": 6,
+     "p50": 52,
+     "p90": 82,
+     "min": 33,
+     "max": 92
+    },
+    "loaf.script.<resolve-promise:Window.fetch.then>": {
+     "n": 1,
+     "p50": 5.0,
+     "p90": 5.0,
+     "min": 5,
+     "max": 5
+    },
+    "loaf.script.s1.hdslb.com/bili-comments.js": {
+     "n": 5,
+     "p50": 28,
+     "p90": 33,
+     "min": 23,
+     "max": 34
+    },
+    "loaf.script.s1.hdslb.com/bili-header.umd.js": {
+     "n": 6,
+     "p50": 41,
+     "p90": 60,
+     "min": 30,
+     "max": 74
+    },
+    "loaf.script.s1.hdslb.com/bilinote.umd.min.js": {
+     "n": 3,
+     "p50": 27,
+     "p90": 228,
+     "min": 10,
+     "max": 278
+    },
+    "loaf.script.s1.hdslb.com/core.js": {
+     "n": 6,
+     "p50": 226,
+     "p90": 292,
+     "min": 170,
+     "max": 327
+    },
+    "loaf.script.s1.hdslb.com/index.js": {
+     "n": 1,
+     "p50": 34,
+     "p90": 34,
+     "min": 34,
+     "max": 34
+    },
+    "loaf.script.s1.hdslb.com/log-reporter.js": {
+     "n": 2,
+     "p50": 56,
+     "p90": 75,
+     "min": 33,
+     "max": 80
+    },
+    "loaf.script.s1.hdslb.com/npd.491.js": {
+     "n": 2,
+     "p50": 11,
+     "p90": 11,
+     "min": 11,
+     "max": 11
+    },
+    "loaf.script.s1.hdslb.com/npd.505.js": {
+     "n": 6,
+     "p50": 78,
+     "p90": 90,
+     "min": 76,
+     "max": 92
+    },
+    "loaf.script.s1.hdslb.com/npd.586.js": {
+     "n": 1,
+     "p50": 46,
+     "p90": 46,
+     "min": 46,
+     "max": 46
+    },
+    "loaf.script.s1.hdslb.com/npd.auxiliary-helper.js": {
+     "n": 2,
+     "p50": 40,
+     "p90": 42,
+     "min": 37,
+     "max": 42
+    },
+    "loaf.script.s1.hdslb.com/npd.common-helper.js": {
+     "n": 6,
+     "p50": 23,
+     "p90": 31,
+     "min": 5,
+     "max": 32
+    },
+    "loaf.script.s1.hdslb.com/video.js": {
+     "n": 6,
+     "p50": 356,
+     "p90": 373,
+     "min": 267,
+     "max": 374
+    },
+    "loaf.script.www.bilibili.com/": {
+     "n": 5,
+     "p50": 36,
+     "p90": 45,
+     "min": 6,
+     "max": 47
+    },
+    "net.ours500.all.kb": {
+     "n": 6,
+     "p50": 4904,
+     "p90": 8007,
+     "min": 1396,
+     "max": 8279
+    },
+    "net.ours500.all.n": {
+     "n": 6,
+     "p50": 74,
+     "p90": 82,
+     "min": 55,
+     "max": 89
+    },
+    "net.ours500.api.kb": {
+     "n": 6,
+     "p50": 28,
+     "p90": 74,
+     "min": 5,
+     "max": 82
+    },
+    "net.ours500.api.n": {
+     "n": 6,
+     "p50": 5.5,
+     "p90": 6.5,
+     "min": 3,
+     "max": 7
+    },
+    "net.ours500.at": {
+     "n": 6,
+     "p50": 1964,
+     "p90": 2155,
+     "min": 1809,
+     "max": 2199
+    },
+    "net.ours500.bundle.kb": {
+     "n": 4,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.ours500.bundle.n": {
+     "n": 4,
+     "p50": 22,
+     "p90": 22,
+     "min": 1,
+     "max": 22
+    },
+    "net.ours500.document.kb": {
+     "n": 1,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.ours500.document.n": {
+     "n": 1,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.ours500.image.kb": {
+     "n": 2,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.ours500.image.n": {
+     "n": 2,
+     "p50": 3.0,
+     "p90": 3.0,
+     "min": 3,
+     "max": 3
+    },
+    "net.ours500.other.kb": {
+     "n": 5,
+     "p50": 0.0,
+     "p90": 226,
+     "min": 0,
+     "max": 226
+    },
+    "net.ours500.other.n": {
+     "n": 5,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.ours500.ours-other.kb": {
+     "n": 1,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.ours500.ours-other.n": {
+     "n": 1,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.ours500.ours.hosts": {
+     "n": 6,
+     "p50": 9.5,
+     "p90": 10,
+     "min": 9,
+     "max": 10
+    },
+    "net.ours500.ours.kb": {
+     "n": 6,
+     "p50": 4788,
+     "p90": 8002,
+     "min": 1391,
+     "max": 8272
+    },
+    "net.ours500.ours.n": {
+     "n": 6,
+     "p50": 52,
+     "p90": 74,
+     "min": 43,
+     "max": 75
+    },
+    "net.ours500.report.kb": {
+     "n": 2,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.ours500.report.n": {
+     "n": 2,
+     "p50": 2.0,
+     "p90": 2.0,
+     "min": 2,
+     "max": 2
+    },
+    "net.ours500.seg-bili.kb": {
+     "n": 3,
+     "p50": 1.0,
+     "p90": 3.4,
+     "min": 1,
+     "max": 4
+    },
+    "net.ours500.seg-bili.n": {
+     "n": 3,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.ours500.seg-ours.hosts": {
+     "n": 6,
+     "p50": 8.0,
+     "p90": 9.0,
+     "min": 8,
+     "max": 9
+    },
+    "net.ours500.seg-ours.kb": {
+     "n": 6,
+     "p50": 4754,
+     "p90": 7956,
+     "min": 1384,
+     "max": 8195
+    },
+    "net.ours500.seg-ours.n": {
+     "n": 6,
+     "p50": 49,
+     "p90": 72,
+     "min": 41,
+     "max": 73
+    },
+    "net.preHyd.all.kb": {
+     "n": 6,
+     "p50": 8780,
+     "p90": 14772,
+     "min": 2806,
+     "max": 19866
+    },
+    "net.preHyd.all.n": {
+     "n": 6,
+     "p50": 228,
+     "p90": 244,
+     "min": 189,
+     "max": 249
+    },
+    "net.preHyd.api.kb": {
+     "n": 6,
+     "p50": 66,
+     "p90": 124,
+     "min": 18,
+     "max": 141
+    },
+    "net.preHyd.api.n": {
+     "n": 6,
+     "p50": 18,
+     "p90": 22,
+     "min": 15,
+     "max": 22
+    },
+    "net.preHyd.bundle.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.5,
+     "min": 0,
+     "max": 1
+    },
+    "net.preHyd.bundle.n": {
+     "n": 6,
+     "p50": 50,
+     "p90": 58,
+     "min": 49,
+     "max": 58
+    },
+    "net.preHyd.document.kb": {
+     "n": 6,
+     "p50": 78,
+     "p90": 88,
+     "min": 72,
+     "max": 94
+    },
+    "net.preHyd.document.n": {
+     "n": 6,
+     "p50": 3.0,
+     "p90": 3.0,
+     "min": 3,
+     "max": 3
+    },
+    "net.preHyd.font.kb": {
+     "n": 6,
+     "p50": 9.0,
+     "p90": 9.0,
+     "min": 9,
+     "max": 9
+    },
+    "net.preHyd.font.n": {
+     "n": 6,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.preHyd.image.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 7.0,
+     "min": 0,
+     "max": 8
+    },
+    "net.preHyd.image.n": {
+     "n": 6,
+     "p50": 30,
+     "p90": 33,
+     "min": 29,
+     "max": 33
+    },
+    "net.preHyd.other.kb": {
+     "n": 6,
+     "p50": 226,
+     "p90": 227,
+     "min": 226,
+     "max": 228
+    },
+    "net.preHyd.other.n": {
+     "n": 6,
+     "p50": 16,
+     "p90": 18,
+     "min": 15,
+     "max": 18
+    },
+    "net.preHyd.ours-other.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.preHyd.ours-other.n": {
+     "n": 6,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.preHyd.ours.hosts": {
+     "n": 6,
+     "p50": 14,
+     "p90": 14,
+     "min": 12,
+     "max": 15
+    },
+    "net.preHyd.ours.kb": {
+     "n": 6,
+     "p50": 8254,
+     "p90": 14495,
+     "min": 2551,
+     "max": 19577
+    },
+    "net.preHyd.ours.n": {
+     "n": 6,
+     "p50": 84,
+     "p90": 94,
+     "min": 61,
+     "max": 95
+    },
+    "net.preHyd.report.kb": {
+     "n": 5,
+     "p50": 3.0,
+     "p90": 3.6,
+     "min": 2,
+     "max": 4
+    },
+    "net.preHyd.report.n": {
+     "n": 5,
+     "p50": 4.0,
+     "p90": 4.6,
+     "min": 3,
+     "max": 5
+    },
+    "net.preHyd.seg-bili.kb": {
+     "n": 6,
+     "p50": 6.5,
+     "p90": 231,
+     "min": 4,
+     "max": 449
+    },
+    "net.preHyd.seg-bili.n": {
+     "n": 6,
+     "p50": 3.0,
+     "p90": 6.5,
+     "min": 2,
+     "max": 8
+    },
+    "net.preHyd.seg-ours.hosts": {
+     "n": 6,
+     "p50": 9.5,
+     "p90": 10,
+     "min": 8,
+     "max": 11
+    },
+    "net.preHyd.seg-ours.kb": {
+     "n": 6,
+     "p50": 8136,
+     "p90": 14370,
+     "min": 2471,
+     "max": 19425
+    },
+    "net.preHyd.seg-ours.n": {
+     "n": 6,
+     "p50": 77,
+     "p90": 88,
+     "min": 54,
+     "max": 88
+    },
+    "net.preHyd.telemetry.kb": {
+     "n": 6,
+     "p50": 7.5,
+     "p90": 9.0,
+     "min": 6,
+     "max": 10
+    },
+    "net.preHyd.telemetry.n": {
+     "n": 6,
+     "p50": 20,
+     "p90": 25,
+     "min": 15,
+     "max": 28
+    },
+    "net.visit.all.kb": {
+     "n": 6,
+     "p50": 19568,
+     "p90": 26316,
+     "min": 7687,
+     "max": 31310
+    },
+    "net.visit.all.n": {
+     "n": 6,
+     "p50": 364,
+     "p90": 442,
+     "min": 314,
+     "max": 464
+    },
+    "net.visit.api.kb": {
+     "n": 6,
+     "p50": 98,
+     "p90": 153,
+     "min": 35,
+     "max": 175
+    },
+    "net.visit.api.n": {
+     "n": 6,
+     "p50": 40,
+     "p90": 44,
+     "min": 38,
+     "max": 46
+    },
+    "net.visit.bundle.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 1.0,
+     "min": 0,
+     "max": 1
+    },
+    "net.visit.bundle.n": {
+     "n": 6,
+     "p50": 58,
+     "p90": 66,
+     "min": 56,
+     "max": 67
+    },
+    "net.visit.document.kb": {
+     "n": 6,
+     "p50": 78,
+     "p90": 89,
+     "min": 72,
+     "max": 94
+    },
+    "net.visit.document.n": {
+     "n": 6,
+     "p50": 4.0,
+     "p90": 4.0,
+     "min": 4,
+     "max": 4
+    },
+    "net.visit.font.kb": {
+     "n": 6,
+     "p50": 9.0,
+     "p90": 9.0,
+     "min": 9,
+     "max": 9
+    },
+    "net.visit.font.n": {
+     "n": 6,
+     "p50": 1.0,
+     "p90": 1.5,
+     "min": 1,
+     "max": 2
+    },
+    "net.visit.image.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 12,
+     "min": 0,
+     "max": 15
+    },
+    "net.visit.image.n": {
+     "n": 6,
+     "p50": 41,
+     "p90": 51,
+     "min": 38,
+     "max": 60
+    },
+    "net.visit.other.kb": {
+     "n": 6,
+     "p50": 228,
+     "p90": 228,
+     "min": 228,
+     "max": 229
+    },
+    "net.visit.other.n": {
+     "n": 6,
+     "p50": 18,
+     "p90": 24,
+     "min": 18,
+     "max": 27
+    },
+    "net.visit.ours-other.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.visit.ours-other.n": {
+     "n": 6,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.visit.ours.hosts": {
+     "n": 6,
+     "p50": 16,
+     "p90": 17,
+     "min": 14,
+     "max": 17
+    },
+    "net.visit.ours.kb": {
+     "n": 6,
+     "p50": 18961,
+     "p90": 25999,
+     "min": 7382,
+     "max": 30978
+    },
+    "net.visit.ours.n": {
+     "n": 6,
+     "p50": 137,
+     "p90": 180,
+     "min": 91,
+     "max": 180
+    },
+    "net.visit.report.kb": {
+     "n": 6,
+     "p50": 3.0,
+     "p90": 3.5,
+     "min": 3,
+     "max": 4
+    },
+    "net.visit.report.n": {
+     "n": 6,
+     "p50": 4.0,
+     "p90": 5.0,
+     "min": 4,
+     "max": 6
+    },
+    "net.visit.seg-bili.kb": {
+     "n": 6,
+     "p50": 10,
+     "p90": 243,
+     "min": 4,
+     "max": 449
+    },
+    "net.visit.seg-bili.n": {
+     "n": 6,
+     "p50": 3.5,
+     "p90": 6.5,
+     "min": 3,
+     "max": 8
+    },
+    "net.visit.seg-ours.hosts": {
+     "n": 6,
+     "p50": 12,
+     "p90": 13,
+     "min": 10,
+     "max": 13
+    },
+    "net.visit.seg-ours.kb": {
+     "n": 6,
+     "p50": 18843,
+     "p90": 25874,
+     "min": 7302,
+     "max": 30826
+    },
+    "net.visit.seg-ours.n": {
+     "n": 6,
+     "p50": 130,
+     "p90": 173,
+     "min": 84,
+     "max": 173
+    },
+    "net.visit.telemetry.kb": {
+     "n": 6,
+     "p50": 24,
+     "p90": 28,
+     "min": 23,
+     "max": 29
+    },
+    "net.visit.telemetry.n": {
+     "n": 6,
+     "p50": 65,
+     "p90": 74,
+     "min": 62,
+     "max": 79
+    },
+    "net.w8s.all.kb": {
+     "n": 6,
+     "p50": 19568,
+     "p90": 26316,
+     "min": 7687,
+     "max": 31310
+    },
+    "net.w8s.all.n": {
+     "n": 6,
+     "p50": 364,
+     "p90": 442,
+     "min": 314,
+     "max": 464
+    },
+    "net.w8s.api.kb": {
+     "n": 6,
+     "p50": 98,
+     "p90": 153,
+     "min": 35,
+     "max": 175
+    },
+    "net.w8s.api.n": {
+     "n": 6,
+     "p50": 40,
+     "p90": 44,
+     "min": 38,
+     "max": 46
+    },
+    "net.w8s.bundle.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 1.0,
+     "min": 0,
+     "max": 1
+    },
+    "net.w8s.bundle.n": {
+     "n": 6,
+     "p50": 58,
+     "p90": 66,
+     "min": 56,
+     "max": 67
+    },
+    "net.w8s.document.kb": {
+     "n": 6,
+     "p50": 78,
+     "p90": 89,
+     "min": 72,
+     "max": 94
+    },
+    "net.w8s.document.n": {
+     "n": 6,
+     "p50": 4.0,
+     "p90": 4.0,
+     "min": 4,
+     "max": 4
+    },
+    "net.w8s.font.kb": {
+     "n": 6,
+     "p50": 9.0,
+     "p90": 9.0,
+     "min": 9,
+     "max": 9
+    },
+    "net.w8s.font.n": {
+     "n": 6,
+     "p50": 1.0,
+     "p90": 1.5,
+     "min": 1,
+     "max": 2
+    },
+    "net.w8s.image.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 12,
+     "min": 0,
+     "max": 15
+    },
+    "net.w8s.image.n": {
+     "n": 6,
+     "p50": 41,
+     "p90": 51,
+     "min": 38,
+     "max": 60
+    },
+    "net.w8s.other.kb": {
+     "n": 6,
+     "p50": 228,
+     "p90": 228,
+     "min": 228,
+     "max": 229
+    },
+    "net.w8s.other.n": {
+     "n": 6,
+     "p50": 18,
+     "p90": 24,
+     "min": 18,
+     "max": 27
+    },
+    "net.w8s.ours-other.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.w8s.ours-other.n": {
+     "n": 6,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.w8s.ours.hosts": {
+     "n": 6,
+     "p50": 16,
+     "p90": 17,
+     "min": 14,
+     "max": 17
+    },
+    "net.w8s.ours.kb": {
+     "n": 6,
+     "p50": 18961,
+     "p90": 25999,
+     "min": 7382,
+     "max": 30978
+    },
+    "net.w8s.ours.n": {
+     "n": 6,
+     "p50": 137,
+     "p90": 180,
+     "min": 91,
+     "max": 180
+    },
+    "net.w8s.report.kb": {
+     "n": 6,
+     "p50": 3.0,
+     "p90": 3.5,
+     "min": 3,
+     "max": 4
+    },
+    "net.w8s.report.n": {
+     "n": 6,
+     "p50": 4.0,
+     "p90": 5.0,
+     "min": 4,
+     "max": 6
+    },
+    "net.w8s.seg-bili.kb": {
+     "n": 6,
+     "p50": 10,
+     "p90": 243,
+     "min": 4,
+     "max": 449
+    },
+    "net.w8s.seg-bili.n": {
+     "n": 6,
+     "p50": 3.5,
+     "p90": 6.5,
+     "min": 3,
+     "max": 8
+    },
+    "net.w8s.seg-ours.hosts": {
+     "n": 6,
+     "p50": 12,
+     "p90": 13,
+     "min": 10,
+     "max": 13
+    },
+    "net.w8s.seg-ours.kb": {
+     "n": 6,
+     "p50": 18843,
+     "p90": 25874,
+     "min": 7302,
+     "max": 30826
+    },
+    "net.w8s.seg-ours.n": {
+     "n": 6,
+     "p50": 130,
+     "p90": 173,
+     "min": 84,
+     "max": 173
+    },
+    "net.w8s.telemetry.kb": {
+     "n": 6,
+     "p50": 24,
+     "p90": 28,
+     "min": 23,
+     "max": 29
+    },
+    "net.w8s.telemetry.n": {
+     "n": 6,
+     "p50": 65,
+     "p90": 74,
+     "min": 62,
+     "max": 79
+    },
+    "responseStart": {
+     "n": 6,
+     "p50": 1056,
+     "p90": 1154,
+     "min": 966,
+     "max": 1169
+    },
+    "searchInput": {
+     "n": 6,
+     "p50": 3871,
+     "p90": 4544,
+     "min": 2859,
+     "max": 4733
+    },
+    "videoRS2": {
+     "n": 6,
+     "p50": 2796,
+     "p90": 3074,
+     "min": 2051,
+     "max": 3128
+    }
+   },
+   "pressure": {
+    "None": 6
+   },
+   "rates": {
+    "runsWithLateBurst10": "3/6",
+    "pressureLevels": {
+     "None": 6
+    },
+    "chrome": [
+     "None"
+    ],
+    "variants": [
+     "None"
+    ],
+    "telemetryPerRun": {
+     "data.bilibili.com/log/web": 53.7,
+     "data.bilibili.com/v2/log/web": 12.5,
+     "api.bilibili.com/x/click-interface/click/now": 2.3,
+     "api.bilibili.com/x/click-interface/web/heartbeat": 1.0,
+     "api.bilibili.com/x/click-interface/click/web/h5": 1.0,
+     "cm.bilibili.com/cm/api/fees/pc": 0.5,
+     "cm.bilibili.com/cm/api/receive/content/pc": 0.3
+    }
+   }
+  },
+  "video": {
+   "n": 12,
+   "metrics": {
+    "api.0to4s.max": {
+     "n": 12,
+     "p50": 1652,
+     "p90": 3137,
+     "min": 820,
+     "max": 3321
+    },
+    "api.0to4s.n": {
+     "n": 12,
+     "p50": 32,
+     "p90": 36,
+     "min": 17,
+     "max": 37
+    },
+    "api.0to4s.p50": {
+     "n": 12,
+     "p50": 376,
+     "p90": 702,
+     "min": 305,
+     "max": 838
+    },
+    "api.0to4s.p90": {
+     "n": 12,
+     "p50": 1114,
+     "p90": 2440,
+     "min": 682,
+     "max": 3068
+    },
+    "api.0to8s.max": {
+     "n": 12,
+     "p50": 1652,
+     "p90": 3137,
+     "min": 820,
+     "max": 3321
+    },
+    "api.0to8s.n": {
+     "n": 12,
+     "p50": 36,
+     "p90": 37,
+     "min": 34,
+     "max": 37
+    },
+    "api.0to8s.p50": {
+     "n": 12,
+     "p50": 335,
+     "p90": 1087,
+     "min": 302,
+     "max": 1352
+    },
+    "api.0to8s.p90": {
+     "n": 12,
+     "p50": 1114,
+     "p90": 2333,
+     "min": 682,
+     "max": 3048
+    },
+    "api.lateBurst": {
+     "n": 12,
+     "p50": 9.0,
+     "p90": 18,
+     "min": 1,
+     "max": 25
+    },
+    "api.lateBurst10": {
+     "n": 12,
+     "p50": 0.5,
+     "p90": 1.0,
+     "min": 0,
+     "max": 1
+    },
+    "biliComments": {
+     "n": 12,
+     "p50": 3677,
+     "p90": 4617,
+     "min": 2849,
+     "max": 4711
+    },
+    "btrHydrated": {
+     "n": 12,
+     "p50": 3438,
+     "p90": 3593,
+     "min": 2994,
+     "max": 4430
+    },
+    "btrSlate": {
+     "n": 12,
+     "p50": 768,
+     "p90": 862,
+     "min": 699,
+     "max": 1213
+    },
+    "btrTabs": {
+     "n": 12,
+     "p50": 3472,
+     "p90": 4327,
+     "min": 3178,
+     "max": 4430
+    },
+    "dcl": {
+     "n": 12,
+     "p50": 1729,
+     "p90": 2020,
+     "min": 1306,
+     "max": 2698
+    },
+    "fcp": {
+     "n": 12,
+     "p50": 1490,
+     "p90": 1700,
+     "min": 1240,
+     "max": 2628
+    },
+    "hydration": {
+     "n": 12,
+     "p50": 2961,
+     "p90": 3622,
+     "min": 2539,
+     "max": 4374
+    },
+    "lcp": {
+     "n": 12,
+     "p50": 2468,
+     "p90": 2996,
+     "min": 1932,
+     "max": 3456
+    },
+    "load": {
+     "n": 12,
+     "p50": 1786,
+     "p90": 2082,
+     "min": 1467,
+     "max": 2787
+    },
+    "loaf.all.forced": {
+     "n": 12,
+     "p50": 246,
+     "p90": 301,
+     "min": 124,
+     "max": 354
+    },
+    "loaf.blocking": {
+     "n": 12,
+     "p50": 478,
+     "p90": 652,
+     "min": 321,
+     "max": 848
+    },
+    "loaf.frames": {
+     "n": 12,
+     "p50": 15,
+     "p90": 18,
+     "min": 12,
+     "max": 19
+    },
+    "loaf.ours.forced": {
+     "n": 12,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "loaf.ours.ms": {
+     "n": 12,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "loaf.script.<event-listener:SCRIPT[src=\"//s1.hdslb.com/bfs>": {
+     "n": 12,
+     "p50": 36,
+     "p90": 65,
+     "min": 32,
+     "max": 175
+    },
+    "loaf.script.<user-callback:IntersectionObserverCallback>": {
+     "n": 2,
+     "p50": 6.5,
+     "p90": 6.9,
+     "min": 6,
+     "max": 7
+    },
+    "loaf.script.s1.hdslb.com/BiliMusic.umd.min.js": {
+     "n": 4,
+     "p50": 9.5,
+     "p90": 12,
+     "min": 8,
+     "max": 13
+    },
+    "loaf.script.s1.hdslb.com/bili-comments.js": {
+     "n": 12,
+     "p50": 24,
+     "p90": 41,
+     "min": 22,
+     "max": 72
+    },
+    "loaf.script.s1.hdslb.com/bili-header.umd.js": {
+     "n": 12,
+     "p50": 32,
+     "p90": 58,
+     "min": 23,
+     "max": 112
+    },
+    "loaf.script.s1.hdslb.com/biliMirror.umd.mini.js": {
+     "n": 1,
+     "p50": 5.0,
+     "p90": 5.0,
+     "min": 5,
+     "max": 5
+    },
+    "loaf.script.s1.hdslb.com/bilinote.umd.min.js": {
+     "n": 4,
+     "p50": 16,
+     "p90": 20,
+     "min": 10,
+     "max": 20
+    },
+    "loaf.script.s1.hdslb.com/core.js": {
+     "n": 12,
+     "p50": 224,
+     "p90": 326,
+     "min": 167,
+     "max": 365
+    },
+    "loaf.script.s1.hdslb.com/du_web_sdk_3.0.0.js": {
+     "n": 3,
+     "p50": 12,
+     "p90": 170,
+     "min": 8,
+     "max": 209
+    },
+    "loaf.script.s1.hdslb.com/index.js": {
+     "n": 2,
+     "p50": 24,
+     "p90": 39,
+     "min": 5,
+     "max": 43
+    },
+    "loaf.script.s1.hdslb.com/log-reporter.js": {
+     "n": 12,
+     "p50": 44,
+     "p90": 186,
+     "min": 12,
+     "max": 217
+    },
+    "loaf.script.s1.hdslb.com/message-notify.js": {
+     "n": 2,
+     "p50": 16,
+     "p90": 23,
+     "min": 8,
+     "max": 25
+    },
+    "loaf.script.s1.hdslb.com/miniLogin.umd.min.js": {
+     "n": 2,
+     "p50": 7.5,
+     "p90": 7.9,
+     "min": 7,
+     "max": 8
+    },
+    "loaf.script.s1.hdslb.com/npd.491.js": {
+     "n": 2,
+     "p50": 15,
+     "p90": 19,
+     "min": 10,
+     "max": 20
+    },
+    "loaf.script.s1.hdslb.com/npd.505.js": {
+     "n": 12,
+     "p50": 81,
+     "p90": 84,
+     "min": 77,
+     "max": 95
+    },
+    "loaf.script.s1.hdslb.com/npd.auxiliary-helper.js": {
+     "n": 6,
+     "p50": 44,
+     "p90": 46,
+     "min": 41,
+     "max": 48
+    },
+    "loaf.script.s1.hdslb.com/npd.common-helper.js": {
+     "n": 12,
+     "p50": 14,
+     "p90": 19,
+     "min": 5,
+     "max": 25
+    },
+    "loaf.script.s1.hdslb.com/reporter.js": {
+     "n": 2,
+     "p50": 6.0,
+     "p90": 6.0,
+     "min": 6,
+     "max": 6
+    },
+    "loaf.script.s1.hdslb.com/video.js": {
+     "n": 12,
+     "p50": 332,
+     "p90": 393,
+     "min": 250,
+     "max": 424
+    },
+    "loaf.script.www.bilibili.com/": {
+     "n": 10,
+     "p50": 41,
+     "p90": 48,
+     "min": 35,
+     "max": 58
+    },
+    "net.ours500.all.kb": {
+     "n": 12,
+     "p50": 4521,
+     "p90": 7018,
+     "min": 540,
+     "max": 8505
+    },
+    "net.ours500.all.n": {
+     "n": 12,
+     "p50": 74,
+     "p90": 88,
+     "min": 47,
+     "max": 92
+    },
+    "net.ours500.api.kb": {
+     "n": 12,
+     "p50": 12,
+     "p90": 70,
+     "min": 1,
+     "max": 82
+    },
+    "net.ours500.api.n": {
+     "n": 12,
+     "p50": 4.5,
+     "p90": 8.9,
+     "min": 1,
+     "max": 9
+    },
+    "net.ours500.at": {
+     "n": 12,
+     "p50": 1750,
+     "p90": 2075,
+     "min": 1501,
+     "max": 2790
+    },
+    "net.ours500.bundle.kb": {
+     "n": 10,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.ours500.bundle.n": {
+     "n": 10,
+     "p50": 12,
+     "p90": 22,
+     "min": 1,
+     "max": 22
+    },
+    "net.ours500.document.kb": {
+     "n": 4,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.ours500.document.n": {
+     "n": 4,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.ours500.image.kb": {
+     "n": 2,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.ours500.image.n": {
+     "n": 2,
+     "p50": 2.5,
+     "p90": 2.9,
+     "min": 2,
+     "max": 3
+    },
+    "net.ours500.other.kb": {
+     "n": 12,
+     "p50": 226,
+     "p90": 226,
+     "min": 0,
+     "max": 226
+    },
+    "net.ours500.other.n": {
+     "n": 12,
+     "p50": 1.5,
+     "p90": 2.0,
+     "min": 1,
+     "max": 2
+    },
+    "net.ours500.ours-other.kb": {
+     "n": 5,
+     "p50": 0.0,
+     "p90": 0.6,
+     "min": 0,
+     "max": 1
+    },
+    "net.ours500.ours-other.n": {
+     "n": 5,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.ours500.ours.hosts": {
+     "n": 12,
+     "p50": 10,
+     "p90": 10,
+     "min": 8,
+     "max": 11
+    },
+    "net.ours500.ours.kb": {
+     "n": 12,
+     "p50": 4290,
+     "p90": 6788,
+     "min": 307,
+     "max": 8272
+    },
+    "net.ours500.ours.n": {
+     "n": 12,
+     "p50": 52,
+     "p90": 83,
+     "min": 35,
+     "max": 84
+    },
+    "net.ours500.report.kb": {
+     "n": 2,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.ours500.report.n": {
+     "n": 2,
+     "p50": 2.0,
+     "p90": 2.0,
+     "min": 2,
+     "max": 2
+    },
+    "net.ours500.seg-bili.kb": {
+     "n": 4,
+     "p50": 2.5,
+     "p90": 4.0,
+     "min": 1,
+     "max": 4
+    },
+    "net.ours500.seg-bili.n": {
+     "n": 4,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.ours500.seg-ours.hosts": {
+     "n": 12,
+     "p50": 8.0,
+     "p90": 9.9,
+     "min": 8,
+     "max": 10
+    },
+    "net.ours500.seg-ours.kb": {
+     "n": 12,
+     "p50": 4250,
+     "p90": 6787,
+     "min": 242,
+     "max": 8195
+    },
+    "net.ours500.seg-ours.n": {
+     "n": 12,
+     "p50": 50,
+     "p90": 82,
+     "min": 31,
+     "max": 83
+    },
+    "net.ours500.telemetry.kb": {
+     "n": 6,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 0,
+     "max": 1
+    },
+    "net.ours500.telemetry.n": {
+     "n": 6,
+     "p50": 2.0,
+     "p90": 2.0,
+     "min": 1,
+     "max": 2
+    },
+    "net.preHyd.all.kb": {
+     "n": 12,
+     "p50": 7314,
+     "p90": 13772,
+     "min": 2045,
+     "max": 15820
+    },
+    "net.preHyd.all.n": {
+     "n": 12,
+     "p50": 196,
+     "p90": 240,
+     "min": 167,
+     "max": 252
+    },
+    "net.preHyd.api.kb": {
+     "n": 12,
+     "p50": 69,
+     "p90": 105,
+     "min": 13,
+     "max": 107
+    },
+    "net.preHyd.api.n": {
+     "n": 12,
+     "p50": 16,
+     "p90": 18,
+     "min": 14,
+     "max": 20
+    },
+    "net.preHyd.bundle.kb": {
+     "n": 12,
+     "p50": 0.0,
+     "p90": 2.0,
+     "min": 0,
+     "max": 610
+    },
+    "net.preHyd.bundle.n": {
+     "n": 12,
+     "p50": 49,
+     "p90": 52,
+     "min": 48,
+     "max": 52
+    },
+    "net.preHyd.document.kb": {
+     "n": 12,
+     "p50": 75,
+     "p90": 91,
+     "min": 72,
+     "max": 93
+    },
+    "net.preHyd.document.n": {
+     "n": 12,
+     "p50": 3.0,
+     "p90": 3.0,
+     "min": 3,
+     "max": 3
+    },
+    "net.preHyd.font.kb": {
+     "n": 12,
+     "p50": 9.0,
+     "p90": 9.0,
+     "min": 9,
+     "max": 9
+    },
+    "net.preHyd.font.n": {
+     "n": 12,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.preHyd.image.kb": {
+     "n": 12,
+     "p50": 9.0,
+     "p90": 196,
+     "min": 0,
+     "max": 218
+    },
+    "net.preHyd.image.n": {
+     "n": 12,
+     "p50": 28,
+     "p90": 32,
+     "min": 27,
+     "max": 33
+    },
+    "net.preHyd.other.kb": {
+     "n": 12,
+     "p50": 226,
+     "p90": 228,
+     "min": 226,
+     "max": 228
+    },
+    "net.preHyd.other.n": {
+     "n": 12,
+     "p50": 15,
+     "p90": 18,
+     "min": 13,
+     "max": 18
+    },
+    "net.preHyd.ours-other.kb": {
+     "n": 12,
+     "p50": 0.0,
+     "p90": 0.9,
+     "min": 0,
+     "max": 2
+    },
+    "net.preHyd.ours-other.n": {
+     "n": 12,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.preHyd.ours.hosts": {
+     "n": 12,
+     "p50": 10,
+     "p90": 14,
+     "min": 10,
+     "max": 14
+    },
+    "net.preHyd.ours.kb": {
+     "n": 12,
+     "p50": 6480,
+     "p90": 13414,
+     "min": 1497,
+     "max": 15468
+    },
+    "net.preHyd.ours.n": {
+     "n": 12,
+     "p50": 76,
+     "p90": 110,
+     "min": 52,
+     "max": 122
+    },
+    "net.preHyd.report.kb": {
+     "n": 10,
+     "p50": 2.0,
+     "p90": 2.1,
+     "min": 1,
+     "max": 3
+    },
+    "net.preHyd.report.n": {
+     "n": 10,
+     "p50": 3.0,
+     "p90": 3.1,
+     "min": 2,
+     "max": 4
+    },
+    "net.preHyd.seg-bili.kb": {
+     "n": 12,
+     "p50": 6.5,
+     "p90": 14,
+     "min": 4,
+     "max": 1865
+    },
+    "net.preHyd.seg-bili.n": {
+     "n": 12,
+     "p50": 3.0,
+     "p90": 4.0,
+     "min": 2,
+     "max": 10
+    },
+    "net.preHyd.seg-ours.hosts": {
+     "n": 12,
+     "p50": 8.0,
+     "p90": 12,
+     "min": 8,
+     "max": 12
+    },
+    "net.preHyd.seg-ours.kb": {
+     "n": 12,
+     "p50": 6446,
+     "p90": 13412,
+     "min": 1488,
+     "max": 15464
+    },
+    "net.preHyd.seg-ours.n": {
+     "n": 12,
+     "p50": 72,
+     "p90": 108,
+     "min": 48,
+     "max": 118
+    },
+    "net.preHyd.telemetry.kb": {
+     "n": 12,
+     "p50": 2.0,
+     "p90": 3.0,
+     "min": 1,
+     "max": 5
+    },
+    "net.preHyd.telemetry.n": {
+     "n": 12,
+     "p50": 4.0,
+     "p90": 8.0,
+     "min": 3,
+     "max": 13
+    },
+    "net.visit.all.kb": {
+     "n": 12,
+     "p50": 18824,
+     "p90": 30853,
+     "min": 7440,
+     "max": 32074
+    },
+    "net.visit.all.n": {
+     "n": 12,
+     "p50": 358,
+     "p90": 412,
+     "min": 302,
+     "max": 425
+    },
+    "net.visit.api.kb": {
+     "n": 12,
+     "p50": 96,
+     "p90": 127,
+     "min": 34,
+     "max": 127
+    },
+    "net.visit.api.n": {
+     "n": 12,
+     "p50": 40,
+     "p90": 41,
+     "min": 38,
+     "max": 41
+    },
+    "net.visit.bundle.kb": {
+     "n": 12,
+     "p50": 0.0,
+     "p90": 23,
+     "min": 0,
+     "max": 611
+    },
+    "net.visit.bundle.n": {
+     "n": 12,
+     "p50": 58,
+     "p90": 59,
+     "min": 55,
+     "max": 59
+    },
+    "net.visit.document.kb": {
+     "n": 12,
+     "p50": 76,
+     "p90": 92,
+     "min": 72,
+     "max": 94
+    },
+    "net.visit.document.n": {
+     "n": 12,
+     "p50": 4.0,
+     "p90": 4.0,
+     "min": 4,
+     "max": 4
+    },
+    "net.visit.font.kb": {
+     "n": 12,
+     "p50": 9.0,
+     "p90": 9.0,
+     "min": 9,
+     "max": 9
+    },
+    "net.visit.font.n": {
+     "n": 12,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.visit.image.kb": {
+     "n": 12,
+     "p50": 9.0,
+     "p90": 221,
+     "min": 0,
+     "max": 245
+    },
+    "net.visit.image.n": {
+     "n": 12,
+     "p50": 38,
+     "p90": 40,
+     "min": 36,
+     "max": 41
+    },
+    "net.visit.other.kb": {
+     "n": 12,
+     "p50": 228,
+     "p90": 229,
+     "min": 228,
+     "max": 230
+    },
+    "net.visit.other.n": {
+     "n": 12,
+     "p50": 18,
+     "p90": 21,
+     "min": 16,
+     "max": 22
+    },
+    "net.visit.ours-other.kb": {
+     "n": 12,
+     "p50": 0.0,
+     "p90": 0.9,
+     "min": 0,
+     "max": 2
+    },
+    "net.visit.ours-other.n": {
+     "n": 12,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.visit.ours.hosts": {
+     "n": 12,
+     "p50": 14,
+     "p90": 16,
+     "min": 12,
+     "max": 16
+    },
+    "net.visit.ours.kb": {
+     "n": 12,
+     "p50": 17837,
+     "p90": 29897,
+     "min": 6820,
+     "max": 31683
+    },
+    "net.visit.ours.n": {
+     "n": 12,
+     "p50": 145,
+     "p90": 196,
+     "min": 88,
+     "max": 203
+    },
+    "net.visit.report.kb": {
+     "n": 12,
+     "p50": 3.0,
+     "p90": 3.0,
+     "min": 3,
+     "max": 3
+    },
+    "net.visit.report.n": {
+     "n": 12,
+     "p50": 4.0,
+     "p90": 4.0,
+     "min": 4,
+     "max": 4
+    },
+    "net.visit.seg-bili.kb": {
+     "n": 12,
+     "p50": 7.5,
+     "p90": 54,
+     "min": 4,
+     "max": 1865
+    },
+    "net.visit.seg-bili.n": {
+     "n": 12,
+     "p50": 3.5,
+     "p90": 6.8,
+     "min": 3,
+     "max": 10
+    },
+    "net.visit.seg-ours.hosts": {
+     "n": 12,
+     "p50": 12,
+     "p90": 14,
+     "min": 10,
+     "max": 14
+    },
+    "net.visit.seg-ours.kb": {
+     "n": 12,
+     "p50": 17788,
+     "p90": 29826,
+     "min": 6811,
+     "max": 31605
+    },
+    "net.visit.seg-ours.n": {
+     "n": 12,
+     "p50": 141,
+     "p90": 192,
+     "min": 84,
+     "max": 199
+    },
+    "net.visit.telemetry.kb": {
+     "n": 12,
+     "p50": 20,
+     "p90": 22,
+     "min": 18,
+     "max": 23
+    },
+    "net.visit.telemetry.n": {
+     "n": 12,
+     "p50": 56,
+     "p90": 58,
+     "min": 49,
+     "max": 62
+    },
+    "net.w8s.all.kb": {
+     "n": 12,
+     "p50": 18824,
+     "p90": 30853,
+     "min": 7440,
+     "max": 32074
+    },
+    "net.w8s.all.n": {
+     "n": 12,
+     "p50": 358,
+     "p90": 412,
+     "min": 302,
+     "max": 425
+    },
+    "net.w8s.api.kb": {
+     "n": 12,
+     "p50": 96,
+     "p90": 127,
+     "min": 34,
+     "max": 127
+    },
+    "net.w8s.api.n": {
+     "n": 12,
+     "p50": 40,
+     "p90": 41,
+     "min": 38,
+     "max": 41
+    },
+    "net.w8s.bundle.kb": {
+     "n": 12,
+     "p50": 0.0,
+     "p90": 23,
+     "min": 0,
+     "max": 611
+    },
+    "net.w8s.bundle.n": {
+     "n": 12,
+     "p50": 58,
+     "p90": 59,
+     "min": 55,
+     "max": 59
+    },
+    "net.w8s.document.kb": {
+     "n": 12,
+     "p50": 76,
+     "p90": 92,
+     "min": 72,
+     "max": 94
+    },
+    "net.w8s.document.n": {
+     "n": 12,
+     "p50": 4.0,
+     "p90": 4.0,
+     "min": 4,
+     "max": 4
+    },
+    "net.w8s.font.kb": {
+     "n": 12,
+     "p50": 9.0,
+     "p90": 9.0,
+     "min": 9,
+     "max": 9
+    },
+    "net.w8s.font.n": {
+     "n": 12,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.w8s.image.kb": {
+     "n": 12,
+     "p50": 9.0,
+     "p90": 221,
+     "min": 0,
+     "max": 245
+    },
+    "net.w8s.image.n": {
+     "n": 12,
+     "p50": 38,
+     "p90": 40,
+     "min": 36,
+     "max": 41
+    },
+    "net.w8s.other.kb": {
+     "n": 12,
+     "p50": 228,
+     "p90": 229,
+     "min": 228,
+     "max": 230
+    },
+    "net.w8s.other.n": {
+     "n": 12,
+     "p50": 18,
+     "p90": 21,
+     "min": 16,
+     "max": 22
+    },
+    "net.w8s.ours-other.kb": {
+     "n": 12,
+     "p50": 0.0,
+     "p90": 0.9,
+     "min": 0,
+     "max": 2
+    },
+    "net.w8s.ours-other.n": {
+     "n": 12,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.w8s.ours.hosts": {
+     "n": 12,
+     "p50": 14,
+     "p90": 16,
+     "min": 12,
+     "max": 16
+    },
+    "net.w8s.ours.kb": {
+     "n": 12,
+     "p50": 17837,
+     "p90": 29897,
+     "min": 6820,
+     "max": 31683
+    },
+    "net.w8s.ours.n": {
+     "n": 12,
+     "p50": 145,
+     "p90": 196,
+     "min": 88,
+     "max": 203
+    },
+    "net.w8s.report.kb": {
+     "n": 12,
+     "p50": 3.0,
+     "p90": 3.0,
+     "min": 3,
+     "max": 3
+    },
+    "net.w8s.report.n": {
+     "n": 12,
+     "p50": 4.0,
+     "p90": 4.0,
+     "min": 4,
+     "max": 4
+    },
+    "net.w8s.seg-bili.kb": {
+     "n": 12,
+     "p50": 7.5,
+     "p90": 54,
+     "min": 4,
+     "max": 1865
+    },
+    "net.w8s.seg-bili.n": {
+     "n": 12,
+     "p50": 3.5,
+     "p90": 6.8,
+     "min": 3,
+     "max": 10
+    },
+    "net.w8s.seg-ours.hosts": {
+     "n": 12,
+     "p50": 12,
+     "p90": 14,
+     "min": 10,
+     "max": 14
+    },
+    "net.w8s.seg-ours.kb": {
+     "n": 12,
+     "p50": 17788,
+     "p90": 29826,
+     "min": 6811,
+     "max": 31605
+    },
+    "net.w8s.seg-ours.n": {
+     "n": 12,
+     "p50": 141,
+     "p90": 192,
+     "min": 84,
+     "max": 199
+    },
+    "net.w8s.telemetry.kb": {
+     "n": 12,
+     "p50": 20,
+     "p90": 22,
+     "min": 18,
+     "max": 23
+    },
+    "net.w8s.telemetry.n": {
+     "n": 12,
+     "p50": 56,
+     "p90": 58,
+     "min": 49,
+     "max": 62
+    },
+    "responseStart": {
+     "n": 12,
+     "p50": 722,
+     "p90": 805,
+     "min": 657,
+     "max": 1142
+    },
+    "searchInput": {
+     "n": 12,
+     "p50": 3525,
+     "p90": 4115,
+     "min": 2704,
+     "max": 4711
+    },
+    "videoRS2": {
+     "n": 12,
+     "p50": 2466,
+     "p90": 2996,
+     "min": 1927,
+     "max": 3440
+    }
+   },
+   "pressure": {
+    "None": 12
+   },
+   "rates": {
+    "runsWithLateBurst10": "6/12",
+    "pressureLevels": {
+     "None": 12
+    },
+    "chrome": [
+     "None"
+    ],
+    "variants": [
+     "None"
+    ],
+    "telemetryPerRun": {
+     "data.bilibili.com/log/web": 49.2,
+     "data.bilibili.com/v2/log/web": 5.5,
+     "api.bilibili.com/x/click-interface/click/now": 2.0,
+     "api.bilibili.com/x/click-interface/web/heartbeat": 1.0,
+     "api.bilibili.com/x/click-interface/click/web/h5": 1.0,
+     "cm.bilibili.com/cm/api/fees/pc": 0.3
+    }
+   }
+  },
+  "video-scroll3s": {
+   "n": 6,
+   "metrics": {
+    "api.0to4s.max": {
+     "n": 6,
+     "p50": 2308,
+     "p90": 3497,
+     "min": 1057,
+     "max": 3715
+    },
+    "api.0to4s.n": {
+     "n": 6,
+     "p50": 36,
+     "p90": 38,
+     "min": 24,
+     "max": 39
+    },
+    "api.0to4s.p50": {
+     "n": 6,
+     "p50": 678,
+     "p90": 1130,
+     "min": 311,
+     "max": 1467
+    },
+    "api.0to4s.p90": {
+     "n": 6,
+     "p50": 1845,
+     "p90": 2021,
+     "min": 758,
+     "max": 2040
+    },
+    "api.0to8s.max": {
+     "n": 6,
+     "p50": 2556,
+     "p90": 3497,
+     "min": 1057,
+     "max": 3715
+    },
+    "api.0to8s.n": {
+     "n": 6,
+     "p50": 40,
+     "p90": 40,
+     "min": 38,
+     "max": 40
+    },
+    "api.0to8s.p50": {
+     "n": 6,
+     "p50": 684,
+     "p90": 1172,
+     "min": 312,
+     "max": 1466
+    },
+    "api.0to8s.p90": {
+     "n": 6,
+     "p50": 2001,
+     "p90": 2110,
+     "min": 758,
+     "max": 2180
+    },
+    "api.lateBurst": {
+     "n": 6,
+     "p50": 14,
+     "p90": 26,
+     "min": 1,
+     "max": 32
+    },
+    "api.lateBurst10": {
+     "n": 6,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 0,
+     "max": 1
+    },
+    "biliComments": {
+     "n": 6,
+     "p50": 2997,
+     "p90": 3746,
+     "min": 2772,
+     "max": 3873
+    },
+    "btrHydrated": {
+     "n": 6,
+     "p50": 3216,
+     "p90": 3474,
+     "min": 3100,
+     "max": 3670
+    },
+    "btrSlate": {
+     "n": 6,
+     "p50": 728,
+     "p90": 781,
+     "min": 715,
+     "max": 785
+    },
+    "btrTabs": {
+     "n": 6,
+     "p50": 3370,
+     "p90": 3552,
+     "min": 3283,
+     "max": 3670
+    },
+    "commentThread": {
+     "n": 6,
+     "p50": 5222,
+     "p90": 6172,
+     "min": 4250,
+     "max": 6653
+    },
+    "dcl": {
+     "n": 6,
+     "p50": 1658,
+     "p90": 1804,
+     "min": 1489,
+     "max": 1888
+    },
+    "fcp": {
+     "n": 6,
+     "p50": 1438,
+     "p90": 1594,
+     "min": 1372,
+     "max": 1680
+    },
+    "hydration": {
+     "n": 6,
+     "p50": 2666,
+     "p90": 3116,
+     "min": 2592,
+     "max": 3144
+    },
+    "lcp": {
+     "n": 6,
+     "p50": 2094,
+     "p90": 2624,
+     "min": 1972,
+     "max": 2688
+    },
+    "load": {
+     "n": 6,
+     "p50": 1696,
+     "p90": 1842,
+     "min": 1542,
+     "max": 1925
+    },
+    "loaf.all.forced": {
+     "n": 6,
+     "p50": 308,
+     "p90": 372,
+     "min": 235,
+     "max": 413
+    },
+    "loaf.blocking": {
+     "n": 6,
+     "p50": 478,
+     "p90": 556,
+     "min": 392,
+     "max": 598
+    },
+    "loaf.frames": {
+     "n": 6,
+     "p50": 18,
+     "p90": 21,
+     "min": 14,
+     "max": 22
+    },
+    "loaf.ours.forced": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "loaf.ours.ms": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "loaf.script.<event-listener:SCRIPT[src=\"//s1.hdslb.com/bfs>": {
+     "n": 6,
+     "p50": 35,
+     "p90": 45,
+     "min": 32,
+     "max": 53
+    },
+    "loaf.script.<user-callback:IntersectionObserverCallback>": {
+     "n": 1,
+     "p50": 6.0,
+     "p90": 6.0,
+     "min": 6,
+     "max": 6
+    },
+    "loaf.script.s1.hdslb.com/bili-comments.js": {
+     "n": 5,
+     "p50": 35,
+     "p90": 77,
+     "min": 29,
+     "max": 79
+    },
+    "loaf.script.s1.hdslb.com/bili-header.umd.js": {
+     "n": 6,
+     "p50": 35,
+     "p90": 74,
+     "min": 28,
+     "max": 112
+    },
+    "loaf.script.s1.hdslb.com/bili-user-fingerprint.min.js": {
+     "n": 1,
+     "p50": 8.0,
+     "p90": 8.0,
+     "min": 8,
+     "max": 8
+    },
+    "loaf.script.s1.hdslb.com/bilinote.umd.min.js": {
+     "n": 3,
+     "p50": 16,
+     "p90": 19,
+     "min": 8,
+     "max": 20
+    },
+    "loaf.script.s1.hdslb.com/core.js": {
+     "n": 6,
+     "p50": 312,
+     "p90": 397,
+     "min": 247,
+     "max": 434
+    },
+    "loaf.script.s1.hdslb.com/du_web_sdk_3.0.0.js": {
+     "n": 2,
+     "p50": 98,
+     "p90": 171,
+     "min": 8,
+     "max": 189
+    },
+    "loaf.script.s1.hdslb.com/index.js": {
+     "n": 3,
+     "p50": 35,
+     "p90": 51,
+     "min": 34,
+     "max": 55
+    },
+    "loaf.script.s1.hdslb.com/log-reporter.js": {
+     "n": 6,
+     "p50": 12,
+     "p90": 32,
+     "min": 11,
+     "max": 53
+    },
+    "loaf.script.s1.hdslb.com/npd.505.js": {
+     "n": 6,
+     "p50": 79,
+     "p90": 82,
+     "min": 77,
+     "max": 85
+    },
+    "loaf.script.s1.hdslb.com/npd.auxiliary-helper.js": {
+     "n": 1,
+     "p50": 45,
+     "p90": 45,
+     "min": 45,
+     "max": 45
+    },
+    "loaf.script.s1.hdslb.com/npd.common-helper.js": {
+     "n": 6,
+     "p50": 17,
+     "p90": 48,
+     "min": 5,
+     "max": 57
+    },
+    "loaf.script.s1.hdslb.com/video.js": {
+     "n": 6,
+     "p50": 344,
+     "p90": 374,
+     "min": 258,
+     "max": 391
+    },
+    "loaf.script.s1.hdslb.com/web.min.js": {
+     "n": 3,
+     "p50": 29,
+     "p90": 35,
+     "min": 28,
+     "max": 36
+    },
+    "loaf.script.www.bilibili.com/": {
+     "n": 3,
+     "p50": 39,
+     "p90": 44,
+     "min": 5,
+     "max": 45
+    },
+    "net.ours500.all.kb": {
+     "n": 6,
+     "p50": 5004,
+     "p90": 6589,
+     "min": 1509,
+     "max": 7742
+    },
+    "net.ours500.all.n": {
+     "n": 6,
+     "p50": 83,
+     "p90": 100,
+     "min": 73,
+     "max": 112
+    },
+    "net.ours500.api.kb": {
+     "n": 6,
+     "p50": 8.5,
+     "p90": 50,
+     "min": 0,
+     "max": 68
+    },
+    "net.ours500.api.n": {
+     "n": 6,
+     "p50": 5.0,
+     "p90": 7.0,
+     "min": 1,
+     "max": 7
+    },
+    "net.ours500.at": {
+     "n": 6,
+     "p50": 1728,
+     "p90": 1810,
+     "min": 1511,
+     "max": 1873
+    },
+    "net.ours500.bundle.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.ours500.bundle.n": {
+     "n": 6,
+     "p50": 22,
+     "p90": 22,
+     "min": 1,
+     "max": 23
+    },
+    "net.ours500.document.kb": {
+     "n": 2,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.ours500.document.n": {
+     "n": 2,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.ours500.image.kb": {
+     "n": 2,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.ours500.image.n": {
+     "n": 2,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.ours500.other.kb": {
+     "n": 6,
+     "p50": 226,
+     "p90": 226,
+     "min": 0,
+     "max": 226
+    },
+    "net.ours500.other.n": {
+     "n": 6,
+     "p50": 2.0,
+     "p90": 2.0,
+     "min": 1,
+     "max": 2
+    },
+    "net.ours500.ours-other.kb": {
+     "n": 3,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.ours500.ours-other.n": {
+     "n": 3,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.ours500.ours.hosts": {
+     "n": 6,
+     "p50": 10,
+     "p90": 12,
+     "min": 8,
+     "max": 13
+    },
+    "net.ours500.ours.kb": {
+     "n": 6,
+     "p50": 4774,
+     "p90": 6362,
+     "min": 1505,
+     "max": 7516
+    },
+    "net.ours500.ours.n": {
+     "n": 6,
+     "p50": 64,
+     "p90": 80,
+     "min": 46,
+     "max": 81
+    },
+    "net.ours500.report.kb": {
+     "n": 1,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.ours500.report.n": {
+     "n": 1,
+     "p50": 2.0,
+     "p90": 2.0,
+     "min": 2,
+     "max": 2
+    },
+    "net.ours500.seg-bili.kb": {
+     "n": 2,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.ours500.seg-bili.n": {
+     "n": 2,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.ours500.seg-ours.hosts": {
+     "n": 6,
+     "p50": 8.5,
+     "p90": 10,
+     "min": 8,
+     "max": 11
+    },
+    "net.ours500.seg-ours.kb": {
+     "n": 6,
+     "p50": 4739,
+     "p90": 6361,
+     "min": 1498,
+     "max": 7516
+    },
+    "net.ours500.seg-ours.n": {
+     "n": 6,
+     "p50": 62,
+     "p90": 78,
+     "min": 44,
+     "max": 79
+    },
+    "net.ours500.telemetry.kb": {
+     "n": 2,
+     "p50": 0.5,
+     "p90": 0.9,
+     "min": 0,
+     "max": 1
+    },
+    "net.ours500.telemetry.n": {
+     "n": 2,
+     "p50": 1.5,
+     "p90": 1.9,
+     "min": 1,
+     "max": 2
+    },
+    "net.preHyd.all.kb": {
+     "n": 6,
+     "p50": 8712,
+     "p90": 11440,
+     "min": 2460,
+     "max": 12815
+    },
+    "net.preHyd.all.n": {
+     "n": 6,
+     "p50": 200,
+     "p90": 213,
+     "min": 175,
+     "max": 218
+    },
+    "net.preHyd.api.kb": {
+     "n": 6,
+     "p50": 31,
+     "p90": 79,
+     "min": 8,
+     "max": 82
+    },
+    "net.preHyd.api.n": {
+     "n": 6,
+     "p50": 16,
+     "p90": 18,
+     "min": 11,
+     "max": 18
+    },
+    "net.preHyd.bundle.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.5,
+     "min": 0,
+     "max": 1
+    },
+    "net.preHyd.bundle.n": {
+     "n": 6,
+     "p50": 50,
+     "p90": 50,
+     "min": 49,
+     "max": 51
+    },
+    "net.preHyd.document.kb": {
+     "n": 6,
+     "p50": 78,
+     "p90": 84,
+     "min": 72,
+     "max": 84
+    },
+    "net.preHyd.document.n": {
+     "n": 6,
+     "p50": 3.0,
+     "p90": 3.0,
+     "min": 3,
+     "max": 3
+    },
+    "net.preHyd.font.kb": {
+     "n": 6,
+     "p50": 9.0,
+     "p90": 9.0,
+     "min": 9,
+     "max": 9
+    },
+    "net.preHyd.font.n": {
+     "n": 6,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.preHyd.image.kb": {
+     "n": 6,
+     "p50": 8.5,
+     "p90": 16,
+     "min": 0,
+     "max": 20
+    },
+    "net.preHyd.image.n": {
+     "n": 6,
+     "p50": 30,
+     "p90": 32,
+     "min": 22,
+     "max": 32
+    },
+    "net.preHyd.other.kb": {
+     "n": 6,
+     "p50": 226,
+     "p90": 227,
+     "min": 226,
+     "max": 228
+    },
+    "net.preHyd.other.n": {
+     "n": 6,
+     "p50": 16,
+     "p90": 16,
+     "min": 13,
+     "max": 17
+    },
+    "net.preHyd.ours-other.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.preHyd.ours-other.n": {
+     "n": 6,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.preHyd.ours.hosts": {
+     "n": 6,
+     "p50": 11,
+     "p90": 13,
+     "min": 10,
+     "max": 14
+    },
+    "net.preHyd.ours.kb": {
+     "n": 6,
+     "p50": 8108,
+     "p90": 9326,
+     "min": 2105,
+     "max": 9723
+    },
+    "net.preHyd.ours.n": {
+     "n": 6,
+     "p50": 80,
+     "p90": 94,
+     "min": 56,
+     "max": 95
+    },
+    "net.preHyd.report.kb": {
+     "n": 5,
+     "p50": 2.0,
+     "p90": 2.0,
+     "min": 1,
+     "max": 2
+    },
+    "net.preHyd.report.n": {
+     "n": 5,
+     "p50": 3.0,
+     "p90": 3.0,
+     "min": 2,
+     "max": 3
+    },
+    "net.preHyd.seg-bili.kb": {
+     "n": 6,
+     "p50": 7.0,
+     "p90": 2044,
+     "min": 3,
+     "max": 4074
+    },
+    "net.preHyd.seg-bili.n": {
+     "n": 6,
+     "p50": 3.0,
+     "p90": 5.0,
+     "min": 2,
+     "max": 7
+    },
+    "net.preHyd.seg-ours.hosts": {
+     "n": 6,
+     "p50": 9.0,
+     "p90": 11,
+     "min": 8,
+     "max": 12
+    },
+    "net.preHyd.seg-ours.kb": {
+     "n": 6,
+     "p50": 8076,
+     "p90": 9315,
+     "min": 2097,
+     "max": 9707
+    },
+    "net.preHyd.seg-ours.n": {
+     "n": 6,
+     "p50": 76,
+     "p90": 90,
+     "min": 53,
+     "max": 91
+    },
+    "net.preHyd.telemetry.kb": {
+     "n": 6,
+     "p50": 1.0,
+     "p90": 2.0,
+     "min": 1,
+     "max": 2
+    },
+    "net.preHyd.telemetry.n": {
+     "n": 6,
+     "p50": 3.0,
+     "p90": 5.0,
+     "min": 3,
+     "max": 6
+    },
+    "net.visit.all.kb": {
+     "n": 6,
+     "p50": 18784,
+     "p90": 28329,
+     "min": 7891,
+     "max": 35717
+    },
+    "net.visit.all.n": {
+     "n": 6,
+     "p50": 404,
+     "p90": 458,
+     "min": 362,
+     "max": 490
+    },
+    "net.visit.api.kb": {
+     "n": 6,
+     "p50": 112,
+     "p90": 140,
+     "min": 50,
+     "max": 140
+    },
+    "net.visit.api.n": {
+     "n": 6,
+     "p50": 44,
+     "p90": 44,
+     "min": 42,
+     "max": 44
+    },
+    "net.visit.bundle.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 1.5,
+     "min": 0,
+     "max": 2
+    },
+    "net.visit.bundle.n": {
+     "n": 6,
+     "p50": 60,
+     "p90": 61,
+     "min": 58,
+     "max": 61
+    },
+    "net.visit.document.kb": {
+     "n": 6,
+     "p50": 78,
+     "p90": 84,
+     "min": 73,
+     "max": 84
+    },
+    "net.visit.document.n": {
+     "n": 6,
+     "p50": 4.0,
+     "p90": 4.0,
+     "min": 4,
+     "max": 4
+    },
+    "net.visit.font.kb": {
+     "n": 6,
+     "p50": 9.0,
+     "p90": 9.0,
+     "min": 9,
+     "max": 9
+    },
+    "net.visit.font.n": {
+     "n": 6,
+     "p50": 2.5,
+     "p90": 3.0,
+     "min": 2,
+     "max": 3
+    },
+    "net.visit.image.kb": {
+     "n": 6,
+     "p50": 10,
+     "p90": 104,
+     "min": 0,
+     "max": 168
+    },
+    "net.visit.image.n": {
+     "n": 6,
+     "p50": 62,
+     "p90": 70,
+     "min": 57,
+     "max": 75
+    },
+    "net.visit.other.kb": {
+     "n": 6,
+     "p50": 228,
+     "p90": 229,
+     "min": 228,
+     "max": 230
+    },
+    "net.visit.other.n": {
+     "n": 6,
+     "p50": 26,
+     "p90": 27,
+     "min": 23,
+     "max": 27
+    },
+    "net.visit.ours-other.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.visit.ours-other.n": {
+     "n": 6,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.visit.ours.hosts": {
+     "n": 6,
+     "p50": 14,
+     "p90": 16,
+     "min": 12,
+     "max": 16
+    },
+    "net.visit.ours.kb": {
+     "n": 6,
+     "p50": 18320,
+     "p90": 25889,
+     "min": 7318,
+     "max": 31235
+    },
+    "net.visit.ours.n": {
+     "n": 6,
+     "p50": 138,
+     "p90": 200,
+     "min": 91,
+     "max": 228
+    },
+    "net.visit.report.kb": {
+     "n": 6,
+     "p50": 3.0,
+     "p90": 3.0,
+     "min": 3,
+     "max": 3
+    },
+    "net.visit.report.n": {
+     "n": 6,
+     "p50": 4.0,
+     "p90": 4.0,
+     "min": 4,
+     "max": 4
+    },
+    "net.visit.seg-bili.kb": {
+     "n": 6,
+     "p50": 8.5,
+     "p90": 2044,
+     "min": 4,
+     "max": 4074
+    },
+    "net.visit.seg-bili.n": {
+     "n": 6,
+     "p50": 3.5,
+     "p90": 6.0,
+     "min": 3,
+     "max": 7
+    },
+    "net.visit.seg-ours.hosts": {
+     "n": 6,
+     "p50": 12,
+     "p90": 14,
+     "min": 10,
+     "max": 14
+    },
+    "net.visit.seg-ours.kb": {
+     "n": 6,
+     "p50": 18272,
+     "p90": 25847,
+     "min": 7310,
+     "max": 31156
+    },
+    "net.visit.seg-ours.n": {
+     "n": 6,
+     "p50": 134,
+     "p90": 196,
+     "min": 87,
+     "max": 224
+    },
+    "net.visit.telemetry.kb": {
+     "n": 6,
+     "p50": 22,
+     "p90": 24,
+     "min": 21,
+     "max": 24
+    },
+    "net.visit.telemetry.n": {
+     "n": 6,
+     "p50": 61,
+     "p90": 63,
+     "min": 57,
+     "max": 64
+    },
+    "net.w8s.all.kb": {
+     "n": 6,
+     "p50": 18784,
+     "p90": 28329,
+     "min": 7891,
+     "max": 35717
+    },
+    "net.w8s.all.n": {
+     "n": 6,
+     "p50": 404,
+     "p90": 458,
+     "min": 362,
+     "max": 490
+    },
+    "net.w8s.api.kb": {
+     "n": 6,
+     "p50": 112,
+     "p90": 140,
+     "min": 50,
+     "max": 140
+    },
+    "net.w8s.api.n": {
+     "n": 6,
+     "p50": 44,
+     "p90": 44,
+     "min": 42,
+     "max": 44
+    },
+    "net.w8s.bundle.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 1.5,
+     "min": 0,
+     "max": 2
+    },
+    "net.w8s.bundle.n": {
+     "n": 6,
+     "p50": 60,
+     "p90": 61,
+     "min": 58,
+     "max": 61
+    },
+    "net.w8s.document.kb": {
+     "n": 6,
+     "p50": 78,
+     "p90": 84,
+     "min": 73,
+     "max": 84
+    },
+    "net.w8s.document.n": {
+     "n": 6,
+     "p50": 4.0,
+     "p90": 4.0,
+     "min": 4,
+     "max": 4
+    },
+    "net.w8s.font.kb": {
+     "n": 6,
+     "p50": 9.0,
+     "p90": 9.0,
+     "min": 9,
+     "max": 9
+    },
+    "net.w8s.font.n": {
+     "n": 6,
+     "p50": 2.5,
+     "p90": 3.0,
+     "min": 2,
+     "max": 3
+    },
+    "net.w8s.image.kb": {
+     "n": 6,
+     "p50": 10,
+     "p90": 104,
+     "min": 0,
+     "max": 168
+    },
+    "net.w8s.image.n": {
+     "n": 6,
+     "p50": 62,
+     "p90": 70,
+     "min": 57,
+     "max": 75
+    },
+    "net.w8s.other.kb": {
+     "n": 6,
+     "p50": 228,
+     "p90": 229,
+     "min": 228,
+     "max": 230
+    },
+    "net.w8s.other.n": {
+     "n": 6,
+     "p50": 26,
+     "p90": 27,
+     "min": 23,
+     "max": 27
+    },
+    "net.w8s.ours-other.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.w8s.ours-other.n": {
+     "n": 6,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.w8s.ours.hosts": {
+     "n": 6,
+     "p50": 14,
+     "p90": 16,
+     "min": 12,
+     "max": 16
+    },
+    "net.w8s.ours.kb": {
+     "n": 6,
+     "p50": 18320,
+     "p90": 25889,
+     "min": 7318,
+     "max": 31235
+    },
+    "net.w8s.ours.n": {
+     "n": 6,
+     "p50": 138,
+     "p90": 200,
+     "min": 91,
+     "max": 228
+    },
+    "net.w8s.report.kb": {
+     "n": 6,
+     "p50": 3.0,
+     "p90": 3.0,
+     "min": 3,
+     "max": 3
+    },
+    "net.w8s.report.n": {
+     "n": 6,
+     "p50": 4.0,
+     "p90": 4.0,
+     "min": 4,
+     "max": 4
+    },
+    "net.w8s.seg-bili.kb": {
+     "n": 6,
+     "p50": 8.5,
+     "p90": 2044,
+     "min": 4,
+     "max": 4074
+    },
+    "net.w8s.seg-bili.n": {
+     "n": 6,
+     "p50": 3.5,
+     "p90": 6.0,
+     "min": 3,
+     "max": 7
+    },
+    "net.w8s.seg-ours.hosts": {
+     "n": 6,
+     "p50": 12,
+     "p90": 14,
+     "min": 10,
+     "max": 14
+    },
+    "net.w8s.seg-ours.kb": {
+     "n": 6,
+     "p50": 18272,
+     "p90": 25847,
+     "min": 7310,
+     "max": 31156
+    },
+    "net.w8s.seg-ours.n": {
+     "n": 6,
+     "p50": 134,
+     "p90": 196,
+     "min": 87,
+     "max": 224
+    },
+    "net.w8s.telemetry.kb": {
+     "n": 6,
+     "p50": 22,
+     "p90": 24,
+     "min": 21,
+     "max": 24
+    },
+    "net.w8s.telemetry.n": {
+     "n": 6,
+     "p50": 61,
+     "p90": 63,
+     "min": 57,
+     "max": 64
+    },
+    "responseStart": {
+     "n": 6,
+     "p50": 674,
+     "p90": 724,
+     "min": 669,
+     "max": 725
+    },
+    "searchInput": {
+     "n": 6,
+     "p50": 2958,
+     "p90": 3490,
+     "min": 2833,
+     "max": 3508
+    },
+    "videoRS2": {
+     "n": 6,
+     "p50": 2086,
+     "p90": 2610,
+     "min": 1951,
+     "max": 2679
+    }
+   },
+   "pressure": {
+    "None": 6
+   },
+   "rates": {
+    "runsWithLateBurst10": "4/6",
+    "pressureLevels": {
+     "None": 6
+    },
+    "chrome": [
+     "None"
+    ],
+    "variants": [
+     "None"
+    ],
+    "telemetryPerRun": {
+     "data.bilibili.com/log/web": 53.2,
+     "data.bilibili.com/v2/log/web": 7.2,
+     "api.bilibili.com/x/click-interface/click/now": 2.0,
+     "api.bilibili.com/x/click-interface/web/heartbeat": 1.0,
+     "api.bilibili.com/x/click-interface/click/web/h5": 1.0,
+     "cm.bilibili.com/cm/api/fees/pc": 0.2
+    }
+   }
+  },
+  "home": {
+   "n": 6,
+   "metrics": {
+    "api.0to4s.max": {
+     "n": 6,
+     "p50": 927,
+     "p90": 1619,
+     "min": 617,
+     "max": 1940
+    },
+    "api.0to4s.n": {
+     "n": 6,
+     "p50": 22,
+     "p90": 26,
+     "min": 20,
+     "max": 27
+    },
+    "api.0to4s.p50": {
+     "n": 6,
+     "p50": 314,
+     "p90": 351,
+     "min": 300,
+     "max": 358
+    },
+    "api.0to4s.p90": {
+     "n": 6,
+     "p50": 574,
+     "p90": 1172,
+     "min": 390,
+     "max": 1212
+    },
+    "api.0to8s.max": {
+     "n": 6,
+     "p50": 927,
+     "p90": 1619,
+     "min": 617,
+     "max": 1940
+    },
+    "api.0to8s.n": {
+     "n": 6,
+     "p50": 24,
+     "p90": 26,
+     "min": 20,
+     "max": 29
+    },
+    "api.0to8s.p50": {
+     "n": 6,
+     "p50": 320,
+     "p90": 353,
+     "min": 300,
+     "max": 362
+    },
+    "api.0to8s.p90": {
+     "n": 6,
+     "p50": 588,
+     "p90": 1093,
+     "min": 390,
+     "max": 1133
+    },
+    "api.lateBurst": {
+     "n": 6,
+     "p50": 1.5,
+     "p90": 3.5,
+     "min": 0,
+     "max": 4
+    },
+    "api.lateBurst10": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "btrHomeUi": {
+     "n": 6,
+     "p50": 1421,
+     "p90": 2096,
+     "min": 1332,
+     "max": 2367
+    },
+    "btrHydrated": {
+     "n": 6,
+     "p50": 1421,
+     "p90": 2096,
+     "min": 1332,
+     "max": 2367
+    },
+    "btrSlate": {
+     "n": 6,
+     "p50": 766,
+     "p90": 831,
+     "min": 695,
+     "max": 849
+    },
+    "dcl": {
+     "n": 6,
+     "p50": 1343,
+     "p90": 2036,
+     "min": 1238,
+     "max": 2317
+    },
+    "fcp": {
+     "n": 6,
+     "p50": 812,
+     "p90": 910,
+     "min": 732,
+     "max": 924
+    },
+    "firstCard": {
+     "n": 6,
+     "p50": 986,
+     "p90": 1080,
+     "min": 926,
+     "max": 1131
+    },
+    "hydration": {
+     "n": 6,
+     "p50": 1372,
+     "p90": 2096,
+     "min": 1249,
+     "max": 2367
+    },
+    "lcp": {
+     "n": 6,
+     "p50": 3514,
+     "p90": 4728,
+     "min": 936,
+     "max": 4924
+    },
+    "load": {
+     "n": 6,
+     "p50": 1512,
+     "p90": 2270,
+     "min": 1395,
+     "max": 2492
+    },
+    "loaf.all.forced": {
+     "n": 6,
+     "p50": 10,
+     "p90": 51,
+     "min": 3,
+     "max": 88
+    },
+    "loaf.blocking": {
+     "n": 6,
+     "p50": 34,
+     "p90": 242,
+     "min": 29,
+     "max": 391
+    },
+    "loaf.frames": {
+     "n": 6,
+     "p50": 3.0,
+     "p90": 6.0,
+     "min": 3,
+     "max": 7
+    },
+    "loaf.ours.forced": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "loaf.ours.ms": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "loaf.script.s1.hdslb.com/core.js": {
+     "n": 1,
+     "p50": 97,
+     "p90": 97,
+     "min": 97,
+     "max": 97
+    },
+    "loaf.script.s1.hdslb.com/index.js": {
+     "n": 6,
+     "p50": 89,
+     "p90": 236,
+     "min": 74,
+     "max": 370
+    },
+    "loaf.script.s1.hdslb.com/log-reporter.js": {
+     "n": 6,
+     "p50": 14,
+     "p90": 116,
+     "min": 12,
+     "max": 215
+    },
+    "net.preHyd.all.kb": {
+     "n": 6,
+     "p50": 198,
+     "p90": 210,
+     "min": 177,
+     "max": 213
+    },
+    "net.preHyd.all.n": {
+     "n": 6,
+     "p50": 62,
+     "p90": 64,
+     "min": 62,
+     "max": 65
+    },
+    "net.preHyd.api.kb": {
+     "n": 6,
+     "p50": 9.0,
+     "p90": 9.0,
+     "min": 9,
+     "max": 9
+    },
+    "net.preHyd.api.n": {
+     "n": 6,
+     "p50": 7.0,
+     "p90": 7.0,
+     "min": 7,
+     "max": 7
+    },
+    "net.preHyd.bundle.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.5,
+     "min": 0,
+     "max": 1
+    },
+    "net.preHyd.bundle.n": {
+     "n": 6,
+     "p50": 12,
+     "p90": 12,
+     "min": 12,
+     "max": 12
+    },
+    "net.preHyd.document.kb": {
+     "n": 6,
+     "p50": 46,
+     "p90": 48,
+     "min": 44,
+     "max": 49
+    },
+    "net.preHyd.document.n": {
+     "n": 6,
+     "p50": 3.0,
+     "p90": 3.0,
+     "min": 3,
+     "max": 3
+    },
+    "net.preHyd.image.kb": {
+     "n": 6,
+     "p50": 142,
+     "p90": 152,
+     "min": 121,
+     "max": 152
+    },
+    "net.preHyd.image.n": {
+     "n": 6,
+     "p50": 21,
+     "p90": 22,
+     "min": 21,
+     "max": 22
+    },
+    "net.preHyd.other.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.preHyd.other.n": {
+     "n": 6,
+     "p50": 13,
+     "p90": 14,
+     "min": 13,
+     "max": 14
+    },
+    "net.preHyd.ours.hosts": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.preHyd.ours.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.preHyd.ours.n": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.preHyd.telemetry.kb": {
+     "n": 6,
+     "p50": 2.0,
+     "p90": 2.5,
+     "min": 2,
+     "max": 3
+    },
+    "net.preHyd.telemetry.n": {
+     "n": 6,
+     "p50": 6.0,
+     "p90": 6.5,
+     "min": 6,
+     "max": 7
+    },
+    "net.visit.all.kb": {
+     "n": 6,
+     "p50": 828,
+     "p90": 1204,
+     "min": 638,
+     "max": 1516
+    },
+    "net.visit.all.n": {
+     "n": 6,
+     "p50": 176,
+     "p90": 190,
+     "min": 155,
+     "max": 203
+    },
+    "net.visit.api.kb": {
+     "n": 6,
+     "p50": 62,
+     "p90": 86,
+     "min": 43,
+     "max": 109
+    },
+    "net.visit.api.n": {
+     "n": 6,
+     "p50": 28,
+     "p90": 30,
+     "min": 24,
+     "max": 33
+    },
+    "net.visit.bundle.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.5,
+     "min": 0,
+     "max": 1
+    },
+    "net.visit.bundle.n": {
+     "n": 6,
+     "p50": 19,
+     "p90": 26,
+     "min": 19,
+     "max": 32
+    },
+    "net.visit.document.kb": {
+     "n": 6,
+     "p50": 46,
+     "p90": 49,
+     "min": 45,
+     "max": 50
+    },
+    "net.visit.document.n": {
+     "n": 6,
+     "p50": 4.0,
+     "p90": 4.0,
+     "min": 4,
+     "max": 4
+    },
+    "net.visit.image.kb": {
+     "n": 6,
+     "p50": 450,
+     "p90": 518,
+     "min": 305,
+     "max": 540
+    },
+    "net.visit.image.n": {
+     "n": 6,
+     "p50": 57,
+     "p90": 57,
+     "min": 45,
+     "max": 57
+    },
+    "net.visit.other.kb": {
+     "n": 6,
+     "p50": 228,
+     "p90": 228,
+     "min": 228,
+     "max": 228
+    },
+    "net.visit.other.n": {
+     "n": 6,
+     "p50": 30,
+     "p90": 30,
+     "min": 29,
+     "max": 30
+    },
+    "net.visit.ours.hosts": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.visit.ours.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.visit.ours.n": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.visit.report.kb": {
+     "n": 1,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.visit.report.n": {
+     "n": 1,
+     "p50": 2.0,
+     "p90": 2.0,
+     "min": 2,
+     "max": 2
+    },
+    "net.visit.seg-bili.kb": {
+     "n": 1,
+     "p50": 784,
+     "p90": 784,
+     "min": 784,
+     "max": 784
+    },
+    "net.visit.seg-bili.n": {
+     "n": 1,
+     "p50": 8.0,
+     "p90": 8.0,
+     "min": 8,
+     "max": 8
+    },
+    "net.visit.telemetry.kb": {
+     "n": 6,
+     "p50": 14,
+     "p90": 17,
+     "min": 13,
+     "max": 19
+    },
+    "net.visit.telemetry.n": {
+     "n": 6,
+     "p50": 38,
+     "p90": 44,
+     "min": 34,
+     "max": 50
+    },
+    "net.w8s.all.kb": {
+     "n": 6,
+     "p50": 828,
+     "p90": 1204,
+     "min": 638,
+     "max": 1516
+    },
+    "net.w8s.all.n": {
+     "n": 6,
+     "p50": 176,
+     "p90": 190,
+     "min": 155,
+     "max": 203
+    },
+    "net.w8s.api.kb": {
+     "n": 6,
+     "p50": 62,
+     "p90": 86,
+     "min": 43,
+     "max": 109
+    },
+    "net.w8s.api.n": {
+     "n": 6,
+     "p50": 28,
+     "p90": 30,
+     "min": 24,
+     "max": 33
+    },
+    "net.w8s.bundle.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.5,
+     "min": 0,
+     "max": 1
+    },
+    "net.w8s.bundle.n": {
+     "n": 6,
+     "p50": 19,
+     "p90": 26,
+     "min": 19,
+     "max": 32
+    },
+    "net.w8s.document.kb": {
+     "n": 6,
+     "p50": 46,
+     "p90": 49,
+     "min": 45,
+     "max": 50
+    },
+    "net.w8s.document.n": {
+     "n": 6,
+     "p50": 4.0,
+     "p90": 4.0,
+     "min": 4,
+     "max": 4
+    },
+    "net.w8s.image.kb": {
+     "n": 6,
+     "p50": 450,
+     "p90": 518,
+     "min": 305,
+     "max": 540
+    },
+    "net.w8s.image.n": {
+     "n": 6,
+     "p50": 57,
+     "p90": 57,
+     "min": 45,
+     "max": 57
+    },
+    "net.w8s.other.kb": {
+     "n": 6,
+     "p50": 228,
+     "p90": 228,
+     "min": 228,
+     "max": 228
+    },
+    "net.w8s.other.n": {
+     "n": 6,
+     "p50": 30,
+     "p90": 30,
+     "min": 29,
+     "max": 30
+    },
+    "net.w8s.ours.hosts": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.w8s.ours.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.w8s.ours.n": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.w8s.report.kb": {
+     "n": 1,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.w8s.report.n": {
+     "n": 1,
+     "p50": 2.0,
+     "p90": 2.0,
+     "min": 2,
+     "max": 2
+    },
+    "net.w8s.seg-bili.kb": {
+     "n": 1,
+     "p50": 784,
+     "p90": 784,
+     "min": 784,
+     "max": 784
+    },
+    "net.w8s.seg-bili.n": {
+     "n": 1,
+     "p50": 8.0,
+     "p90": 8.0,
+     "min": 8,
+     "max": 8
+    },
+    "net.w8s.telemetry.kb": {
+     "n": 6,
+     "p50": 14,
+     "p90": 17,
+     "min": 13,
+     "max": 19
+    },
+    "net.w8s.telemetry.n": {
+     "n": 6,
+     "p50": 38,
+     "p90": 44,
+     "min": 34,
+     "max": 50
+    },
+    "responseStart": {
+     "n": 6,
+     "p50": 722,
+     "p90": 756,
+     "min": 642,
+     "max": 756
+    },
+    "searchInput": {
+     "n": 6,
+     "p50": 780,
+     "p90": 879,
+     "min": 695,
+     "max": 909
+    },
+    "videoRS2": {
+     "n": 1,
+     "p50": 3312,
+     "p90": 3312,
+     "min": 3312,
+     "max": 3312
+    }
+   },
+   "pressure": {
+    "None": 6
+   },
+   "rates": {
+    "runsWithLateBurst10": "0/6",
+    "pressureLevels": {
+     "None": 6
+    },
+    "chrome": [
+     "None"
+    ],
+    "variants": [
+     "None"
+    ],
+    "telemetryPerRun": {
+     "data.bilibili.com/log/web": 31.0,
+     "data.bilibili.com/v2/log/web": 6.0,
+     "cm.bilibili.com/cm/api/receive/content/pc": 2.0,
+     "api.bilibili.com/x/click-interface/click/now": 0.3
+    }
+   }
+  },
+  "video-plan18": {
+   "n": 18,
+   "metrics": {
+    "api.0to4s.max": {
+     "n": 18,
+     "p50": 1699,
+     "p90": 3292,
+     "min": 820,
+     "max": 3715
+    },
+    "api.0to4s.n": {
+     "n": 18,
+     "p50": 34,
+     "p90": 37,
+     "min": 17,
+     "max": 39
+    },
+    "api.0to4s.p50": {
+     "n": 18,
+     "p50": 446,
+     "p90": 806,
+     "min": 305,
+     "max": 1467
+    },
+    "api.0to4s.p90": {
+     "n": 18,
+     "p50": 1334,
+     "p90": 2389,
+     "min": 682,
+     "max": 3068
+    },
+    "api.0to8s.max": {
+     "n": 18,
+     "p50": 1870,
+     "p90": 3292,
+     "min": 820,
+     "max": 3715
+    },
+    "api.0to8s.n": {
+     "n": 18,
+     "p50": 37,
+     "p90": 40,
+     "min": 34,
+     "max": 40
+    },
+    "api.0to8s.p50": {
+     "n": 18,
+     "p50": 425,
+     "p90": 1194,
+     "min": 302,
+     "max": 1466
+    },
+    "api.0to8s.p90": {
+     "n": 18,
+     "p50": 1605,
+     "p90": 2235,
+     "min": 682,
+     "max": 3048
+    },
+    "api.lateBurst": {
+     "n": 18,
+     "p50": 12,
+     "p90": 22,
+     "min": 1,
+     "max": 32
+    },
+    "api.lateBurst10": {
+     "n": 18,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 0,
+     "max": 1
+    },
+    "biliComments": {
+     "n": 18,
+     "p50": 3551,
+     "p90": 4128,
+     "min": 2772,
+     "max": 4711
+    },
+    "btrHydrated": {
+     "n": 18,
+     "p50": 3330,
+     "p90": 3624,
+     "min": 2994,
+     "max": 4430
+    },
+    "btrSlate": {
+     "n": 18,
+     "p50": 765,
+     "p90": 855,
+     "min": 699,
+     "max": 1213
+    },
+    "btrTabs": {
+     "n": 18,
+     "p50": 3444,
+     "p90": 4048,
+     "min": 3178,
+     "max": 4430
+    },
+    "commentThread": {
+     "n": 6,
+     "p50": 5222,
+     "p90": 6172,
+     "min": 4250,
+     "max": 6653
+    },
+    "dcl": {
+     "n": 18,
+     "p50": 1686,
+     "p90": 1952,
+     "min": 1306,
+     "max": 2698
+    },
+    "fcp": {
+     "n": 18,
+     "p50": 1452,
+     "p90": 1687,
+     "min": 1240,
+     "max": 2628
+    },
+    "hydration": {
+     "n": 18,
+     "p50": 2928,
+     "p90": 3547,
+     "min": 2539,
+     "max": 4374
+    },
+    "lcp": {
+     "n": 18,
+     "p50": 2284,
+     "p90": 2879,
+     "min": 1932,
+     "max": 3456
+    },
+    "load": {
+     "n": 18,
+     "p50": 1756,
+     "p90": 1989,
+     "min": 1467,
+     "max": 2787
+    },
+    "loaf.all.forced": {
+     "n": 18,
+     "p50": 272,
+     "p90": 338,
+     "min": 124,
+     "max": 413
+    },
+    "loaf.blocking": {
+     "n": 18,
+     "p50": 478,
+     "p90": 616,
+     "min": 321,
+     "max": 848
+    },
+    "loaf.frames": {
+     "n": 18,
+     "p50": 16,
+     "p90": 19,
+     "min": 12,
+     "max": 22
+    },
+    "loaf.ours.forced": {
+     "n": 18,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "loaf.ours.ms": {
+     "n": 18,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "loaf.script.<event-listener:SCRIPT[src=\"//s1.hdslb.com/bfs>": {
+     "n": 18,
+     "p50": 35,
+     "p90": 60,
+     "min": 32,
+     "max": 175
+    },
+    "loaf.script.<user-callback:IntersectionObserverCallback>": {
+     "n": 3,
+     "p50": 6.0,
+     "p90": 6.8,
+     "min": 6,
+     "max": 7
+    },
+    "loaf.script.s1.hdslb.com/BiliMusic.umd.min.js": {
+     "n": 4,
+     "p50": 9.5,
+     "p90": 12,
+     "min": 8,
+     "max": 13
+    },
+    "loaf.script.s1.hdslb.com/bili-comments.js": {
+     "n": 17,
+     "p50": 27,
+     "p90": 72,
+     "min": 22,
+     "max": 79
+    },
+    "loaf.script.s1.hdslb.com/bili-header.umd.js": {
+     "n": 18,
+     "p50": 33,
+     "p90": 76,
+     "min": 23,
+     "max": 112
+    },
+    "loaf.script.s1.hdslb.com/bili-user-fingerprint.min.js": {
+     "n": 1,
+     "p50": 8.0,
+     "p90": 8.0,
+     "min": 8,
+     "max": 8
+    },
+    "loaf.script.s1.hdslb.com/biliMirror.umd.mini.js": {
+     "n": 1,
+     "p50": 5.0,
+     "p90": 5.0,
+     "min": 5,
+     "max": 5
+    },
+    "loaf.script.s1.hdslb.com/bilinote.umd.min.js": {
+     "n": 7,
+     "p50": 16,
+     "p90": 20,
+     "min": 8,
+     "max": 20
+    },
+    "loaf.script.s1.hdslb.com/core.js": {
+     "n": 18,
+     "p50": 254,
+     "p90": 362,
+     "min": 167,
+     "max": 434
+    },
+    "loaf.script.s1.hdslb.com/du_web_sdk_3.0.0.js": {
+     "n": 5,
+     "p50": 12,
+     "p90": 201,
+     "min": 8,
+     "max": 209
+    },
+    "loaf.script.s1.hdslb.com/index.js": {
+     "n": 5,
+     "p50": 35,
+     "p90": 50,
+     "min": 5,
+     "max": 55
+    },
+    "loaf.script.s1.hdslb.com/log-reporter.js": {
+     "n": 18,
+     "p50": 15,
+     "p90": 147,
+     "min": 11,
+     "max": 217
+    },
+    "loaf.script.s1.hdslb.com/message-notify.js": {
+     "n": 2,
+     "p50": 16,
+     "p90": 23,
+     "min": 8,
+     "max": 25
+    },
+    "loaf.script.s1.hdslb.com/miniLogin.umd.min.js": {
+     "n": 2,
+     "p50": 7.5,
+     "p90": 7.9,
+     "min": 7,
+     "max": 8
+    },
+    "loaf.script.s1.hdslb.com/npd.491.js": {
+     "n": 2,
+     "p50": 15,
+     "p90": 19,
+     "min": 10,
+     "max": 20
+    },
+    "loaf.script.s1.hdslb.com/npd.505.js": {
+     "n": 18,
+     "p50": 80,
+     "p90": 84,
+     "min": 77,
+     "max": 95
+    },
+    "loaf.script.s1.hdslb.com/npd.auxiliary-helper.js": {
+     "n": 7,
+     "p50": 45,
+     "p90": 46,
+     "min": 41,
+     "max": 48
+    },
+    "loaf.script.s1.hdslb.com/npd.common-helper.js": {
+     "n": 18,
+     "p50": 14,
+     "p90": 29,
+     "min": 5,
+     "max": 57
+    },
+    "loaf.script.s1.hdslb.com/reporter.js": {
+     "n": 2,
+     "p50": 6.0,
+     "p90": 6.0,
+     "min": 6,
+     "max": 6
+    },
+    "loaf.script.s1.hdslb.com/video.js": {
+     "n": 18,
+     "p50": 334,
+     "p90": 392,
+     "min": 250,
+     "max": 424
+    },
+    "loaf.script.s1.hdslb.com/web.min.js": {
+     "n": 3,
+     "p50": 29,
+     "p90": 35,
+     "min": 28,
+     "max": 36
+    },
+    "loaf.script.www.bilibili.com/": {
+     "n": 13,
+     "p50": 41,
+     "p90": 47,
+     "min": 5,
+     "max": 58
+    },
+    "net.ours500.all.kb": {
+     "n": 18,
+     "p50": 4823,
+     "p90": 7267,
+     "min": 540,
+     "max": 8505
+    },
+    "net.ours500.all.n": {
+     "n": 18,
+     "p50": 74,
+     "p90": 90,
+     "min": 47,
+     "max": 112
+    },
+    "net.ours500.api.kb": {
+     "n": 18,
+     "p50": 12,
+     "p90": 69,
+     "min": 0,
+     "max": 82
+    },
+    "net.ours500.api.n": {
+     "n": 18,
+     "p50": 5.0,
+     "p90": 8.3,
+     "min": 1,
+     "max": 9
+    },
+    "net.ours500.at": {
+     "n": 18,
+     "p50": 1728,
+     "p90": 2065,
+     "min": 1501,
+     "max": 2790
+    },
+    "net.ours500.bundle.kb": {
+     "n": 16,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.ours500.bundle.n": {
+     "n": 16,
+     "p50": 22,
+     "p90": 22,
+     "min": 1,
+     "max": 23
+    },
+    "net.ours500.document.kb": {
+     "n": 6,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.ours500.document.n": {
+     "n": 6,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.ours500.image.kb": {
+     "n": 4,
+     "p50": 0.0,
+     "p90": 0.0,
+     "min": 0,
+     "max": 0
+    },
+    "net.ours500.image.n": {
+     "n": 4,
+     "p50": 1.5,
+     "p90": 2.7,
+     "min": 1,
+     "max": 3
+    },
+    "net.ours500.other.kb": {
+     "n": 18,
+     "p50": 226,
+     "p90": 226,
+     "min": 0,
+     "max": 226
+    },
+    "net.ours500.other.n": {
+     "n": 18,
+     "p50": 2.0,
+     "p90": 2.0,
+     "min": 1,
+     "max": 2
+    },
+    "net.ours500.ours-other.kb": {
+     "n": 8,
+     "p50": 0.0,
+     "p90": 0.3,
+     "min": 0,
+     "max": 1
+    },
+    "net.ours500.ours-other.n": {
+     "n": 8,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.ours500.ours.hosts": {
+     "n": 18,
+     "p50": 10,
+     "p90": 11,
+     "min": 8,
+     "max": 13
+    },
+    "net.ours500.ours.kb": {
+     "n": 18,
+     "p50": 4590,
+     "p90": 7038,
+     "min": 307,
+     "max": 8272
+    },
+    "net.ours500.ours.n": {
+     "n": 18,
+     "p50": 52,
+     "p90": 82,
+     "min": 35,
+     "max": 84
+    },
+    "net.ours500.report.kb": {
+     "n": 3,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.ours500.report.n": {
+     "n": 3,
+     "p50": 2.0,
+     "p90": 2.0,
+     "min": 2,
+     "max": 2
+    },
+    "net.ours500.seg-bili.kb": {
+     "n": 6,
+     "p50": 1.0,
+     "p90": 4.0,
+     "min": 1,
+     "max": 4
+    },
+    "net.ours500.seg-bili.n": {
+     "n": 6,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.ours500.seg-ours.hosts": {
+     "n": 18,
+     "p50": 8.0,
+     "p90": 10,
+     "min": 8,
+     "max": 11
+    },
+    "net.ours500.seg-ours.kb": {
+     "n": 18,
+     "p50": 4545,
+     "p90": 7037,
+     "min": 242,
+     "max": 8195
+    },
+    "net.ours500.seg-ours.n": {
+     "n": 18,
+     "p50": 51,
+     "p90": 80,
+     "min": 31,
+     "max": 83
+    },
+    "net.ours500.telemetry.kb": {
+     "n": 8,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 0,
+     "max": 1
+    },
+    "net.ours500.telemetry.n": {
+     "n": 8,
+     "p50": 2.0,
+     "p90": 2.0,
+     "min": 1,
+     "max": 2
+    },
+    "net.preHyd.all.kb": {
+     "n": 18,
+     "p50": 7908,
+     "p90": 13144,
+     "min": 2045,
+     "max": 15820
+    },
+    "net.preHyd.all.n": {
+     "n": 18,
+     "p50": 200,
+     "p90": 236,
+     "min": 167,
+     "max": 252
+    },
+    "net.preHyd.api.kb": {
+     "n": 18,
+     "p50": 49,
+     "p90": 95,
+     "min": 8,
+     "max": 107
+    },
+    "net.preHyd.api.n": {
+     "n": 18,
+     "p50": 16,
+     "p90": 18,
+     "min": 11,
+     "max": 20
+    },
+    "net.preHyd.bundle.kb": {
+     "n": 18,
+     "p50": 0.0,
+     "p90": 2.0,
+     "min": 0,
+     "max": 610
+    },
+    "net.preHyd.bundle.n": {
+     "n": 18,
+     "p50": 49,
+     "p90": 51,
+     "min": 48,
+     "max": 52
+    },
+    "net.preHyd.document.kb": {
+     "n": 18,
+     "p50": 75,
+     "p90": 86,
+     "min": 72,
+     "max": 93
+    },
+    "net.preHyd.document.n": {
+     "n": 18,
+     "p50": 3.0,
+     "p90": 3.0,
+     "min": 3,
+     "max": 3
+    },
+    "net.preHyd.font.kb": {
+     "n": 18,
+     "p50": 9.0,
+     "p90": 9.0,
+     "min": 9,
+     "max": 9
+    },
+    "net.preHyd.font.n": {
+     "n": 18,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.preHyd.image.kb": {
+     "n": 18,
+     "p50": 9.0,
+     "p90": 83,
+     "min": 0,
+     "max": 218
+    },
+    "net.preHyd.image.n": {
+     "n": 18,
+     "p50": 28,
+     "p90": 32,
+     "min": 22,
+     "max": 33
+    },
+    "net.preHyd.other.kb": {
+     "n": 18,
+     "p50": 226,
+     "p90": 228,
+     "min": 226,
+     "max": 228
+    },
+    "net.preHyd.other.n": {
+     "n": 18,
+     "p50": 15,
+     "p90": 17,
+     "min": 13,
+     "max": 18
+    },
+    "net.preHyd.ours-other.kb": {
+     "n": 18,
+     "p50": 0.0,
+     "p90": 0.3,
+     "min": 0,
+     "max": 2
+    },
+    "net.preHyd.ours-other.n": {
+     "n": 18,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.preHyd.ours.hosts": {
+     "n": 18,
+     "p50": 10,
+     "p90": 14,
+     "min": 10,
+     "max": 14
+    },
+    "net.preHyd.ours.kb": {
+     "n": 18,
+     "p50": 7100,
+     "p90": 12566,
+     "min": 1497,
+     "max": 15468
+    },
+    "net.preHyd.ours.n": {
+     "n": 18,
+     "p50": 80,
+     "p90": 109,
+     "min": 52,
+     "max": 122
+    },
+    "net.preHyd.report.kb": {
+     "n": 15,
+     "p50": 2.0,
+     "p90": 2.0,
+     "min": 1,
+     "max": 3
+    },
+    "net.preHyd.report.n": {
+     "n": 15,
+     "p50": 3.0,
+     "p90": 3.0,
+     "min": 2,
+     "max": 4
+    },
+    "net.preHyd.seg-bili.kb": {
+     "n": 18,
+     "p50": 6.5,
+     "p90": 569,
+     "min": 3,
+     "max": 4074
+    },
+    "net.preHyd.seg-bili.n": {
+     "n": 18,
+     "p50": 3.0,
+     "p90": 4.9,
+     "min": 2,
+     "max": 10
+    },
+    "net.preHyd.seg-ours.hosts": {
+     "n": 18,
+     "p50": 8.5,
+     "p90": 12,
+     "min": 8,
+     "max": 12
+    },
+    "net.preHyd.seg-ours.kb": {
+     "n": 18,
+     "p50": 7044,
+     "p90": 12553,
+     "min": 1488,
+     "max": 15464
+    },
+    "net.preHyd.seg-ours.n": {
+     "n": 18,
+     "p50": 76,
+     "p90": 106,
+     "min": 48,
+     "max": 118
+    },
+    "net.preHyd.telemetry.kb": {
+     "n": 18,
+     "p50": 2.0,
+     "p90": 3.0,
+     "min": 1,
+     "max": 5
+    },
+    "net.preHyd.telemetry.n": {
+     "n": 18,
+     "p50": 4.0,
+     "p90": 8.0,
+     "min": 3,
+     "max": 13
+    },
+    "net.visit.all.kb": {
+     "n": 18,
+     "p50": 18824,
+     "p90": 31977,
+     "min": 7440,
+     "max": 35717
+    },
+    "net.visit.all.n": {
+     "n": 18,
+     "p50": 373,
+     "p90": 425,
+     "min": 302,
+     "max": 490
+    },
+    "net.visit.api.kb": {
+     "n": 18,
+     "p50": 104,
+     "p90": 131,
+     "min": 34,
+     "max": 140
+    },
+    "net.visit.api.n": {
+     "n": 18,
+     "p50": 41,
+     "p90": 44,
+     "min": 38,
+     "max": 44
+    },
+    "net.visit.bundle.kb": {
+     "n": 18,
+     "p50": 0.0,
+     "p90": 8.9,
+     "min": 0,
+     "max": 611
+    },
+    "net.visit.bundle.n": {
+     "n": 18,
+     "p50": 58,
+     "p90": 60,
+     "min": 55,
+     "max": 61
+    },
+    "net.visit.document.kb": {
+     "n": 18,
+     "p50": 76,
+     "p90": 87,
+     "min": 72,
+     "max": 94
+    },
+    "net.visit.document.n": {
+     "n": 18,
+     "p50": 4.0,
+     "p90": 4.0,
+     "min": 4,
+     "max": 4
+    },
+    "net.visit.font.kb": {
+     "n": 18,
+     "p50": 9.0,
+     "p90": 9.0,
+     "min": 9,
+     "max": 9
+    },
+    "net.visit.font.n": {
+     "n": 18,
+     "p50": 1.0,
+     "p90": 3.0,
+     "min": 1,
+     "max": 3
+    },
+    "net.visit.image.kb": {
+     "n": 18,
+     "p50": 9.0,
+     "p90": 190,
+     "min": 0,
+     "max": 245
+    },
+    "net.visit.image.n": {
+     "n": 18,
+     "p50": 40,
+     "p90": 63,
+     "min": 36,
+     "max": 75
+    },
+    "net.visit.other.kb": {
+     "n": 18,
+     "p50": 228,
+     "p90": 229,
+     "min": 228,
+     "max": 230
+    },
+    "net.visit.other.n": {
+     "n": 18,
+     "p50": 20,
+     "p90": 27,
+     "min": 16,
+     "max": 27
+    },
+    "net.visit.ours-other.kb": {
+     "n": 18,
+     "p50": 0.0,
+     "p90": 0.3,
+     "min": 0,
+     "max": 2
+    },
+    "net.visit.ours-other.n": {
+     "n": 18,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.visit.ours.hosts": {
+     "n": 18,
+     "p50": 14,
+     "p90": 16,
+     "min": 12,
+     "max": 16
+    },
+    "net.visit.ours.kb": {
+     "n": 18,
+     "p50": 17959,
+     "p90": 31012,
+     "min": 6820,
+     "max": 31683
+    },
+    "net.visit.ours.n": {
+     "n": 18,
+     "p50": 141,
+     "p90": 198,
+     "min": 88,
+     "max": 228
+    },
+    "net.visit.report.kb": {
+     "n": 18,
+     "p50": 3.0,
+     "p90": 3.0,
+     "min": 3,
+     "max": 3
+    },
+    "net.visit.report.n": {
+     "n": 18,
+     "p50": 4.0,
+     "p90": 4.0,
+     "min": 4,
+     "max": 4
+    },
+    "net.visit.seg-bili.kb": {
+     "n": 18,
+     "p50": 7.5,
+     "p90": 601,
+     "min": 4,
+     "max": 4074
+    },
+    "net.visit.seg-bili.n": {
+     "n": 18,
+     "p50": 3.5,
+     "p90": 7.0,
+     "min": 3,
+     "max": 10
+    },
+    "net.visit.seg-ours.hosts": {
+     "n": 18,
+     "p50": 12,
+     "p90": 14,
+     "min": 10,
+     "max": 14
+    },
+    "net.visit.seg-ours.kb": {
+     "n": 18,
+     "p50": 17894,
+     "p90": 30934,
+     "min": 6811,
+     "max": 31605
+    },
+    "net.visit.seg-ours.n": {
+     "n": 18,
+     "p50": 137,
+     "p90": 194,
+     "min": 84,
+     "max": 224
+    },
+    "net.visit.telemetry.kb": {
+     "n": 18,
+     "p50": 21,
+     "p90": 23,
+     "min": 18,
+     "max": 24
+    },
+    "net.visit.telemetry.n": {
+     "n": 18,
+     "p50": 56,
+     "p90": 62,
+     "min": 49,
+     "max": 64
+    },
+    "net.w8s.all.kb": {
+     "n": 18,
+     "p50": 18824,
+     "p90": 31977,
+     "min": 7440,
+     "max": 35717
+    },
+    "net.w8s.all.n": {
+     "n": 18,
+     "p50": 373,
+     "p90": 425,
+     "min": 302,
+     "max": 490
+    },
+    "net.w8s.api.kb": {
+     "n": 18,
+     "p50": 104,
+     "p90": 131,
+     "min": 34,
+     "max": 140
+    },
+    "net.w8s.api.n": {
+     "n": 18,
+     "p50": 41,
+     "p90": 44,
+     "min": 38,
+     "max": 44
+    },
+    "net.w8s.bundle.kb": {
+     "n": 18,
+     "p50": 0.0,
+     "p90": 8.9,
+     "min": 0,
+     "max": 611
+    },
+    "net.w8s.bundle.n": {
+     "n": 18,
+     "p50": 58,
+     "p90": 60,
+     "min": 55,
+     "max": 61
+    },
+    "net.w8s.document.kb": {
+     "n": 18,
+     "p50": 76,
+     "p90": 87,
+     "min": 72,
+     "max": 94
+    },
+    "net.w8s.document.n": {
+     "n": 18,
+     "p50": 4.0,
+     "p90": 4.0,
+     "min": 4,
+     "max": 4
+    },
+    "net.w8s.font.kb": {
+     "n": 18,
+     "p50": 9.0,
+     "p90": 9.0,
+     "min": 9,
+     "max": 9
+    },
+    "net.w8s.font.n": {
+     "n": 18,
+     "p50": 1.0,
+     "p90": 3.0,
+     "min": 1,
+     "max": 3
+    },
+    "net.w8s.image.kb": {
+     "n": 18,
+     "p50": 9.0,
+     "p90": 190,
+     "min": 0,
+     "max": 245
+    },
+    "net.w8s.image.n": {
+     "n": 18,
+     "p50": 40,
+     "p90": 63,
+     "min": 36,
+     "max": 75
+    },
+    "net.w8s.other.kb": {
+     "n": 18,
+     "p50": 228,
+     "p90": 229,
+     "min": 228,
+     "max": 230
+    },
+    "net.w8s.other.n": {
+     "n": 18,
+     "p50": 20,
+     "p90": 27,
+     "min": 16,
+     "max": 27
+    },
+    "net.w8s.ours-other.kb": {
+     "n": 18,
+     "p50": 0.0,
+     "p90": 0.3,
+     "min": 0,
+     "max": 2
+    },
+    "net.w8s.ours-other.n": {
+     "n": 18,
+     "p50": 1.0,
+     "p90": 1.0,
+     "min": 1,
+     "max": 1
+    },
+    "net.w8s.ours.hosts": {
+     "n": 18,
+     "p50": 14,
+     "p90": 16,
+     "min": 12,
+     "max": 16
+    },
+    "net.w8s.ours.kb": {
+     "n": 18,
+     "p50": 17959,
+     "p90": 31012,
+     "min": 6820,
+     "max": 31683
+    },
+    "net.w8s.ours.n": {
+     "n": 18,
+     "p50": 141,
+     "p90": 198,
+     "min": 88,
+     "max": 228
+    },
+    "net.w8s.report.kb": {
+     "n": 18,
+     "p50": 3.0,
+     "p90": 3.0,
+     "min": 3,
+     "max": 3
+    },
+    "net.w8s.report.n": {
+     "n": 18,
+     "p50": 4.0,
+     "p90": 4.0,
+     "min": 4,
+     "max": 4
+    },
+    "net.w8s.seg-bili.kb": {
+     "n": 18,
+     "p50": 7.5,
+     "p90": 601,
+     "min": 4,
+     "max": 4074
+    },
+    "net.w8s.seg-bili.n": {
+     "n": 18,
+     "p50": 3.5,
+     "p90": 7.0,
+     "min": 3,
+     "max": 10
+    },
+    "net.w8s.seg-ours.hosts": {
+     "n": 18,
+     "p50": 12,
+     "p90": 14,
+     "min": 10,
+     "max": 14
+    },
+    "net.w8s.seg-ours.kb": {
+     "n": 18,
+     "p50": 17894,
+     "p90": 30934,
+     "min": 6811,
+     "max": 31605
+    },
+    "net.w8s.seg-ours.n": {
+     "n": 18,
+     "p50": 137,
+     "p90": 194,
+     "min": 84,
+     "max": 224
+    },
+    "net.w8s.telemetry.kb": {
+     "n": 18,
+     "p50": 21,
+     "p90": 23,
+     "min": 18,
+     "max": 24
+    },
+    "net.w8s.telemetry.n": {
+     "n": 18,
+     "p50": 56,
+     "p90": 62,
+     "min": 49,
+     "max": 64
+    },
+    "responseStart": {
+     "n": 18,
+     "p50": 714,
+     "p90": 799,
+     "min": 657,
+     "max": 1142
+    },
+    "searchInput": {
+     "n": 18,
+     "p50": 3288,
+     "p90": 3977,
+     "min": 2704,
+     "max": 4711
+    },
+    "videoRS2": {
+     "n": 18,
+     "p50": 2324,
+     "p90": 2887,
+     "min": 1927,
+     "max": 3440
+    }
+   },
+   "pressure": {
+    "None": 18
+   },
+   "rates": {
+    "runsWithLateBurst10": "10/18",
+    "pressureLevels": {
+     "None": 18
+    },
+    "chrome": [
+     "None"
+    ],
+    "variants": [
+     "None"
+    ],
+    "telemetryPerRun": {
+     "data.bilibili.com/log/web": 50.6,
+     "data.bilibili.com/v2/log/web": 6.1,
+     "api.bilibili.com/x/click-interface/click/now": 2.0,
+     "api.bilibili.com/x/click-interface/web/heartbeat": 1.0,
+     "api.bilibili.com/x/click-interface/click/web/h5": 1.0,
+     "cm.bilibili.com/cm/api/fees/pc": 0.3
+    }
+   }
+  }
+ },
+ "trace": {
+  "home": {
+   "busy_ms": 2504,
+   "js_total_ms": 483,
+   "ext_total_ms": 147,
+   "style_ms": 221,
+   "layout_ms": 84,
+   "ext_scripts": {
+    "EXT:home-enhancer.js": 68.9,
+    "EXT:slate-home.js": 42.6,
+    "EXT:cleaner.js": 6.4,
+    "EXT:ui-kit.js": 4.8,
+    "EXT:slate-boot.js": 2.7,
+    "EXT:ai-panel.js": 2.1
+   }
+  },
+  "BV17nytzBEL9": {
+   "busy_ms": 7500,
+   "js_total_ms": 1777,
+   "ext_total_ms": 294,
+   "style_ms": 1365,
+   "layout_ms": 117,
+   "ext_scripts": {
+    "EXT:slate-watch.js": 137.7,
+    "EXT:focus-guard.js": 25.1,
+    "EXT:watch-layout.js": 24.0,
+    "EXT:native-mse-player.js": 21.8,
+    "EXT:page-hook.js": 16.6,
+    "EXT:slate-boot.js": 14.4,
+    "EXT:studio.js": 11.8,
+    "EXT:cleaner.js": 7.3,
+    "EXT:idm-downloader.js": 5.2,
+    "EXT:ui-kit.js": 5.1,
+    "EXT:comment-location.js": 2.6,
+    "EXT:home-enhancer.js": 2.6,
+    "EXT:bridge.js": 2.1,
+    "EXT:slate-palette.js": 2.0
+   }
+  },
+  "BV1Ggy7zvEks": {
+   "busy_ms": 7274,
+   "js_total_ms": 2088,
+   "ext_total_ms": 307,
+   "style_ms": 1094,
+   "layout_ms": 222,
+   "ext_scripts": {
+    "EXT:slate-watch.js": 112.9,
+    "EXT:slate-boot.js": 29.9,
+    "EXT:native-mse-player.js": 29.5,
+    "EXT:focus-guard.js": 27.8,
+    "EXT:watch-layout.js": 25.5,
+    "EXT:studio.js": 24.8,
+    "EXT:page-hook.js": 15.3,
+    "EXT:cleaner.js": 7.6,
+    "EXT:idm-downloader.js": 4.2,
+    "EXT:ui-kit.js": 4.0,
+    "EXT:home-enhancer.js": 3.5,
+    "EXT:bridge.js": 2.4,
+    "EXT:comment-location.js": 2.0
+   }
+  }
+ },
+ "validation": {
+  "date": "2026-12-10",
+  "harness": "run.py (raw CDP) on the shared logged-in test Chrome 159, live extension build of that hour, memory pressure warn (level 2) in most runs",
+  "runs": "video direct x6 (2 with --exit-at 10, 2 with --playback controls --seek, 1 with --hold 60 --exit-at 60, 1 with --trace), click x3 with --bfcache (their homepages = home x3), prerender x3 (1 discarded with --history-probe and the home probes on the page left open, 2 activated)",
+  "result": "Video direct (n=6) against the baseline's 12 unscrolled direct loads: responseStart -10%, DCL -4%, LCP -3%, videoRS2 -4%, hydration +1%, FCP -23%. Click (n=3) is 25-43% faster and home (n=3) 14-24% faster than the baseline: same machine, different hour and build, so both need a fresh n=12 run.py baseline before targets are judged against them. Prerender: 2 of 3 attempts reached Ready on real video pages; none activated (MemoryPressureOnTrigger, MemoryPressureAfterTriggered, and one Ready attempt with no reason reported, outcome unknown: the record holds neither the clicked href nor the final navigation). bfcache video -> homepage: 0/3 (IgnoreEventAndEvict x2, CacheLimitPrunedOnCriticalMemoryPressure x1). The history check ran around the refused attempt only: historyGate untested.",
+  "kinds": {
+   "click": {
+    "n": 3,
+    "rates": {
+     "bfcacheHitRate": 0.0,
+     "bfcacheMissReasons": {
+      "Circumstantial:IgnoreEventAndEvict": 2,
+      "Circumstantial:CacheLimitPrunedOnCriticalMemoryPressure": 1
+     },
+     "mountIsBiliMseRate": "3/3",
+     "runsWithLateBurst10": "2/3",
+     "pressureLevels": {
+      "1": 1,
+      "2": 2
+     },
+     "chrome": [
+      "Chrome/159.0.8154.6"
+     ],
+     "variants": [
+      "live-repo"
+     ]
+    },
+    "p50": {
+     "responseStart": 598,
+     "fcp": 1080,
+     "lcp": 2116,
+     "dcl": 1150,
+     "playerVideo": 1133,
+     "playerMount": 1153,
+     "mountIsBiliMse": 1.0,
+     "btrAttach": 1347,
+     "firstFrame": 2062,
+     "videoRS2": 2100,
+     "frameAfterVideoEl": 929,
+     "frameAfterBiliMse": 909,
+     "hydration": 2418,
+     "hydAfterFrame": 378,
+     "btrHydrated": 2418,
+     "btrTabs": 2544,
+     "biliComments": 3457,
+     "searchInput": 3237,
+     "cls.total": 0.2135,
+     "cls.ours": 0.0,
+     "cls.oursAfterFcp": 0.0,
+     "loaf.blocking": 256,
+     "loaf.all.forced": 398,
+     "root.pre.writes": 50,
+     "root.pre.btr": 36,
+     "root.pre.vars": 16,
+     "root.pre.tasks": 18,
+     "cpu.preHyd.style": 188,
+     "cpu.preHyd.layout": 15,
+     "cpu.w8s.style": 1440,
+     "cpu.w8s.layout": 93,
+     "cpu.w8s.script": 541,
+     "net.ours500.at": 1349,
+     "net.ours500.seg-ours.n": 63,
+     "net.ours500.seg-ours.hosts": 8.0,
+     "net.ours500.ours.n": 63,
+     "net.ours500.ours.hosts": 9.0,
+     "net.ours500.all.n": 81,
+     "net.preHyd.seg-ours.kb": 15234,
+     "net.w8s.seg-ours.kb": 30438,
+     "net.visit.all.n": 385,
+     "net.visit.ours.n": 157,
+     "net.w8s.api.n": 39,
+     "net.w8s.telemetry.n": 65,
+     "api.0to4s.p50": 248,
+     "api.0to4s.p90": 1264,
+     "api.lateBurst": 13,
+     "mem.jsHeapMB": 63,
+     "mem.rendererRssMB": 594,
+     "bfcache.hit": 0.0
+    }
+   },
+   "prerender": {
+    "n": 3,
+    "rates": {
+     "prerenderOutcomes": {
+      "MemoryPressureOnTrigger": 1,
+      "unknown": 1,
+      "MemoryPressureAfterTriggered": 1
+     },
+     "prerenderStarted": 2,
+     "prerenderHitRate": 0.0,
+     "prerenderAttempts": 3,
+     "historyChecks": 1,
+     "historyChangedByDiscarded": 0,
+     "historyInconclusive": 0,
+     "historyGate": "untested",
+     "runsWithLateBurst10": "0/3",
+     "pressureLevels": {
+      "2": 2,
+      "1": 1
+     },
+     "chrome": [
+      "Chrome/159.0.8154.6"
+     ],
+     "variants": [
+      "live-repo"
+     ]
+    },
+    "p50": {
+     "loaf.blocking": 0.0,
+     "loaf.all.forced": 0.0,
+     "net.visit.all.n": 0.0,
+     "net.visit.ours.n": 0.0,
+     "api.lateBurst": 0.0,
+     "quick.openToPaint": 54,
+     "refresh.toPaint.p50": 746,
+     "refresh.warm.toPaint.p50": 754,
+     "scroll.skeletonMs": 0.0,
+     "scroll.raf.p95": 17,
+     "hover.hoverMax": 48,
+     "prerender.activated": 0.0,
+     "prerender.started": 1.0,
+     "prerender.homeLoaf.blocking": 3.0
+    }
+   },
+   "video": {
+    "n": 6,
+    "rates": {
+     "mountIsBiliMseRate": "5/6",
+     "runsWithLateBurst10": "4/6",
+     "pressureLevels": {
+      "2": 6
+     },
+     "chrome": [
+      "Chrome/159.0.8154.6"
+     ],
+     "variants": [
+      "extension",
+      "live-repo"
+     ]
+    },
+    "p50": {
+     "responseStart": 648,
+     "fcp": 1150,
+     "lcp": 2388,
+     "dcl": 1659,
+     "playerMount": 1365,
+     "mountIsBiliMse": 1.0,
+     "btrAttach": 1800,
+     "firstFrame": 2353,
+     "videoRS2": 2376,
+     "frameAfterVideoEl": 984,
+     "frameAfterBiliMse": 1126,
+     "hydration": 2982,
+     "hydAfterFrame": 434,
+     "btrHydrated": 2982,
+     "btrTabs": 3058,
+     "biliComments": 3744,
+     "searchInput": 3744,
+     "cls.total": 0.2143,
+     "cls.ours": 0.0003,
+     "cls.oursAfterFcp": 0.0003,
+     "loaf.blocking": 524,
+     "loaf.all.forced": 487,
+     "root.pre.writes": 46,
+     "root.pre.btr": 32,
+     "root.pre.vars": 13,
+     "root.pre.tasks": 16,
+     "cpu.preHyd.style": 115,
+     "cpu.preHyd.layout": 82,
+     "cpu.w8s.style": 1275,
+     "cpu.w8s.layout": 164,
+     "cpu.w8s.script": 724,
+     "net.ours500.at": 1802,
+     "net.ours500.seg-ours.n": 55,
+     "net.ours500.seg-ours.hosts": 8.0,
+     "net.ours500.ours.n": 58,
+     "net.ours500.ours.hosts": 10,
+     "net.ours500.all.n": 80,
+     "net.preHyd.seg-ours.kb": 7124,
+     "net.w8s.seg-ours.kb": 22569,
+     "net.visit.all.n": 410,
+     "net.visit.ours.n": 197,
+     "net.w8s.api.n": 39,
+     "net.w8s.telemetry.n": 56,
+     "api.0to4s.p50": 276,
+     "api.0to4s.p90": 814,
+     "api.lateBurst": 11,
+     "exit.aheadS": 49,
+     "exit.beyondMB": 25,
+     "play.droppedPct": 0.0,
+     "play.raf.p95": 25,
+     "mem.jsHeapMB": 56,
+     "mem.rendererRssMB": 496,
+     "seek.back.toFrame": 208,
+     "seek.skip.toFrame": 1436,
+     "seek.far.toFrame": 882,
+     "trace.style_ms": 1136,
+     "trace.layout_ms": 170,
+     "trace.ext_total_ms": 251,
+     "trace.gpu_p95": 0.89
+    }
+   },
+   "home": {
+    "n": 3,
+    "rates": {
+     "runsWithLateBurst10": "0/3",
+     "pressureLevels": {
+      "1": 1,
+      "2": 2
+     },
+     "chrome": [
+      "Chrome/159.0.8154.6"
+     ],
+     "variants": [
+      "None"
+     ]
+    },
+    "p50": {
+     "responseStart": 598,
+     "fcp": 700,
+     "lcp": 2660,
+     "dcl": 1081,
+     "hydration": 1104,
+     "btrHydrated": 1089,
+     "searchInput": 682,
+     "firstCard": 848,
+     "btrHomeUi": 1128,
+     "cls.total": 0.3754,
+     "cls.ours": 0.0597,
+     "cls.oursAfterFcp": 0.0597,
+     "loaf.blocking": 24,
+     "loaf.all.forced": 10,
+     "root.pre.writes": 9.0,
+     "root.pre.btr": 9.0,
+     "root.pre.vars": 0.0,
+     "root.pre.tasks": 4.0,
+     "net.visit.all.n": 173,
+     "net.visit.ours.n": 0.0,
+     "net.w8s.api.n": 28,
+     "net.w8s.telemetry.n": 36,
+     "api.0to4s.p50": 266,
+     "api.0to4s.p90": 434,
+     "api.lateBurst": 0.0
+    }
+   }
+  },
+  "recomputed": "2026-12-10 evening, after review: metrics recomputed from the raw run records with the fixed metrics.py. Those records were taken without Runtime.enable, so their initiator stacks hold one frame and B站 requests passing through page-hook.js looked like ours; metrics.is_ours re-attributes them (page-hook.js frames count as ours only for its own view/playurl requests), which also moves net.ours500.at to the kernel's real first segment request. frameAfterMount is split into frameAfterVideoEl and frameAfterBiliMse. cls.ours/oursAfterFcp were attributed in the page by the old rule (a <style> in <head> could be blamed: every non-zero video value here is style#btr-studio-order or an unnamed node) and cannot be recomputed; the home kind kept only its metrics. Byte windows of these records still go by request start (no per-arrival data)."
+ }
+}

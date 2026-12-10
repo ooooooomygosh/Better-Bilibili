@@ -3,9 +3,9 @@
   "distribution": "Unofficial Chrome/Edge MV3 fork; not an upstream extension release",
   "input": "BTR-Flow-1.0.0(1).zip",
   "input_sha256": "f211255fce9a3c0f06147da1a401884a90a7293c5e6a34c0336e7a608e0c4ba2",
-  "version": "2.11.0",
-  "previous_version": "2.10.5",
-  "build_date": "2026-12-07",
+  "version": "3.0.0",
+  "previous_version": "2.11.0",
+  "build_date": "2026-12-10",
   "license": "GPL-3.0-or-later; MIT upstream notices preserved",
   "upstream": {
     "repository": "MrTangLuyao/Bilibili-thread-ripper",

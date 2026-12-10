@@ -59,3 +59,154 @@ test('home ad helpers: badge text is exact, API ad items are recognised',()=>{co
  assert(h.isAdItem({goto:'ad'})&&h.isAdItem({goto:'av',is_ad:true})&&h.isAdItem({goto:'av',business_info:{}})&&h.isAdItem({goto:'av',uri:'https://cm.bilibili.com/x'}));
  assert(!h.isAdItem({goto:'av',uri:'https://www.bilibili.com/video/BV1x'}));
  assert(h.AD_SELECTOR.includes('.bili-video-card__stats > .bili-video-card__stats--text'));});
+
+/* ---------- hydration-signal.js: the mark is set inside Vue's own write, no timer polls the page ---------- */
+function hydration({app = true, ssr = false, readyState = 'loading', late = false} = {}){
+ const attrs=new Map(),observers=[],timers=[],listeners={};
+ const el=(id)=>{const a=new Map(),e={id,isConnected:true,parentNode:null,hasAttribute:k=>a.has(k),setAttribute:(k,v)=>{a.set(k,String(v));fire(e);},removeAttribute:k=>{a.delete(k);fire(e);},_a:a};return e;};
+ const body={id:'body'};let root=null;
+ function fire(target){for(const o of observers)if(o.targets.some(t=>t.node===target&&t.opts.attributes))o.queue=true;}
+ class MutationObserver{constructor(f){this.f=f;this.targets=[];this.queue=false;observers.push(this);}observe(node,opts){this.targets.push({node,opts});}disconnect(){this.targets=[];}}
+ const flush=()=>{for(const o of [...observers])if(o.queue&&o.targets.length){o.queue=false;o.f([]);}};
+ const doc={readyState,documentElement:{setAttribute:(k,v)=>attrs.set(k,v)},getElementById:id=>id==='app'&&root&&root.isConnected?root:null,querySelector:()=>root&&root.isConnected&&root.hasAttribute('data-server-rendered')?root:null,addEventListener:(t,f)=>{(listeners[t]||(listeners[t]=[])).push(f);}};
+ const make=()=>{root=el('app');root.parentNode=body;if(ssr)root._a.set('data-server-rendered','true');for(const o of observers)if(o.targets.some(t=>t.opts.subtree))o.queue=true;};
+ if(app&&!late)make();
+ const ctx={document:doc,MutationObserver,setTimeout:(f,ms)=>{timers.push({f,ms});return timers.length;},clearTimeout:i=>{if(timers[i-1])timers[i-1].f=null;},setInterval:()=>{throw new Error('no polling');},Object,addEventListener:(t,f)=>{(listeners[t]||(listeners[t]=[])).push(f);}};
+ ctx.window=ctx;ctx.top=ctx;
+ vm.runInNewContext(fs.readFileSync(path.join(root_,'src','hydration-signal.js'),'utf8'),ctx);
+ return{attrs,get root(){return root;},make:()=>{make();flush();},flush,fire:t=>{for(const f of listeners[t]||[])f();flush();},timers,set ready(v){doc.readyState=v;},run:ms=>{for(const t of [...timers])if(t.f&&t.ms<=ms){const f=t.f;t.f=null;f();}flush();}};
+}
+const root_=root;
+test('hydration signal: Vue 3 and Vue 2 mark in the write itself, the accessor goes, nothing is polled',()=>{
+ const v3=hydration();assert.equal(v3.attrs.get('data-btr-hydrated'),undefined);
+ const app={};v3.root.__vue_app__=app;assert.equal(v3.attrs.get('data-btr-hydrated'),'vue','marked synchronously, inside the write');
+ assert.equal(v3.root.__vue_app__,app,'the value written reads back');assert.equal(Object.getOwnPropertyDescriptor(v3.root,'__vue_app__').get,undefined,'a plain property from then on');
+ assert.equal(Object.getOwnPropertyDescriptor(v3.root,'__vue__'),undefined,'the unused accessor is taken off');
+ const v2=hydration({ssr:true});v2.root.__vue__=null;assert.equal(v2.attrs.get('data-btr-hydrated'),undefined,'Vue 2 first clears the old root');
+ assert.equal(v2.root.__vue__,null);const vm2={};v2.root.__vue__=vm2;assert.equal(v2.attrs.get('data-btr-hydrated'),'vue2');assert.equal(v2.root.__vue__,vm2);
+ // #app parsed later than the script ran: found by the structure observer.
+ const late=hydration({late:true});late.make();late.root.__vue_app__={};assert.equal(late.attrs.get('data-btr-hydrated'),'vue');
+});
+test('hydration signal: backups — the server-rendered mark going, and the load event without a Vue root',()=>{
+ const s=hydration({ssr:true});s.ready='interactive';s.root.removeAttribute('data-server-rendered');s.flush();assert.equal(s.attrs.get('data-btr-hydrated'),'vue2','the root lost data-server-rendered once parsed');
+ const still=hydration({ssr:true});still.root.removeAttribute('data-server-rendered');still.flush();assert.equal(still.attrs.get('data-btr-hydrated'),undefined,'not while the document is still parsing');
+ still.ready='interactive';still.fire('DOMContentLoaded');assert.equal(still.attrs.get('data-btr-hydrated'),'vue2','checked again once parsed');
+ // Seen on a cold load of BV1TmsS6DEwP?p=3: load at 1.8 s, Vue hydrated at 3.7 s; a waiting server-rendered root gets 6 s.
+ const wait=hydration({ssr:true});wait.ready='complete';wait.fire('load');wait.run(1500);assert.equal(wait.attrs.get('data-btr-hydrated'),undefined,'no mark 1.5 s after load');
+ wait.run(4500);assert.equal(wait.attrs.get('data-btr-hydrated'),'load','but not forever');
+ const none=hydration({app:false});none.ready='complete';none.fire('load');none.run(1500);assert.equal(none.attrs.get('data-btr-hydrated'),'load','no Vue root: 1.5 s after load');
+ const never=hydration({app:false});never.run(12000);assert.equal(never.attrs.get('data-btr-hydrated'),'timeout');
+});
+
+/* ---------- lifecycle.js (contract C3, isolated world) ---------- */
+test('lifecycle: whenActive waits for a prerendered page to be shown, onRoute hears same-document moves once, afterIdle follows the idle scripts',()=>{
+ const docL={},winL={},timers=[];let attrObs=null;
+ const doc={prerendering:true,readyState:'loading',documentElement:{hasAttribute:k=>k==='data-btr-hydrated'&&marked},addEventListener:(t,f)=>{(docL[t]||(docL[t]=[])).push(f);}};let marked=false;
+ const nav={listeners:[],addEventListener(t,f){this.listeners.push(f);}};
+ const ctx={document:doc,location:{pathname:'/video/BV1',search:'',href:'https://www.bilibili.com/video/BV1'},navigation:nav,setTimeout:(f,ms)=>timers.push({f,ms}),
+  addEventListener:(t,f)=>{(winL[t]||(winL[t]=[])).push(f);},MutationObserver:class{constructor(f){attrObs=f;}observe(){}disconnect(){}},Object,Set};
+ ctx.globalThis=ctx;vm.runInNewContext(fs.readFileSync(path.join(root,'src','lifecycle.js'),'utf8'),ctx);
+ const lc=ctx.__BTR_LIFECYCLE__,log=[];
+ assert.equal(lc.prerendering,true);lc.whenActive(()=>log.push('a1'));lc.whenActive(()=>{throw new Error('x');});lc.whenActive(()=>log.push('a2'));assert.deepEqual(log,[]);
+ doc.prerendering=false;for(const f of docL.prerenderingchange)f();assert.deepEqual(log,['a1','a2'],'in order, one throwing callback does not stop the rest');
+ lc.whenActive(()=>log.push('now'));assert.equal(log.at(-1),'now');
+ const moves=[];lc.onRoute(i=>moves.push(i.path));const off=lc.onRoute(i=>moves.push('2:'+i.path));assert.equal(nav.listeners.length,1,'one listener for every subscriber');
+ ctx.location.search='?p=2';nav.listeners[0]();nav.listeners[0]();off();ctx.location.pathname='/video/BV2';ctx.location.search='';nav.listeners[0]();
+ assert.deepEqual(moves,['/video/BV1?p=2','2:/video/BV1?p=2','/video/BV2']);
+ lc.whenHydrated(()=>log.push('h'));marked=true;attrObs();assert.equal(log.at(-1),'h');
+ lc.afterIdle(()=>log.push('idle'));lc.afterIdle(()=>log.push('idle2'));for(const f of docL.DOMContentLoaded)f();assert.equal(timers.at(-1).ms,250);
+ for(const f of winL.load)f();assert.equal(timers.at(-1).ms,100);timers.at(-1).f();timers.at(-2).f();assert.deepEqual(log.slice(-2),['idle','idle2'],'once, whichever timer is first');
+ lc.afterIdle(()=>log.push('late'));assert.equal(log.at(-1),'late');
+});
+
+test('lifecycle: onShown runs inside prerender activation and a back/forward cache restore, once per event for every subscriber',()=>{
+ const docL={},winL={};
+ const doc={prerendering:true,readyState:'complete',documentElement:{hasAttribute:()=>false},addEventListener:(t,f)=>{(docL[t]||(docL[t]=[])).push(f);}};
+ const ctx={document:doc,location:{pathname:'/',search:'',href:'https://www.bilibili.com/'},setTimeout(){},addEventListener:(t,f)=>{(winL[t]||(winL[t]=[])).push(f);},MutationObserver:class{observe(){}},Object,Set};
+ ctx.globalThis=ctx;vm.runInNewContext(fs.readFileSync(path.join(root,'src','lifecycle.js'),'utf8'),ctx);
+ const lc=ctx.__BTR_LIFECYCLE__,log=[];
+ lc.onShown(i=>log.push('a:'+i.reason));lc.onShown(()=>{throw new Error('x');});const off=lc.onShown(i=>log.push('b:'+i.reason));
+ assert.equal(docL.prerenderingchange.length,1);assert.equal(winL.pageshow.length,1,'one listener per event');
+ doc.prerendering=false;docL.prerenderingchange[0]();assert.deepEqual(log,['a:activated','b:activated']);
+ winL.pageshow[0]({persisted:false});assert.equal(log.length,2,'a fresh load is not a restore');
+ off();winL.pageshow[0]({persisted:true});assert.deepEqual(log.slice(2),['a:restored']);
+});
+
+// cleaner.js at document_start (the pass the parser waits on): only what the first frame needs. The sheet carries the
+// rules switched on for this kind of page (a setting or a same-document move adds more), the mirrored switches apply at
+// once, and the chrome.storage read and every listener wait for a task of their own.
+test('cleaner: this page\'s rules and the mirrored switches at document_start; storage and listeners one task later',()=>{
+ const attrs=new Set(),appended=[],tasks=[],calls=[];let route=null;
+ const html={hasAttribute:a=>attrs.has(a),toggleAttribute:(a,on)=>{if(on)attrs.add(a);else attrs.delete(a);},append:n=>{n.isConnected=true;appended.push(n);}};
+ const style={dataset:{},textContent:'',isConnected:false};
+ const ctx=vm.createContext({window:null,top:null,location:{hostname:'www.bilibili.com',pathname:'/video/BV1xx411c7mD/'},JSON,
+  document:{documentElement:html,createElement:()=>style,addEventListener(){},querySelectorAll:()=>[]},
+  localStorage:{getItem:k=>k==='btr-clean-flags'?JSON.stringify({cleanVideoAds:true,cleanHomeCarouselAds:true}):null,setItem(){}},
+  setTimeout:(fn,ms)=>{tasks.push({fn,ms});return 1;},
+  chrome:{storage:{sync:{get:k=>{calls.push('get');return Promise.resolve(k);}},onChanged:{addListener:()=>calls.push('onChanged')}}},
+  MutationObserver:class{observe(){}disconnect(){}},requestAnimationFrame:()=>0,cancelAnimationFrame(){}});
+ ctx.window=ctx;ctx.top=ctx;ctx.globalThis=ctx;
+ ctx.__BTR_LIFECYCLE__={onRoute:fn=>{route=fn;calls.push('route');}};
+ for(const f of ['bilibili-site.js','clean-core.js','cleaner.js'])vm.runInContext(fs.readFileSync(path.join(root,'src',f),'utf8'),ctx,{filename:f});
+ const core=ctx.__BTR_CLEAN_CORE__;
+ assert.deepEqual(appended,[style]);
+ assert.match(style.textContent,/\.video-card-ad-small/,'the video page\'s rules');
+ assert.doesNotMatch(style.textContent,/recommended-swipe|bili-dyn-ads|brand-ad-list|recommend-list-v1/,'not the homepage\'s, dynamics\' or search\'s, nor a rule that is off');
+ assert.ok(attrs.has(core.attr('cleanVideoAds')),'mirrored switch on at once');
+ assert.ok(!attrs.has(core.attr('cleanHomeCarouselAds')),'a homepage rule stays off on a video page');
+ assert.deepEqual(calls,[],'no storage read and no listener in the document_start pass');
+ assert.equal(tasks.length,1);assert.equal(tasks[0].ms,0);
+ tasks[0].fn();
+ assert.deepEqual(calls,['get','onChanged','route']);
+ // B 站's router moves this document to an opus page: its rules join the sheet, once.
+ ctx.location.pathname='/opus/123';
+ return Promise.resolve().then(()=>new Promise(r=>setImmediate(r))).then(()=>{
+  route();
+  assert.match(style.textContent,/bili-dyn-ads/);
+  const once=style.textContent;route();ctx.location.pathname='/video/BV1/';route();ctx.location.pathname='/opus/123';route();
+  assert.equal(style.textContent,once,'a rule\'s text is added once');
+  assert.equal((style.textContent.match(/\.video-card-ad-small/g)||[]).length,1);
+ });
+});
+
+// B1: a video page kept in the back/forward cache must not go on downloading (Chrome evicts it with
+// NetworkExceedsBufferLimit). pagehide(persisted) cuts every transfer; pageshow(persisted) asks the same node for the
+// bytes still missing. The cut marks no node down, and the range's 60 s limit counts shown time only.
+test('downloader parks for the back/forward cache and resumes with only the missing bytes',async()=>{
+ const on={};const ctx=load(undefined,{addEventListener(type,fn){(on[type]||=[]).push(fn);}});
+ const fire=(type,persisted)=>{for(const fn of on[type]||[])fn({type,persisted});};
+ const asked=[];let first=null;
+ const d=makeDownload(ctx,async(url,init)=>{
+  const p=requestRange(init);asked.push({url,start:p.start,end:p.end});
+  if(asked.length>1)return response(p,4096);
+  // The first transfer sends 1000 bytes, then stalls until it is cut.
+  return new Response(new ReadableStream({start(c){c.enqueue(new Uint8Array(1000).map((_,i)=>(p.start+i)%251));first=c;}}),{status:206,headers:{'content-range':`bytes ${p.start}-${p.end}/4096`,'content-length':String(p.length)}});
+ },{concurrency:1});
+ const r=resolver(),parking=ctx.__BILI_IDM_DOWNLOADER_FACTORY__.parking;
+ const pending=d.downloadRange({start:0,end:2999,length:3000},r);
+ for(let i=0;i<50&&!first;i++)await new Promise(res=>setTimeout(res,2));
+ assert(first,'the first transfer started');
+ fire('pagehide',false);await new Promise(res=>setTimeout(res,10));
+ assert.equal(parking.parked,false,'a page that is really leaving is not parked');
+ fire('pagehide',true);await new Promise(res=>setTimeout(res,20));
+ assert.equal(parking.parked,true);
+ assert.equal(asked.length,1,'nothing new starts while the page is in the cache');
+ fire('pageshow',true);
+ const out=await pending;
+ assert.equal(out.bytes.length,3000);
+ for(let i=0;i<3000;i+=7)assert.equal(out.bytes[i],i%251);
+ assert.deepEqual(asked.map(a=>[a.start,a.end]),[[0,2999],[1000,2999]],'the same node is asked only for the rest');
+ assert.equal(asked[1].url,asked[0].url);
+ assert.equal(r.failures.length,0,'a cut is not a failure');
+});
+test('downloader parking: shown-time timeout and a cancel while parked',async()=>{
+ const ctx=load(undefined,{addEventListener(){}});const parking=ctx.__BILI_IDM_DOWNLOADER_FACTORY__.parking;
+ let fired=0;parking.park();const stop=parking.timeout(()=>fired++,30);
+ await new Promise(res=>setTimeout(res,60));
+ assert.equal(fired,0,'time in the cache does not count');
+ parking.resume();await new Promise(res=>setTimeout(res,10));assert.equal(fired,0);
+ await new Promise(res=>setTimeout(res,40));assert.equal(fired,1);stop();
+ parking.park();const ctl=new AbortController();const w=parking.wait(ctl.signal);ctl.abort();
+ await assert.rejects(w,e=>e.name==='AbortError');parking.resume();
+ await parking.wait();
+});

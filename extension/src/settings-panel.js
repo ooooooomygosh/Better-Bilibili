@@ -110,100 +110,117 @@
       </section>
     </main>`;
 
+  /* One palette per theme, as the page shows it (T1). This file runs in the page's world, out of ui-kit's reach: on
+     www slate-boot.js writes ui-kit's answer as <html data-btr-slate-dark>; elsewhere B 站's class, unless ui-kit
+     marked a page with no dark look (html[data-btr-theme-plain], live). */
+  const PALETTE = {
+    dark: "--sp-scheme:dark;--sp-bg:#17191f;--sp-card:#20232a;--sp-ctl:#292d35;--sp-ctl-line:#444b57;--sp-ctl-fg:#d9dee8;--sp-line:#30343d;--sp-track:#3a3e47;--sp-fg:#f5f7fb;--sp-text2:#c9ced9;--sp-text3:#8a93a6;--sp-danger:#f28b85;--sp-focus:#fff;--sp-code-bg:#000;--sp-code-fg:#ddd;--sp-thumb-line:#fff;--sp-scrim:rgba(0,0,0,.35);--sp-shadow:rgba(0,0,0,.45)",
+    light: "--sp-scheme:light;--sp-bg:#fff;--sp-card:#f6f7f8;--sp-ctl:#f1f2f3;--sp-ctl-line:#c9ccd0;--sp-ctl-fg:#18191c;--sp-line:#e3e5e7;--sp-track:#c9ccd0;--sp-fg:#18191c;--sp-text2:#61666d;--sp-text3:#61666d;--sp-danger:#d0353a;--sp-focus:#c22a60;--sp-code-bg:#f6f7f8;--sp-code-fg:#18191c;--sp-thumb-line:#c9ccd0;--sp-scrim:rgba(0,0,0,.2);--sp-shadow:rgba(0,0,0,.18)"
+  };
+  const pageDark = () => {
+    const html = document.documentElement, body = document.body;
+    if (html?.hasAttribute("data-btr-slate-dark")) return true;
+    return !html?.hasAttribute("data-btr-theme-plain") && Boolean(html?.classList.contains("bili_dark") || body?.classList.contains("bili_dark"));
+  };
+
   const PANEL_CSS = `
+    :host { --sp-brand:#fb7299;--sp-brand-fill:#d2376f;--sp-on-brand:#fff;${PALETTE.dark}; }
+    :host(.light) { ${PALETTE.light}; }
+    /* A theme change on a drawn page (<html data-btr-theme-flip>, one frame) switches the panel in the same frame. */
+    :host-context(html[data-btr-theme-flip]) *, :host-context(html[data-btr-theme-flip]) *::after { transition: none !important; }
     * { box-sizing: border-box; }
     .title { display:flex; align-items:center; gap:8px; }
-    #github-link { color:#949baa; padding:4px; display:flex; border-radius:4px; }
-    #github-link:hover { color:#fff; }
+    #github-link { color:var(--sp-text3); padding:4px; display:flex; border-radius:4px; }
+    #github-link:hover { color:var(--sp-fg); }
     .debug-copy { display:flex; align-items:center; gap:8px; margin-top:12px; }
-    .debug-copy button { padding:6px 10px; border:1px solid #777; border-radius:5px; background:#000; color:#fff; cursor:pointer; }
+    .debug-copy button { padding:6px 10px; border:1px solid var(--sp-ctl-line); border-radius:5px; background:var(--sp-ctl); color:var(--sp-ctl-fg); cursor:pointer; }
     #debug-copy-status { font-size:12px; }
-    #debug-copy-text { width:100%; height:150px; margin-top:8px; background:#000; color:#ddd; }
+    #debug-copy-text { width:100%; height:150px; margin-top:8px; background:var(--sp-code-bg); color:var(--sp-code-fg); }
     #debug-copy-text[hidden] { display:none; }
-    .btr-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); }
-    .btr-popup { position: fixed; top: 72px; right: 24px; width: 320px; max-width: calc(100vw - 32px); max-height: calc(100vh - 96px); overflow: auto; border: 1px solid #30343d; border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, .45); color-scheme: dark; font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; background: #17191f; color: #f5f7fb; font-size: 14px; line-height: normal; text-align: left; }
+    .btr-backdrop { position: fixed; inset: 0; background: var(--sp-scrim); }
+    .btr-popup { position: fixed; top: 72px; right: 24px; width: 320px; max-width: calc(100vw - 32px); max-height: calc(100vh - 96px); overflow: auto; border: 1px solid var(--sp-line); border-radius: 12px; box-shadow: 0 12px 40px var(--sp-shadow); color-scheme: var(--sp-scheme); font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; background: var(--sp-bg); color: var(--sp-fg); font-size: 14px; line-height: normal; text-align: left; }
     main { padding: 18px 16px; }
     header { display: grid; grid-template-columns: 42px 1fr auto; align-items: center; gap: 11px; margin-bottom: 22px; }
-    .logo { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 8px; color: #fff; font-size: 23px; font-weight: 800; background: #fb7299; }
+    .logo { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 8px; color: var(--sp-on-brand); font-size: 23px; font-weight: 800; background: var(--sp-brand-fill); }
     h1 { margin: 0; font-size: 17px; letter-spacing: .2px; }
     .switch { position: relative; width: 42px; height: 24px; }
     .switch input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-    .switch span { position: absolute; inset: 0; border-radius: 999px; background: #313a4c; cursor: pointer; transition: 160ms ease; }
+    .switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--sp-track); cursor: pointer; transition: 160ms ease; }
     .switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: 160ms ease; }
-    .switch input:checked + span { background: #fb7299; }
+    .switch input:checked + span { background: var(--sp-brand); }
     .switch input:checked + span::after { transform: translateX(18px); }
-    .switch input:focus-visible + span { outline: 2px solid #fff; outline-offset: 3px; }
-    .mode-select { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; margin-bottom: 12px; overflow: hidden; border: 1px solid #30343d; border-radius: 8px; background: #30343d; }
+    .switch input:focus-visible + span { outline: 2px solid var(--sp-focus); outline-offset: 3px; }
+    .mode-select { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; margin-bottom: 12px; overflow: hidden; border: 1px solid var(--sp-line); border-radius: 8px; background: var(--sp-line); }
     .mode-select label { position: relative; }
     .mode-select input { position: absolute; opacity: 0; }
-    .mode-select span { display: block; padding: 10px 6px; color: #949baa; background: #20232a; font-size: 12px; text-align: center; cursor: pointer; }
-    .mode-select input:checked + span { color: #fff; background: #fb7299; }
-    .mode-select input:focus-visible + span { outline: 2px solid #fff; outline-offset: -3px; }
-    .takeover-select { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px; margin-bottom: 8px; overflow: hidden; border: 1px solid #30343d; border-radius: 8px; background: #30343d; }
+    .mode-select span { display: block; padding: 10px 6px; color: var(--sp-text3); background: var(--sp-card); font-size: 12px; text-align: center; cursor: pointer; }
+    .mode-select input:checked + span { color: var(--sp-on-brand); background: var(--sp-brand-fill); }
+    .mode-select input:focus-visible + span { outline: 2px solid var(--sp-focus); outline-offset: -3px; }
+    .takeover-select { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px; margin-bottom: 8px; overflow: hidden; border: 1px solid var(--sp-line); border-radius: 8px; background: var(--sp-line); }
     .takeover-select label { position: relative; }
     .takeover-select input { position: absolute; opacity: 0; }
-    .takeover-select span { display: block; padding: 10px 6px; color: #949baa; background: #20232a; font-size: 12px; text-align: center; cursor: pointer; }
-    .takeover-select input:checked + span { color: #fff; background: #fb7299; }
-    .takeover-select input:focus-visible + span { outline: 2px solid #fff; outline-offset: -3px; }
-    .takeover-note { margin: 0 0 12px; padding: 0 2px; color: #7f8797; font-size: 11px; line-height: 1.6; }
-    .custom-hosts { margin-bottom: 12px; padding: 14px 16px; border: 1px solid #30343d; border-radius: 8px; background: #20232a; }
+    .takeover-select span { display: block; padding: 10px 6px; color: var(--sp-text3); background: var(--sp-card); font-size: 12px; text-align: center; cursor: pointer; }
+    .takeover-select input:checked + span { color: var(--sp-on-brand); background: var(--sp-brand-fill); }
+    .takeover-select input:focus-visible + span { outline: 2px solid var(--sp-focus); outline-offset: -3px; }
+    .takeover-note { margin: 0 0 12px; padding: 0 2px; color: var(--sp-text3); font-size: 11px; line-height: 1.6; }
+    .custom-hosts { margin-bottom: 12px; padding: 14px 16px; border: 1px solid var(--sp-line); border-radius: 8px; background: var(--sp-card); }
     .custom-hosts[hidden] { display: none; }
-    .custom-head { display: flex; align-items: center; justify-content: space-between; color: #c9ced9; font-size: 13px; }
-    .custom-head b { min-width: 28px; padding: 2px 8px; border-radius: 5px; background: #fb7299; color: #fff; font-size: 12px; text-align: center; }
-    .custom-note { margin: 8px 0 0; color: #7f8797; font-size: 11px; line-height: 1.6; }
+    .custom-head { display: flex; align-items: center; justify-content: space-between; color: var(--sp-text2); font-size: 13px; }
+    .custom-head b { min-width: 28px; padding: 2px 8px; border-radius: 5px; background: var(--sp-brand-fill); color: var(--sp-on-brand); font-size: 12px; text-align: center; }
+    .custom-note { margin: 8px 0 0; color: var(--sp-text3); font-size: 11px; line-height: 1.6; }
     .custom-note[hidden] { display: none; }
-    .host-group { min-width: 0; margin: 12px 0 0; padding: 10px 0 0; border: 0; border-top: 1px solid #343943; }
-    .host-group legend { padding: 0 0 4px; color: #c9ced9; font-size: 12px; }
-    .host-option { display: flex; align-items: center; gap: 7px; margin-top: 7px; color: #c9ced9; font-size: 11px; overflow-wrap: anywhere; cursor: pointer; }
-    .host-option input { flex: none; width: 14px; height: 14px; margin: 0; accent-color: #fb7299; cursor: pointer; }
-    .manual-host { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 7px; color: #c9ced9; font-size: 11px; overflow-wrap: anywhere; }
-    .manual-host button { flex: none; width: 22px; height: 22px; padding: 0; border: 1px solid #444b57; border-radius: 4px; background: #292d35; color: #d9dee8; font: inherit; line-height: 20px; cursor: pointer; }
+    .host-group { min-width: 0; margin: 12px 0 0; padding: 10px 0 0; border: 0; border-top: 1px solid var(--sp-line); }
+    .host-group legend { padding: 0 0 4px; color: var(--sp-text2); font-size: 12px; }
+    .host-option { display: flex; align-items: center; gap: 7px; margin-top: 7px; color: var(--sp-text2); font-size: 11px; overflow-wrap: anywhere; cursor: pointer; }
+    .host-option input { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--sp-brand-fill); cursor: pointer; }
+    .manual-host { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 7px; color: var(--sp-text2); font-size: 11px; overflow-wrap: anywhere; }
+    .manual-host button { flex: none; width: 22px; height: 22px; padding: 0; border: 1px solid var(--sp-ctl-line); border-radius: 4px; background: var(--sp-ctl); color: var(--sp-ctl-fg); font: inherit; line-height: 20px; cursor: pointer; }
     .host-form { display: flex; gap: 6px; margin-top: 10px; }
-    .host-form input { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid #444b57; border-radius: 5px; background: #17191f; color: #f5f7fb; font: inherit; font-size: 12px; }
-    .host-form button { flex: none; padding: 6px 10px; border: 0; border-radius: 5px; background: #fb7299; color: #fff; font: inherit; font-size: 12px; cursor: pointer; }
-    .host-error { min-height: 0; margin: 6px 0 0; color: #f28b85; font-size: 11px; }
+    .host-form input { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--sp-ctl-line); border-radius: 5px; background: var(--sp-bg); color: var(--sp-fg); font: inherit; font-size: 12px; }
+    .host-form button { flex: none; padding: 6px 10px; border: 0; border-radius: 5px; background: var(--sp-brand-fill); color: var(--sp-on-brand); font: inherit; font-size: 12px; cursor: pointer; }
+    .host-error { min-height: 0; margin: 6px 0 0; color: var(--sp-danger); font-size: 11px; }
     .host-error:empty { display: none; }
-    .host-form input:focus-visible, .host-form button:focus-visible, .manual-host button:focus-visible, .host-option input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-    .controls { padding: 16px; border: 1px solid #30343d; border-radius: 8px; background: #20232a; }
+    .host-form input:focus-visible, .host-form button:focus-visible, .manual-host button:focus-visible, .host-option input:focus-visible { outline: 2px solid var(--sp-focus); outline-offset: 2px; }
+    .controls { padding: 16px; border: 1px solid var(--sp-line); border-radius: 8px; background: var(--sp-card); }
     .control-title { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
-    .control-title label { color: #c9ced9; font-size: 13px; }
+    .control-title label { color: var(--sp-text2); font-size: 13px; }
     .auto-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-    .auto-row > label:first-child { display: flex; flex-direction: column; gap: 2px; color: #c9ced9; font-size: 13px; }
-    .auto-row small { color: #8a93a6; font-size: 11px; }
+    .auto-row > label:first-child { display: flex; flex-direction: column; gap: 2px; color: var(--sp-text2); font-size: 13px; }
+    .auto-row small { color: var(--sp-text3); font-size: 11px; }
     .controls.auto .slider, .controls.auto .scale { opacity: 0.4; pointer-events: none; }
-    output { min-width: 42px; padding: 4px 8px; border-radius: 5px; color: #fff; background: #fb7299; font-size: 13px; font-weight: 700; text-align: center; }
-    .slider { position: relative; width: 100%; height: 18px; border-radius: 9px; background: #3a3e47; }
-    .slider-fill { position: absolute; top: 0; bottom: 0; left: 0; width: 60%; border-radius: 9px; background: #fb7299; pointer-events: none; }
+    output { min-width: 42px; padding: 4px 8px; border-radius: 5px; color: var(--sp-on-brand); background: var(--sp-brand-fill); font-size: 13px; font-weight: 700; text-align: center; }
+    .slider { position: relative; width: 100%; height: 18px; border-radius: 9px; background: var(--sp-track); }
+    .slider-fill { position: absolute; top: 0; bottom: 0; left: 0; width: 60%; border-radius: 9px; background: var(--sp-brand); pointer-events: none; }
     input[type="range"] { position: absolute; inset: 0; width: 100%; height: 18px; margin: 0; appearance: none; -webkit-appearance: none; border: 0; outline: 0; background: transparent; cursor: pointer; }
     input[type="range"]::-webkit-slider-runnable-track { height: 18px; background: transparent; }
-    input[type="range"]::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -3px; appearance: none; -webkit-appearance: none; border: 2px solid #fff; border-radius: 50%; background: #fff; }
-    input[type="range"]:focus-visible::-webkit-slider-thumb { border-color: #fb7299; }
-    .scale { display: flex; justify-content: space-between; margin-top: 5px; color: #7f8797; font-size: 10px; }
+    input[type="range"]::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -3px; appearance: none; -webkit-appearance: none; border: 2px solid var(--sp-thumb-line); border-radius: 50%; background: #fff; }
+    input[type="range"]:focus-visible::-webkit-slider-thumb { border-color: var(--sp-brand); }
+    .scale { display: flex; justify-content: space-between; margin-top: 5px; color: var(--sp-text3); font-size: 10px; }
     .scale span { width: 24px; text-align: center; }
     .scale span:first-child { text-align: left; }
     .scale span:last-child { text-align: right; }
-    .notice-controls { margin-top: 12px; padding: 14px 16px; border: 1px solid #30343d; border-radius: 8px; background: #20232a; }
-    .notice-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #c9ced9; font-size: 13px; }
+    .notice-controls { margin-top: 12px; padding: 14px 16px; border: 1px solid var(--sp-line); border-radius: 8px; background: var(--sp-card); }
+    .notice-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--sp-text2); font-size: 13px; }
     .notice-row[hidden] { display: none; }
     .notice-row .switch { flex: none; }
-    .notice-row select { font: inherit; color: #e6edf7; background: #222a38; border: 1px solid #485368; border-radius: 6px; padding: 4px 6px; }
+    .notice-row select { font: inherit; color: var(--sp-ctl-fg); background: var(--sp-ctl); border: 1px solid var(--sp-ctl-line); border-radius: 6px; padding: 4px 6px; }
     .notice-row select:disabled { opacity: .55; }
     .notice-row + .notice-row { margin-top: 14px; }
-    .debug-filters { min-width: 0; margin: 16px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid #343943; }
+    .debug-filters { min-width: 0; margin: 16px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--sp-line); }
     .debug-filters[hidden] { display: none; }
-    .debug-filters legend { padding: 0 0 4px; color: #c9ced9; font-size: 12px; }
+    .debug-filters legend { padding: 0 0 4px; color: var(--sp-text2); font-size: 12px; }
     .debug-filter-actions { display: flex; gap: 8px; margin-bottom: 12px; }
-    .debug-filter-actions button { padding: 4px 8px; border: 1px solid #444b57; border-radius: 4px; background: #292d35; color: #d9dee8; font: inherit; font-size: 11px; cursor: pointer; }
-    .debug-filter-actions button:hover, .manual-host button:hover { border-color: #fb7299; }
+    .debug-filter-actions button { padding: 4px 8px; border: 1px solid var(--sp-ctl-line); border-radius: 4px; background: var(--sp-ctl); color: var(--sp-ctl-fg); font: inherit; font-size: 11px; cursor: pointer; }
+    .debug-filter-actions button:hover, .manual-host button:hover { border-color: var(--sp-brand); }
     .debug-filter-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px; }
-    .debug-filter-options label { display: flex; align-items: center; gap: 7px; color: #c9ced9; font-size: 12px; cursor: pointer; }
-    .debug-filter-options input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: #fb7299; cursor: pointer; }
-    .debug-filter-actions button:focus-visible, .debug-filter-options input:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-    .current-threads { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; padding: 16px; border: 1px solid #30343d; border-radius: 8px; background: #20232a; color: #c9ced9; font-size: 13px; }
-    .current-threads b { color: #fff; font-size: 20px; font-variant-numeric: tabular-nums; }
-    .btr-close { position: sticky; bottom: 12px; display: block; width: calc(100% - 32px); margin: 0 16px 16px; padding: 8px; border: 1px solid #444b57; border-radius: 6px; background: #292d35; color: #d9dee8; font: inherit; font-size: 13px; cursor: pointer; box-shadow: 0 -6px 12px #17191f; }
-    .btr-close:hover { border-color: #fb7299; }
-    .btr-close:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    .debug-filter-options label { display: flex; align-items: center; gap: 7px; color: var(--sp-text2); font-size: 12px; cursor: pointer; }
+    .debug-filter-options input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--sp-brand-fill); cursor: pointer; }
+    .debug-filter-actions button:focus-visible, .debug-filter-options input:focus-visible { outline: 2px solid var(--sp-focus); outline-offset: 3px; }
+    .current-threads { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; padding: 16px; border: 1px solid var(--sp-line); border-radius: 8px; background: var(--sp-card); color: var(--sp-text2); font-size: 13px; }
+    .current-threads b { color: var(--sp-fg); font-size: 20px; font-variant-numeric: tabular-nums; }
+    .btr-close { position: sticky; bottom: 12px; display: block; width: calc(100% - 32px); margin: 0 16px 16px; padding: 8px; border: 1px solid var(--sp-ctl-line); border-radius: 6px; background: var(--sp-ctl); color: var(--sp-ctl-fg); font: inherit; font-size: 13px; cursor: pointer; box-shadow: 0 -6px 12px var(--sp-bg); }
+    .btr-close:hover { border-color: var(--sp-brand); }
+    .btr-close:focus-visible { outline: 2px solid var(--sp-focus); outline-offset: 2px; }
       @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; } }
   `;
 
@@ -226,7 +243,7 @@
     const safely = (f) => { try { return f(); } catch (_) { return "不可读取"; } };
     const parse = (s) => { try { return JSON.parse(s); } catch (_) { return String(s); } };
     const sections = [
-      ["环境", {BiliThrottle:"2.9.0",upstream:"2026.12.1.1",package:"BiliThrottle / MV3 extension",browser:navigator.userAgent,page:location.origin+location.pathname,at:new Date().toISOString()}],
+      ["环境", {BiliThrottle:"3.0.0",upstream:"2026.12.1.1",package:"BiliThrottle / MV3 extension",browser:navigator.userAgent,page:location.origin+location.pathname,at:new Date().toISOString()}],
       ["设置",latestSettings || "未加载"]
     ];
     if (root.__biliThreadRipperDebug?.report) sections.push(["视频接管",safely(()=>parse(root.__biliThreadRipperDebug.report()))]);
@@ -468,11 +485,18 @@
       post("get-stats");
     };
     const timer = setInterval(refresh, 400);
+    // Follows the page while open: a theme change (B 站's switch, the 深浅色 setting, another tab) recolours it at once.
+    const paint = () => host.classList.toggle("light", !pageDark());
+    paint();
+    const themeWatch = new MutationObserver(paint);
+    themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-btr-slate-dark", "data-btr-theme-plain"] });
+    if (document.body) themeWatch.observe(document.body, { attributes: true, attributeFilter: ["class"] });
     const onKey = (event) => { if (event.key === "Escape") close(); };
     const close = () => {
       if (current?.host !== host) return;
       current = null;
       clearInterval(timer);
+      themeWatch.disconnect();
       launcher?.apply();
       document.removeEventListener("keydown", onKey, true);
       dialog.remove();
@@ -523,7 +547,9 @@
     // How long after the page's load event the quick panel is given to appear.
     const QUICK_PANEL_GRACE_MS = 3000;
     let loadedAt = document.readyState === "complete" ? performance.now() : 0;
-    if (!loadedAt) root.addEventListener("load", () => { loadedAt = performance.now(); }, { once: true });
+    // The first look comes once the grace is over; after that only while the button can show (see keep()).
+    if (!loadedAt) root.addEventListener("load", () => { loadedAt = performance.now(); setTimeout(apply, QUICK_PANEL_GRACE_MS + 50); }, { once: true });
+    else setTimeout(apply, Math.max(0, QUICK_PANEL_GRACE_MS + 50 - (performance.now() - loadedAt)));
     const needed = () => Boolean(loadedAt) && performance.now() - loadedAt >= QUICK_PANEL_GRACE_MS && !quickPanelPresent();
 
     // Bilibili fills the screen in two ways: the browser fullscreen API, and its own 网页全屏,
@@ -656,7 +682,17 @@
       place();
     }
 
+    // A page that swaps its body (the SPA navigations) drops the button with it, so it is looked for every 2 s, but
+    // only while it may show at all: wanted, past the grace, and no quick panel on the page (which is every page the
+    // extension's quick panel runs on). Elsewhere there is no timer.
+    let poll = 0;
+    function keep() {
+      const want = wanted && Boolean(loadedAt) && !quickPanelPresent();
+      if (want && !poll) poll = setInterval(apply, 2000);
+      else if (!want && poll) { clearInterval(poll); poll = 0; }
+    }
     function apply() {
+      keep();
       const show = wanted && needed() && !fullscreen() && !current;
       if (!show) {
         host?.remove();
@@ -678,8 +714,6 @@
     };
     for (const type of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(type, apply, true);
     root.addEventListener("resize", apply);
-    // A page that swaps its body (the SPA navigations) drops the button with it.
-    setInterval(apply, 2000);
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", apply, { once: true });
     apply();
     return { update, apply };
@@ -707,6 +741,9 @@
   });
   // The userscript manager's menu entry.
   document.addEventListener("btr-userscript-open-settings", () => { if (root.top === root) toggle(); });
+  // This file may run after bridge.js has already posted the settings (it need not be in the document_start pass):
+  // ask for them. bridge.js answers once it has them, and posts them again on every change anyway.
+  post("get-settings");
 
   root.__BTR_SETTINGS_PANEL__ = Object.freeze({ open, close: () => current?.close(), toggle, isOpen: () => Boolean(current) });
 })(globalThis);

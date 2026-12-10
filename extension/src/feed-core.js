@@ -109,6 +109,9 @@
     return 0;
   }
   const text = (s, n) => String(s || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
+  /** A video's address as B 站 serves it: with the trailing slash. The bare /video/BV… form answers 301 to this one,
+   * a round trip of its own (~0.3 s measured) on every card click the browser did not fetch ahead. */
+  const videoUrl = bvid => `https://www.bilibili.com/video/${bvid}/`;
   const whole = v => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v)) ? Math.max(0, Math.trunc(Number(v))) : -1;
   function cover(pic) {
     try {
@@ -133,7 +136,7 @@
       seen.add(bvid);
       const pic = cover(it.pic);
       out.push({bvid, cid: Math.max(0, Math.trunc(Number(it.cid)) || 0), aid: Math.max(0, Math.trunc(Number(it.id)) || 0), mid: Math.max(0, Math.trunc(Number(it.owner?.mid)) || 0),
-        url: `https://www.bilibili.com/video/${bvid}`, title, cover: pic, coverBase: pic ? pic.split('@')[0] : '', duration: duration(it.duration),
+        url: videoUrl(bvid), title, cover: pic, coverBase: pic ? pic.split('@')[0] : '', duration: duration(it.duration),
         author: text(it.owner?.name, 60), views: count(it.stat?.view), danmaku: count(it.stat?.danmaku),
         date: date(it.pubdate, now), followed: it.is_followed === 1 || it.is_followed === true,
         // Plain numbers for the filter rules (the strings above are for display): seconds, plays (-1 unknown), unix seconds.
@@ -171,7 +174,7 @@
       seen.add(bvid);
       const pic = cover(it.pic), seconds = typeof it.duration === 'number' ? Math.max(0, Math.trunc(it.duration)) : parseDuration(it.duration);
       out.push({bvid, cid: 0, aid: Math.max(0, Math.trunc(Number(it.aid ?? it.id)) || 0), mid: Math.max(0, Math.trunc(Number(it.mid)) || 0),
-        url: `https://www.bilibili.com/video/${bvid}`, title, cover: pic, coverBase: pic ? pic.split('@')[0] : '', duration: duration(seconds),
+        url: videoUrl(bvid), title, cover: pic, coverBase: pic ? pic.split('@')[0] : '', duration: duration(seconds),
         author: text(plain(it.author), 60), views: count(it.play), danmaku: count(it.video_review ?? it.danmaku),
         date: date(it.pubdate, now), followed: false,
         seconds, viewCount: whole(it.play), pubdate: Math.max(0, whole(it.pubdate)),
@@ -188,7 +191,7 @@
     return RISK.has(Number(json.code)) ? 'risk' : 'error';
   }
 
-  const api = Object.freeze({RCMD, RCMD_LEGACY, NAV, SEARCH, searchParams, plain, searchCards, md5, keysFromNav, mixinKey, signWbi, rcmdParams, duration, count, date, cover, cards, classify, parseDuration, parseCount, parseDate});
+  const api = Object.freeze({RCMD, RCMD_LEGACY, NAV, SEARCH, videoUrl, searchParams, plain, searchCards, md5, keysFromNav, mixinKey, signWbi, rcmdParams, duration, count, date, cover, cards, classify, parseDuration, parseCount, parseDate});
   root.__BTR_FEED_CORE__ = api;
   if (typeof module === 'object') module.exports = api;
 })(globalThis);

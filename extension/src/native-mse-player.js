@@ -8,6 +8,10 @@
   if (!core || !sidxTools || !resolverFactory || !downloaderFactory || !root.MediaSource) return;
 
   const STARTUP_BUFFER_MIN_SECONDS = 2.5;
+  // K14: with the first segment already in memory, or a link known to be fast.
+  const STARTUP_BUFFER_FAST_SECONDS = 1.5;
+  // The start-up throughput this page measured last over the network (see updateStartupProfile).
+  let pageThroughputBps = 0;
   const STARTUP_BUFFER_MAX_SECONDS = 10;
   const STARTUP_RECOVERY_SECONDS = 6;
   const NATIVE_UI_BUFFER_SECONDS = 10;
@@ -20,6 +24,8 @@
   // in one go. A pause the viewer pressed this close before an unrelated switch counts as the
   // switch's too.
   const SWITCH_PAUSE_MS = 300;
+  // Seeks within this long of the last one wait and start together (see scheduleSeek).
+  const SEEK_COALESCE_MS = 140;
   // When the browser's buffer quota is hit: the forward buffer is never brought below the
   // floor, and a full buffer with less than this ahead is a failure, not something to wait out.
   const QUOTA_AHEAD_FLOOR_SECONDS = 8;
@@ -115,7 +121,9 @@
   // software, and at 4K that takes most of a processor while HEVC next to it costs nothing.
   // navigator.mediaCapabilities.decodingInfo tells the two apart (powerEfficient). It
   // answers later, so it is asked ahead of time: for a sample of every codec family at
-  // 1080p, 4K and 8K, 30 and 60 frames, when this file loads, and for the streams of every
+  // 1080p, 4K and 8K, 30 and 60 frames, one task after this file loads (askSamples: sixteen
+  // calls cost ~1 ms, kept out of the document_start pass the parser waits on; the playinfo
+  // is a second away), and for the streams of every
   // playinfo as soon as the page has it (warmDecodeInfo). Choosing a stream only reads what
   // has been answered by then.
   // decodeMeasured: answers for real streams, by codec, size and frame rate.
@@ -140,14 +148,14 @@
     if (!width || !height || store.has(key) || decodeAsked.has(asked) || decodeAsked.size >= 512) return;
     decodeAsked.add(asked);
     try {
-      Promise.resolve(capabilities.decodingInfo({
+      return Promise.resolve(capabilities.decodingInfo({
         type: "media-source",
         video: { contentType: mimeFor(representation, "video"), width, height, bitrate: Math.max(1, Number(representation.bandwidth) || 0), framerate: frameRate(representation) || 30 }
       })).then((info) => {
         // A stream it does not play at all says nothing about hardware.
         if (info?.supported) store.set(key, info.powerEfficient === true);
       }, () => {});
-    } catch (_error) {}
+    } catch (_error) { return undefined; }
   }
 
   const DECODE_SAMPLES = [
@@ -156,12 +164,15 @@
     ["av01.0.09M.08", 1920, 1080, 4000000], ["av01.0.13M.08", 3840, 2160, 16000000], ["av01.0.17M.08", 7680, 4320, 40000000]
   ];
   function sampleDecodeInfo() {
+    const asked = [];
     for (const [codecs, width, height, bandwidth] of DECODE_SAMPLES) {
       for (const rate of [30, 60]) {
         const sample = { mimeType: "video/mp4", codecs, width, height, bandwidth, frameRate: String(rate) };
-        askDecodeInfo(sample, decodeSampled, sampledKey(sample));
+        const answer = askDecodeInfo(sample, decodeSampled, sampledKey(sample));
+        if (answer) asked.push(answer);
       }
     }
+    return asked;
   }
   function warmDecodeInfo(playinfo) {
     for (const representation of dashBody(playinfo)?.dash?.video || []) askDecodeInfo(representation, decodeMeasured, measuredKey(representation));
@@ -393,10 +404,13 @@
   // 'updating' off a SourceBuffer that left its MediaSource. Both throw into the page on every
   // drag, where its own error reporter picks them up. While a takeover is active these two are
   // swallowed and counted for the diagnostic report; every other error, and every error while
-  // Bilibili itself plays, is left untouched.
+  // Bilibili itself plays, is left untouched. A takeover counts from the moment page-hook.js
+  // decides on it and stops the core's own downloads (leftoverGuard(true)), not only once the
+  // element has changed hands: the core already throws on the page load in between.
   const nativeLeftovers = { suppressed: 0, last: "" };
   const NATIVE_LEFTOVER_RE = /DVRWindow|reading '?updating'?/;
   let leftoverGuardInstalled = false;
+  let takeoverDecided = false;
   function installNativeErrorGuard() {
     if (leftoverGuardInstalled || typeof root.addEventListener !== "function") return;
     leftoverGuardInstalled = true;
@@ -405,9 +419,23 @@
       let source = null;
       try { source = new URL(String(event.filename || "")); } catch (_error) { return; }
       if (!/(^|\.)hdslb\.com$/i.test(source.hostname) || !/\/player\//i.test(source.pathname)) return;
-      if (!document.querySelector('[data-btr-mse-active="true"]')) return;
+      if (!takeoverDecided && !document.querySelector('[data-btr-mse-active="true"]')) return;
       nativeLeftovers.suppressed += 1;
       nativeLeftovers.last = String(event.message || "").slice(0, 120);
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+    // The same leftovers thrown inside the core's promise chains (its load path) arrive as
+    // unhandled rejections, not error events: the error's own top frame has to be the core.
+    root.addEventListener("unhandledrejection", (event) => {
+      const reason = event.reason;
+      if (!NATIVE_LEFTOVER_RE.test(String(reason?.message || ""))) return;
+      let source = null;
+      try { source = new URL(/\bat .*?\(?(https?:\/\/[^\s)]+?)(?::\d+){0,2}\)?$/m.exec(String(reason?.stack || ""))?.[1] || ""); } catch (_error) { return; }
+      if (!/(^|\.)hdslb\.com$/i.test(source.hostname) || !/\/player\//i.test(source.pathname)) return;
+      if (!takeoverDecided && !document.querySelector('[data-btr-mse-active="true"]')) return;
+      nativeLeftovers.suppressed += 1;
+      nativeLeftovers.last = String(reason.message).slice(0, 120);
       event.preventDefault();
       event.stopImmediatePropagation();
     }, true);
@@ -434,9 +462,54 @@
       return url;
     };
   }
-  function nativeSourceSettled(video) {
-    const source = (isMediaSource(video.srcObject) ? video.srcObject : null)
-      || pageMediaSources.get(video.src) || pageMediaSources.get(video.currentSrc);
+  function pageSourceOf(video) {
+    return (isMediaSource(video.srcObject) ? video.srcObject : null)
+      || pageMediaSources.get(video.src) || pageMediaSources.get(video.currentSrc) || null;
+  }
+  // Bilibili's core is there but has not started its stream: its MediaSource is still to come.
+  function nativeCoreStarting() {
+    try {
+      const core = root.player?.__core?.();
+      if (typeof core?.getCorePlayer !== "function") return false;
+      return !core.getCorePlayer()?.getActiveStream?.();
+    } catch (_error) { return false; }
+  }
+  // The element gets its MediaSource from Bilibili's core a moment after it is in the page.
+  function waitForPageSource(video, ms) {
+    return new Promise((resolve) => {
+      let observer = null;
+      const finish = (source) => {
+        clearTimeout(timer);
+        observer?.disconnect();
+        video.removeEventListener("loadstart", check);
+        resolve(source);
+      };
+      const check = () => { const source = pageSourceOf(video); if (source) finish(source); };
+      const timer = setTimeout(() => finish(null), ms);
+      try {
+        observer = new root.MutationObserver(check);
+        observer.observe(video, { attributes: true, attributeFilter: ["src"] });
+      } catch (_error) {}
+      video.addEventListener("loadstart", check);
+    });
+  }
+  // waitForSource: the player's first start. Its container is now found within a task of
+  // appearing (page-hook.js watchForContainer), which can be before Bilibili's core has given
+  // the element its MediaSource; attaching then made the core's own src write a moment later
+  // look like a source change, and the takeover started over (650 ms, and a count towards
+  // SOURCE_LOOP_LIMIT). So when the core exists but has no stream yet, the attach waits for
+  // its source too, within the same NATIVE_SOURCE_WAIT_MS.
+  function nativeSourceSettled(video, waitForSource = false) {
+    const source = pageSourceOf(video);
+    if (!source) {
+      if (!waitForSource || !nativeCoreStarting()) return null;
+      const until = performance.now() + NATIVE_SOURCE_WAIT_MS;
+      return waitForPageSource(video, NATIVE_SOURCE_WAIT_MS)
+        .then((found) => (found ? settleSource(found, Math.max(150, until - performance.now())) : undefined));
+    }
+    return settleSource(source, NATIVE_SOURCE_WAIT_MS);
+  }
+  function settleSource(source, waitMs) {
     if (!source || ownMediaSources.has(source) || source.readyState !== "open" || source.sourceBuffers.length >= 2) return null;
     return new Promise((resolve) => {
       let grace = null, finished = false;
@@ -453,7 +526,7 @@
         if (source.sourceBuffers.length >= 2) done();
         else if (!grace) grace = setTimeout(done, 150);
       };
-      const limit = setTimeout(done, NATIVE_SOURCE_WAIT_MS);
+      const limit = setTimeout(done, waitMs);
       source.sourceBuffers.addEventListener("addsourcebuffer", added);
       source.addEventListener("sourceclose", done);
       source.addEventListener("sourceended", done);
@@ -485,8 +558,360 @@
     } catch (_error) {}
   }
 
+  // ---- Page-level start path (WP-1). Everything below outlives a single player: the page
+  // knows its playinfo long before Bilibili's player mounts, and a retake, a seek or a quality
+  // fallback starts a new player or session that wants the same bytes.
+
+  // A file is known by its name: the same file has other hosts and paths (relays) and fresh
+  // signatures, and each quality, codec and audio track is a file of its own (as in
+  // native-range-transport.js).
+  function fileKeyOf(representation) {
+    const address = representationUrl(representation);
+    try { const path = new URL(address).pathname; return path.slice(path.lastIndexOf("/") + 1) || address; }
+    catch (_error) { return address; }
+  }
+
+  // Bytes fetched ahead of a session: the head of the first segment that came with the index
+  // (K2) and the warm start's first seconds (K1). A session reads them before it asks the
+  // network; ranges still on their way are waited for instead of being asked for twice.
+  const PAGE_CACHE_BYTES = 8 * 1024 * 1024;
+  const pageRanges = typeof core.createRangeCache === "function" ? core.createRangeCache(PAGE_CACHE_BYTES)
+    : { get: () => null, prefix: () => null, put() {}, size: 0 };
+  const pendingRanges = new Map();
+  function registerPending(file, start, end, promise) {
+    let list = pendingRanges.get(file);
+    if (!list) pendingRanges.set(file, list = new Set());
+    const entry = { start, end, promise: promise.catch(() => {}) };
+    list.add(entry);
+    entry.promise.then(() => {
+      list.delete(entry);
+      if (!list.size && pendingRanges.get(file) === list) pendingRanges.delete(file);
+    });
+  }
+  function untilAborted(promise, signal) {
+    if (!signal) return promise;
+    if (signal.aborted) return Promise.reject(signal.reason instanceof Error ? signal.reason : new DOMException("播放任务已取消", "AbortError"));
+    return new Promise((resolve, reject) => {
+      const aborted = () => reject(signal.reason instanceof Error ? signal.reason : new DOMException("播放任务已取消", "AbortError"));
+      signal.addEventListener("abort", aborted, { once: true });
+      promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", aborted));
+    });
+  }
+  async function awaitPending(file, start, end, signal) {
+    const overlapping = [...(pendingRanges.get(file) || [])].filter((entry) => entry.start <= end && entry.end >= start);
+    if (overlapping.length) await untilAborted(Promise.all(overlapping.map((entry) => entry.promise)), signal);
+  }
+
+  // One resolver per representation for the whole page: the warm start, every session and
+  // every retake ask the same nodes for the same file, and what one of them measured (the
+  // header race's winner above all) is what the next one starts from.
+  const sharedResolvers = new WeakMap();
+  function resolverFor(representation, getSettings, bans) {
+    const kept = representation && typeof representation === "object" ? sharedResolvers.get(representation) : null;
+    if (kept && kept.bans === (bans || null)) return kept.resolver;
+    const settingsOf = () => core.normalizeSettings(getSettings());
+    const resolver = resolverFactory.createResolver(representation, () => settingsOf().mode, bans, () => settingsOf().customHosts);
+    if (representation && typeof representation === "object") sharedResolvers.set(representation, { bans: bans || null, resolver });
+    return resolver;
+  }
+
+  // K2: init and index in one request (they are contiguous in Bilibili's segment_base), and at
+  // a start from zero the first media bytes with them, half a second of the stream's bitrate,
+  // 64-256 KiB: the first segment's head then needs no request of its own.
+  const HEAD_MIN_BYTES = 64 * 1024;
+  const HEAD_MAX_BYTES = 256 * 1024;
+  const COMBINED_HEADER_MAX_BYTES = 2 * 1024 * 1024;
+  function headBytesFor(representation, durationSeconds) {
+    const bytesPerSecond = Math.max(0, Number(representation?.bandwidth) || 0) / 8;
+    const head = Math.max(HEAD_MIN_BYTES, Math.min(HEAD_MAX_BYTES, Math.round(bytesPerSecond * 0.5)));
+    // A file that may be shorter than the request would fail its range check (and count
+    // against a good node): no head for a very short stream.
+    const estimate = bytesPerSecond * Math.max(0, Number(durationSeconds) || 0);
+    return estimate >= head * 4 ? head : 0;
+  }
+  const headerKeyOf = (kind, representation) => `${kind}:${Number(representation?.id) || 0}:${codecFamily(representation)}:${fileKeyOf(representation)}`;
+  async function fetchHeaders(kind, representation, resolver, downloader, signal, headBytes) {
+    const ranges = segmentBase(representation);
+    const start = Math.min(ranges.init.start, ranges.index.start);
+    const end = Math.max(ranges.init.end, ranges.index.end);
+    let initialization, indexBytes;
+    if (end - start + 1 <= COMBINED_HEADER_MAX_BYTES) {
+      let combined = null, last = end;
+      if (headBytes > 0) {
+        last = end + headBytes;
+        try {
+          combined = await downloader.downloadRange({ start, end: last, length: last - start + 1 }, resolver, { signal, parallel: false, kind: "meta" });
+        } catch (error) {
+          if (signal?.aborted || error?.name === "AbortError") throw error;
+          last = end;
+        }
+      }
+      if (!combined) combined = await downloader.downloadRange({ start, end, length: end - start + 1 }, resolver, { signal, parallel: false, kind: "meta" });
+      const bytes = combined.bytes;
+      initialization = bytes.slice(ranges.init.start - start, ranges.init.end - start + 1);
+      indexBytes = bytes.slice(ranges.index.start - start, ranges.index.end - start + 1);
+      if (last > end && Number.isSafeInteger(combined.total) && bytes.byteLength > end - start + 1) {
+        pageRanges.put(fileKeyOf(representation), end + 1, bytes.slice(end - start + 1), combined.total);
+      }
+    } else {
+      [initialization, indexBytes] = await Promise.all([
+        downloader.downloadRange(ranges.init, resolver, { signal, parallel: false, kind: "meta" }).then((result) => result.bytes),
+        downloader.downloadRange(ranges.index, resolver, { signal, parallel: false, kind: "meta" }).then((result) => result.bytes)
+      ]);
+    }
+    signal?.throwIfAborted?.();
+    const parsed = sidxTools.parseSidx(indexBytes, ranges.index.start);
+    if (!parsed?.segments?.length) throw new Error(`${kind === "video" ? "视频" : "音频"} SIDX 解析失败`);
+    return { initialization, sidx: parsed };
+  }
+  // The initialization segment and the index of a file never change, and a later session
+  // often plays the same file again (a replay, a seek that restarts, a switch back to an
+  // earlier quality): one load per file and page, shared by whoever asks while it runs. A load
+  // cancelled by the one who started it is started again for the others.
+  const headerLoads = new Map();
+  const headersDone = new Set();
+  async function loadHeadersShared(kind, representation, resolver, downloader, signal, headBytes = 0, attempt = 0) {
+    const key = headerKeyOf(kind, representation);
+    let entry = headerLoads.get(key);
+    if (!entry) {
+      entry = fetchHeaders(kind, representation, resolver, downloader, signal, headBytes);
+      headerLoads.set(key, entry);
+      entry.then(() => headersDone.add(key), () => { if (headerLoads.get(key) === entry) headerLoads.delete(key); });
+      while (headerLoads.size > 32) {
+        const oldest = headerLoads.keys().next().value;
+        headerLoads.delete(oldest);
+        headersDone.delete(oldest);
+      }
+    }
+    try {
+      return await untilAborted(entry, signal);
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      if (error?.name === "AbortError" && attempt < 2) return loadHeadersShared(kind, representation, resolver, downloader, signal, headBytes, attempt + 1);
+      throw error;
+    }
+  }
+
+  // Start-up bandwidth budget. Until the first frame only the start's own target is fetched,
+  // over at most BUDGET_CONNECTIONS connections to at most three nodes; from the first frame to
+  // a second after Bilibili's page has hydrated (html[data-btr-hydrated], hydration-signal.js),
+  // ten seconds ahead at most, still over four connections; then the ordinary ladder. Before
+  // this the downloader was the biggest contender for the network while Bilibili's own page
+  // loaded (dozens of requests to a dozen nodes in the first half second, megabytes before
+  // hydration), and Bilibili's API answers took twice as long. A stall lifts the budget at once.
+  const BUDGET_CONNECTIONS = 4;
+  const BUDGET_START_HOSTS = 3;
+  const BUDGET_EARLY_AHEAD_SECONDS = 10;
+  const BUDGET_AFTER_HYDRATION_MS = 1000;
+  const BUDGET_EARLY_MAX_MS = 6000;
+  const startupBudget = (() => {
+    const listeners = new Set();
+    let phase = "startup", reason = "", timer = null, observer = null;
+    const hydrated = () => { try { return root.document?.documentElement?.hasAttribute?.("data-btr-hydrated") === true; } catch (_error) { return false; } };
+    function enter(next, why) {
+      if (phase === next || phase === "normal") return;
+      phase = next;
+      reason = why;
+      if (next === "normal") {
+        clearTimeout(timer);
+        observer?.disconnect();
+        observer = null;
+      }
+      for (const listener of listeners) { try { listener(phase, why); } catch (_error) {} }
+    }
+    function afterHydration() {
+      if (phase !== "early") return;
+      if (hydrated()) {
+        clearTimeout(timer);
+        timer = setTimeout(() => enter("normal", "hydrated"), BUDGET_AFTER_HYDRATION_MS);
+        return;
+      }
+      if (observer || typeof root.MutationObserver !== "function" || !root.document?.documentElement) return;
+      observer = new root.MutationObserver(() => {
+        if (!hydrated()) return;
+        observer?.disconnect();
+        observer = null;
+        afterHydration();
+      });
+      observer.observe(root.document.documentElement, { attributes: true, attributeFilter: ["data-btr-hydrated"] });
+    }
+    return Object.freeze({
+      phase: () => phase,
+      reason: () => reason,
+      connections: () => (phase === "normal" ? Infinity : BUDGET_CONNECTIONS),
+      hosts: () => (phase === "startup" ? BUDGET_START_HOSTS : undefined),
+      // startupTarget: the seconds the start waits for; two more cover the segment boundary.
+      aheadCap: (startupTarget) => (phase === "startup" ? Math.max(4, (Number(startupTarget) || 6) + 2)
+        : phase === "early" ? BUDGET_EARLY_AHEAD_SECONDS : Infinity),
+      firstFrame() {
+        if (phase !== "startup") return;
+        enter("early", "first frame");
+        timer = setTimeout(() => enter("normal", "time"), BUDGET_EARLY_MAX_MS);
+        afterHydration();
+      },
+      lift(why = "lifted") { enter("normal", why); },
+      subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); }
+    });
+  })();
+
+  // Short visits (WP-1 step 6): in 自动 the buffer ahead grows with watch time, RAMP_AHEAD_SECONDS
+  // for the first RAMP_WATCH_SECONDS watched, then the configured length. At 4K the default
+  // 35-48 s ahead was 50-100 MB pulled in the first minute, most of it wasted by readers who
+  // leave after ten seconds. A stall lifts the ramp at once. Kept per video for the page.
+  const RAMP_AHEAD_SECONDS = 15;
+  const RAMP_WATCH_SECONDS = 30;
+  const ramp = { key: "", watched: 0, lastTime: null, lifted: false };
+  function rampFor(key) {
+    if (ramp.key !== key) Object.assign(ramp, { key, watched: 0, lastTime: null, lifted: false });
+    return ramp;
+  }
+  function rampAhead(key) {
+    const state = rampFor(key);
+    return state.lifted || state.watched >= RAMP_WATCH_SECONDS ? Infinity : RAMP_AHEAD_SECONDS;
+  }
+
+  // The decodingInfo answers for the samples (sampleDecodeInfo) come within milliseconds; the
+  // warm start waits for them, at most this long, so it picks the codec the player will.
+  const DECODE_READY_MS = 150;
+  let decodeSamples = null;
+  // The samples are asked once: by the timer set when this file loads, or by the first caller
+  // that needs the answers before it.
+  function askSamples() {
+    if (!decodeSamples) decodeSamples = sampleDecodeInfo();
+    return decodeSamples;
+  }
+  function decodeReady() {
+    return Promise.race([Promise.allSettled(askSamples()), new Promise((resolve) => setTimeout(resolve, DECODE_READY_MS))]);
+  }
+
+  // K1 warm start: the page's own playinfo is in ~1 s before Bilibili's player mounts and the
+  // takeover can begin. Its headers and the first WARM_SECONDS of the streams the player will
+  // pick (the same choice as selectRepresentations makes) go into the page cache by then.
+  // Capped at limitBytes in all (4 MB; 2 MB in a prerendered page), so a wrong guess wastes
+  // little. Returns { video, audio, done }; done resolves with the bytes fetched.
+  // options.confirmed: a promise the media ranges wait for (the bridge's answer: page-hook.js
+  // starts from a mirror of the settings that may be stale); the headers do not wait.
+  // The media ranges run over at most three of the page downloader's four start-up connections
+  // (video two, audio one), so the real start's own requests always find a free one, and a
+  // range the player turns out not
+  // to want (another quality, another audio track, another position) is cancelled as soon as
+  // the player has chosen (releaseWarm), not downloaded to the end ahead of the real start.
+  const WARM_SECONDS = 2.5;
+  const WARM_CONNECTIONS = Object.freeze({ video: 2, audio: 1 });
+  // A warm download long enough to say how fast the link is.
+  const WARM_MEASURE_MIN_BYTES = 256 * 1024;
+  // Files whose warm media range arrived (K14 counts only those as a start from memory), and
+  // the media ranges still on their way.
+  const warmFiles = new Set();
+  const warmJobs = new Set();
+  // Set once a player has chosen: a warm start whose media was still waiting (for the bridge)
+  // starts none, the player fetches its start itself by then.
+  let warmClosed = false;
+  function releaseWarm(files, time) {
+    warmClosed = true;
+    for (const job of warmJobs) {
+      if (files.includes(job.file) && time >= job.from - 0.25 && time < job.to) continue;
+      job.controller.abort(new DOMException("播放器选了别的清晰度或位置，预热已取消", "AbortError"));
+      warmJobs.delete(job);
+    }
+  }
+  function warmStart(options) {
+    const { playinfo, downloader, signal } = options;
+    const getSettings = options.getSettings || (() => ({}));
+    const limit = Math.max(0, Number(options.limitBytes) || 4 * 1024 * 1024);
+    const startTime = Math.max(0, Number(options.startTime) || 0);
+    const preferredQuality = Math.max(0, Number(options.preferredQuality) || 0);
+    const selection = selectRepresentations(playinfo, preferredQuality, options.preferredCodec || "", Number(options.preferredAudio) || 0,
+      preferredQuality ? 0 : Math.max(0, Number(options.autoQuality) || 0), 0, decodeEfficiency());
+    const duration = Number(selection.dash?.duration) || 0;
+    const tracks = [["audio", selection.audio], ["video", selection.preferred]];
+    const done = (async () => {
+      const resolvers = tracks.map(([, representation]) => resolverFor(representation, getSettings, options.cdnBans));
+      const headers = await Promise.all(tracks.map(([kind, representation], index) => loadHeadersShared(kind, representation, resolvers[index], downloader, signal,
+        startTime < 0.5 ? headBytesFor(representation, duration) : 0)));
+      let spent = 0;
+      for (const [index, [, representation]] of tracks.entries()) {
+        const ranges = segmentBase(representation);
+        spent += ranges.index.end - Math.min(ranges.init.start, ranges.index.start) + 1;
+        spent += pageRanges.prefix(fileKeyOf(representation), ranges.index.end + 1, ranges.index.end + HEAD_MAX_BYTES)?.bytes.byteLength || 0;
+        headers[index].file = fileKeyOf(representation);
+      }
+      // The span of each track that covers the warm seconds, less what the head already holds.
+      const spans = headers.map((header) => {
+        const segments = header.sidx.segments;
+        let at = sidxTools.segmentIndexAt(segments, startTime);
+        const first = segments[at];
+        if (!first) return null;
+        let last = first;
+        while (segments[at] && segments[at].startTime < startTime + WARM_SECONDS) last = segments[at++];
+        const kept = pageRanges.prefix(header.file, first.start, last.end)?.bytes.byteLength || 0;
+        return first.start + kept <= last.end ? { start: first.start + kept, end: last.end, from: first.startTime, to: last.endTime } : null;
+      });
+      // Audio is small and needed as much as video: it goes first, video gets what is left.
+      let left = Math.max(0, limit - spent);
+      const plan = spans.map((span) => {
+        if (!span || left <= 0) return null;
+        const end = Math.min(span.end, span.start + left - 1);
+        left -= end - span.start + 1;
+        return { start: span.start, end, length: end - span.start + 1, from: span.from, to: span.to };
+      });
+      if (!plan.some(Boolean)) return spent;
+      await untilAborted(Promise.resolve(options.confirmed), signal);
+      if (warmClosed) return spent;
+      const mediaStartedAt = performance.now();
+      const work = plan.map((range, index) => {
+        if (!range) return Promise.resolve(0);
+        const [kind] = tracks[index];
+        const file = headers[index].file;
+        const controller = new AbortController();
+        const job = { file, from: Number(range.from) || 0, to: Number(range.to) || Infinity, controller };
+        const abort = () => controller.abort(signal.reason);
+        if (signal?.aborted) abort(); else signal?.addEventListener("abort", abort, { once: true });
+        warmJobs.add(job);
+        const pending = downloader.downloadRange({ start: range.start, end: range.end, length: range.length }, resolvers[index], {
+          signal: controller.signal, parallel: true, maxConcurrency: WARM_CONNECTIONS[kind], kind, priority: 90, explore: false, maxHosts: startupBudget.hosts()
+        }).then((result) => {
+          if (Number.isSafeInteger(result.total)) pageRanges.put(file, range.start, result.bytes, result.total);
+          warmFiles.add(file);
+          return range.length;
+        }).finally(() => {
+          warmJobs.delete(job);
+          signal?.removeEventListener("abort", abort);
+        });
+        registerPending(file, range.start, range.end, pending);
+        // A range the player did not want counts as nothing fetched, not as a failure.
+        return pending.catch((error) => {
+          if (controller.signal.aborted && !signal?.aborted) return 0;
+          throw error;
+        });
+      });
+      const media = (await Promise.all(work)).reduce((sum, value) => sum + value, 0);
+      // What the link carried, over the warm start's few connections: a floor for the start
+      // that follows (K14), never memory speed.
+      const elapsed = (performance.now() - mediaStartedAt) / 1000;
+      if (media >= WARM_MEASURE_MIN_BYTES && elapsed > 0) pageThroughputBps = media / Math.max(0.05, elapsed);
+      return media + spent;
+    })();
+    done.catch(() => {});
+    return { video: selection.preferred, audio: selection.audio, done };
+  }
+
   function createNativePlayer(options) {
     const getSettings = options.getSettings;
+    // K15: the normalized settings, made once per settings object and viewing-policy revision.
+    // They were rebuilt (and the viewing policy run again) on every timeupdate, every buffer
+    // check and for every segment.
+    let cfgRaw = null, cfgRevision = -1, cfgValue = null;
+    function cfg() {
+      const raw = getSettings();
+      const revision = root.__BTR_FLOW_POLICY__?.revision || 0;
+      if (raw !== cfgRaw || revision !== cfgRevision || !cfgValue) {
+        cfgRaw = raw;
+        cfgRevision = revision;
+        cfgValue = core.normalizeSettings(raw);
+      }
+      return cfgValue;
+    }
     const video = options.container.querySelector("video");
     if (!video) throw new Error("没有找到 B 站原生 video 元素");
     let currentPlayinfo = options.playinfo;
@@ -512,6 +937,7 @@
     let uiBufferLimit = 0;
     const uiWaitUntil = performance.now() + NATIVE_UI_WAIT_MS;
     let seekTimer = null;
+    let seekAgain = false;
     let seekReloads = 0;
     let seekRequestedAt = 0;
     let nativeRestoresUndone = 0;
@@ -530,11 +956,9 @@
       stallsAfterSeek = 0;
       note("seek settled", `${Math.round(lastSeekMs)} ms`);
     }
-    // The initialization segment and the index of a representation never change, and a later
-    // session often plays the same one again (a replay after the end, another audio track, a
-    // switch back to an earlier quality or codec). Asking for them again cost every such
-    // start a round trip to the CDN before any media could be requested.
-    const trackHeaders = new Map();
+    // Headers are loaded once per file and page (loadHeadersShared). This controller ends the
+    // loads this player started ahead of its sessions, when it goes.
+    const headerController = new AbortController();
     const timeline = [];
     function note(what, detail = "") {
       timeline.push({ at: Math.round(performance.now()), time: Math.round((Number(video.currentTime) || 0) * 10) / 10, what, detail: String(detail) });
@@ -673,10 +1097,18 @@
       if (ownPlay) Object.defineProperty(video, "play", ownPlay);
       else delete video.play;
     }
-    const downloader = downloaderFactory.createDownloader({
+    // The page's downloader when page-hook.js passes one (the warm start used it, so its
+    // connections and measurements carry over); otherwise one of its own.
+    const downloader = options.downloader || downloaderFactory.createDownloader({
       getSettings,
       nativeFetch: options.nativeFetch,
-      onTransfer: options.onTransfer
+      onTransfer: options.onTransfer,
+      connectionCap: startupBudget.connections
+    });
+    // A budget phase that ends lets the downloads widen at once, not at the next range.
+    const stopBudgetWatch = startupBudget.subscribe(() => {
+      downloader.applySettings?.();
+      if (session && sessionIsCurrent(session)) ensureBuffer(session);
     });
 
     function sessionIsCurrent(candidate) {
@@ -692,11 +1124,9 @@
     function publishState(extra = {}) {
       const ahead = session?.tracks?.length ? Math.max(0, Math.min(...session.tracks.map(t => bufferedEndAt(t.sourceBuffer, Number(video.currentTime) || 0))) - (Number(video.currentTime) || 0)) : 0;
       root.__BTR_FLOW_POLICY__?.observe(video, selectedVideo, { ahead, audioBitrate: selectedAudio?.bandwidth });
-      const resolvers = session ? [session.videoResolver, session.audioResolver] : [];
-      const health = resolvers.flatMap((resolver) => resolver.status());
       const current = Number(video.currentTime) || 0;
       options.onState?.({
-        mode: core.normalizeSettings(getSettings()).mode,
+        mode: cfg().mode,
         playerState: session?.fatal ? "error" : video.ended ? "ended" : session?.recovering ? "buffering" : session?.playbackActivated ? "ready" : "loading",
         quality: qualityLabel(presentedVideo()),
         codec: codecFamily(presentedVideo()),
@@ -707,9 +1137,32 @@
         startupThroughputBps: session?.startupThroughputBps || 0,
         mediaBytesPerSecond: session?.mediaBytesPerSecond || 0,
         startupWaitingEvents: session?.startupWaitingEvents || 0,
-        cdnHosts: health,
+        cdnHosts: nodeHealth(),
         ...extra
       });
+    }
+
+    // The resolvers' node list parses dozens of addresses; it was built four and more times a
+    // second for counters that go out once a second (K15). Once a second is enough.
+    let healthAt = -Infinity, healthSession = null, health = [];
+    function nodeHealth() {
+      const now = performance.now();
+      if (session === healthSession && now - healthAt < 1000) return health;
+      healthAt = now;
+      healthSession = session;
+      const resolvers = session ? [session.videoResolver, session.audioResolver] : [];
+      health = resolvers.flatMap((resolver) => resolver.status?.() || []);
+      return health;
+    }
+
+    // A stall or a rebuffer: the start-up budget and the short-visit ramp give way at once.
+    function liftStartCaps(why) {
+      startupBudget.lift(why);
+      const state = rampFor(restoreKey);
+      if (!state.lifted) {
+        state.lifted = true;
+        note("buffer ramp lifted", why);
+      }
     }
 
     async function queuedSourceOperation(candidate, track, operation) {
@@ -795,23 +1248,20 @@
       });
     }
 
-    async function loadHeaders(kind, representation, resolver, signal) {
-      const headerKey = `${kind}:${Number(representation?.id) || 0}:${codecFamily(representation)}:${representationPath(representation)}`;
-      let header = trackHeaders.get(headerKey);
-      note(header ? "headers kept" : "headers requested", kind);
-      if (!header) {
-        const ranges = segmentBase(representation);
-        const [initialization, indexBytes] = await Promise.all([
-          downloader.downloadRange(ranges.init, resolver, { signal, parallel: false, kind: "meta" }),
-          downloader.downloadRange(ranges.index, resolver, { signal, parallel: false, kind: "meta" })
-        ]);
-        signal.throwIfAborted();
-        const parsed = sidxTools.parseSidx(indexBytes.bytes, ranges.index.start);
-        if (!parsed?.segments?.length) throw new Error(`${kind === "video" ? "视频" : "音频"} SIDX 解析失败`);
-        note("index parsed", `${kind} ${parsed.segments.length} segments`);
-        header = { initialization: initialization.bytes, sidx: parsed };
-        trackHeaders.set(headerKey, header);
+    const notedHeaders = new Map();
+    // startTime: where the session starts; from zero the first media bytes come along (K2).
+    async function loadHeaders(kind, representation, resolver, signal, startTime = Infinity) {
+      const key = headerKeyOf(kind, representation);
+      const kept = headersDone.has(key);
+      // Asked twice per start (preloaded before the attach, then by the track): noted once.
+      if (notedHeaders.get(key) !== sessionRequests) {
+        notedHeaders.set(key, sessionRequests);
+        note(kept ? "headers kept" : "headers requested", kind);
       }
+      const header = await loadHeadersShared(kind, representation, resolver, downloader, signal,
+        startTime < 0.5 ? headBytesFor(representation, Number(selection?.dash?.duration) || 0) : 0);
+      signal?.throwIfAborted?.();
+      if (!kept) note("index parsed", `${kind} ${header.sidx.segments.length} segments`);
       return header;
     }
 
@@ -840,7 +1290,7 @@
 
     async function loadTrack(candidate, kind, representation, resolver, sourceBuffer, startTime) {
       const signal = candidate.controller.signal;
-      const header = await loadHeaders(kind, representation, resolver, signal);
+      const header = await loadHeaders(kind, representation, resolver, signal, startTime);
       const startupIndex = sidxTools.segmentIndexAt(header.sidx.segments, startTime);
       const track = makeTrack(kind, representation, resolver, sourceBuffer, header.sidx, startupIndex);
       await append(candidate, track, header.initialization, signal);
@@ -855,19 +1305,64 @@
       // 音频加速 off: an audio segment comes as one piece over one connection, without the
       // race for the first bytes a start opens with; only the video is sped up. Nothing is
       // scheduled in stages then, so the start is told at once that it may go on.
-      const plain = track.kind === "audio" && core.normalizeSettings(getSettings()).audioAcceleration === false;
-      if (plain && downloadOptions.onStartupScheduled) Promise.resolve().then(downloadOptions.onStartupScheduled);
-      return downloader.downloadRange(segment, track.resolver, {
-        signal,
-        parallel: true,
-        maxConcurrency: plain ? 1 : undefined,
-        kind: track.kind,
-        priority: downloadOptions.priority,
-        deadlineAt,
-        startup: !plain && downloadOptions.startup === true,
-        onStartupScheduled: plain ? undefined : downloadOptions.onStartupScheduled,
-        onOrderedChunk: downloadOptions.onOrderedChunk || null
-      }).then(
+      const plain = track.kind === "audio" && cfg().audioAcceleration === false;
+      const startupSegment = index === track.startupIndex && !track.startupComplete;
+      // A new node rides along only once the buffer is comfortable (cdn-resolver.js).
+      const current = Number(video.currentTime) || candidate.startTime;
+      const explore = bufferedEndAt(track.sourceBuffer, current) - current >= 15;
+      const fetchRange = (range, onOrderedChunk) => {
+        if (plain && downloadOptions.onStartupScheduled) Promise.resolve().then(downloadOptions.onStartupScheduled);
+        return downloader.downloadRange(range, track.resolver, {
+          signal,
+          parallel: true,
+          maxConcurrency: plain ? 1 : undefined,
+          kind: track.kind,
+          priority: downloadOptions.priority,
+          deadlineAt,
+          explore,
+          maxHosts: startupBudget.hosts(),
+          startup: !plain && downloadOptions.startup === true,
+          onStartupScheduled: plain ? undefined : downloadOptions.onStartupScheduled,
+          onOrderedChunk: onOrderedChunk || null
+        });
+      };
+      const file = fileKeyOf(track.representation);
+      const onOrderedChunk = downloadOptions.onOrderedChunk || null;
+      // What the page fetched ahead of this session (the warm start, the head that came with
+      // the index) is used first; ranges still on their way are waited for, not asked again.
+      const work = (async () => {
+        await awaitPending(file, segment.start, segment.end, signal);
+        const whole = pageRanges.get(file, segment.start, segment.end);
+        if (whole) {
+          // K14's short start needs the video's start in memory from the warm start, at least
+          // the fast target of it. The audio, or the K2 head that happens to hold a whole
+          // small segment, says nothing about whether the link keeps up afterwards.
+          if (startupSegment && track.kind === "video" && warmFiles.has(file)
+            && (Number(segment.endTime) || 0) - candidate.startTime >= STARTUP_BUFFER_FAST_SECONDS) candidate.warm = true;
+          note("segment from memory", `${track.kind} ${Math.round(segment.length / 1024)} KiB`);
+          if (!onOrderedChunk) return { bytes: whole.bytes, byteLength: segment.length, pieceCount: 0, streamed: false, total: whole.total, hosts: [] };
+          downloadOptions.onStartupScheduled?.();
+          await onOrderedChunk(whole.bytes);
+          return { bytes: null, byteLength: segment.length, pieceCount: 0, streamed: true, total: whole.total, hosts: [] };
+        }
+        const head = pageRanges.prefix(file, segment.start, segment.end);
+        if (!head) return fetchRange(segment, onOrderedChunk);
+        const kept = head.bytes.byteLength;
+        note("segment head from memory", `${track.kind} ${Math.round(kept / 1024)} of ${Math.round(segment.length / 1024)} KiB`);
+        const rest = { start: segment.start + kept, end: segment.end, length: segment.length - kept };
+        if (onOrderedChunk) {
+          // The head is written first (the writes queue in call order); the rest is asked for
+          // at once, and its chunks follow the head.
+          const headWritten = onOrderedChunk(head.bytes);
+          headWritten.catch(() => {});
+          const result = await fetchRange(rest, async (bytes) => { await headWritten; return onOrderedChunk(bytes); });
+          await headWritten;
+          return { ...result, bytes: null, byteLength: segment.length, pieceCount: result.pieceCount + 1, streamed: true };
+        }
+        const result = await fetchRange(rest, null);
+        return { ...result, bytes: core.concatChunks([head.bytes, result.bytes], segment.length), byteLength: segment.length, streamed: false };
+      })();
+      return work.then(
         (result) => {
           if (!signal.aborted && !result.streamed) track.ready.add(index);
           return { index, result };
@@ -886,11 +1381,23 @@
       const throughput = candidate.startupCompletedBytes / elapsedSeconds;
       const required = candidate.tracks.reduce((sum, track) => sum + mediaBytesPerSecond(track), 0);
       const ratio = required > 0 ? throughput / required : 0;
-      let target = ratio >= 3 ? STARTUP_BUFFER_MIN_SECONDS : ratio >= 1.8 ? 4 : ratio >= 1.25 ? 6 : ratio > 0 ? 8 : 6;
-      if ((Number(selectedVideo?.height) || 0) >= 2160 && ratio < 1.8) target = Math.max(target, 8);
+      // K14: the video's start came from memory (the warm start), or this page has measured
+      // a link three times faster than the stream: playing after 1.5 s is safe. A start from
+      // memory says nothing about the link, so only network starts are remembered, and its
+      // throughput (memory speed) is no ratio; the link's is what the page measured last (the
+      // warm start's own download, an earlier network start), 0 when unknown.
+      const link = required > 0 && pageThroughputBps > 0 ? pageThroughputBps / required : 0;
+      const warm = Boolean(candidate.warm);
+      const fast = warm || link >= 3;
+      if (candidate.startupProfiled && !warm) pageThroughputBps = throughput;
+      const known = warm ? link : Math.max(ratio, link);
+      let target = fast ? STARTUP_BUFFER_FAST_SECONDS : ratio >= 3 ? STARTUP_BUFFER_MIN_SECONDS : ratio >= 1.8 ? 4 : ratio >= 1.25 ? 6 : ratio > 0 ? 8 : 6;
+      // 4K on a link not known to carry it with room keeps its long start, warm or not: the
+      // warm seconds run out long before eight seconds are buffered over a slow link.
+      if ((Number(selectedVideo?.height) || 0) >= 2160 && known < 1.8) target = Math.max(target, 8);
       candidate.startupThroughputBps = throughput;
       candidate.mediaBytesPerSecond = required;
-      candidate.startupTargetSeconds = Math.max(STARTUP_BUFFER_MIN_SECONDS, Math.min(STARTUP_BUFFER_MAX_SECONDS, core.normalizeSettings(getSettings()).startupMaxSeconds || STARTUP_BUFFER_MAX_SECONDS, target));
+      candidate.startupTargetSeconds = Math.max(target < STARTUP_BUFFER_MIN_SECONDS ? STARTUP_BUFFER_FAST_SECONDS : STARTUP_BUFFER_MIN_SECONDS, Math.min(STARTUP_BUFFER_MAX_SECONDS, cfg().startupMaxSeconds || STARTUP_BUFFER_MAX_SECONDS, target));
       return candidate.startupTargetSeconds;
     }
 
@@ -918,7 +1425,14 @@
       // layout change cannot cap buffering forever.
       if (!nativeUiReady) nativeUiReady = performance.now() >= uiWaitUntil || Boolean(options.isNativeUiReady());
       uiBufferLimit = nativeUiReady ? 0 : NATIVE_UI_BUFFER_SECONDS;
-      return Math.min(core.normalizeSettings(getSettings()).bufferAheadSeconds, candidate.bufferAheadLimit || Infinity, uiBufferLimit || Infinity);
+      return Math.min(cfg().bufferAheadSeconds, candidate.bufferAheadLimit || Infinity, uiBufferLimit || Infinity, startCaps(candidate));
+    }
+
+    // The start-up budget's cap and, in 自动, the short-visit ramp (see rampAhead). A length
+    // picked by hand is the viewer's and only the budget applies to it.
+    function startCaps(candidate) {
+      const budget = startupBudget.aheadCap(candidate?.startupTargetSeconds);
+      return cfg().bufferAheadAuto === false ? budget : Math.min(budget, rampAhead(restoreKey));
     }
 
     // The buffer a start or a recovery waits for must be one the tracks can still reach: with
@@ -931,10 +1445,10 @@
     // to the whole 预缓冲时长 and wait in memory, written as playback makes room. Without it
     // the downloads stop where the buffer does, as they always did.
     function downloadTarget(candidate) {
-      const settings = core.normalizeSettings(getSettings());
+      const settings = cfg();
       // Called in either case: it also refreshes uiBufferLimit, read below.
       const buffer = aheadTarget(candidate);
-      return settings.secondaryBuffer ? Math.min(settings.bufferAheadSeconds, uiBufferLimit || Infinity) : buffer;
+      return settings.secondaryBuffer ? Math.min(settings.bufferAheadSeconds, uiBufferLimit || Infinity, startCaps(candidate)) : buffer;
     }
 
     // Bytes of the segments downloaded or on their way and not yet written, both tracks, the
@@ -950,7 +1464,7 @@
 
     // How many segments of a track are on their way at once, once it has started.
     const fillWindow = (track) => {
-      const { prefetchWindow } = core.normalizeSettings(getSettings());
+      const { prefetchWindow } = cfg();
       return track.kind === "video" ? prefetchWindow : Math.min(4, prefetchWindow + 1);
     };
 
@@ -1001,7 +1515,7 @@
             break;
           }
           if (bufferedEndAt(track.sourceBuffer, current) - current >= aheadTarget(candidate)) {
-            if (core.normalizeSettings(getSettings()).secondaryBuffer) scheduleReserve(candidate, track, current);
+            if (cfg().secondaryBuffer) scheduleReserve(candidate, track, current);
             break;
           }
           // A sliding window: the next segment starts as soon as one has been appended. Waiting
@@ -1242,8 +1756,9 @@
         candidate.recoveryTargetSeconds = Math.max(STARTUP_RECOVERY_SECONDS, candidate.startupTargetSeconds);
         candidate.underflowRebuffers += 1;
         note("rebuffer before underflow", `${ahead.toFixed(2)}s ahead`);
+        liftStartCaps("rebuffer");
         pauseForData(candidate);
-        if (core.normalizeSettings(getSettings()).autoConcurrency) downloaderFactory.autoConcurrency?.stall("前方缓冲快用完了");
+        if (cfg().autoConcurrency) downloaderFactory.autoConcurrency?.stall("前方缓冲快用完了");
       }
       if (candidate.recovering && ready) {
         if (waitIsOver(candidate, candidate.recoveryTargetSeconds)) {
@@ -1265,7 +1780,7 @@
     function prune(candidate = session) {
       if (!candidate || !sessionIsCurrent(candidate) || candidate.fatal) return;
       const bytesPerSecond = candidate.tracks.reduce((sum, track) => sum + (Number(track.representation?.bandwidth) || 0) / 8, 0);
-      const keep = backBufferSeconds(core.normalizeSettings(getSettings()), bytesPerSecond);
+      const keep = backBufferSeconds(cfg(), bytesPerSecond);
       // Nothing is removed over the first stretch of a video (75 seconds with thirty kept).
       if (video.currentTime < keep * 2.5) return;
       const end = video.currentTime - keep;
@@ -1317,8 +1832,7 @@
     }
 
     function makeResolver(representation) {
-      return resolverFactory.createResolver(representation, () => core.normalizeSettings(getSettings()).mode,
-        options.cdnBans, () => core.normalizeSettings(getSettings()).customHosts);
+      return resolverFor(representation, getSettings, options.cdnBans);
     }
 
     // Pick a keyframe boundary the old buffer can play up to. With no runway (a stall,
@@ -1451,7 +1965,15 @@
       downloaderFactory.autoConcurrency?.newSession();
       if (destroyed) return;
       const request = ++sessionRequests;
-      const settling = nativeSourceSettled(video);
+      // K6: the wait for Bilibili's own source buffers gates only the attach below. The
+      // headers of both tracks (and, from zero, the first segment's head) are asked for now.
+      for (const [kind, item] of [["video", representation], ["audio", selection.audio]]) {
+        loadHeaders(kind, item, makeResolver(item), headerController.signal, Number(playbackState.time) || 0).catch(() => {});
+      }
+      // The warm start guessed this player's streams and position before it existed; what it
+      // guessed wrong stops now instead of holding connections the start needs.
+      releaseWarm([fileKeyOf(representation), fileKeyOf(selection.audio)], Number(playbackState.time) || 0);
+      const settling = nativeSourceSettled(video, sessionStarts === 0);
       if (settling) {
         const waitedFrom = performance.now();
         await settling;
@@ -1497,6 +2019,9 @@
       }, { once: true });
       session = candidate;
       if (previous) disposeSession(previous, false);
+      // The page locks Bilibili's own downloads now (page-hook.js lockNativeBuffers), before
+      // the element changes hands: its core otherwise fetched a second copy of the same start.
+      try { options.beforeAttach?.(); } catch (_error) {}
       // The start is a wait for data too.
       beginHold(candidate);
       // The speed the element has now, which may have changed while this start waited for
@@ -1570,7 +2095,7 @@
       candidate.ending = false;
       clearTimeout(candidate.endRetryTimer);
       candidate.quotaWaits = 0;
-      const keepReady = core.normalizeSettings(getSettings()).secondaryBuffer;
+      const keepReady = cfg().secondaryBuffer;
       let videoCleanup = null;
       for (const track of candidate.tracks) {
         track.downloads.abort(new DOMException("已经跳到新的位置", "AbortError"));
@@ -1680,21 +2205,38 @@
         if (!candidate.resumeWanted && !elementPaused()) pauseElement();
         return;
       }
+      // K6: an isolated seek starts at once (it used to wait 140 ms). Once a second one follows
+      // within SEEK_COALESCE_MS it is a burst (a held arrow key, a core that seeks twice): the
+      // rest wait until the burst has been quiet for SEEK_COALESCE_MS and only its last position
+      // starts. Starting one every window instead opened a new start-up range, and aborted it,
+      // several times a second for as long as the key was held.
       seekRequestedAt = performance.now();
-      clearTimeout(seekTimer);
-      seekTimer = setTimeout(() => {
+      const run = () => Promise.resolve().then(seek).catch((error) => { if (session && sessionIsCurrent(session)) fatal(session, error); });
+      const quiet = () => {
         seekTimer = null;
-        seek().catch((error) => { if (session && sessionIsCurrent(session)) fatal(session, error); });
-      }, 140);
+        if (!seekAgain || destroyed) return;
+        seekAgain = false;
+        run();
+      };
+      if (seekTimer) {
+        seekAgain = true;
+        clearTimeout(seekTimer);
+        seekTimer = setTimeout(quiet, SEEK_COALESCE_MS);
+        return;
+      }
+      seekAgain = false;
+      run();
+      seekTimer = setTimeout(quiet, SEEK_COALESCE_MS);
     }
 
     video.addEventListener("loadedmetadata", () => { if (session) session.metadataAt = performance.now(); }, { signal: eventController.signal });
     video.addEventListener("seeking", scheduleSeek, { signal: eventController.signal });
     video.addEventListener("timeupdate", () => {
+      countWatched();
       ensureBuffer();
       // 自动线程数 watches the buffer ahead of the playhead while playing.
       const candidate = session;
-      if (candidate && sessionIsCurrent(candidate) && candidate.playbackActivated && candidate.tracks.length && core.normalizeSettings(getSettings()).autoConcurrency) {
+      if (candidate && sessionIsCurrent(candidate) && candidate.playbackActivated && candidate.tracks.length && cfg().autoConcurrency) {
         const current = Number(video.currentTime) || 0;
         const ahead = Math.max(0, Math.min(...candidate.tracks.map((track) => bufferedEndAt(track.sourceBuffer, current))) - current);
         downloaderFactory.autoConcurrency?.buffer(ahead, !elementPaused() && !video.seeking);
@@ -1710,8 +2252,15 @@
         // data: a device that decodes the stream too slowly (#58). Pausing for data ended at
         // once and the element waited again, thousands of times a minute, and more threads do
         // not decode any faster.
-        const dataMissing = !waitIsOver(candidate, recoveryTarget);
-        if (dataMissing && !video.seeking && !elementPaused() && core.normalizeSettings(getSettings()).autoConcurrency) downloaderFactory.autoConcurrency?.stall("播放卡了一下");
+        // Right after play() the element may report waiting before its first frame although
+        // the start is buffered: its readyState trails the append (always so when the start
+        // came from memory). That is no stall: with the start target buffered it plays by
+        // itself, and pausing for six seconds of data (or lifting the start-up caps) would undo
+        // the short start.
+        const beforeFirstFrame = Math.abs((Number(video.currentTime) || 0) - candidate.startTime) < 0.1;
+        const dataMissing = beforeFirstFrame ? !waitIsOver(candidate, candidate.startupTargetSeconds) : !waitIsOver(candidate, recoveryTarget);
+        if (dataMissing && !video.seeking) liftStartCaps("stall");
+        if (dataMissing && !video.seeking && !elementPaused() && cfg().autoConcurrency) downloaderFactory.autoConcurrency?.stall("播放卡了一下");
         if (seekSettledAt && performance.now() - seekSettledAt < 15000 && !video.seeking) stallsAfterSeek += 1;
         if (performance.now() - candidate.playbackActivatedAt <= STARTUP_PROTECTION_MS && !candidate.recovering && !video.seeking && dataMissing) {
           candidate.recovering = true;
@@ -1762,6 +2311,10 @@
     }, { signal: eventController.signal });
     for (const name of ["play", "pause", "seeked"]) video.addEventListener(name, noteViewer, { signal: eventController.signal });
     video.addEventListener("playing", clearNativeErrorOverlay, { signal: eventController.signal });
+    // The first frame of this page's first start ends the strict part of the start-up budget.
+    video.addEventListener("playing", () => {
+      if (session && sessionIsCurrent(session) && session.playbackActivated) startupBudget.firstFrame();
+    }, { signal: eventController.signal });
     video.addEventListener("playing", () => note("playing"), { signal: eventController.signal });
     video.addEventListener("ended", () => {
       endedAt = performance.now();
@@ -1786,6 +2339,21 @@
       if (candidate?.externalSourceDetected) return lastSeen.time;
       const current = Number(video.currentTime) || 0;
       return current === 0 && candidate && sessionIsCurrent(candidate) && !candidate.playbackActivated ? candidate.startTime : current;
+    }
+
+    // Watched time for the short-visit ramp: the playhead moving forward while playing, in
+    // steps a timeupdate can make (a jump is a seek, not watching).
+    function countWatched() {
+      const candidate = session;
+      const state = rampFor(restoreKey);
+      const current = Number(video.currentTime) || 0;
+      const moving = candidate && sessionIsCurrent(candidate) && candidate.playbackActivated && !elementPaused() && !video.seeking;
+      if (moving && state.lastTime !== null) {
+        const step = current - state.lastTime;
+        if (step > 0 && step < 2) state.watched += step;
+        if (state.watched > 0) startupBudget.firstFrame();
+      }
+      state.lastTime = moving ? current : null;
     }
 
     function noteViewer() {
@@ -1911,7 +2479,7 @@
       }
       if (!audioChanged && playing) return;
       const track = candidate?.tracks[0];
-      if (core.normalizeSettings(getSettings()).smoothQualitySwitch
+      if (cfg().smoothQualitySwitch
         && !audioChanged && Number(selectedVideo?.id) !== Number(nextVideo?.id)
         && track && candidate.playbackActivated && sessionIsCurrent(candidate)
         && !candidate.fatal && candidate.mediaSource.readyState !== "closed"
@@ -1958,6 +2526,8 @@
       destroyed = true;
       releaseElement();
       clearTimeout(seekTimer);
+      stopBudgetWatch();
+      headerController.abort(new DOMException("播放器已停止", "AbortError"));
       eventController.abort();
       sourceObserver.disconnect();
       if (session) disposeSession(session, true);
@@ -2047,7 +2617,7 @@
       playableQualities: () => selection.videos.map((item) => ({ id: Number(item.id) || 0, bandwidth: Number(item.bandwidth) || 0 })).filter((item) => item.id),
       video,
       getDebug: () => ({
-        version: "2.11.0",
+        version: "3.0.0",
         architecture: "bilibili-native-ui-progressive-mse-0.8-core",
         quality: qualityLabel(presentedVideo()),
         qualityId: Number(presentedVideo()?.id) || 0,
@@ -2112,6 +2682,18 @@
   installNativeErrorGuard();
   installMediaSourceWatch();
   installCodecFailureGuard();
-  sampleDecodeInfo();
-  root.__BILI_NATIVE_MSE_PLAYER_FACTORY__ = Object.freeze({ createNativePlayer, playbackDeadlineAt, qualityLabel, selectRepresentations, warmDecodeInfo, decodeEfficiency, codecPriority, backBufferSeconds });
+  setTimeout(askSamples, 0);
+  root.__BILI_NATIVE_MSE_PLAYER_FACTORY__ = Object.freeze({
+    createNativePlayer, playbackDeadlineAt, qualityLabel, selectRepresentations, warmDecodeInfo, decodeEfficiency, codecPriority, backBufferSeconds,
+    // The start path (page-hook.js): the warm start, the page cache it fills, the start-up
+    // budget and what the short-visit ramp has counted.
+    warmStart, decodeReady, startupBudget,
+    // page-hook.js: true from the takeover decision (the core's downloads stopped) until
+    // Bilibili's player gets the video back; see installNativeErrorGuard.
+    leftoverGuard: (on) => { takeoverDecided = Boolean(on); },
+    // What a player calls once it has chosen (startSession); exposed for the tests.
+    releaseWarm: (representations, time) => releaseWarm(representations.map(fileKeyOf), Number(time) || 0),
+    pageCache: Object.freeze({ size: () => pageRanges.size, has: (representation, start, end) => Boolean(pageRanges.get(fileKeyOf(representation), start, end)) }),
+    rampState: () => ({ ...ramp })
+  });
 })(globalThis);

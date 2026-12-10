@@ -1,11 +1,11 @@
-/* BTR Flow focus mode — isolated world. Measures real playback time of the main player only
- * (hover previews and small inline players are ignored), reports it to the service worker, and
- * shows a gentle overlay when the daily limit or a Pomodoro break is reached.
- * The same ticks feed the 观看周报 (statsEnabled), even with the quota off: then nothing is ever blocked.
- *
- * Frames: 活动直播间 on live.bilibili.com keep the player in an iframe (/blanc/<room>). There this script also
- * runs inside the frame, where it only meters and pauses; the overlay always belongs to the top page, which
- * hears the frame's answers through the service worker.
+/* BTR Flow focus mode — isolated world. Meters real playback of the main player only (not hover previews or small
+ * inline players), reports it to the service worker, and shows a gentle overlay at the daily limit or a Pomodoro
+ * break. The same ticks feed the 观看周报 (statsEnabled), even with the quota off (then nothing is blocked).
+ * Frames: 活动直播间 keep the player in an iframe (/blanc/<room>); there this script only meters and pauses, and the
+ * top page owns the overlay, hearing the frame through the service worker.
+ * Cost: the 1 s clock look runs only while there is something to look at (a main video playing, a block held, the
+ * overlay up); with the quota and the statistics both off the script does not listen at all (arm()). The main <video>
+ * is picked when it starts playing (one size check), never by measuring every video each second.
  */
 (function () {
   'use strict';
@@ -15,13 +15,19 @@
   globalThis.__BTR_FLOW_FOCUS_LOADED__ = true;
 
   const MIN_WIDTH = 320;
+  const ui = globalThis.__BTR_UI__;
   const FLUSH_MS = 15000;     // Report every 15 s of playback (sooner when a limit is closer than that).
   const STEP_CAP_MS = 30000;  // The most one look at the clock may add: a sleeping laptop adds nothing more.
   const BACKLOG_MS = 300000;  // Unsent playback kept while the service worker cannot be reached.
-  const mainVideos = () => [...document.querySelectorAll('video')].filter(v => v.offsetWidth >= MIN_WIDTH || document.fullscreenElement?.contains(v));
-  const playing = () => mainVideos().some(v => !v.paused && !v.ended && v.readyState >= 2);
+  const isMain = v => v.offsetWidth >= MIN_WIDTH || !!document.fullscreenElement?.contains(v);
+  const mainVideos = () => [...document.querySelectorAll('video')].filter(isMain);
+  // The main videos seen so far: sized when they start playing, then only their state is read (no layout).
+  const seen = new Set();
+  const track = v => { if (!seen.has(v) && isMain(v)) seen.add(v); };
+  const playing = () => { for (const v of seen) { if (v.isConnected === false) { seen.delete(v); continue; } if (!v.paused && !v.ended && v.readyState >= 2) return true; } return false; };
 
-  if (TOP) main();
+  // A prerendered page is metered from the moment it is shown, never before (contract C3).
+  if (TOP) (ui?.whenActive || (fn => fn()))(main);
   else {
     // Most frames never play anything: stay completely idle until a video does.
     const wake = e => { if (e.target instanceof HTMLVideoElement) { document.removeEventListener('playing', wake, true); main(); } };
@@ -42,7 +48,7 @@
   // say so once, where it matters (a page that was being metered).
   function retire() {
     if (dead) return;
-    dead = true; clearInterval(timer);
+    dead = true; clearInterval(timer); timer = 0;
     if (!TOP || !currentId) return;
     try { toast('扩展已更新，请刷新页面', {label: '刷新', fn: () => location.reload()}); } catch (_) {}
   }
@@ -62,7 +68,7 @@
 
   function leaveFullscreen() { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
   function pauseAll() {
-    for (const v of mainVideos()) if (!v.paused) { try { v.pause(); } catch (_) {} }
+    for (const v of new Set([...seen, ...mainVideos()])) if (!v.paused) { try { v.pause(); } catch (_) {} }
     leaveFullscreen();
   }
 
@@ -88,6 +94,7 @@
       }
     }
     if (res.saveError && !saveWarned) { saveWarned = true; toast('观看用量没能存进浏览器，这次先记在内存里；关掉浏览器可能会少记'); }
+    syncTimer();
     return true;
   }
 
@@ -182,34 +189,56 @@
     if (failing) localBlock();
     if (!lastAt || pendingMs >= dueMs()) flush();
   }
-  timer = setInterval(step, 1000);
-
-  for (const type of ['playing', 'pause', 'ended', 'waiting', 'emptied']) {
-    document.addEventListener(type, e => { if (!dead && currentId && metering() && e.target instanceof HTMLVideoElement) sample(); }, true);
+  /** The timer runs only while it has work: a main video playing, a block to hold, or the overlay's countdown. */
+  function syncTimer() {
+    const want = !dead && metering() && (playing() || blocked() || !!shownKind);
+    if (want && !timer) timer = setInterval(step, 1000);
+    else if (!want && timer) { clearInterval(timer); timer = 0; flush(); } // What played until the pause goes now.
   }
-  // Any attempt to start playback while blocked is undone; a new video is re-checked at once.
-  document.addEventListener('play', e => {
-    if (dead || !settings.focusEnabled || !(e.target instanceof HTMLVideoElement)) return;
-    if (blocked()) { e.target.pause(); if (currentId) show(state.block.kind); if (!TOP) check(); return; }
-    if (e.target.offsetWidth >= MIN_WIDTH) { currentId = pageId(); check(); }
-  }, true);
-  document.addEventListener('visibilitychange', () => { if (dead) return; if (document.hidden) { sample(); flush(true); } else check(); });
-  window.addEventListener('pagehide', () => { if (!dead) { sample(); flush(true); } });
-  // The overlay cannot be seen inside an element's fullscreen; leave it whenever the overlay is up.
-  document.addEventListener('fullscreenchange', () => { if (shownKind || (blocked() && currentId)) leaveFullscreen(); });
+  /* Feature gate: with both the quota (focusEnabled) and the statistics (statsEnabled) off this script listens to
+   * nothing (no media, key or message listeners, no timer); it only waits for one of them to be turned on. */
+  let armed = false;
+  function arm() {
+    if (armed || dead || !metering()) return;
+    armed = true;
+    for (const v of document.querySelectorAll('video')) track(v);
 
-  chrome.runtime.onMessage.addListener((msg, sender) => {
-    if (dead || sender.id !== chrome.runtime.id) return;
-    if (msg?.type === 'focus-frame' && TOP) {
-      // A player frame of this page reported in: this is a playable page, and its answer is ours too.
-      if (typeof msg.id === 'string' && msg.id) frameId = msg.id;
-      if (!currentId) currentId = pageId();
-      apply(msg.state);
-    } else if (msg?.type === 'focus-refresh' && !TOP) check();
-  });
+    for (const type of ['playing', 'pause', 'ended', 'waiting', 'emptied']) {
+      document.addEventListener(type, e => {
+        if (dead || !(e.target instanceof HTMLVideoElement)) return;
+        if (type === 'playing') track(e.target);
+        // The clock was off: start it with a first look now (it notes the video and the moment play began).
+        if (!timer && metering() && playing()) { syncTimer(); step(); return; }
+        if (currentId && metering()) sample();
+        syncTimer();
+      }, true);
+    }
+    // Any attempt to start playback while blocked is undone; a new video is re-checked at once.
+    document.addEventListener('play', e => {
+      if (dead || !settings.focusEnabled || !(e.target instanceof HTMLVideoElement)) return;
+      if (blocked()) { e.target.pause(); if (currentId) show(state.block.kind); if (!TOP) check(); return; }
+      track(e.target);
+      if (seen.has(e.target)) { currentId = pageId(); check(); }
+    }, true);
+    document.addEventListener('visibilitychange', () => { if (dead) return; if (document.hidden) { sample(); flush(true); } else check(); });
+    window.addEventListener('pagehide', () => { if (!dead) { sample(); flush(true); } });
+    // The overlay cannot be seen inside an element's fullscreen; leave it whenever the overlay is up.
+    document.addEventListener('fullscreenchange', () => { if (shownKind || (blocked() && currentId)) leaveFullscreen(); });
+
+    chrome.runtime.onMessage.addListener((msg, sender) => {
+      if (dead || sender.id !== chrome.runtime.id) return;
+      if (msg?.type === 'focus-frame' && TOP) {
+        // A player frame of this page reported in: this is a playable page, and its answer is ours too.
+        if (typeof msg.id === 'string' && msg.id) frameId = msg.id;
+        if (!currentId) currentId = pageId();
+        apply(msg.state);
+      } else if (msg?.type === 'focus-refresh' && !TOP) check();
+    });
+    if (TOP) for (const type of ['keydown', 'keypress', 'keyup']) window.addEventListener(type, onKey, true);
+    // A video already playing is picked up by the syncTimer() that follows every arm().
+  }
 
   /* ---------- overlay (top page only) ---------- */
-  const ui = globalThis.__BTR_UI__;
   const CSS = `
 :host{all:initial}
 ${ui ? ui.scoped('.root') : ''}
@@ -248,12 +277,27 @@ button:disabled{opacity:.6;cursor:default;transform:none}
 .pw input:focus{outline:none;border-color:var(--btr-brand);box-shadow:0 0 0 3px var(--btr-brand-soft)}
 .err{color:var(--btr-danger);font-size:12px;min-height:0;margin:6px 0 0}
 .pw input[aria-invalid]{border-color:var(--btr-danger)}
-.toast{position:fixed;left:50%;bottom:32px;z-index:2147483646;transform:translateX(-50%);max-width:calc(100vw - 32px);padding:10px 18px;border-radius:999px;background:rgba(24,25,28,.92);color:#fff;font-size:13px;line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.25);pointer-events:none}
-.toast.sticky{display:flex;align-items:center;gap:12px;padding:7px 7px 7px 18px;pointer-events:auto}
-.toast button{flex:none;padding:5px 14px;border-radius:999px;background:var(--btr-brand-fill,var(--btr-brand));color:var(--btr-on-brand,#fff);font-size:12px;font-weight:600}
+/* 场记: a paper scrim without blur and a T3 card; the ring, the meters and the icon in ink, the countdown a 600
+   numeral; Chinese text at 400/500/600. */
+.root.slate .backdrop{background:var(--btr-scrim);-webkit-backdrop-filter:none;backdrop-filter:none}
+.root.slate .card{border:var(--btr-g-border);border-radius:var(--btr-r-panel);background:var(--btr-g3-tint);-webkit-backdrop-filter:var(--btr-g3-filter);backdrop-filter:var(--btr-g3-filter);
+  box-shadow:var(--btr-g-edge),var(--btr-g-shadow-3)}
+.root.slate h2{font:600 20px/28px var(--btr-font);letter-spacing:-.01em}
+.root.slate p{font:400 14px/22px var(--btr-font)}
+.root.slate .icon{border-radius:var(--btr-r-lg);background:var(--btr-state-selected);color:var(--btr-text1)}
+.root.slate .ring .track{stroke:var(--btr-line)}.root.slate .ring .bar{stroke:var(--btr-text1)}
+.root.slate .ring .value{font:600 28px/32px var(--btr-mono);letter-spacing:0}
+.root.slate .reset{background:var(--btr-state-selected);color:var(--btr-text1);font-weight:500}
+.root.slate .meter-head b{font-weight:600}.root.slate .meter i{background:var(--btr-text2)}
+.root.slate button{border-radius:var(--btr-r-pill);font-weight:500}
+.root.slate .ghost{background:var(--btr-state-hover)}.root.slate .ghost:hover:not(:disabled){background:var(--btr-state-selected)}
+.root.slate .link:hover{color:var(--btr-text1)}
+.root.slate .pw input{border-radius:var(--btr-r-pill)}.root.slate .pw input:focus{border-color:var(--btr-text1);box-shadow:0 0 0 3px var(--btr-state-selected)}
+.root.slate button:focus-visible{outline:var(--btr-focus-ring)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 `;
   const ICON = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6M12 2v3"/></svg>';
+  const glyph = () => (ui?.isSlate?.() ? ui.icon('clock', {size: 28}) : ICON);
   const R = 58, C = 2 * Math.PI * R;
 
   function ensureHost() {
@@ -264,8 +308,8 @@ button:disabled{opacity:.6;cursor:default;transform:none}
     const style = document.createElement('style'); style.textContent = CSS; shadow.append(style);
     const r = document.createElement('div'); r.className = 'root'; shadow.append(r);
     document.documentElement.append(host);
-    // Follow B 站's own theme (it can differ from the OS setting), live.
-    if (ui) ui.onTheme(dark => r.classList.toggle('dark', dark));
+    // Follow B 站's own theme (it can differ from the OS setting), live, and the look: 场记 or classic.
+    if (ui) ui.skin(r);
   }
   const layer = () => shadow.querySelector('.root');
 
@@ -289,12 +333,12 @@ button:disabled{opacity:.6;cursor:default;transform:none}
       body.textContent = `已经连续看了 ${settings.focusSessionMinutes} 分钟。看看远处、喝口水、活动一下肩颈，倒计时结束后再继续。`;
       if (!strict) actions.append(...snoozeControls('跳过这次休息', 'break', locked, lockPw));
     } else if (kind === 'break-done') {
-      const icon = el('div', 'icon'); icon.innerHTML = ICON; c.append(icon);
+      const icon = el('div', 'icon'); icon.innerHTML = glyph(); c.append(icon);
       title.textContent = '休息结束';
-      body.textContent = '油门重新可用，新一轮番茄钟开始计时。';
+      body.textContent = '可以接着看了，新一轮番茄钟开始计时。';
       actions.append(btn('继续观看', 'primary', () => { hide(); check(); }));
     } else {
-      const icon = el('div', 'icon'); icon.innerHTML = ICON; c.append(icon);
+      const icon = el('div', 'icon'); icon.innerHTML = glyph(); c.append(icon);
       if (kind === 'window') {
         title.textContent = '这 5 小时的额度用完啦';
         body.textContent = `这一轮已经看了 ${core.fmt(s.window.seconds)}。B 站不会跑掉，去喝口水、走两步，额度到点自动回来。`;
@@ -341,6 +385,7 @@ button:disabled{opacity:.6;cursor:default;transform:none}
       }
     }
     renderCountdown();
+    syncTimer();
     // The player frame of this page may still be running on an older answer.
     if (frameId && kind !== 'break-done') send({type: 'focus-frames'}).catch(() => {});
     // Focus the dialog, never "离开 B 站": a stray Space / Enter meant for the player must not close the tab.
@@ -351,6 +396,7 @@ button:disabled{opacity:.6;cursor:default;transform:none}
   function hide() {
     const wrap = shadow?.querySelector('.backdrop');
     shownKind = ''; countdown = null;
+    syncTimer();
     if (!wrap) return;
     if (reduced.matches) { wrap.remove(); return; }
     wrap.querySelector('.card')?.animate([{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'translateY(8px) scale(.98)'}], {duration: 180, easing: 'ease-in', fill: 'forwards'});
@@ -419,21 +465,10 @@ button:disabled{opacity:.6;cursor:default;transform:none}
     return [b, note];
   }
 
-  /** A pill at the bottom of the page. With `action` ({label, fn}) it stays until the button is pressed. */
-  let toastTimer;
+  /** A notice at the bottom of the page (ui-kit's toast). With `action` ({label, fn}) it stays until it is pressed. */
   function toast(text, action) {
-    if (!TOP) return;
-    ensureHost();
-    layer().querySelector('.toast')?.remove(); clearTimeout(toastTimer);
-    const t = el('div', 'toast'); t.setAttribute('role', 'status'); t.append(el('span', null, text));
-    if (action) { t.classList.add('sticky'); t.append(btn(action.label, null, action.fn)); }
-    layer().append(t);
-    if (!reduced.matches) t.animate([{opacity: 0, transform: 'translate(-50%,12px)'}, {opacity: 1, transform: 'translate(-50%,0)'}], {duration: 260, easing: EASE});
-    if (action) return;
-    toastTimer = setTimeout(() => {
-      if (reduced.matches) return t.remove();
-      t.animate([{opacity: 1}, {opacity: 0}], {duration: 220, fill: 'forwards'}).finished.then(() => t.remove(), () => t.remove());
-    }, 4500);
+    if (!TOP || !ui?.toast) return;
+    ui.toast(text, {key: 'focus', action, timeout: action ? 0 : 4500});
   }
 
   /* While the overlay is up it owns the keyboard. It lives in a shadow root, so for the page every key typed
@@ -458,7 +493,6 @@ button:disabled{opacity:.6;cursor:default;transform:none}
       if (!inside) card.focus({preventScroll: true});
     }
   }
-  if (TOP) for (const type of ['keydown', 'keypress', 'keyup']) window.addEventListener(type, onKey, true);
 
   // Weekly report: once a week, on the first B 站 visit after Monday, a quiet card with last week's total.
   // The service worker marks the week as noticed before answering, so only one tab shows it. Once that mark is
@@ -468,13 +502,14 @@ button:disabled{opacity:.6;cursor:default;transform:none}
     const week = `${mon.getFullYear()}-${two(mon.getMonth() + 1)}-${two(mon.getDate())}`;
     chrome.storage.local.get('watchStatsMeta').then(({watchStatsMeta}) => watchStatsMeta?.noticed === week ? null : send({type: 'stats-notice'})).then(r => {
       if (!r?.show || !ui?.toast) return;
-      ui.toast({key: 'btr-weekly', title: `上周观看报告出炉了：${r.total || core.fmt(r.seconds)}`, text: `${r.range} · 看看这周刹车踩得怎么样`, timeout: 15000,
+      ui.toast({key: 'btr-weekly', title: `上周观看报告出炉了：${r.total || core.fmt(r.seconds)}`, text: `${r.range} · 看看这周看了多少`, timeout: 15000,
         actions: [{label: '查看', primary: true, fn: () => send({type: 'flow-open-report', week: r.week}).catch(() => {})}]});
     }).catch(() => {});
   }
   const KEYS = Object.keys(core.defaults);
   chrome.storage.sync.get({...core.defaults, statsEnabled: true, statsWeeklyNotice: true}).then(s => {
     settings = core.settings(s); statsOn = s.statsEnabled !== false;
+    arm(); syncTimer();
     if (TOP && statsOn && s.statsWeeklyNotice !== false) setTimeout(weeklyNotice, 2500);
     check();
   }).catch(() => {});
@@ -482,12 +517,13 @@ button:disabled{opacity:.6;cursor:default;transform:none}
   // from being delivered to this page.
   chrome.storage.sync.onChanged.addListener(changes => {
     if (dead) return;
-    if (changes.statsEnabled) statsOn = changes.statsEnabled.newValue !== false;
+    if (changes.statsEnabled) { statsOn = changes.statsEnabled.newValue !== false; arm(); syncTimer(); }
     if (!KEYS.some(k => changes[k])) return;
     const next = {...settings};
     for (const k of KEYS) if (changes[k]) next[k] = changes[k].newValue;
-    settings = core.settings(next); warned.clear();
+    settings = core.settings(next); warned.clear(); arm();
     // Always ask the service worker: under a lock, "off" here may not be allowed yet (apply() adopts its answer).
+    syncTimer();
     send({type: 'focus-check', id: currentId}).then(res => { apply(res); if (!settings.focusEnabled) { state = null; hide(); } }).catch(() => {});
   });
   }

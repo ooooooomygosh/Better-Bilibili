@@ -142,12 +142,13 @@ try:
   b.evaluate("document.querySelector('#v').play().catch(()=>{})");b.wait_for_timeout(1500);assert not b.evaluate("document.querySelector('#v').paused")
 
   # 5. The extension reloads under a page that is being metered: one notice, no storm.
-  toasts="[...document.querySelector('#btr-flow-focus').shadowRoot.querySelectorAll('.toast')].map(t=>t.textContent)"
+  # Notices are ui-kit's one toast now: a host per toast, the text and the button in its shadow root.
+  toasts="[...document.querySelectorAll('[data-btr-toast=focus]')].map(h=>h.shadowRoot.querySelector('.root').textContent)"
   try:keeper.evaluate("chrome.runtime.reload()")
   except Exception:pass # The extension page goes away with the reload.
-  b.wait_for_function("()=>[...document.querySelector('#btr-flow-focus').shadowRoot.querySelectorAll('.toast.sticky')].some(t=>t.textContent.includes('扩展已更新，请刷新页面'))",timeout=20000)
+  b.wait_for_function(f"()=>{toasts}.some(t=>t.includes('扩展已更新，请刷新页面'))",timeout=20000)
   b.wait_for_timeout(20000);seen=b.evaluate(toasts)
-  assert len([t for t in seen if '扩展已更新' in t])==1 and b.evaluate("document.querySelector('#btr-flow-focus').shadowRoot.querySelector('.toast.sticky button').textContent")=='刷新',seen
+  assert len([t for t in seen if '扩展已更新' in t])==1 and b.evaluate("document.querySelector('[data-btr-toast=focus]').shadowRoot.querySelector('button.primary').textContent")=='刷新',seen
   mine=[e for e in errors if 'focus-guard' in e or 'context invalidated' in e.lower()];assert not mine,mine
   ok('extension reloaded while a video page was open: one 扩展已更新，请刷新页面 notice with a 刷新 button, still one 20 s later, no uncaught error from the guard')
   ctx.close()

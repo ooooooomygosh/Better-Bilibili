@@ -71,7 +71,7 @@ with sync_playwright() as p:
  bar="document.querySelector('#btr-flow-toolbar').shadowRoot"
  page.wait_for_function(f"{bar}?.querySelector('.chooser')",timeout=8000)
  assert page.evaluate(f"{bar}.querySelectorAll('.chooser .opt').length")==2
- ok('first homepage visit asks once: 换一批 or 无限下滑')
+ ok('first homepage visit asks once: 换一批 or 往下刷')
  page.evaluate(f"{bar}.querySelectorAll('.chooser .opt')[0].click()");page.wait_for_timeout(500)
  assert page.evaluate("fixtureStorage.all.sync.homeModeChosen")==True and page.evaluate("fixtureStorage.all.sync.homeInfinite")==False
  page.wait_for_function(f"!{bar}.querySelector('.chooser')",timeout=3000)
@@ -96,25 +96,27 @@ with sync_playwright() as p:
  page.evaluate(f"{bar}.querySelector('.refresh').click()")
  page.wait_for_function(f"{bar}.querySelector('.count').textContent==='2 / 2'",timeout=12000)
  v=vis();assert v==['b1','b2','b3','b4'],v
- assert '前几批已出现过' in page.evaluate(f"{bar}.querySelector('.blocked').title")
- ok('换一批 drops videos the earlier batches already showed (cross-batch dedupe)')
+ # Repeats are dropped quietly: they are not blocked by a rule, so the 已屏蔽 count and its tip leave them out.
+ assert '前几批已出现过' not in page.evaluate(f"{bar}.querySelector('.blocked').title")
+ ok('换一批 drops videos the earlier batches already showed (cross-batch dedupe), without counting them as blocked')
  page.evaluate("chromeMock.storage.sync.set({filterDedupe:false})");page.wait_for_timeout(400)
  assert vis()==['a3','a4','b1','b2','b3','b4'],vis()
  ok('dedupe can be switched off')
- # ---------- 无限下滑 mode ----------
+ # ---------- 往下刷 mode ----------
  page.evaluate("chromeMock.storage.sync.set({homeInfinite:true,homeInfiniteSize:12,homeInfiniteThreads:1})");page.wait_for_timeout(500)
  for k in ('refresh','count','back','next'):assert page.evaluate(f"{bar}.querySelector('.{'refresh' if k=='refresh' else 'count' if k=='count' else 'toolbar button'}')")!=None
  hidden=page.evaluate(f"['refresh','count'].map(c=>{bar}.querySelector('.'+c).hidden)")
  assert hidden==[True,True],hidden
- assert '无限下滑' in page.evaluate(f"{bar}.querySelector('.mode').textContent")
+ assert '往下刷' in page.evaluate(f"{bar}.querySelector('.mode').textContent")
  assert page.evaluate("getComputedStyle(document.querySelector('[data-btr-native-refresh]')||document.body).display")=='none' or not page.evaluate("!!document.querySelector('[data-btr-native-refresh]')")
- ok('无限下滑 mode has no 换一批 / 上一批 / 下一批 at all; the toolbar just says it is the infinite feed')
+ ok('往下刷 mode has no 换一批 / 上一批 / 下一批 at all; the toolbar just says it is the infinite feed')
  feed="document.querySelector('#btr-flow-feed')"
  for _ in range(4):page.mouse.wheel(0,2500);page.wait_for_timeout(500)
  page.wait_for_function(f"{feed}?.querySelectorAll('.btr-batch').length>=1",timeout=12000)
  titles=page.evaluate(f"[...{feed}.querySelectorAll('.btr-batch .bili-video-card__info--tit')].map(n=>n.textContent)")
  assert titles and not any('原神' in t for t in titles),titles
- chip=page.evaluate(f"{feed}.querySelector('.btr-chip small').textContent");assert '已屏蔽' in chip,chip
+ # Batches far above the reader are emptied (recycled), chip and all: any batch still drawn that filtered something says so.
+ chips=page.evaluate(f"[...{feed}.querySelectorAll('.btr-batch .btr-chip small')].map(n=>n.textContent)");assert any('已屏蔽' in c for c in chips),chips
  ok('infinite batches never show blocked titles; the batch divider counts what was filtered')
  # tag rule: needs tags, fetched from the tag API before cards are shown
  n0=page.evaluate(f"{feed}.querySelectorAll('.btr-batch').length")
@@ -167,7 +169,7 @@ with sync_playwright() as p:
  assert vis()==['n1','n2','n3','n4','n5','n6','n7','n8'],vis()
  ok('all five are off at 0 / false: every card is back')
  assert not errors,errors;page.close()
- # ---------- 2.9 rules, 无限下滑 mode: from the feed's own numbers ----------
+ # ---------- 2.9 rules, 往下刷 mode: from the feed's own numbers ----------
  VARIED[0]=True;del SHAPES[:]
  page=ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
  boot(page,{'homeModeChosen':True,'homeInfinite':True,'homeInfiniteSize':12,'homeInfiniteThreads':1,'filterDurationMin':60,'filterViewsMin':1000,'filterMaxAgeDays':365,'filterHideVertical':True,'filterAllowUps':['uid:5007']})
@@ -195,17 +197,19 @@ with sync_playwright() as p:
  page.wait_for_function("getComputedStyle(document.querySelector('[data-id=z2]').closest('.feed-card')).display==='none'",timeout=5000);page.wait_for_timeout(400)
  zv=lambda:page.evaluate("[...document.querySelectorAll('.container > .feed-card:not([data-btr-fill])')].filter(n=>getComputedStyle(n).display!=='none').map(n=>n.querySelector('[data-id]').dataset.id)")
  assert zv()==['z1','z4'],zv()
+ # B 站's scroll loader only adds pages here when it finds the load-more anchor's box near the window: the anchor stays.
+ assert page.evaluate("(()=>{const a=document.querySelector('.container > .load-more-anchor');return !a.hasAttribute('data-btr-empty')&&getComputedStyle(a).display!=='none'})()")
  t=page.evaluate(f"({{mode:{bar}.querySelector('.mode').textContent,chooser:!!{bar}.querySelector('.chooser'),hidden:['refresh','count','back','next'].map(c=>{bar}.querySelector('.'+c)?.hidden),tip:{bar}.querySelector('.blocked').title}})")
  assert t['mode'].startswith('海外版首页') and not t['chooser'] and t['hidden'][:2]==[True,True] and '发布超过 30 天' in t['tip'] and 'UP 主' in t['tip'],t
- ok('on /zh-Hans (container .recommended-container_overseas, no 换一换) the toolbar mounts without batch buttons and without the mode question; a UID rule reads space.bilibili.com/zh-Hans/<uid>; 「10月13日」 is read as a date')
+ ok('on /zh-Hans (container .recommended-container_overseas, no 换一换) the toolbar mounts without batch buttons and without the mode question, and leaves B 站\'s load-more anchor in place; a UID rule reads space.bilibili.com/zh-Hans/<uid>; 「10月13日」 is read as a date')
  page.evaluate("chromeMock.storage.sync.set({homeInfinite:true,homeModeChosen:true,homeInfiniteSize:12,homeInfiniteThreads:1})");page.wait_for_timeout(500)
  for _ in range(4):page.mouse.wheel(0,2500);page.wait_for_timeout(500)
  page.wait_for_function(f"{feed}?.querySelectorAll('.btr-batch').length>=1",timeout=15000)
  shown=page.evaluate(f"[...{feed}.querySelectorAll('.btr-grid > .feed-card .bili-video-card')].map(n=>n.dataset.bvid)")
  assert shown and 'BV1z1xxxxxxx' not in shown,shown
  assert page.evaluate(f"{feed}.previousElementSibling.matches('.recommended-container_overseas') && getComputedStyle(document.querySelector('.load-more-anchor')).display==='none'")
- assert '无限下滑' in page.evaluate(f"{bar}.querySelector('.mode').textContent")
- ok('无限下滑 there: our feed follows the overseas container, B 站\'s own lazy loader is parked, and a video already on the homepage under /zh-Hans/video/… is not shown again')
+ assert '往下刷' in page.evaluate(f"{bar}.querySelector('.mode').textContent")
+ ok('往下刷 there: our feed follows the overseas container, B 站\'s own lazy loader is parked, and a video already on the homepage under /zh-Hans/video/… is not shown again')
  assert not errors,errors;page.close();VARIED[0]=False
  # ---------- 全站净化 on a video page ----------
  vp=ctx.new_page();vp.on('pageerror',lambda e:errors.append(str(e)))

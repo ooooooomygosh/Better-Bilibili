@@ -11,8 +11,8 @@ PAGES = {BV: [11, 22], BV_CHAPTER: [33], BV_DANMAKU: [44], BV_AI: [55], BV_PLAIN
 CHAPTERS = {'33': [{'type': 2, 'from': 0, 'to': 1.2, 'content': '片头'}, {'type': 2, 'from': 2, 'to': 4.5, 'content': '广告'}, {'type': 2, 'from': 4.5, 'to': 24, 'content': '正片'}],
             '66': [{'type': 2, 'from': 1, 'to': 3, 'content': '恰饭'}]}
 DANMAKU = {'44': '<?xml version="1.0" encoding="UTF-8"?><i><maxlimit>3000</maxlimit>'
-    '<d p="0.30000,1,25,16777215,1796378902,0,aaaa0001,1,10">空降 0:06</d><d p="0.50000,1,25,16777215,1796378902,0,aaaa0002,2,10">0:06</d>'
-    '<d p="0.60000,1,25,16777215,1796378902,0,aaaa0003,3,10">空降坐标 0:06</d><d p="0.90000,1,25,16777215,1796378902,0,aaaa0004,4,10">谢谢 0:06</d>'
+    '<d p="0.30000,1,25,16777215,1796378902,0,aaaa0001,1,10">空降 0:16</d><d p="0.50000,1,25,16777215,1796378902,0,aaaa0002,2,10">0:16</d>'
+    '<d p="0.60000,1,25,16777215,1796378902,0,aaaa0003,3,10">空降坐标 0:16</d><d p="0.90000,1,25,16777215,1796378902,0,aaaa0004,4,10">谢谢 0:16</d>'
     '<d p="3.00000,1,25,16777215,1796378902,0,aaaa0005,5,10">现在是23:23</d><d p="2.00000,1,25,16777215,1796378902,0,aaaa0006,6,10">哈哈哈哈</d></i>'}
 MEDIA = (ROOT / 'tests/fixtures/video.mp4').read_bytes()
 results = []
@@ -201,23 +201,28 @@ with sync_playwright() as p:
     ok(f'chapters titled 片头 / 广告 become segments; the ad chapter is skipped ({toast()["sub"]}), the ordinary chapter is left alone')
 
     # --- danmaku pointers
-    open_video(BV_DANMAKU)
-    page.wait_for_selector('#btr-sb-bar [data-source=danmaku]', state='attached')
+    # The list is asked for only once the part has played WATCH_S (5) seconds: nothing before that.
+    count = len(danmaku)
+    open_video(BV_DANMAKU); page.wait_for_timeout(1500)
+    assert len(danmaku) == count and page.locator('#btr-sb-bar [data-source=danmaku]').count() == 0, danmaku[count:]
+    play_from(0)
+    page.wait_for_selector('#btr-sb-bar [data-source=danmaku]', state='attached', timeout=20000)
+    asked_at = now()
+    assert len(danmaku) == count + 1 and asked_at >= 5, (danmaku[count:], asked_at)
     assert page.evaluate("document.documentElement.dataset.btrSbDanmaku") == '6:4'
-    play_from(0.4)
     page.wait_for_function(f"{SR}?.querySelector('.toast [data-act=skip]')", timeout=8000)
     shown = toast()
-    assert shown['title'] == '跳到 0:06' and '4 条弹幕指路' in shown['sub'], shown
-    page.wait_for_timeout(700); assert now() < 4, 'danmaku pointers only prompt by default'
+    assert shown['title'] == '跳到 0:16' and '4 条弹幕指路' in shown['sub'], shown
+    page.wait_for_timeout(700); assert now() < 15, 'danmaku pointers only prompt by default'
     page.keyboard.press('Enter')
-    page.wait_for_function(f"{VIDEO}.currentTime>=6", timeout=5000)
-    ok(f'danmaku pointing at the same time become a prompt ("{shown["title"]} · {shown["sub"]}"); Enter jumps there')
+    page.wait_for_function(f"{VIDEO}.currentTime>=16", timeout=5000)
+    ok(f'danmaku are asked for once the part has played 5 s (at {asked_at:.1f}s); pointers at the same time become a prompt ("{shown["title"]} · {shown["sub"]}"); Enter jumps there')
     sw.evaluate("chrome.storage.sync.set({sbAct_danmaku:'auto'})"); page.wait_for_timeout(300)
     open_video(BV_DANMAKU)
     page.wait_for_selector('#btr-sb-bar [data-source=danmaku]', state='attached')
     play_from(0.35)
-    page.wait_for_function(f"{SR}?.querySelector('.toast [data-act=undo]') && {VIDEO}.currentTime>=6", timeout=8000)
-    assert toast()['title'] == '已跳到 0:06', toast()
+    page.wait_for_function(f"{SR}?.querySelector('.toast [data-act=undo]') && {VIDEO}.currentTime>=16", timeout=8000)
+    assert toast()['title'] == '已跳到 0:16', toast()
     sw.evaluate("chrome.storage.sync.set({sbAct_danmaku:'manual'})")
     ok('the danmaku source can be switched to skip automatically')
 
@@ -283,14 +288,16 @@ with sync_playwright() as p:
     ok('an unreachable server gets one request, then rests (no failed request on the following video pages)')
 
     # --- Bilibili's rate limiter answers 412: the danmaku source rests instead of asking on every page
+    # A part not asked for in this tab yet (the tab keeps what a list gave), and no list asked for in the last 30 s.
     limited = True; count = len(danmaku)
-    open_video(BV_DANMAKU)
-    for _ in range(40):
+    page.evaluate("sessionStorage.removeItem('btr-sb-dm')"); sw.evaluate("chrome.storage.local.remove('sbDanmakuAt')")
+    open_video(BV_DANMAKU); play_from(0)
+    for _ in range(150):
         if sw.evaluate("chrome.storage.local.get('sbSourceRest')").get('sbSourceRest'): break
         page.wait_for_timeout(100)
     until = sw.evaluate("chrome.storage.local.get('sbSourceRest')")['sbSourceRest']['danmaku']
     assert len(danmaku) == count + 1 and until > time.time() * 1000 + 20 * 60e3, (danmaku[count:], until)
-    open_video(BV_PLAIN); page.wait_for_selector('#btr-sb-bar [data-source=chapter]', state='attached'); open_video(BV_DANMAKU); page.wait_for_timeout(1200)
+    open_video(BV_PLAIN); page.wait_for_selector('#btr-sb-bar [data-source=chapter]', state='attached'); open_video(BV_DANMAKU); play_from(0); page.wait_for_timeout(6500)
     assert len(danmaku) == count + 1, danmaku[count:]
     assert not any('comment.bilibili.com' in u for u in danmaku)
     ok('when Bilibili answers 412 the danmaku source rests for half an hour: one request, no retry through another address')

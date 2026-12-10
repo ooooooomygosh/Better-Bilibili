@@ -23,9 +23,40 @@
   if (!core || !playerFactory || typeof root.fetch !== "function") return;
   Object.defineProperty(root, INSTALL_FLAG, { value: true });
 
-  const nativeFetch = root.fetch.bind(root);
-  let settings = core.normalizeSettings({});
-  let settingsLoaded = false;
+  // C9: one wrapper around fetch and XMLHttpRequest per page. nav-gate.js installs it first and
+  // this file registers its hook there (installKernelNetHook); the downloads use the function
+  // underneath, so they never pass through any hook. Without nav-gate (the userscript build, a
+  // page it does not run on) this file wraps the two itself, as it always did.
+  const net = root.__BTR_NET__ && typeof root.__BTR_NET__.use === "function" && Number(root.__BTR_NET__.version) >= 1 ? root.__BTR_NET__ : null;
+  const nativeFetch = typeof net?.nativeFetch === "function" ? net.nativeFetch : root.fetch.bind(root);
+
+  // K9: the kernel switches the bridge mirrors into localStorage["BTR.kernel"] (contract C1,
+  // bridge.js) are read now, so the warm start and the takeover need not wait for the round trip
+  // to the extension. The bridge's message still decides: it confirms them, or switches the
+  // takeover off again (and cancels the warm start). The other settings keep their defaults
+  // until then, 自动线程数 on as in bridge.js.
+  const KERNEL_MIRROR_KEY = "BTR.kernel";
+  function mirroredSettings() {
+    try {
+      const value = JSON.parse(root.localStorage?.getItem(KERNEL_MIRROR_KEY) || "null");
+      if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+      return {
+        enabled: value.enabled !== false,
+        takeover: value.takeover === "compat" ? "compat" : "full",
+        mode: ["auto", "overseas", "custom", "mainland"].includes(value.mode) ? value.mode : "auto",
+        customHosts: Array.isArray(value.customHosts) ? value.customHosts.slice(0, 32).map(String) : []
+      };
+    } catch (_error) { return null; }
+  }
+  const mirror = mirroredSettings();
+  let settings = core.normalizeSettings(mirror ? { autoConcurrency: true, ...mirror } : {});
+  // Known well enough to start (from the mirror or from the bridge); bridgeLoaded once the
+  // bridge itself has answered.
+  let settingsLoaded = Boolean(mirror);
+  let bridgeLoaded = false;
+  // Resolved by the bridge's first answer (the warm start's media waits for it).
+  let answerBridge = null;
+  const bridgeAnswered = new Promise((resolve) => { answerBridge = resolve; });
   let player = null;
   let playerRoute = "";
 
@@ -156,9 +187,26 @@
     schedulePublish();
   });
 
+  // K8: a page Chrome prerenders (a hovered card, WP-2) may never be shown. While it is
+  // prerendered the kernel only fetches (the warm start, capped at WARM_PRERENDER_LIMIT_BYTES):
+  // no player, no MediaSource, no startup watch, no autoplay decision, no ticks, no playinfo
+  // refresh. The takeover starts when the page is activated, from what the warm start has in
+  // memory. nav-gate.js publishes the same state as __BTR_ACTIVE__ (contract C3).
+  const active = root.__BTR_ACTIVE__ && typeof root.__BTR_ACTIVE__.whenActive === "function" ? root.__BTR_ACTIVE__ : null;
+  const prerendering = () => (active ? active.prerendering === true : document.prerendering === true);
+  let activationWaited = false;
+  function whenActive(callback) {
+    if (!prerendering()) { callback(); return; }
+    if (activationWaited) return;
+    activationWaited = true;
+    const go = () => { activationWaited = false; callback(); };
+    if (active) active.whenActive(go);
+    else document.addEventListener("prerenderingchange", go, { once: true });
+  }
+
   const FULL_ARCHITECTURE = "bilibili-native-ui-progressive-mse-0.8-core";
   const stats = {
-    version: "2.11.0",
+    version: "3.0.0",
     architecture: FULL_ARCHITECTURE,
     mode: settings.mode,
     playerState: "waiting",
@@ -494,7 +542,9 @@
     const activeItems = Array.from(document.querySelectorAll(".video-pod__item[data-key]")).filter((candidate) =>
       candidate.matches(".active") || Boolean(candidate.querySelector(".simple-base-item.active"))
     );
-    const visibleItems = activeItems.filter((candidate) =>
+    // Visibility decides only between several active items; with one (the usual case) the answer
+    // is the same either way, and offsetParent would lay out a page B 站 is still changing.
+    const visibleItems = activeItems.length < 2 ? activeItems : activeItems.filter((candidate) =>
       !(candidate instanceof HTMLElement) || candidate.offsetParent !== null || candidate.getClientRects().length > 0
     );
     const candidates = visibleItems.length ? visibleItems : activeItems;
@@ -808,49 +858,79 @@
   // back instead made its core cancel and retry them every few seconds, and soon reload the
   // video. BTR's own downloads use the fetch saved at start-up and never pass through here.
   const nativeMedia = { requests: 0 };
-  function countNativeMedia(url) {
+  function ownsNativeMedia(url) {
     try {
-      if (player && !player.nativeTransport && playerContainer?.dataset.btrMseActive === "true"
-        && typeof player.ownsMediaUrl === "function" && player.ownsMediaUrl(url)) nativeMedia.requests += 1;
-    } catch (_error) {}
+      return Boolean(player && !player.nativeTransport && playerContainer?.dataset.btrMseActive === "true"
+        && typeof player.ownsMediaUrl === "function" && player.ownsMediaUrl(url));
+    } catch (_error) { return false; }
   }
 
-  root.fetch = function (...args) {
-    const url = typeof args[0] === "string" || args[0] instanceof URL ? String(args[0]) : String(args[0]?.url || "");
-    countNativeMedia(url);
-    const requestContext = capturePlayinfoRequest(url, args[1]?.body);
-    const pending = nativeFetch(...args);
-    pending.then((response) => observeFetchResponse(response.url || url, response, requestContext)).catch(() => {});
-    return pending;
-  };
+  // What the kernel needs to see of the page's requests (contract C9): Bilibili's own playlist
+  // requests, to take their answer instead of asking again, and, while a full takeover plays,
+  // its core's requests for the files BTR plays (counted for the report). It never holds a request.
+  const kernelNetHook = Object.freeze({
+    name: "kernel",
+    // Only those two kinds: every other request of the page goes straight to the browser.
+    match(req) {
+      return isPlayurl(req.url) || ownsNativeMedia(req.url);
+    },
+    before(req) {
+      if (!isPlayurl(req.url)) nativeMedia.requests += 1;
+      // The route the request was made for, captured when it starts (see observePlayinfo).
+      if (isPlayurl(req.url)) req.state.kernel = capturePlayinfoRequest(req.url, req.body);
+    },
+    after(req, result) {
+      if (!isPlayurl(req.url)) return;
+      if (req.kind === "fetch") {
+        observeFetchResponse(result?.url || req.url, result, req.state.kernel);
+        return;
+      }
+      try {
+        const payload = result.responseType === "json" ? result.response : JSON.parse(result.responseText);
+        observePlayinfo(result.responseURL || req.url, payload, req.state.kernel);
+      } catch (_error) {}
+    }
+  });
 
-  const xhrPrototype = root.XMLHttpRequest?.prototype;
-  if (xhrPrototype) {
+  // The same chain for this one hook, where nav-gate.js is not there.
+  function installOwnNetHook(hook) {
+    const absolute = (value) => { try { return new URL(String(value), location.href).href; } catch (_error) { return String(value || ""); } };
+    const pageFetch = root.fetch;
+    root.fetch = function (input, init) {
+      let req = null;
+      try {
+        const url = typeof input === "string" || input instanceof URL ? String(input) : String(input?.url || "");
+        req = { kind: "fetch", url: absolute(url), method: String(init?.method || input?.method || "GET").toUpperCase(), body: init?.body, init, state: {} };
+        if (!hook.match(req)) req = null;
+        else hook.before(req);
+      } catch (_error) { req = null; }
+      const pending = pageFetch.apply(this, arguments);
+      if (req) pending.then((response) => hook.after(req, response)).catch(() => {});
+      return pending;
+    };
+    const xhrPrototype = root.XMLHttpRequest?.prototype;
+    if (!xhrPrototype) return;
     const nativeXhrOpen = xhrPrototype.open;
     const nativeXhrSend = xhrPrototype.send;
-    const xhrUrls = new WeakMap();
-    const xhrContexts = new WeakMap();
-    xhrPrototype.open = function (method, url, ...args) {
-      const value = String(url || "");
-      xhrUrls.set(this, value);
-      xhrContexts.set(this, capturePlayinfoRequest(value));
-      return nativeXhrOpen.call(this, method, url, ...args);
+    const opened = new WeakMap();
+    xhrPrototype.open = function (method, url) {
+      opened.set(this, { method, url });
+      return nativeXhrOpen.apply(this, arguments);
     };
-    xhrPrototype.send = function (...args) {
-      const url = xhrUrls.get(this) || "";
-      countNativeMedia(url);
-      if (isPlayurl(url)) {
-        const requestContext = xhrContexts.get(this) || capturePlayinfoRequest(url, args[0]);
-        this.addEventListener("load", () => {
-          try {
-            const payload = this.responseType === "json" ? this.response : JSON.parse(this.responseText);
-            observePlayinfo(this.responseURL || url, payload, requestContext);
-          } catch (_error) {}
-        }, { once: true });
-      }
-      return nativeXhrSend.apply(this, args);
+    xhrPrototype.send = function (body) {
+      try {
+        const info = opened.get(this);
+        const req = { kind: "xhr", url: absolute(info?.url || ""), method: String(info?.method || "GET").toUpperCase(), body, xhr: this, state: {} };
+        if (hook.match(req)) {
+          hook.before(req);
+          this.addEventListener("load", () => { try { hook.after(req, this); } catch (_error) {} }, { once: true });
+        }
+      } catch (_error) {}
+      return nativeXhrSend.apply(this, arguments);
     };
   }
+  if (net) net.use(kernelNetHook);
+  else installOwnNetHook(kernelNetHook);
 
   // Bilibili's signed download addresses expire (their deadline parameter). A long pause
   // used to run into that: every node answers 403 at once, a ban round starts and the video
@@ -874,7 +954,7 @@
     deadlineRefresh = { route: "", at: 0, failures: 0, controller: null };
   }
   async function refreshExpiringPlayinfo() {
-    if (!player || !playerRoute || typeof player.urlDeadlineSeconds !== "function") return;
+    if (prerendering() || !player || !playerRoute || typeof player.urlDeadlineSeconds !== "function") return;
     const identity = routeIdentity();
     if (!identity || identity.key !== playerRoute) return;
     if (deadlineRefresh.route !== playerRoute) {
@@ -974,32 +1054,121 @@
     return playinfo;
   }
 
-  function findContainer() {
-    const candidates = [
+  function containerCandidates() {
+    return [
       document.querySelector("#bilibili-player .bpx-player-container"),
       document.querySelector(".bpx-player-container"),
       document.querySelector("#bilibili-player"),
       document.querySelector(".bilibili-player")
     ].filter(Boolean);
-    return candidates.find((node) => node.querySelector("video") && node.clientWidth > 200) || null;
+  }
+  // clientWidth forces a layout when the page has changed since the last one: call this only
+  // where the layout is clean anyway (a ResizeObserver callback, a timer well after the mount)
+  // or where nothing else would lay the page out (a hidden or prerendered page).
+  function findContainer() {
+    return containerCandidates().find((node) => node.querySelector("video") && node.clientWidth > 200) || null;
   }
 
-  // The first request to a node otherwise pays for its TLS handshake, which takes over a second
-  // on the distant ones. The downloads are sent without cookies and the browser only reuses a
-  // connection opened the same way, hence crossOrigin. Asked again for every video, because
-  // idle connections are closed after a while.
-  let preconnectKey = "";
-  function preconnectCdnNodes(route) {
-    const factory = root.__BILI_CDN_RESOLVER_FACTORY__;
-    const custom = settings.mode === "custom" ? settings.customHosts : [];
-    const hosts = custom.length ? custom : settings.mode === "overseas" ? factory?.OVERSEAS_HOSTS : factory?.MAINLAND_HOSTS;
-    const key = `${settings.mode}:${custom.join(",")}:${route}`;
-    if (preconnectKey === key) return;
+  // K6: the player's container is watched for, not polled for every 350 ms (which added 175 ms
+  // on average to every start): the document until #bilibili-player exists, then that element.
+  // While B 站 mounts its player the page changes every task, so reading the container's width
+  // from the mutation callback laid the half-parsed page out again each time (~30 ms of forced
+  // layouts per video load, measured). On a shown page the width comes from a ResizeObserver
+  // instead, which reports it after the browser's own layout. A hidden or prerendered page has no
+  // rendering steps (a ResizeObserver would wait for it to be shown), so it keeps reading the
+  // width directly. The one-second tick below stays the safety net.
+  let containerWatch = null;
+  function stopContainerWatch() {
+    containerWatch?.observer.disconnect();
+    containerWatch?.resize?.disconnect();
+    containerWatch = null;
+  }
+  const rendering = () => document.visibilityState === "visible" && !document.prerendering;
+  function watchForContainer() {
+    if (containerWatch || typeof root.MutationObserver !== "function") return;
+    const watch = containerWatch = { observer: null, resize: null, target: null, sized: null, queued: false };
+    const retarget = () => {
+      const target = document.getElementById?.("bilibili-player") || document.documentElement;
+      if (!target || target === watch.target) return;
+      watch.observer.disconnect();
+      watch.target = target;
+      watch.observer.observe(target, { childList: true, subtree: true });
+    };
+    const found = () => {
+      if (containerWatch !== watch || !findContainer()) return false;
+      stopContainerWatch();
+      startPlayer();
+      return true;
+    };
+    // Called after layout: the width read here costs nothing.
+    const sized = () => { if (containerWatch === watch) found(); };
+    const check = () => {
+      if (containerWatch !== watch || watch.queued) return;
+      watch.queued = true;
+      // Once per task, however many mutations the player's mount makes.
+      setTimeout(() => {
+        watch.queued = false;
+        if (containerWatch !== watch) return;
+        retarget();
+        const canObserve = typeof root.ResizeObserver === "function";
+        if ((!canObserve || !rendering()) && found()) return;
+        // The first container that holds the video is the one to size (findContainer's order).
+        const withVideo = containerCandidates().find((node) => node.querySelector("video"));
+        if (!withVideo || withVideo === watch.sized || !canObserve) return;
+        watch.resize?.disconnect();
+        watch.sized = withVideo;
+        watch.resize = new root.ResizeObserver(sized);
+        watch.resize.observe(withVideo);
+      }, 0);
+    };
+    watch.observer = new root.MutationObserver(check);
+    retarget();
+    // The container may be there already, short of its width (a prerender just activated, the
+    // studio layout still sizing it): sized from now on, not at the next mutation, which may
+    // never come, or the one-second tick (a 1.7 s late start on a prerendered page, measured).
+    if (rendering()) check();
+    // A page shown after the watch began (a background tab, a prerender activated) may already
+    // hold a sized container that no further mutation will report.
+    else {
+      const shown = () => {
+        if (!rendering()) return;
+        document.removeEventListener("visibilitychange", shown);
+        document.removeEventListener("prerenderingchange", shown);
+        check();
+      };
+      document.addEventListener("visibilitychange", shown);
+      document.addEventListener("prerenderingchange", shown);
+    }
+  }
+
+  // K4: the first request to a node otherwise pays for its TLS handshake, which takes over a
+  // second on the distant ones. Opened as early as the playinfo is known, to the nodes the start
+  // will really use: the playinfo's own addresses of the streams the player picks, and the best
+  // two nodes the scoreboard knows (cdn-resolver.js, contract C2); in the custom mode the picked
+  // servers. At most PRECONNECT_MAX sockets. (It used to be nine mainland mirrors, in 自动 too,
+  // and never the playinfo's own nodes.) The downloads are sent without cookies and the browser
+  // only reuses a connection opened the same way, hence crossOrigin.
+  const PRECONNECT_MAX = 4;
+  // Per video: idle sockets close after a while, so a later video (连播, a recommendation
+  // clicked in this tab) opens its own again. preconnected is what the current video opened.
+  const preconnected = new Set();
+  let preconnectRoute = null;
+  function originOfUrl(value) {
+    // host keeps the port: a relay node listens on its own (…mcdn.bilivideo.cn:4483).
+    try { return new URL(String(value)).host.toLowerCase(); } catch (_error) { return ""; }
+  }
+  function preconnectHosts(hosts) {
     const parent = document.head || document.documentElement;
-    if (!Array.isArray(hosts) || !parent) return;
-    preconnectKey = key;
-    for (const link of document.querySelectorAll("link[data-btr-preconnect]")) link.remove();
+    if (!parent) return;
+    const route = routeIdentity()?.key || "";
+    if (route !== preconnectRoute) {
+      preconnectRoute = route;
+      preconnected.clear();
+      for (const link of document.querySelectorAll("link[data-btr-preconnect]")) link.remove();
+    }
     for (const host of hosts) {
+      if (!host || preconnected.has(host) || preconnected.size >= PRECONNECT_MAX) continue;
+      preconnected.add(host);
       const link = document.createElement("link");
       link.rel = "preconnect";
       link.href = `https://${host}`;
@@ -1008,6 +1177,143 @@
       parent.append(link);
     }
   }
+  function preconnectFor(playinfo) {
+    const resolvers = root.__BILI_CDN_RESOLVER_FACTORY__;
+    const custom = settings.mode === "custom" ? settings.customHosts : [];
+    let own = [];
+    if (!custom.length && playinfo) {
+      try {
+        const picked = playerFactory.selectRepresentations(playinfo, nativeQuality(), nativeCodec(), nativeAudio(), 0, 0, playerFactory.decodeEfficiency?.());
+        // The playinfo's own addresses are the first ones raced (cdn-resolver.js
+        // startupCandidates), a relay among them included: kept with its port, the socket is
+        // the one the race then uses.
+        own = [picked.preferred, picked.audio].flatMap((item) => [item?.baseUrl || item?.base_url, ...[].concat(item?.backupUrl || item?.backup_url || [])])
+          .map(originOfUrl).filter(Boolean);
+      } catch (_error) {}
+    }
+    const best = resolvers?.scoreboard?.top(2, resolvers.modeAllows?.(settings.mode, settings.customHosts)) || [];
+    preconnectHosts([...new Set([...custom.slice(0, 2), ...own.slice(0, 2), ...best])].slice(0, PRECONNECT_MAX));
+  }
+
+  // K1 warm start. Bilibili's page assigns window.__playinfo__ in an inline script, ~1 s before
+  // its player mounts; the assignment is trapped (an accessor that keeps the value, so the page
+  // reads and may replace it as before) and the headers and first seconds of the streams the
+  // player will pick go into memory then (native-mse-player.js warmStart): when the player
+  // mounts, the takeover has its start at hand. Only with the takeover on in full and for an
+  // ordinary video (episodes play in the compatibility mode); capped at 4 MB, 2 MB while the page
+  // is prerendered. The master switch going off cancels it.
+  const WARM_LIMIT_BYTES = 4 * 1024 * 1024;
+  const WARM_PRERENDER_LIMIT_BYTES = 2 * 1024 * 1024;
+  let warm = null;
+  let embeddedPlayinfo = null;
+  let pageDownloader = null;
+  // One downloader for the page: the warm start and the players share its connections.
+  function sharedDownloader() {
+    pageDownloader ||= root.__BILI_IDM_DOWNLOADER_FACTORY__?.createDownloader({
+      getSettings: () => settings, nativeFetch, onTransfer, connectionCap: playerFactory.startupBudget?.connections
+    }) || null;
+    return pageDownloader;
+  }
+  // The part (cid) this playinfo is for. Bilibili names its media files after it
+  // (/upgcxcode/…/<cid>-1-<id>.m4s, sometimes <cid>_<tag>-1-<id>.m4s); the page's state names
+  // it too once it is there, which is usually after the playinfo. 0 when unknown.
+  function playinfoCid(playinfo) {
+    const dash = playinfo?.data?.dash;
+    for (const item of [...(dash?.video || []), ...(dash?.audio || [])]) {
+      const match = /\/(\d+)(?:_[a-z0-9]+)?-\d+-\d+\.m4s(?:[?#]|$)/i.exec(String(item?.baseUrl || item?.base_url || ""));
+      if (match) return Number(match[1]);
+    }
+    try {
+      const videoData = root.__INITIAL_STATE__?.videoData;
+      const part = Math.max(1, Number(new URLSearchParams(location.search).get("p")) || 1);
+      return Number(videoData?.pages?.[part - 1]?.cid) || (part === 1 ? Number(videoData?.cid) || 0 : 0);
+    } catch (_error) { return 0; }
+  }
+  // Where the player will start: the address's t=, or where the viewer left this part last time
+  // (Bilibili resumes there), otherwise 0. last_play_cid names the part that was watched: on a
+  // video with several parts it may be another one, which starts from 0 here.
+  function warmStartTime(playinfo) {
+    try {
+      const t = new URLSearchParams(location.search).get("t");
+      if (t !== null && /^\d+(\.\d+)?$/.test(t)) return Number(t);
+    } catch (_error) {}
+    const data = playinfo?.data || {};
+    const last = Number(data.last_play_time) || 0;
+    const duration = Number(data.dash?.duration) || (Number(data.timelength) || 0) / 1000;
+    const lastCid = Number(data.last_play_cid) || 0;
+    if (last >= 5000 && lastCid > 0 && lastCid === playinfoCid(playinfo) && (!duration || last / 1000 < duration - 10)) return last / 1000;
+    return 0;
+  }
+  function warmPlayinfo(playinfo) {
+    if (warm || player || !settingsLoaded || !settings.enabled || settings.takeover === "compat" || typeof playerFactory.warmStart !== "function") return;
+    if (!isDashPlayinfo(playinfo)) return;
+    const identity = routeIdentity();
+    if (!identity || identity.epId || identity.key !== bootRouteKey || failedRoute === identity.key) return;
+    const controller = new AbortController();
+    const state = warm = { route: identity.key, controller, startedAt: Math.round(performance.now()), bytes: 0, prerendered: prerendering(), video: 0 };
+    // The warm start learns about nodes for this video: the takeover keeps that ban list.
+    if (cdnBanRoute !== identity.key) {
+      cdnBans?.reset();
+      bans = [];
+      cdnBanRoute = identity.key;
+    }
+    preconnectFor(playinfo);
+    const startTime = warmStartTime(playinfo);
+    Promise.resolve(playerFactory.decodeReady?.()).then(() => {
+      if (warm !== state || controller.signal.aborted) return;
+      // Bilibili's player is rarely there yet: what the last takeover started at stands in.
+      const remembered = rememberedStartQuality();
+      const preferredQuality = nativeQuality() || remembered.q;
+      const plan = playerFactory.warmStart({
+        playinfo, startTime, preferredCodec: nativeCodec(), preferredQuality, preferredAudio: nativeAudio(),
+        autoQuality: preferredQuality ? 0 : nativeAutoQuality() || remembered.a,
+        getSettings: () => settings, downloader: sharedDownloader(), cdnBans,
+        // Started from the mirror (C1), which can be stale: the master switch may have gone off
+        // while no Bilibili tab was open to rewrite it. The headers may go; the media waits for
+        // the bridge, whose answer cancels the warm start when the switch is off.
+        confirmed: bridgeAnswered,
+        limitBytes: state.prerendered ? WARM_PRERENDER_LIMIT_BYTES : WARM_LIMIT_BYTES, signal: controller.signal
+      });
+      state.video = Number(plan.video?.id) || 0;
+      remember("warm start", `qn ${state.video} from ${startTime.toFixed(1)}${state.prerendered ? " (prerendered)" : ""}`, "debug");
+      plan.done.then((bytes) => {
+        state.bytes = bytes;
+        state.doneAt = Math.round(performance.now());
+        remember("warm start done", `${Math.round(bytes / 1024)} KiB`, "debug");
+      }, (error) => {
+        if (!controller.signal.aborted) remember("warm start failed", errorText(error), "warn");
+      });
+    }).catch((error) => remember("warm start failed", errorText(error), "warn"));
+  }
+  function cancelWarm(why) {
+    if (!warm) return;
+    warm.controller.abort(new DOMException(why || "预热已取消", "AbortError"));
+    warm = null;
+  }
+  function onEmbeddedPlayinfo(value) {
+    embeddedPlayinfo = value;
+    try { warmPlayinfo(value); } catch (_error) {}
+  }
+  (function trapPlayinfo() {
+    const existing = Object.getOwnPropertyDescriptor(root, "__playinfo__");
+    if (existing && ("value" in existing || existing.get || existing.set)) {
+      // Already there (a script injected late) or someone else's accessor: read, do not trap.
+      if ("value" in existing && existing.value) onEmbeddedPlayinfo(existing.value);
+      return;
+    }
+    let value;
+    try {
+      Object.defineProperty(root, "__playinfo__", {
+        configurable: true,
+        enumerable: true,
+        get() { return value; },
+        set(next) {
+          value = next;
+          if (next && next !== embeddedPlayinfo) onEmbeddedPlayinfo(next);
+        }
+      });
+    } catch (_error) {}
+  })();
 
   function settingGroup(title, name, values, selected) {
     const group = document.createElement("div");
@@ -1201,6 +1507,11 @@
     // The next takeover sets these again; until then they would keep the stopped player alive.
     qualityPlayer = null;
     codecPlayer = null;
+    // Bilibili gets its buffers' real state back before it takes the video. A stop that hands
+    // nothing back (the next 合集 episode, a restart) parks what came up since the last tick:
+    // the core resets that stream soon, and a poll left running would throw then.
+    if (resumeNative) unparkNativeBuffers();
+    else if (current && !current.nativeTransport) parkDeadNativeBuffers();
     current?.destroy({ resumeNative, handBack: switchNativeSource });
     // Bilibili's core may download again: for its next source, or for the video it plays.
     unlockNativeBuffers();
@@ -1334,6 +1645,24 @@
       const real = Math.trunc(Number(quality?.realQ));
       return real > 0 ? real : 0;
     } catch (_error) { return 0; }
+  }
+
+  // The quality the last takeover started at: q when picked by hand, a what 自动 showed. The
+  // warm start runs before Bilibili's player exists, when neither is known, and the playinfo's
+  // own quality (often 720P, #69) then fetched a file the takeover never asked for: every 自动
+  // viewer whose player shows 1080P or more started without a warm video track.
+  const START_QUALITY_KEY = "BTR.startQn";
+  function rememberedStartQuality() {
+    try {
+      const value = JSON.parse(root.localStorage.getItem(START_QUALITY_KEY) || "null");
+      return { q: Math.max(0, Math.trunc(Number(value?.q)) || 0), a: Math.max(0, Math.trunc(Number(value?.a)) || 0) };
+    } catch (_error) { return { q: 0, a: 0 }; }
+  }
+  function rememberStartQuality(q, a) {
+    if (!q && !a) return;
+    const last = rememberedStartQuality();
+    if (last.q === q && last.a === a) return;
+    try { root.localStorage.setItem(START_QUALITY_KEY, JSON.stringify({ q, a })); } catch (_error) {}
   }
 
   function syncNativeQuality() {
@@ -1792,8 +2121,65 @@
   // so, and the core asks its nodes for nothing; the original answer comes back with the
   // video. A core without this method still gets the stop in suppressNativeSchedulers below.
   const lockedBuffers = new Map();
-  function lockNativeBuffers() {
+
+  // Bilibili's buffer sinks retry some calls every 50 ms for as long as their MediaSource is
+  // not open: setAppendWindowEnd, which the core runs on every loadedmetadata of the element
+  // and when its durations disagree. Once the takeover has put its own source on the element,
+  // the core's MediaSource is closed for good, so a call that came just before or during the
+  // takeover kept polling at 50 ms for the whole video. When the core reset that stream (the
+  // next 合集 episode, a source switch), the sink's SourceBuffer became null under the poll,
+  // which then threw "Cannot read properties of null (reading 'updating')" once per sink
+  // (seen 2–3 times per 合集 move on real pages). Every retry first waits for the
+  // SourceBuffer's `updating` to clear, and waits on updateend while it is set. A SourceBuffer
+  // whose MediaSource is closed can never be written again, so while the takeover plays the
+  // video the core's dead SourceBuffers read as busy: a poll parks on an updateend that never
+  // comes and is collected with the stream. Each SourceBuffer's MediaSource is remembered at
+  // addSourceBuffer, the only way to know it. When Bilibili takes the video back the buffers
+  // read their real state again, so a core that reuses its old source still gets the errors
+  // its recovery runs on.
+  const sourceOfBuffer = new WeakMap();
+  const parkedBuffers = new WeakSet();
+  const UPDATING = Object.getOwnPropertyDescriptor(root.SourceBuffer?.prototype || {}, "updating")?.get;
+  try {
+    const mediaSource = root.MediaSource?.prototype;
+    const addSourceBuffer = mediaSource?.addSourceBuffer;
+    if (typeof addSourceBuffer === "function" && UPDATING) {
+      mediaSource.addSourceBuffer = function () {
+        const buffer = addSourceBuffer.apply(this, arguments);
+        try { sourceOfBuffer.set(buffer, this); } catch (_error) {}
+        return buffer;
+      };
+    }
+  } catch (_error) {}
+  function nativeSourceBuffer(processor) {
+    try { return processor?.getBuffer?.()?.getBuffer?.() || null; } catch (_error) { return null; }
+  }
+  function parkDeadNativeBuffer(processor) {
+    const buffer = nativeSourceBuffer(processor);
+    if (!buffer || parkedBuffers.has(buffer) || sourceOfBuffer.get(buffer)?.readyState !== "closed") return;
+    try {
+      Object.defineProperty(buffer, "updating", { configurable: true, get: () => true });
+      parkedBuffers.add(buffer);
+      remember("native source buffer parked", String(processor.getType?.() || ""), "debug");
+    } catch (_error) {}
+  }
+  function parkDeadNativeBuffers() {
+    for (const processor of nativeStreamProcessors()) parkDeadNativeBuffer(processor);
+  }
+  function unparkNativeBuffers() {
     for (const processor of nativeStreamProcessors()) {
+      const buffer = nativeSourceBuffer(processor);
+      if (!buffer || !parkedBuffers.has(buffer)) continue;
+      try { delete buffer.updating; } catch (_error) {}
+      parkedBuffers.delete(buffer);
+    }
+  }
+
+  function lockNativeBuffers() {
+    // From here on the core is in the half-started state its leftover errors come from.
+    try { playerFactory.leftoverGuard?.(true); } catch (_error) {}
+    for (const processor of nativeStreamProcessors()) {
+      parkDeadNativeBuffer(processor);
       try {
         const buffer = processor?.getBufferController?.();
         if (!buffer || lockedBuffers.has(buffer) || typeof buffer.getIsBufferingCompleted !== "function") continue;
@@ -1807,10 +2193,21 @@
     }
   }
   function unlockNativeBuffers() {
+    try { playerFactory.leftoverGuard?.(false); } catch (_error) {}
+    if (lockedBuffers.size) remember("native buffer unlocked", String(lockedBuffers.size), "debug");
     for (const [buffer, original] of lockedBuffers) {
       try { buffer.getIsBufferingCompleted = original; } catch (_error) {}
     }
     lockedBuffers.clear();
+  }
+  // The buffers are now locked as the takeover begins (startPlayer, and beforeAttach right
+  // before the element changes hands), no longer a second after. Every way back to Bilibili's
+  // player therefore lets them go first: a locked core never downloads again, and its video
+  // would stay black. stopPlayer does it for a running takeover; this is for the paths where
+  // no takeover runs (yet) or none will.
+  function leaveToNative(why) {
+    cancelWarm(why);
+    unlockNativeBuffers();
   }
 
   function suppressNativeSchedulers() {
@@ -1881,8 +2278,10 @@
   }
 
   // BTR 统计信息 (stats-panel.js) shows what BTR is doing with the video. This is what it
-  // reads, once a second while it is open; nothing while BTR is switched off.
-  root.__BILI_STATS_PANEL__?.install(() => {
+  // reads, once a second while it is open; nothing while BTR is switched off. The panel runs at
+  // document_idle (it is not needed for the first frame): the reader waits for it at
+  // __BTR_STATS_READER__, and is handed over at once when the panel happens to be here first.
+  const statsReader = () => {
     if (!settings.enabled) return null;
     updateTransferStats(true);
     let frames = null;
@@ -1892,13 +2291,20 @@
       playing: Boolean(player && (player.nativeTransport ? player.transportActive : playerContainer?.dataset.btrMseActive === "true")),
       route: playerRoute, stats, settings, received: receivedByHost, debug: player?.getDebug?.() || {}, frames
     };
-  });
+  };
+  try { Object.defineProperty(root, "__BTR_STATS_READER__", { value: statsReader, configurable: true }); } catch (_error) {}
+  root.__BILI_STATS_PANEL__?.install(statsReader);
 
   async function startPlayer() {
     clearTimeout(restartTimer);
     restartTimer = null;
     if (!settingsLoaded) {
       restartTimer = setTimeout(startPlayer, 100);
+      return;
+    }
+    // K8: nothing is taken over while the page is prerendered; it starts on activation.
+    if (prerendering()) {
+      whenActive(startPlayer);
       return;
     }
     const identity = routeIdentity();
@@ -1908,6 +2314,7 @@
       clearTakeoverFailure();
       stats.lastError = "";
       if (player) stopPlayer(true);
+      leaveToNative("接管已关闭");
       return;
     }
     if (pendingPodSwitch) {
@@ -1920,14 +2327,18 @@
       }
     }
     const route = identity.key;
-    preconnectCdnNodes(route);
+    // The warm start was for the video the page loaded with; on another one it stops.
+    if (warm && warm.route !== route) cancelWarm("换了视频");
     // The page's own playinfo, usually there well before the player's container is.
     try { if (isDashPlayinfo(root.__playinfo__)) playerFactory.warmDecodeInfo?.(root.__playinfo__); } catch (_error) {}
     if (takeoverFailureRoute && takeoverFailureRoute !== route) {
       clearTakeoverFailure();
       stats.lastError = "";
     }
-    if (!player && failedRoute === route) return;
+    if (!player && failedRoute === route) {
+      leaveToNative("这个视频交还给 B 站播放");
+      return;
+    }
     if (player && playerRoute === route && playerContainer?.isConnected && player.video?.isConnected) return;
     if (startingRoute === route) return;
     const container = findContainer();
@@ -1949,15 +2360,17 @@
     if (!container) {
       stats.playerState = stats.takeoverError?.route === route ? "error" : "waiting";
       schedulePublish();
-      restartTimer = setTimeout(startPlayer, 350);
+      watchForContainer();
       return;
     }
+    stopContainerWatch();
     // Where the compatibility mode cannot hold Bilibili's core, an episode is left to
     // Bilibili rather than taken over in full.
     if (identity.epId && !rangeTransport?.supports(container)) {
       failedRoute = route;
       remember("episode not taken over", "episodes use the compat mode, which cannot reach Bilibili's player here");
       if (player) stopPlayer(true);
+      leaveToNative("剧集交还给 B 站播放");
       stats.playerState = "native-fallback";
       publish();
       return;
@@ -1986,6 +2399,7 @@
             playinfoRetry = { route: "", at: 0, count: 0 };
             playinfoGivenUp = route;
             failedRoute = route;
+            leaveToNative("读不到播放清单");
             remember("playinfo given up", `${count} tries`, "warn");
             notices?.log("读不到播放清单，已交还 B 站自己的播放器", `连续 ${count} 次都没读到这个视频的播放清单，不再自动重试。换个视频、刷新页面或点「重新接管」会再试一次。`, "error", "", route, "takeover");
             recordTakeoverFailure(route, "playinfo", error, true);
@@ -2005,11 +2419,13 @@
       }
       if (generation !== routeGeneration || routeIdentity()?.key !== route) return;
     }
+    preconnectFor(playinfo);
     const unsupported = identity.epId ? unsupportedEpisode(playinfo) : "";
     if (unsupported) {
       failedRoute = route;
       remember("episode not taken over", unsupported);
       if (player) stopPlayer(true);
+      leaveToNative("剧集交还给 B 站播放");
       stats.playerState = "native-fallback";
       publish();
       return;
@@ -2027,6 +2443,8 @@
       cdnBanRoute = route;
     }
     const preferredQuality = nativeQuality();
+    const autoQuality = preferredQuality ? 0 : nativeAutoQuality();
+    rememberStartQuality(preferredQuality, autoQuality);
     const preferredCodec = nativeCodec();
     const preferredAudio = nativeAudio();
     const retakeTime = takeRetakePosition(route, container.querySelector("video"));
@@ -2035,11 +2453,16 @@
       // The compatibility mode needs Bilibili's own playback core; without it an ordinary
       // video is taken over as usual (an episode never gets this far without it).
       const factory = rangeTransport?.supports(container) ? rangeTransport : playerFactory;
+      const full = factory === playerFactory;
+      // K6: Bilibili's core stops downloading its own copy of the start as soon as the full
+      // takeover begins (again right before the element changes hands, beforeAttach, when the
+      // core's streams exist only by then).
+      if (full) lockNativeBuffers();
       const nextPlayer = factory.createNativePlayer({
         container,
         identity,
         preferredQuality,
-        autoQuality: preferredQuality ? 0 : nativeAutoQuality(),
+        autoQuality,
         preferredCodec,
         preferredAudio,
         // A collection item is a different video. Its native <video> element
@@ -2054,6 +2477,11 @@
         getSettings: () => settings,
         isNativeUiReady: () => Boolean(container.querySelector(".bpx-player-ctrl-btn")),
         nativeFetch,
+        // The page's downloader: the warm start's connections and measurements carry over.
+        downloader: full ? sharedDownloader() || undefined : undefined,
+        beforeAttach() {
+          if (lifecycle === playerLifecycle) lockNativeBuffers();
+        },
         poster: String(root.__INITIAL_STATE__?.videoData?.pic || ""),
         onTransfer,
         cdnBans,
@@ -2124,6 +2552,9 @@
         return;
       }
       player = nextPlayer;
+      // A player that plays through Bilibili's own core (the compatibility transport) needs that
+      // core downloading: the lock taken ahead of the full takeover is let go again.
+      if (nextPlayer.nativeTransport) unlockNativeBuffers();
       armStartupWatch(route, lifecycle, nextPlayer);
       remember("took over", `${route}${nextPlayer.nativeTransport ? " (compat)" : ""}`);
       stats.architecture = nextPlayer.nativeTransport ? "native-player-range-transport" : FULL_ARCHITECTURE;
@@ -2143,6 +2574,7 @@
       }
     } catch (error) {
       if (lifecycle !== playerLifecycle) return;
+      if (!player) unlockNativeBuffers();
       recordTakeoverFailure(route, "create", error, true);
       restartTimer = setTimeout(startPlayer, 2000);
     }
@@ -2165,9 +2597,11 @@
     if (event.source !== root || event.data?.channel !== CHANNEL) return;
     if (event.data.type === "settings") {
       const previous = settings;
-      const hadLoadedSettings = settingsLoaded;
+      const hadLoadedSettings = bridgeLoaded;
       settings = core.normalizeSettings(event.data.payload);
       settingsLoaded = true;
+      bridgeLoaded = true;
+      answerBridge();
       notices?.configure(settings);
       syncFrameWatch();
       const serversChanged = settings.mode === "custom" && previous.customHosts.join(",") !== settings.customHosts.join(",");
@@ -2176,7 +2610,7 @@
         const cdn = settings.mode === "auto" ? "自动 CDN" : settings.mode === "overseas" ? "海外 CDN"
           : settings.mode !== "custom" ? "大陆 CDN"
             : settings.customHosts.length ? `自定义的 ${settings.customHosts.length} 个服务器` : "大陆 CDN（自定义里还没选服务器）";
-        const threads = settings.autoConcurrency ? `线程数自动调整（当前 ${autoThreads?.threads() || 8}，8 到 64）` : `开启 ${settings.concurrency} 条下载线程`;
+        const threads = settings.autoConcurrency ? `线程数自动调整（当前 ${autoThreads?.threads() || 8}，8 到 16）` : `开启 ${settings.concurrency} 条下载线程`;
         notices?.log("设置已经生效", `${settings.takeover === "compat" ? "兼容模式" : "全接管"}，使用${cdn}，${threads}。`, "success", "", undefined, "settings");
       }
       stats.autoThreads = settings.autoConcurrency ? autoThreads?.threads() || 0 : 0;
@@ -2188,6 +2622,7 @@
         clearTakeoverFailure();
         stats.lastError = "";
         stopPlayer(true);
+        leaveToNative("接管已关闭");
       }
       else if (!previous.enabled || previous.takeover !== settings.takeover || episodeSwitched) {
         // The compatibility mode speeds up Bilibili's own player, so when it can take that
@@ -2197,6 +2632,9 @@
         // it was.
         if (settings.takeover === "compat" && player && !player.nativeTransport
           && root.__BILI_NATIVE_RANGE_PLAYER_FACTORY__?.supports(playerContainer)) stopPlayer(true);
+        // The compatibility mode works through Bilibili's own core: it must download.
+        if (settings.takeover === "compat") leaveToNative("兼容模式");
+        else if (!player && embeddedPlayinfo) warmPlayinfo(embeddedPlayinfo);
         restartPlayer(true);
       }
       else {
@@ -2204,8 +2642,10 @@
         // for every request, the downloads the thread count for every range, and the full
         // takeover its buffer settings whenever it tops the buffer up (applySettings does that
         // at once). Restarting the player used to send the video back to its start.
-        if (hadLoadedSettings && (previous.mode !== settings.mode || serversChanged) && playerRoute) preconnectCdnNodes(playerRoute);
+        if (hadLoadedSettings && (previous.mode !== settings.mode || serversChanged) && playerRoute) preconnectFor(currentPlayinfo(routeIdentity()));
         player?.applySettings?.(settings);
+        // Settings that were not known from the mirror: the warm start can begin now.
+        if (!player && embeddedPlayinfo) warmPlayinfo(embeddedPlayinfo);
         startPlayer();
       }
     } else if (event.data.type === "get-stats") {
@@ -2260,6 +2700,10 @@
     if (gear) settingsObserver.observe(gear, { childList: true, subtree: true });
   }
   setInterval(() => {
+    // A prerendered page does nothing until it is shown (K8).
+    if (prerendering()) return;
+    // Locked buffers with no takeover running would keep Bilibili's player from loading.
+    if (!player && !startingRoute && lockedBuffers.size) unlockNativeBuffers();
     const identity = routeIdentity();
     if (settingsLoaded && settings.enabled && (!player || playerRoute !== identity?.key || !playerContainer?.isConnected || !player.video?.isConnected)) startPlayer();
     else {
@@ -2303,6 +2747,16 @@
           // The native menu's quality: newQ chosen (0 for 自动), realQ what 自动 shows (#69).
           nativeQuality: (() => { try { const quality = root.player?.getQuality?.(); return quality ? { nowQ: quality.nowQ, newQ: quality.newQ, realQ: quality.realQ } : null; } catch (_error) { return null; } })(),
           nativeCore: { buffersLocked: lockedBuffers.size, mediaRequests: nativeMedia.requests },
+          // The start path: where the settings came from, the warm start, the start-up budget.
+          start: {
+            settings: bridgeLoaded ? "bridge" : settingsLoaded ? "mirror" : "none",
+            hook: net ? "nav-gate" : "own",
+            prerendering: prerendering(),
+            warm: warm ? { route: warm.route, video: warm.video, bytes: warm.bytes, startedAt: warm.startedAt, doneAt: warm.doneAt || null, prerendered: warm.prerendered } : null,
+            budget: playerFactory.startupBudget?.phase?.() || "",
+            ramp: playerFactory.rampState?.() || null,
+            preconnected: [...preconnected]
+          },
           playback: video ? { currentTime: video.currentTime, duration: video.duration, ended: video.ended,
             paused: video.paused, seeking: video.seeking, readyState: video.readyState, playbackRate: video.playbackRate,
             width: video.videoWidth, height: video.videoHeight, visibility: document.visibilityState, frames,
@@ -2321,8 +2775,11 @@
           bans: bans.map((ban) => ({ ...ban }))
         }, null, 1);
       },
-      version: "2.11.0"
+      version: "3.0.0"
     })
   });
   publish();
+  // K9: with the settings mirrored, the takeover begins watching for the player now instead of
+  // after the bridge's first message.
+  if (settingsLoaded) startPlayer();
 })(globalThis);

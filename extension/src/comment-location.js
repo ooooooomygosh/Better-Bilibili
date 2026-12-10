@@ -1,7 +1,14 @@
 /* MAIN world. Render the region Bilibili includes in the comment data.
  * Runs only on pages that have a comment area (comment-core.hasComments). The page itself is watched with a
  * callback that does no per-node work, and only until a comment root is found; from then on only the comment
- * container and the comment components' own trees are observed.
+ * container and the comment components' own trees are observed. The shadow roots of B 站's Lit components are watched
+ * for added and removed nodes only: a renderer that re-renders in place goes through its own update(), which is hooked
+ * below, so text and attribute records would only repeat what that hook already reports (with comments loaded early
+ * they arrive during playback). Old-style replies (.reply-item, Vue) have no such hook: Vue patches a reply in place
+ * (sort, page change) and shows its own location by toggling class or style, so those are watched for text and
+ * class/hidden/style changes too.
+ * A badge is painted only for comments within about a screen of the viewport (IntersectionObserver); the rest wait
+ * until they come near.
  */
 (function () {
   'use strict';
@@ -17,8 +24,9 @@
   const ATTR = 'data-btr-comment-location';
   const ROOT = 'bili-comments';
   const observers = new Map(), badges = new Map(), dirty = new Set(), pending = new Map(), containers = new Map();
+  const far = new Set(); // renderers with a change to paint, waiting to come near the viewport
   let enabled = false, frame = 0, retry = 0, prune = false, scanTimer = 0, watchdog = 0, pageObserver = null;
-  let attempted = new WeakSet(), scanned = new WeakSet();
+  let attempted = new WeakSet(), scanned = new WeakSet(), near = new WeakSet(), watched = new WeakSet();
   const site = globalThis.__BTR_BILIBILI_SITE__;
   const routeHasComments = () => core.hasComments(location.hostname, site?.withoutLanguage(location.pathname) || location.pathname);
 
@@ -67,6 +75,24 @@
     if (badge.textContent !== label) badge.textContent = label;
   }
 
+  // Near = intersecting the viewport grown by 800px, or without a box to measure (display: contents, not laid out
+  // yet), which keeps the earlier paint-everything behaviour for those.
+  const nearby = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      const node = entry.target, box = entry.boundingClientRect;
+      if (entry.isIntersecting || (!box.width && !box.height)) {
+        near.add(node);
+        if (far.delete(node)) dirty.add(node);
+      } else near.delete(node);
+    }
+    queuePaint();
+  }, {rootMargin: '800px 0px'}) : null;
+  function watchNear(node) {
+    if (!nearby || watched.has(node)) return;
+    watched.add(node);
+    nearby.observe(node);
+  }
+
   function queuePaint() {
     if (!enabled || frame || (!dirty.size && !prune)) return;
     frame = requestAnimationFrame(() => {
@@ -80,8 +106,10 @@
           }
         }
         for (const node of badges.keys()) if (!node.isConnected) clearBadge(node);
+        for (const node of far) if (!node.isConnected) { far.delete(node); nearby?.unobserve(node); }
       }
       for (const node of dirty) if (node.isConnected) {
+        if (nearby && !near.has(node)) { far.add(node); continue; }
         try { paint(node); } catch (_) { clearBadge(node); }
       }
       dirty.clear();
@@ -103,7 +131,7 @@
   }
 
   function register(node) {
-    if (node.matches(RENDERERS)) dirty.add(node);
+    if (node.matches(RENDERERS)) { dirty.add(node); watchNear(node); }
     if (node.shadowRoot) {
       pending.delete(node);
       observe(node.shadowRoot);
@@ -139,7 +167,10 @@
       queuePaint();
     });
     observers.set(scope, observer);
-    observer.observe(scope, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden', 'style']});
+    const legacy = scope.nodeType === Node.ELEMENT_NODE && scope.matches(LEGACY);
+    observer.observe(scope, legacy
+      ? {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden', 'style']}
+      : {childList: true, subtree: true});
     for (const node of scope.querySelectorAll(HOSTS)) register(node);
   }
 
@@ -231,8 +262,12 @@
       for (const node of badges.keys()) clearBadge(node);
       dirty.clear();
       pending.clear();
+      far.clear();
+      nearby?.disconnect();
       attempted = new WeakSet();
       scanned = new WeakSet();
+      near = new WeakSet();
+      watched = new WeakSet();
     }
   }
   new MutationObserver(sync).observe(document.documentElement, {attributes: true, attributeFilter: [ATTR]});

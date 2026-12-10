@@ -287,8 +287,10 @@ def test_responsive(browser):
     assert bar.bounding_box()['height'] < 150
     assert bar.locator('.surface').evaluate("e => getComputedStyle(e).backgroundImage.startsWith('linear-gradient(') && getComputedStyle(e).getPropertyValue('--btr-brand').trim() === '#fb7299'")
     save_preview(page, 'AI-Feed-Active.png')
+    # B 站's own dark marker is bili_dark; the fixture's bare `dark` class only styles the fixture itself.
+    page.evaluate("document.documentElement.classList.add('bili_dark')")
     expect(bar.locator('.root')).to_have_class('root dark')
-    page.evaluate("document.documentElement.classList.remove('dark')")
+    page.evaluate("document.documentElement.classList.remove('dark', 'bili_dark')")
     expect(bar.locator('.root')).to_have_class('root')
     save_preview(page, 'AI-Feed-Light.png')
     for width in [1440, 680, 390, 320]:

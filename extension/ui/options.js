@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const ui=globalThis.__BTR_UI__,focusCore=globalThis.__BTR_FOCUS_CORE__,homeCore=globalThis.__BTR_HOME_CORE__,lockCore=globalThis.__BTR_LOCK_CORE__,filterCore=globalThis.__BTR_FILTER_CORE__,cleanCore=globalThis.__BTR_CLEAN_CORE__,sbCore=globalThis.__BTR_SB_CORE__,statsCore=globalThis.__BTR_STATS_CORE__,sceneCore=globalThis.__BTR_SCENE_CORE__,tweaks=globalThis.__BTR_PLAYER_TWEAKS_CORE__;
+const ui=globalThis.__BTR_UI__,focusCore=globalThis.__BTR_FOCUS_CORE__,homeCore=globalThis.__BTR_HOME_CORE__,lockCore=globalThis.__BTR_LOCK_CORE__,filterCore=globalThis.__BTR_FILTER_CORE__,cleanCore=globalThis.__BTR_CLEAN_CORE__,sbCore=globalThis.__BTR_SB_CORE__,statsCore=globalThis.__BTR_STATS_CORE__,sceneCore=globalThis.__BTR_SCENE_CORE__,tweaks=globalThis.__BTR_PLAYER_TWEAKS_CORE__,studioCore=globalThis.__BTR_STUDIO_CORE__,slateCore=globalThis.__BTR_SLATE_CORE__;
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;};
 
 /* ---------- settings schema ----------
@@ -28,16 +28,16 @@ const row=(core,f)=>core?[f]:[];
 const FIELDS=[
  // 首页
  {key:'filterDedupe',at:'home.mode',type:'switch',label:'去掉重复推荐',hint:'前几批出现过的视频，换一批后不再显示。',show:s=>!s.homeInfinite},
- {key:'homeHistory',at:'home.mode',type:'switch',label:'可以翻回上一批',hint:'在本机保存每一批推荐，手滑了能翻回去。',show:s=>!s.homeInfinite},
+ {key:'homeHistory',at:'home.mode',type:'switch',label:'可回看上一批',hint:'在本机保存每一批推荐，手滑了能翻回去。',show:s=>!s.homeInfinite},
  {key:'homeInfiniteSize',at:'home.mode',type:'select',label:'每批视频数',hint:'每次请求 12 个，和 B 站一样；一批由 1–3 次请求合并。',options:[[12,'12 个'],[24,'24 个'],[36,'36 个']],show:s=>s.homeInfinite},
  {key:'homePreview',at:'home.mode',type:'select',label:'悬停预览',hint:'鼠标停在封面上时。逐帧预览可以左右移动鼠标拖动画面。',options:[['video','播放视频'],['frames','逐帧预览'],['off','关闭']],show:s=>s.homeInfinite},
  {key:'homePreviewMuted',at:'home.mode',type:'switch',label:'悬停播放静音',hint:'也可以直接点视频右下角的喇叭，会记住。',show:s=>s.homeInfinite,enabled:s=>s.homePreview==='video'},
  {key:'homeEnabled',at:'home.look',type:'switch',label:'首页净化与操作栏',hint:'关掉即恢复 B 站原生首页。'},
- {key:'homeTheme',at:'home.look',type:'select',label:'首页背景',hint:'纯黑只在 B 站深色模式下生效，把背景换成 #000，不动图片和视频。',options:[['native','跟随 B 站'],['oled','纯黑']]},
+ {key:'homeTheme',at:'home.look',type:'select',label:'首页背景',hint:'纯黑只在深色时生效，把背景换成 #000，不动图片和视频。',options:[['native','跟随 B 站'],['oled','纯黑']]},
  {key:'homeHideAds',at:'home.hide',type:'switch',label:'广告卡片',hint:'只认明确的广告标记。'},
  {key:'homeHideCarousel',at:'home.hide',type:'switch',label:'整个大图轮播',hint:'腾出位置给推荐网格。'},
  {key:'homeHideBanner',at:'home.hide',type:'switch',label:'顶部季节横幅'},
- {key:'homeInfiniteThreads',at:'home.mode',adv:true,type:'select',label:'无限下滑的同时请求数',hint:'越多越快，也越容易被限流。',options:[[1,'1 · 最稳'],[2,'2 · 默认'],[3,'3 · 最快']]},
+ {key:'homeInfiniteThreads',at:'home.mode',adv:true,type:'select',label:'往下刷的同时请求数',hint:'越多越快，也越容易被限流。',options:[[1,'1 · 最稳'],[2,'2 · 默认'],[3,'3 · 最快']]},
  // 屏蔽
  {key:'filterEnabled',at:'filter.main',type:'switch',label:'启用屏蔽规则',hint:'关掉后下面的列表、条件和白名单都先不生效，内容留着。'},
  // Durations are stored in seconds and typed in minutes; the two ends are saved together (see saveDuration).
@@ -57,6 +57,15 @@ const FIELDS=[
  // 播放
  {key:'sceneStudyComments',at:'play.scene',type:'switch',label:'学习模式保留评论',hint:'想看讨论或做笔记时打开。'},
  ...row(tweaks,{key:'sceneStudySpeed',at:'play.scene',type:'select',label:'学习模式默认倍速',hint:'进入学习模式后，新打开的视频用这个速度。',options:(tweaks?.STUDY_SPEEDS||[]).map(v=>[v,v?`${v}x`:'不改'])}),
+ ...row(slateCore,{key:'slateEnabled',at:'quick.slate',type:'switch',label:'场记界面',hint:'首页、视频页和顶栏换成纸面和墨色的排法：封面和视频是唯一的颜色，每批推荐挑一个放大。关掉就是 B 站原版的样子。',kw:'场记 界面 外观 主题 重设计 皮肤 原版'}),
+ ...row(slateCore,{key:'slateHero',at:'quick.slate',type:'switch',label:'每批放大一个',hint:'这批里播放最多、或者弹幕讨论最热的那个，放大占第一格，下面写着它的播放和弹幕数。',enabled:s=>s.slateEnabled,kw:'主角 大卡 推荐'}),
+ ...row(slateCore,{key:'slateSameTab',at:'quick.slate',type:'switch',label:'在当前标签页打开视频',hint:'从首页点视频时不开新标签，封面会飞进播放器。按住 Ctrl / ⌘ 点照样开新标签。关掉后，从首页点视频都开新标签。',enabled:s=>s.slateEnabled,kw:'新标签 转场 打开方式'}),
+ ...row(slateCore,{key:'slateMotion',at:'quick.slate',type:'switch',label:'转场和入场动画',hint:'系统设了「减少动态效果」时一律不播。',enabled:s=>s.slateEnabled,kw:'动画 动效 转场'}),
+ ...row(slateCore,{key:'slateGlassPlayer',at:'quick.slate',type:'switch',label:'玻璃控制条',hint:'播放器的控制条浮在画面上。全屏和网页全屏时用 B 站原来的样子。',enabled:s=>s.slateEnabled,kw:'控制条 播放器 玻璃'}),
+ ...row(slateCore,{key:'slatePalette',at:'quick.slate',type:'switch',label:'命令面板',hint:'按 / 或 Ctrl / ⌘ + K，搜视频、搜 UP 主、跳转、执行扩展里的命令。',enabled:s=>s.slateEnabled,kw:'命令 搜索 快捷键 ctrl k'}),
+ ...row(studioCore,{key:'studioEnabled',at:'play.layout',type:'switch',label:'视频放一侧，另一侧放工具和推荐',hint:'视频按窗口高度放到最大，旁边一栏放工作台、弹幕列表、选集和推荐。想隐藏、排序或调宽度，点视频页工作台右上角的布局图标。关掉就是 B 站原版。',kw:'布局 宽屏 侧栏 排版 隐藏 推荐 弹幕列表'}),
+ ...row(studioCore,{key:'studioSide',at:'play.layout',type:'select',label:'视频位置',options:Object.entries(studioCore?.SIDES||{}),enabled:s=>s.studioEnabled}),
+ ...row(studioCore,{key:'studioTitle',at:'play.layout',type:'select',label:'视频标题',hint:'精简是一行标题，播放器能再大一些。',options:Object.entries(studioCore?.TITLES||{}),enabled:s=>s.studioEnabled}),
  ...row(tweaks,{key:'autoplayMode',at:'play.autoplay',type:'select',label:'自动连播',hint:'只连播合集：分 P 和合集照常往下播，播完不跳去推荐视频。播完就停：分 P 和合集也不自动播下一个。',options:Object.entries(tweaks?.AUTOPLAY||{}).map(([v,x])=>[v,x.label]),kw:'连播 下一个 推荐'}),
  ...row(tweaks,{key:'autoplayStopAtListEnd',at:'play.autoplay',type:'switch',label:'播完列表就停',hint:'分 P 或合集播到最后一个后，不再跳去推荐视频。',enabled:s=>s.autoplayMode==='native'}),
  ...row(tweaks,{key:'speedRemember',at:'play.speed',type:'switch',label:'记住倍速',hint:'换视频、重新打开都沿用上次的倍速。'}),
@@ -92,6 +101,7 @@ const FIELDS=[
  {key:'mode',at:'speed.main',type:'select',label:'CDN 路线',hint:'自动会保留原始地址，同时试大陆和海外节点。自定义节点在视频页的高级播放设置里选。',options:[['auto','自动'],['mainland','大陆优先'],['overseas','海外优先'],['custom','自定义']]},
  {key:'liveEnabled',at:'speed.main',type:'switch',label:'直播与回放加速',reload:true},
  {key:'episodeEnabled',at:'speed.main',type:'switch',label:'剧集加速',hint:'番剧和影视只走兼容模式，DRM 和试看交回原生播放器。'},
+ {key:'speculatePrerender',at:'speed.main',type:'switch',label:'在后台先打开视频页',hint:'首页上眼前的几张卡片，会先在后台取好视频页；鼠标停在卡片上或按下时，再把那一页整个准备好，点开就能看。电脑内存紧张时，浏览器会跳过后一步。',def:true,kw:'预渲染 预加载 秒开 打开速度'},
  {key:'takeover',at:'speed.main',adv:true,type:'select',label:'播放内核',hint:'全接管由扩展管理媒体缓冲；兼容保留 B 站原生内核，只加速分段下载，缓冲目标和起播门槛由 B 站决定。',options:[['full','全接管'],['compat','兼容']],reload:true},
  {key:'autoConcurrency',at:'speed.main',adv:true,type:'switch',label:'自动线程数'},
  {key:'smartPolicy',at:'speed.main',adv:true,type:'switch',label:'按视频类型和播放状态调整策略'},
@@ -100,7 +110,7 @@ const FIELDS=[
  {key:'smoothQualitySwitch',at:'speed.main',adv:true,type:'switch',label:'平滑切换清晰度',hint:'换清晰度时只替换画面轨，声音和进度不中断；遇到花屏可以关掉。',def:true,enabled:s=>s.takeover!=='compat'},
  {key:'floatingButton',at:'speed.main',adv:true,type:'switch',label:'播放设置悬浮按钮',hint:'仅在快捷面板不可用的页面显示。',def:true},
  // 外观与快捷键
- {key:'uiTheme',at:'quick.look',type:'select',label:'扩展页面配色',hint:'用在弹窗、设置页和使用指南上。B 站页面里的面板始终跟随 B 站当前主题。',options:[['bili','跟随 B 站'],['system','跟随系统'],['light','浅色'],['dark','深色']]},
+ {key:'uiTheme',at:'quick.look',type:'select',label:'深浅色',hint:'B 站页面、扩展的面板、弹窗和设置页都用这一个。选浅色、深色或跟随系统，B 站页面也跟着换；之后在 B 站头像菜单里切主题，这里会改回跟随 B 站。',options:[['bili','跟随 B 站'],['system','跟随系统'],['light','浅色'],['dark','深色']]},
  {key:'quickFab',at:'quick.look',type:'switch',label:'显示页面悬浮按钮',hint:'关掉后，从扩展图标或快捷键打开快捷面板。'},
  // 检查与回退
  {key:'updateCheck',at:'help.update',type:'switch',label:'有新版本时提醒我',hint:'仅手动安装的版本每天向 GitHub 查一次，不带任何账号信息。',def:true},
@@ -110,7 +120,7 @@ const FIELDS=[
 const BY_KEY=Object.fromEntries(FIELDS.map(f=>[f.key,f]));
 const LOCAL=new Set(FIELDS.filter(f=>f.area==='local').map(f=>f.key));
 const declared=area=>Object.fromEntries(FIELDS.filter(f=>'def' in f&&(f.area==='local')===(area==='local')).map(f=>[f.key,f.def]));
-const defaults={...declared('sync'),enabled:true,liveEnabled:false,episodeEnabled:true,autoConcurrency:true,smartPolicy:true,strategy:'auto',mode:'auto',maxAutoThreads:32,memoryBudgetMB:64,takeover:'full',...homeCore.defaults,...focusCore.defaults,filterEnabled:true,filterDedupe:true,filterDurationMin:0,filterDurationMax:0,filterViewsMin:0,filterMaxAgeDays:0,filterHideVertical:false,...cleanCore.defaults,quickFab:true,uiTheme:'bili',...sbCore.defaults,...statsCore.defaults,...sceneCore.defaults,...tweaks?.defaults};
+const defaults={...declared('sync'),enabled:true,liveEnabled:false,episodeEnabled:true,autoConcurrency:true,smartPolicy:true,strategy:'auto',mode:'auto',maxAutoThreads:32,memoryBudgetMB:64,takeover:'full',...homeCore.defaults,...focusCore.defaults,filterEnabled:true,filterDedupe:true,filterDurationMin:0,filterDurationMax:0,filterViewsMin:0,filterMaxAgeDays:0,filterHideVertical:false,...cleanCore.defaults,quickFab:true,uiTheme:'bili',...sbCore.defaults,...statsCore.defaults,...sceneCore.defaults,...tweaks?.defaults,...(studioCore?Object.fromEntries(Object.entries(studioCore.defaults).filter(([k])=>k!=='studioIntroSeen')):{}),...slateCore?.defaults};
 const localDefaults=declared('local');
 const kind=k=>typeof (k in defaults?defaults[k]:localDefaults[k]);
 const known=k=>k in defaults||k in localDefaults;
@@ -205,9 +215,14 @@ function fieldError(input,msg){
 
 /* ---------- load / save ---------- */
 let savingCount=0,cur={};
+// The status tab shows while something is being said and then steps away, so it never sits over the rows; an error
+// and a save in progress stay until the next word. Reading time grows with the text.
+let statusTimer=0;
 function status(text,kind){
  const bar=$('savebar');bar.classList.toggle('saving',kind==='saving');bar.classList.toggle('error',kind==='error');
  ui.flash($('saved'),text,kind==='error'?'error':kind==='ok'?'ok':'');
+ bar.classList.add('shown');clearTimeout(statusTimer);
+ if(kind!=='error'&&kind!=='saving')statusTimer=setTimeout(()=>bar.classList.remove('shown'),Math.max(2400,String(text).length*120));
 }
 function read(k){
  const n=$(k),t=kind(k);if(t==='boolean')return n.checked;if(t!=='number')return n.value;
@@ -279,7 +294,7 @@ $('restore').onclick=async()=>{
  const back={...defaults,...localDefaults,bufferAheadAuto:true};delete back.sbServers;
  await save(back);await load();
 };
-$('clearHistory').onclick=async()=>{if(!await dialog({title:'清空推荐历史？',text:'本扩展保存的全部推荐批次都会删除，此操作无法撤销。',ok:'清空',danger:true}))return;try{await chrome.storage.local.set({flowHistoryClearedAt:Date.now()});const all=await chrome.storage.local.get(null);const keys=Object.keys(all).filter(k=>k.startsWith('flowHistory:'));await chrome.storage.local.remove(keys);status(`已清空 ${keys.length} 组推荐历史；之后刷到的推荐仍会记录，关闭「可以翻回上一批」可停止。`,'ok');}catch(e){status(e.message,'error');}};
+$('clearHistory').onclick=async()=>{if(!await dialog({title:'清空推荐历史？',text:'本扩展保存的全部推荐批次都会删除，此操作无法撤销。',ok:'清空',danger:true}))return;try{await chrome.storage.local.set({flowHistoryClearedAt:Date.now()});const all=await chrome.storage.local.get(null);const keys=Object.keys(all).filter(k=>k.startsWith('flowHistory:'));await chrome.storage.local.remove(keys);status(`已清空 ${keys.length} 组推荐历史；之后刷到的推荐仍会记录，关闭「可回看上一批」可停止。`,'ok');}catch(e){status(e.message,'error');}};
 $('statsClear').onclick=async()=>{if(!await dialog({title:'清空观看统计？',text:'所有周报数据（每天的时长、视频数、UP 主和踩刹车次数）都会删除，此操作无法撤销。不影响观看额度的用量。',ok:'清空',danger:true}))return;try{const r=await chrome.runtime.sendMessage({type:'stats-clear'});if(r?.error)throw new Error(r.error);status('已清空观看统计。','ok');}catch(e){status(e.message,'error');}};
 for(const b of document.querySelectorAll('[data-preset]'))b.onclick=()=>{const[m,w,v,sm,br]=b.dataset.preset.split(',').map(Number);save({focusWindowMinutes:m,focusWeeklyHours:w,focusWindowVideos:v,focusSessionMinutes:sm,focusBreakMinutes:br,focusEnabled:true}).then(load);};
 // Changes made elsewhere (popup, quick panel, the lock's own revert) show up here at once.

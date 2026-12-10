@@ -1340,8 +1340,9 @@
     return out.join('\n');
   }
   /** A self-contained HTML page with everything generated so far. sections: {brief, outline, mindmap, comments} are
-   * raw model replies; svgLight / svgDark are mindmapSvg() output. Every value from B 站 or the model is escaped. */
-  function buildHtmlNotes({meta = {}, bvid = '', p = 1, sections = {}, sources, model = '', date = '', svgLight = '', svgDark = ''} = {}) {
+   * raw model replies; svgLight / svgDark are mindmapSvg() output. Every value from B 站 or the model is escaped.
+   * theme: 'light' | 'dark' keeps the page in the theme the notes were read in (ui-kit's answer); '' follows the OS. */
+  function buildHtmlNotes({meta = {}, bvid = '', p = 1, sections = {}, sources, model = '', date = '', svgLight = '', svgDark = '', theme = ''} = {}) {
     const url = videoUrl(bvid, p), link = t => videoUrl(bvid, p, t), d = meta.duration || 0;
     const facts = [meta.owner && `UP 主 ${xml(meta.owner)}`, d > 0 && `时长 ${fmtTime(d)}`, meta.parts?.length > 1 && `P${meta.part || p}`].filter(Boolean).join(' · ');
     const chapters = parseOutline(sections.outline, d);
@@ -1355,8 +1356,9 @@
     if (sections.comments) parts.push(`<section><h2>评论区</h2>${richHtml(sections.comments, link, d)}</section>`);
     const refs = sourcesOf(sources);
     if (refs.length) parts.push(`<section><h2>网页来源</h2><ol>${refs.map(s => `<li><a href="${xml(s.url)}" target="_blank" rel="noopener noreferrer">${xml(s.title)}</a></li>`).join('')}</ol></section>`);
-    const css = `:root{color-scheme:light dark;--bg:#f6f7f8;--card:#fff;--text:#18191c;--sub:#61666d;--line:#e3e5e7;--brand:#fb7299;--brand-soft:#ffecf1}
-@media(prefers-color-scheme:dark){:root{--bg:#0f1012;--card:#18191c;--text:#e3e5e7;--sub:#9499a0;--line:#2f3134;--brand-soft:rgba(251,114,153,.16)}.map.light{display:none}.map.dark{display:block!important}}
+    const darkCss = `:root{color-scheme:dark;--bg:#0f1012;--card:#18191c;--text:#e3e5e7;--sub:#9499a0;--line:#2f3134;--brand-soft:rgba(251,114,153,.16)}.map.light{display:none}.map.dark{display:block!important}`;
+    const css = `:root{color-scheme:${theme === 'light' ? 'light' : 'light dark'};--bg:#f6f7f8;--card:#fff;--text:#18191c;--sub:#61666d;--line:#e3e5e7;--brand:#fb7299;--brand-soft:#ffecf1}
+${theme === 'dark' ? darkCss : theme === 'light' ? '' : `@media(prefers-color-scheme:dark){${darkCss}}`}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.75 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
 main{max-width:860px;margin:0 auto;padding:40px 20px 64px}header h1{font-size:26px;line-height:1.35;margin:0 0 8px}header p{margin:0;color:var(--sub);font-size:13px}header a{color:var(--brand)}
 section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 24px;margin-top:18px}h2{font-size:17px;margin:0 0 10px;display:flex;align-items:center;gap:10px}h3{font-size:14px;margin:14px 0 4px;color:var(--sub)}

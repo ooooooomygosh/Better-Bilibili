@@ -118,7 +118,8 @@ test('comment-location never watches the whole page per node and is not injected
 test('player-tweaks is an isolated-world script on player routes, with and without a language prefix', () => {
   const entry = manifest.content_scripts.find(e => e.js.includes('src/player-tweaks.js'));
   assert.deepEqual(entry.js.slice(-2), ['src/player-tweaks-core.js', 'src/player-tweaks.js']);
-  assert(entry.js.includes('src/bilibili-site.js'));
+  // bilibili-site.js is already in this world from the cleaner entry at document_start; listing it again at idle would
+  // make Chrome skip the MAIN comment entry's copy (a file runs once per run_at pass, in the first entry listing it).
   assert.equal(entry.world, 'ISOLATED'); assert.equal(entry.all_frames, undefined);
   for (const route of ['video', 'bangumi/play', 'list']) {
     assert(entry.matches.includes(`https://www.bilibili.com/${route}/*`), route);
@@ -130,4 +131,9 @@ test('player-tweaks is an isolated-world script on player routes, with and witho
   // It works through B 站's own controls and the media element's rate; it never swaps or patches the element.
   const src = read('src/player-tweaks.js');
   assert(!/\.src\s*=|srcObject|attachShadow|prototype\./.test(src));
+});
+test('player tweaks wait for a prerendered page to be shown before they poll the player or press its buttons (C3)', () => {
+  const src = read('src/player-tweaks.js');
+  assert.match(src, /Promise\.all\(\[local, sync\]\)\.then\(\(\) => whenActive\(start\)\)/);
+  assert.match(src, /const want = loaded && /); // media events before start() change nothing
 });

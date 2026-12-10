@@ -19,12 +19,19 @@ with sync_playwright() as p:
  # Messages from the service worker (toolbar popup, the browser's keyboard command) and the key it reports as bound.
  page.evaluate("window.msgL=[];chromeMock.runtime.onMessage={addListener:f=>msgL.push(f)};window.shortcut=null;const o0=chromeMock.runtime.sendMessage;chromeMock.runtime.sendMessage=async m=>m.type==='flow-shortcut'?(window.shortcut==null?undefined:{shortcut:window.shortcut}):o0(m);0")
  SEND="t=>{let out;for(const f of msgL)f({type:t},{id:chromeMock.runtime.id},r=>{out=r});return out}"
+ # need() as src/need.js provides it in the isolated world: the panel body is imported on first use only.
+ page.evaluate("src=>{window.needCalls=[];window.__BTR_NEED__=f=>{needCalls.push(f);return new Promise(r=>setTimeout(()=>{new Function(src)();r()},20))}}",(ROOT/'src/quick-panel-body.js').read_text())
  page.evaluate("code=>new Function('chrome',code)(window.chromeMock)",(ROOT/'src/quick-panel.js').read_text())
  q="document.getElementById('btr-quick').shadowRoot"
  page.wait_for_function(f"{q}?.querySelector('.fab')",timeout=5000)
  assert page.evaluate("document.documentElement.hasAttribute('data-btr-quick')")
  assert page.evaluate(f"{q}.querySelector('.fab .ring').style.display")!='none'
  ok('floating button mounts, shows the 5-hour usage ring and marks the page so the old launcher hides')
+ assert page.evaluate("[needCalls.length,typeof window.__BTR_QUICK_BODY__]")==[0,'undefined']
+ page.hover(f"#btr-quick >> .fab");page.wait_for_function("typeof window.__BTR_QUICK_BODY__==='function'",timeout=2000)
+ page.mouse.move(5,5)
+ assert page.evaluate("needCalls")==['src/quick-panel-body.js']
+ ok('the panel body is not loaded with the page; hovering the entry imports it once through need()')
  page.wait_for_function(f"{q}.querySelector('.tip')",timeout=4000)
  page.evaluate(f"{q}.querySelector('.tip button').click()")
  assert page.evaluate("fixtureStorage.all.local.flowQuickTipSeen")==True
@@ -37,9 +44,9 @@ with sync_playwright() as p:
  page.keyboard.press('Alt+t');page.wait_for_function(f"{q}.querySelector('.panel')",timeout=3000)
  sel=page.evaluate(f"{q}.querySelector('.tabs [aria-selected=true]').textContent")
  assert sel=='播放',sel
- assert page.evaluate(f"[...{q}.querySelectorAll('.tabs [role=tab]')].map(b=>b.textContent).join()")=='刹车,首页,净化,播放,油门'
+ assert page.evaluate(f"[...{q}.querySelectorAll('.tabs [role=tab]')].map(b=>b.textContent).join()")=='额度,首页,净化,播放,加速'
  assert page.evaluate(f"{q}.querySelector('.panel').offsetWidth")==348
- ok('Alt+T opens the panel on the tab that fits the page (播放 on a video page); five tabs 刹车 首页 净化 播放 油门 in the same 348px panel')
+ ok('Alt+T opens the panel on the tab that fits the page (播放 on a video page); five tabs 额度 首页 净化 播放 加速 in the same 348px panel')
  P=f"{q}.querySelector('.panel')"
  RECT=f"(()=>{{const r={P}.getBoundingClientRect();return [Math.round(r.top),Math.round(r.bottom),Math.round(r.right)]}})()"
  page.wait_for_timeout(500);r0=page.evaluate(RECT);page.evaluate("document.body.style.height='3000px'");page.mouse.wheel(0,400);page.wait_for_timeout(500);r1=page.evaluate(RECT);page.mouse.wheel(0,-400);page.wait_for_timeout(300)
@@ -64,17 +71,17 @@ with sync_playwright() as p:
  page.keyboard.press('ArrowRight');page.wait_for_timeout(150)
  assert page.evaluate(f"{q}.querySelector('.tabs [aria-selected=true]').textContent")=='播放'
  page.keyboard.press('ArrowRight');page.wait_for_timeout(150)
- assert page.evaluate(f"{q}.querySelector('.tabs [aria-selected=true]').textContent")=='油门'
+ assert page.evaluate(f"{q}.querySelector('.tabs [aria-selected=true]').textContent")=='加速'
  ok('tabs are keyboard-navigable (arrows, roving tabindex, aria-controls)')
- page.evaluate(f"[...{q}.querySelectorAll('.tabs button')].find(b=>b.textContent==='刹车').click()");page.wait_for_timeout(400)
- anim=page.evaluate(f"(()=>{{[...{q}.querySelectorAll('.tabs button')].find(b=>b.textContent==='油门').click();return {q}.querySelector('.panel').getAnimations().some(a=>a.effect.getKeyframes().some(k=>'height' in k))}})()")
+ page.evaluate(f"[...{q}.querySelectorAll('.tabs button')].find(b=>b.textContent==='额度').click()");page.wait_for_timeout(400)
+ anim=page.evaluate(f"(()=>{{[...{q}.querySelectorAll('.tabs button')].find(b=>b.textContent==='加速').click();return {q}.querySelector('.panel').getAnimations().some(a=>a.effect.getKeyframes().some(k=>'height' in k))}})()")
  assert anim
  page.wait_for_timeout(400)
  assert page.evaluate(f"getComputedStyle({q}.querySelector('.panel')).zIndex")=='1001'
  # The top edge stays put across tab switches (only the bottom edge moves), also mid-animation.
  RECT=f"(()=>{{const r={q}.querySelector('.panel').getBoundingClientRect();return [Math.round(r.top),Math.round(r.height)]}})()"
  seen=[]
- for name in ['刹车','首页','油门','刹车','油门']:
+ for name in ['额度','首页','加速','额度','加速']:
   page.evaluate(f"[...{q}.querySelectorAll('.tabs button')].find(b=>b.textContent==='{name}').click()")
   for _ in range(4):page.wait_for_timeout(70);seen.append(page.evaluate(RECT))
  tops={t for t,h in seen};heights={h for t,h in seen}
@@ -91,14 +98,24 @@ with sync_playwright() as p:
  page.evaluate("document.getElementById('th').href='https://s1.hdslb.com/bfs/seed/jinkela/short/bili-theme/light.css'");page.wait_for_function(f"!{R}",timeout=2500)
  page.evaluate("document.getElementById('th').remove()")
  ok('video-page-style switch (bili-theme stylesheet href swap) flips the open panel live, both ways')
- page.evaluate("document.documentElement.classList.add('bili_dark')");page.wait_for_function("fixtureStorage.all.local.biliTheme?.dark===true",timeout=2500)
- page.evaluate("document.documentElement.classList.remove('bili_dark')");page.wait_for_function("fixtureStorage.all.local.biliTheme?.dark===false",timeout=2500)
- ok('the detected B 站 theme is recorded in storage.local (biliTheme) for the extension pages to follow')
+ # B 站's switch writes its theme_style cookie with its markers: that is what the extension pages are told. A marker
+ # that moves alone (a B 站 script echoing a class we put on) is never recorded (JY-1).
+ page.evaluate("document.cookie='DedeUserID=1; path=/'");page.wait_for_timeout(200)
+ page.evaluate("document.cookie='theme_style=dark; path=/';document.documentElement.classList.add('bili_dark')");page.wait_for_function("fixtureStorage.all.local.biliTheme?.dark===true",timeout=2500)
+ page.evaluate("document.cookie='theme_style=light; path=/';document.documentElement.classList.remove('bili_dark')");page.wait_for_function("fixtureStorage.all.local.biliTheme?.dark===false",timeout=2500)
+ page.evaluate("document.documentElement.classList.add('bili_dark')");page.wait_for_timeout(500)
+ assert page.evaluate("fixtureStorage.all.local.biliTheme?.dark")==False and page.evaluate("localStorage.getItem('btr-theme')")=='light'
+ page.evaluate("document.documentElement.classList.remove('bili_dark')");page.wait_for_timeout(200)
+ # JY2-7: signed out (no DedeUserID), B 站 draws light whatever theme_style says.
+ page.evaluate("document.cookie='theme_style=dark; path=/'");page.wait_for_function("fixtureStorage.all.local.biliTheme?.dark===true",timeout=2500)
+ page.evaluate("document.cookie='DedeUserID=; path=/; max-age=0'");page.wait_for_function("fixtureStorage.all.local.biliTheme?.dark===false",timeout=2500)
+ page.evaluate("document.cookie='theme_style=light; path=/';document.cookie='DedeUserID=1; path=/'");page.wait_for_timeout(300)
+ ok('B 站\'s theme is recorded for the extension pages (biliTheme) from its cookie, never from a marker that moved alone; signed out it is light whatever theme_style says')
  # 完整设置: a just-woken service worker may drop the first request; one real click must still get through.
  page.evaluate("window.optSent=0;const o2=chromeMock.runtime.sendMessage;chromeMock.runtime.sendMessage=async m=>{if(m.type==='flow-open-options'){optSent++;return optSent===1?undefined:{ok:true};}return o2(m);};0")
  fb=page.evaluate(f"(()=>{{const r=[...{q}.querySelectorAll('.foot button')].find(b=>b.textContent==='完整设置').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}})()")
  page.mouse.click(*fb);page.wait_for_function("optSent===2",timeout=4000);page.wait_for_timeout(200)
- assert page.evaluate("optSent")==2 and page.evaluate(f"!{q}.querySelector('.toast')||!{q}.querySelector('.toast').textContent.includes('没能打开')")
+ assert page.evaluate("optSent")==2 and not page.evaluate("[...document.querySelectorAll('[data-btr-toast]')].map(h=>h.shadowRoot.querySelector('.root')?.textContent||'').some(t=>t.includes('没能打开'))")
  ok('完整设置 works on the first click: waits for the service worker answer and retries once when it is dropped')
  # A translucent B 站 header popover over the panel: the panel fades out, and back when it closes.
  page.evaluate("""(()=>{const h=document.createElement('div');h.className='bili-header__bar';h.style.cssText='position:fixed;top:0;left:0;right:0;height:64px;z-index:1002;background:#fff';
@@ -128,7 +145,7 @@ with sync_playwright() as p:
  assert page.evaluate("fixtureStorage.all.sync.mode")=='overseas'
  assert page.evaluate(f"[...{q}.querySelectorAll('.seg button')].find(b=>b.textContent==='海外').getAttribute('aria-pressed')")=='true'
  assert page.evaluate(f"!{q}.querySelector('#q-sbEnabled')&&!{q}.querySelector('#q-commentLocation')&&![...{q}.querySelectorAll('.seg button')].some(b=>b.textContent==='学习')")
- ok('油门 tab: load acceleration only; switch and segmented control write settings and re-render live')
+ ok('加速 tab: load acceleration only; switch and segmented control write settings and re-render live')
  # 播放: 空降助手, 观看场景, 评论 IP 属地 and the clean link, each in the panel's own row style.
  page.evaluate("history.replaceState(null,'','/video/BV1xx411c7mD/?spm_id_from=333.1007&vd_source=abc&p=2');navigator.clipboard.writeText=async t=>{window.copied=t};0")
  page.evaluate(f"[...{q}.querySelectorAll('.tabs button')].find(b=>b.textContent==='播放').click()");page.wait_for_timeout(300)
@@ -140,7 +157,7 @@ with sync_playwright() as p:
  assert look['radius']>=6 and look['font']>=12 and look['family'] and look['border']=='solid' and look['bg']!='rgb(239, 239, 239)' and look['label']=='复制干净链接' and look['h']>=28,look
  page.evaluate(f"{copy}.click()");page.wait_for_function("window.copied",timeout=2000)
  page.wait_for_timeout(150);assert page.evaluate("copied")=='https://www.bilibili.com/video/BV1xx411c7mD/?p=2',page.evaluate("copied")
- assert page.evaluate(f"[...{q}.querySelectorAll('.toast')].some(t=>t.textContent.includes('链接已复制'))")
+ assert page.evaluate("[...document.querySelectorAll('[data-btr-toast]')].map(h=>h.shadowRoot.querySelector('.root')?.textContent||'').some(t=>t.includes('链接已复制'))")
  page.evaluate(f"[...{q}.querySelectorAll('.seg button')].find(b=>b.textContent==='学习').click()");page.wait_for_timeout(250)
  assert page.evaluate("fixtureStorage.all.sync.sceneMode")=='study'
  page.evaluate(f"[...{q}.querySelectorAll('.tabs button')].find(b=>b.textContent==='首页').click()");page.wait_for_timeout(250)
@@ -149,7 +166,7 @@ with sync_playwright() as p:
  assert page.evaluate("fixtureStorage.all.sync.sceneMode")=='normal' and not page.evaluate(f"!!{q}.querySelector('.body .note')")
  ok('播放 tab: 空降助手 / 观看场景 / 评论 IP 属地 write settings; 复制干净链接 is a styled row action that copies the URL without tracking parameters; 首页 only says which scene is on and offers 回到日常')
  page.evaluate(f"[...{q}.querySelectorAll('.tabs button')].find(b=>b.textContent==='首页').click()");page.wait_for_timeout(200)
- page.evaluate(f"[...{q}.querySelectorAll('.modes button')].find(b=>b.textContent.includes('无限下滑')).click()");page.wait_for_timeout(250)
+ page.evaluate(f"[...{q}.querySelectorAll('.modes button')].find(b=>b.textContent.includes('往下刷')).click()");page.wait_for_timeout(250)
  assert page.evaluate("fixtureStorage.all.sync.homeInfinite")==True and page.evaluate("fixtureStorage.all.sync.homeModeChosen")==True
  assert page.evaluate(f"[...{q}.querySelectorAll('.seg button')].map(b=>b.textContent).join(',')").startswith('12,24,36,稳,标准,快')
  page.evaluate(f"[...{q}.querySelectorAll('.seg button')].find(b=>b.textContent==='36').click()");page.wait_for_timeout(200)
@@ -158,7 +175,7 @@ with sync_playwright() as p:
 
  # ---- 2.9 ----
  ROW=f"t=>[...{q}.querySelectorAll('.body .row')].find(r=>r.querySelector('.t b').textContent===t)"
- TOASTS=f"[...{q}.querySelectorAll('.toast')].map(t=>t.textContent).join('|')"
+ TOASTS="[...document.querySelectorAll('[data-btr-toast]')].map(h=>h.shadowRoot.querySelector('.root')?.textContent||'').join('|')"
  def reopen(tab):
   page.keyboard.press('Escape');page.wait_for_timeout(400);page.evaluate(f"__BTR_QUICK__.open('{tab}')");page.wait_for_function(P,timeout=3000);page.wait_for_timeout(350)
  def setnum(key,val):
@@ -211,19 +228,19 @@ with sync_playwright() as p:
  page.evaluate(f"{q}.querySelector('#q-speedRemember').click()");page.wait_for_timeout(250);assert page.evaluate("fixtureStorage.all.sync.speedRemember")==True
  assert page.evaluate(f"{q}.querySelector('.fab')?.className.split(' ')[0]")=='fab'
  ok('播放 tab: segment count by source, 标记片段 calls the marker and closes the panel, 打开 AI 助手 waits for the switch then opens it (directly, or through the service worker), 自动连播 on its own line, 记住倍速')
- # 刹车: usage the service worker could not store is said in the panel.
+ # 额度: usage the service worker could not store is said in the panel.
  page.evaluate("window.saveErr=true;(()=>{const o=chromeMock.runtime.sendMessage;chromeMock.runtime.sendMessage=async m=>{const r=await o(m);return m.type==='focus-check'&&window.saveErr&&r?{...r,saveError:true}:r}})()")
  reopen('brake');page.wait_for_timeout(300)
  assert page.evaluate(f"{q}.querySelector('.body .note.warn')?.textContent")=='用量没能保存，浏览器存储可能已满。'
  page.evaluate("window.saveErr=false");reopen('brake');page.wait_for_timeout(300);assert not page.evaluate(f"!!{q}.querySelector('.body .note.warn')")
  page.evaluate(f"[...{q}.querySelectorAll('.tabs button')].find(b=>b.textContent==='首页').click()");page.wait_for_timeout(250)
- ok('刹车 tab: 用量没能保存 appears while the service worker reports saveError and goes away after')
- page.evaluate(f"[...{q}.querySelectorAll('.tabs button')].find(b=>b.textContent==='刹车').click()");page.wait_for_timeout(300)
+ ok('额度 tab: 用量没能保存 appears while the service worker reports saveError and goes away after')
+ page.evaluate(f"[...{q}.querySelectorAll('.tabs button')].find(b=>b.textContent==='额度').click()");page.wait_for_timeout(300)
  assert page.evaluate(f"{q}.querySelectorAll('.meter').length")==2
  page.evaluate(f"[...{q}.querySelectorAll('.presets button')].find(b=>b.textContent.startsWith('自律')).click()");page.wait_for_timeout(200)
  assert page.evaluate("fixtureStorage.all.sync.focusWindowMinutes")==45 and page.evaluate("fixtureStorage.all.sync.focusWeeklyHours")==5
  assert page.evaluate(f"[...{q}.querySelectorAll('.presets button')].find(b=>b.textContent.startsWith('自律')).getAttribute('aria-pressed')")=='true'
- ok('刹车 tab: usage meters and presets apply and highlight')
+ ok('额度 tab: usage meters and presets apply and highlight')
  page.evaluate(f"window.keepMeter={q}.querySelector('.meter')")
  page.evaluate("chromeMock.storage.sync.set({quality:80})");page.wait_for_timeout(250)
  assert page.evaluate(f"window.keepMeter==={q}.querySelector('.meter')")
@@ -275,6 +292,110 @@ with sync_playwright() as p:
  assert not page.evaluate(f"!!{q}.querySelector('.fab')")
  page.evaluate("__BTR_QUICK__.open('home')");page.wait_for_function(f"{q}.querySelector('.panel')",timeout=3000)
  ok('hiding the floating button keeps the panel reachable programmatically (popup / toolbar)')
+ # ---- 场记: the entry lives in the capsule's trailing slot; elsewhere an ink disc; classic keeps the pink button ----
+ page.keyboard.press('Escape');page.wait_for_timeout(400)
+ page.evaluate("chromeMock.storage.sync.set({quickFab:true})");page.wait_for_timeout(200)
+ page.add_style_tag(content=(ROOT/'src/slate.css').read_text())
+ page.evaluate("""(()=>{history.replaceState(null,'','/');window.__BTR_HOME_FEED__={jump:n=>{window.jumpedTo=n}};
+  const h=document.createElement('div');h.className='bili-header';h.innerHTML='<div class="bili-header__bar"><ul class="left-entry"><li class="left-entry__item"><a class="left-entry__item-trigger">首页</a></li></ul><div class="center-search-container"><form id="nav-searchform"><input class="nav-search-input"></form></div><ul class="right-entry"><li class="right-entry__item"><a class="right-entry__item-trigger">消息</a></li><li class="header-avatar-wrap"><span>头像</span></li></ul></div>';
+  document.body.prepend(h);document.documentElement.setAttribute('data-btr-slate','home');})()""")
+ page.wait_for_function("document.getElementById('btr-quick-slot')?.hasAttribute('data-ready')",timeout=3000);page.wait_for_timeout(300)
+ S="document.getElementById('btr-quick-slot').shadowRoot"
+ BAR="document.querySelector('.bili-header__bar')"
+ geo=page.evaluate(f"(()=>{{const b={BAR}.getBoundingClientRect(),e={S}.querySelector('.entry').getBoundingClientRect();return {{bar:[b.left,b.right,b.top],entry:[e.left,e.right,e.top,e.width],pad:getComputedStyle({BAR}).paddingRight,fab:!!{q}.querySelector('.fab'),attr:document.documentElement.getAttribute('data-btr-quick-slot'),ring:!{S}.querySelector('.ring').hasAttribute('hidden')}}}})()")
+ assert not geo['fab'] and geo['attr']=='ring' and geo['ring'] and geo['entry'][3]==44,geo
+ assert abs(geo['entry'][1]-(geo['bar'][1]-6))<=1 and abs(geo['entry'][2]-(geo['bar'][2]+6))<=1 and geo['pad']=='54px',geo
+ ok(f"场记 homepage: no floating button; the entry with the quota ring is the capsule's last 44px, 6px in from its end (capsule {geo['bar'][1]-geo['bar'][0]:.0f}px wide, 54px kept free on the right)")
+ ex,ey=page.evaluate(f"(()=>{{const r={S}.querySelector('.entry').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}})()")
+ page.mouse.click(ex,ey);page.wait_for_function(P,timeout=3000);page.wait_for_timeout(400)
+ pg=page.evaluate(f"(()=>{{const p={P}.getBoundingClientRect(),e={S}.querySelector('.entry').getBoundingClientRect(),b={BAR}.getBoundingClientRect();return [Math.round(p.top-b.bottom),Math.round(p.right-e.right),{S}.querySelector('.entry').getAttribute('aria-expanded'),getComputedStyle({P}).backdropFilter,{q}.querySelector('.root').classList.contains('slate')]}})()")
+ assert pg[0]==8 and abs(pg[1])<=1 and pg[2]=='true' and 'blur(28px)' in pg[3] and pg[4],pg
+ page.mouse.click(ex,ey);page.wait_for_timeout(500)
+ assert not page.evaluate(f"!!{P}") and page.evaluate(f"{S}.querySelector('.entry').getAttribute('aria-expanded')")=='false'
+ ok('the panel hangs 8px under the capsule, right edges aligned, as a T3 sheet (blur 28); the entry shows it is open, and a second press closes it')
+ page.evaluate("document.dispatchEvent(new CustomEvent('btr-feed-batch',{detail:{mode:'infinite',n:3,total:5}}))");page.wait_for_timeout(200)
+ chip=page.evaluate(f"(()=>{{const c={S}.querySelector('.batch'),e={S}.querySelector('.entry').getBoundingClientRect(),b={BAR}.getBoundingClientRect();return [c.hidden,c.textContent,document.documentElement.getAttribute('data-btr-quick-slot'),getComputedStyle({BAR}).paddingRight,Math.round(b.right-e.right)]}})()")
+ assert not chip[0] and chip[1]=='第 3 批' and 'batch' in chip[2] and chip[3]=='154px' and chip[4]==6,chip
+ page.evaluate(f"{S}.querySelector('.batch').click()");assert page.evaluate("window.jumpedTo")==3
+ page.evaluate("document.dispatchEvent(new CustomEvent('btr-feed-batch',{detail:{mode:'infinite',n:1,total:5}}))");page.wait_for_timeout(200)
+ assert page.evaluate(f"{S}.querySelector('.batch').hidden") and page.evaluate("document.documentElement.getAttribute('data-btr-quick-slot')")=='ring'
+ ok('无限下滑 past the first batch: 「第 3 批」 joins the slot (the capsule keeps room for it, the entry stays 6px from the end), a press jumps to that batch; back on batch 1 it goes')
+ # R2-6: a jump to the very top drops the chip in the frame the page arrives (home-infinite's batch event comes a
+ # frame later), and every painted frame has the slot at the bar's width (read after paint, not in rAF, where the
+ # bar's new width is already laid out and the slot's observer has not run yet).
+ top=page.evaluate(f"""new Promise(res=>{{const t=document.createElement('div');t.id='tall';t.style.height='4000px';document.body.append(t);scrollTo(0,1500);
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{{document.dispatchEvent(new CustomEvent('btr-feed-batch',{{detail:{{mode:'infinite',n:3,total:5}}}}));
+   const out=[];const look=tag=>{{const b={BAR}.offsetWidth,s=document.getElementById('btr-quick-slot').getBoundingClientRect().width;out.push([tag,b,Math.round(s),{S}.querySelector('.batch').hidden])}};
+   requestAnimationFrame(()=>setTimeout(()=>{{look('chip');scrollTo(0,0);
+    requestAnimationFrame(()=>{{const hid={S}.querySelector('.batch').hidden,attr=document.documentElement.getAttribute('data-btr-quick-slot');setTimeout(()=>{{look('top');t.remove();res({{hid,attr,out}})}})}})}}))}}))}})""")
+ assert top['hid'] and top['attr']=='ring',top
+ assert all(abs(b-s)<=1 for _,b,s,_h in top['out']) and top['out'][0][3] is False and top['out'][1][3] is True,top
+ ok(f"a jump to the top takes 「第 N 批」 and its room away in the frame the page arrives; painted frames have the slot at the bar's width {top['out']}")
+ # The homepage capsule settles to .96 over the first 96px of scroll (slate.css, a scroll timeline on `scale`); the slot
+ # runs the same animation about the same centre, so the entry stays on the capsule's end at every point of it.
+ page.evaluate("document.documentElement.setAttribute('data-btr-slate','home motion');const t=document.createElement('div');t.id='tall';t.style.height='3000px';document.body.append(t)")
+ settle=[]
+ for y in (48,200):
+  page.evaluate(f"scrollTo(0,{y})");page.wait_for_timeout(250)
+  settle.append(page.evaluate(f"(()=>{{const b={BAR}.getBoundingClientRect(),e={S}.querySelector('.entry').getBoundingClientRect();return [Math.round((b.right-e.right)*100)/100,Math.round((e.top-b.top)*100)/100,Math.round(b.width/{BAR}.offsetWidth*1000)/1000]}})()"))
+ assert all(abs(a-6*k)<=.6 and abs(t-6*k)<=.6 for a,t,k in settle) and settle[1][2]==.96,settle
+ page.evaluate("scrollTo(0,0);document.getElementById('tall').remove();document.documentElement.setAttribute('data-btr-slate','home')");page.wait_for_timeout(200)
+ ok(f'through the homepage scroll settle the entry stays 6px (scaled) from the capsule\'s end and top: {settle}')
+ # The slot is the bar's box from the bar's first frame (ui-kit follows it, JR-12): B 站 swapping in a wider bar moves
+ # the slot in that same frame (our observer runs before any later one, before paint), with no measuring pass between.
+ same=page.evaluate("""new Promise(res=>{const old=document.querySelector('.bili-header__bar'),w0=old.offsetWidth,nb=old.cloneNode(true);
+  nb.style.setProperty('min-width',(w0+120)+'px','important');
+  old.replaceWith(nb);new ResizeObserver((es,o)=>{o.disconnect();res([Math.round(es[0].borderBoxSize[0].inlineSize),document.getElementById('btr-quick-slot').style.getPropertyValue('--btr-q-w'),w0])}).observe(nb,{box:'border-box'})})""")
+ assert same[1]==f'{same[0]}px' and same[0]>same[2],same
+ ok(f'a bar swapped in by B 站 ({same[2]} → {same[0]}px) carries the slot in the same frame')
+ # The flight (MO1-1): forward with the parts' offsets, the slot is a btr-dock-part (slate.css's sl-vt-follow, the
+ # pill's path) and the homepage picture stays put and fades with the pill's; Back keeps the browser's morph with both
+ # pictures on the capsule's end.
+ VT="""(async ([k,dock])=>{const h=document.documentElement;h.setAttribute('data-btr-slate',k==='open'?'watch':'home');h.setAttribute('data-btr-vt',k);if(dock){h.setAttribute('data-btr-vt-dock','');h.style.setProperty('--sl-m-dock-dx','300px')}
+  const t=document.startViewTransition(()=>{});await t.ready;const cs=p=>getComputedStyle(h,'::view-transition-'+p+'(btr-dock-slot)');const g=cs('group'),o=cs('old'),n=cs('new');
+  const r={g:g.animationName,gd:g.animationDuration,o:o.animationName,oL:o.insetInlineStart,oR:o.insetInlineEnd,oW:o.inlineSize,n:n.animationName,nL:n.insetInlineStart,nR:n.insetInlineEnd};
+  t.skipTransition();await t.finished.catch(()=>{});h.removeAttribute('data-btr-vt');h.removeAttribute('data-btr-vt-dock');h.style.removeProperty('--sl-m-dock-dx');h.setAttribute('data-btr-slate','home');return r})"""
+ fwd=page.evaluate(VT,['open',True]);back=page.evaluate(VT,['back',False]);backd=page.evaluate(VT,['back',True])
+ # (Insets come back resolved in px, and a same-document transition has one width on both sides: the anchoring
+ # rules are checked in quick-panel.test.cjs.)
+ assert fwd['g']=='sl-vt-follow' and fwd['gd']=='0.52s' and fwd['o']=='sl-vt-out' and fwd['n']=='sl-vt-in',fwd
+ assert back['g'].startswith('-ua-view-transition-group-anim') and back['gd']=='0.44s' and back['o']!='sl-vt-out',back
+ # Back with the parts' offsets (slate-boot's dockBack): the video page's ring hands over in the swap, as forward.
+ assert backd['o']=='sl-vt-out' and backd['gd']=='0.44s',backd
+ ok(f"the flight: forward the slot rides the pill's path ({fwd['g']}, the leaving ring hands over in the swap); Back with the capsule's offsets hands over the same way ({backd['o']}), without them it morphs with the capsule, both pictures on its end")
+ # A video page opened directly: no capsule yet (no data-btr-slate-back), so the slot is drawn but unseen; it shows
+ # in the frame the capsule does.
+ hold=page.evaluate("""(()=>{const h=document.documentElement,q=document.getElementById('btr-quick-slot');h.setAttribute('data-btr-slate','watch');
+  const a=getComputedStyle(q).visibility;h.setAttribute('data-btr-slate-back','');const b=getComputedStyle(q).visibility;
+  h.removeAttribute('data-btr-slate-back');h.setAttribute('data-btr-slate','home');return [a,b,getComputedStyle(q).visibility]})()""")
+ assert hold==['hidden','visible','visible'],hold
+ ok('a video page with no capsule yet keeps the slot unseen (no lone ring on a first frame); it shows with the capsule, and the homepage never waits')
+ page.wait_for_timeout(300)
+ snap=page.evaluate("JSON.parse(localStorage.getItem('btr-quick-slot'))")
+ assert snap=={'v':1,'on':True,'q':.5},snap
+ ok(f'the slot is remembered for the next page\'s first frame: on, ring at {snap["q"]} (no personal data, no width: the homepage slot shows with the bar)')
+ page.evaluate("chromeMock.storage.sync.set({quickFab:false})");page.wait_for_timeout(300)
+ off=page.evaluate(f"[!!document.getElementById('btr-quick-slot'),document.documentElement.hasAttribute('data-btr-quick-slot'),getComputedStyle({BAR}).paddingRight,JSON.parse(localStorage.getItem('btr-quick-slot')).on]")
+ assert off==[False,False,'6px',False],off
+ ok('turning the entry off removes the slot and the room the capsule kept for it, and the snapshot says so')
+ page.evaluate("chromeMock.storage.sync.set({quickFab:true});document.documentElement.setAttribute('data-btr-slate','other')");page.wait_for_function(f"{q}.querySelector('.fab')",timeout=3000);page.wait_for_timeout(300)
+ look=page.evaluate(f"(()=>{{const f={q}.querySelector('.fab'),c=getComputedStyle(f);return [f.offsetWidth,c.backgroundImage,c.backdropFilter,{q}.querySelector('.root').classList.contains('slate'),!!document.getElementById('btr-quick-slot')]}})()")
+ assert look[0]==44 and look[1]=='none' and 'blur(20px)' in look[2] and look[3] and not look[4],look
+ page.evaluate("document.documentElement.removeAttribute('data-btr-slate')");page.wait_for_timeout(300)
+ classic=page.evaluate(f"(()=>{{const f={q}.querySelector('.fab'),c=getComputedStyle(f);return [f.offsetWidth,c.backgroundImage,c.backdropFilter,c.backgroundColor,{q}.querySelector('.root').classList.contains('slate'),f.querySelector('svg.icon').getAttribute('stroke-width')]}})()")
+ # 场记 off: the same disc from the fallbacks (no slate.css), the kit's icon; the panel itself keeps the classic look.
+ assert classic[0]==44 and classic[1]=='none' and 'blur(20px)' in classic[2] and classic[3]=='rgba(250, 248, 244, 0.78)' and not classic[4] and classic[5]=='1.8',classic
+ ok('the floating button is one 44px ink disc of T1 glass on every page: other 场记 pages and 场记 off alike')
+ # One toast on screen across scripts: a toast another script draws itself (SponsorBlock) claims the slot.
+ one=page.evaluate("""(()=>{const ui=__BTR_UI__,log=[];ui.toast('第一条',{key:'a',timeout:0});
+  const release=ui.claimToast('sb',i=>log.push('sb closed '+!!i));const afterClaim=document.querySelectorAll('[data-btr-toast]').length;
+  ui.toast('第二条',{key:'b',timeout:0});const afterToast=[...document.querySelectorAll('[data-btr-toast]')].map(h=>h.dataset.btrToast);
+  const r2=ui.claimToast('sb',()=>log.push('sb2 closed'));r2();ui.toast('第三条',{key:'c',timeout:0});release();
+  return {afterClaim,afterToast,log,shown:[...document.querySelectorAll('[data-btr-toast]')].map(h=>h.dataset.btrToast)}})()""")
+ assert one['afterClaim']==0 and one['afterToast']==['b'] and one['log']==['sb closed true'] and one['shown']==['c'],one
+ ok('one toast at a time across scripts: a claimed toast (SponsorBlock\'s own) closes the one on screen and is closed by the next; a released claim is left alone')
+ assert page.evaluate("needCalls.length")==1,page.evaluate("needCalls")
+ ok('across every open, tab and look change the body was imported once')
  assert not errors,errors;ok('no uncaught errors')
  browser.close()
 (ROOT/'tests/browser-quick-results.json').write_text(json.dumps({'scope':'Mocked chrome.* APIs; real panel markup and CSS in Chromium','results':results},ensure_ascii=False,indent=1))
