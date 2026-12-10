@@ -23,6 +23,7 @@
   let player = null, container = null, uiHost = null, refs = null, loop = 0, drag = null, lastScreen = '';
   // The last pass written, with the window size it was made for; and that pass kept while the player covers the page.
   let laid = null, parked = null;
+  const BORN_SETTLED = /(?:^|; )bili_ticket=/.test(document.cookie);
 
   /* ---------- page CSS (inert until <html data-btr-studio>) ---------- */
   const on = 'html[data-btr-studio]';
@@ -546,14 +547,13 @@ button:disabled{cursor:default;opacity:.45}
     if (slateWatch()) {
       if (introToasted) return;
       introToasted = true;
-      const immersive = !!document.fullscreenElement || html.hasAttribute('data-btr-sl-webscreen');
-      if (immersive) return;
-      ui.toast({title: '视频页换了个排法', text: '视频放到最大，选集和推荐收在旁边一栏。', timeout: 9000, key: 'studio-intro',
-        actions: [{label: '调整布局', primary: true, fn: () => setEditing(true, false)}, {label: '用回原版', fn: optOut}]});
-      // Remembered once it has been on screen for 3s, not when it is put up: on a first visit B 站 reloads the video
-      // page about a second after the notice appears, and a notice saved as seen at once went with that page unseen
-      // (logged-in pass 5). Pressing one of its buttons decides it as well (optOut / the editor save their own state).
-      setTimeout(() => { if (!s.studioNoticeSeen) save({studioNoticeSeen: true}); }, 3000);
+      // Wait for a page that will stay (pass 6). On a first visit B 站 sets up the visitor and reloads the video page
+      // twice, ~4-9s in each (/video/BV -> /video/BV/ -> /zh-Hans/video/BV/, the same with the extension off), and a
+      // notice put up in either went with it unseen. The page that stays is born with the visitor's tickets
+      // (bili_ticket in the cookie jar when its script starts): that one shows the notice 2.5s after it began; a
+      // browser that never gets them shows it after 12s.
+      const wait = Math.max(0, (BORN_SETTLED ? 2500 : 12000) - performance.now());
+      setTimeout(showNotice, wait);
       return;
     }
     ensureUi();
@@ -561,6 +561,20 @@ button:disabled{cursor:default;opacity:.45}
     card.setAttribute('role', 'region');
     card.setAttribute('aria-labelledby', 'btr-studio-intro-title');
     card.setAttribute('aria-describedby', 'btr-studio-intro-text');
+    return introCard(card);
+  }
+  function showNotice() {
+    if (!active || !slateWatch() || s.studioNoticeSeen) return;
+    const immersive = !!document.fullscreenElement || html.hasAttribute('data-btr-sl-webscreen');
+    if (immersive) return;
+    ui.toast({title: '视频页换了个排法', text: '视频放到最大，选集和推荐收在旁边一栏。', timeout: 9000, key: 'studio-intro',
+      actions: [{label: '调整布局', primary: true, fn: () => setEditing(true, false)}, {label: '用回原版', fn: optOut}]});
+    // Remembered once it has been on screen for 3s, not when it is put up: on a first visit B 站 reloads the video
+    // page about a second after the notice appears, and a notice saved as seen at once went with that page unseen
+    // (logged-in pass 5). Pressing one of its buttons decides it as well (optOut / the editor save their own state).
+    setTimeout(() => { if (!s.studioNoticeSeen) save({studioNoticeSeen: true}); }, 3000);
+  }
+  function introCard(card) {
     const h = el('h2', '', '视频页换了个排法');
     h.id = 'btr-studio-intro-title';
     const p = el('p', '', '视频放到最大，UP主、选集和推荐收在旁边一栏。');
