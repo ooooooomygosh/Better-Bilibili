@@ -142,15 +142,15 @@ html[data-btr-slate][data-btr-slate]{
   /* Small glass (the capsule's tooltip), same family as the sheets (pass 5 read the dark pill as flat paint on the white
      header): light glass in the light theme, dark in the dark one. A thin tint over a strongly saturated blur, a bright
      specular line on top, a half-pixel rim, a soft inner glow, then a hairline and a lift so it parts from a white page. */
-  --sl-g-tip-tint:rgba(255,255,255,.46);--sl-g-tip-filter:blur(18px) saturate(210%) brightness(1.06);--sl-g-tip-ink:var(--sl-ink,#141416);
-  --sl-g-rim:inset 0 1px 0 rgba(255,255,255,.95),inset 0 0 0 .5px rgba(255,255,255,.62);
+  --sl-g-tip-tint:linear-gradient(180deg,rgba(255,255,255,.74),rgba(238,244,255,.16) 62%,rgba(226,236,252,.1)),rgba(216,226,244,.34);--sl-g-tip-filter:blur(20px) saturate(220%) brightness(1.04);--sl-g-tip-ink:var(--sl-ink,#141416);
+  --sl-g-rim:inset 0 .5px 0 rgba(255,255,255,1),inset 0 -.5px 0 rgba(30,44,80,.2),inset 0 0 0 .5px rgba(255,255,255,.5);
   --sl-g-glow:inset 0 0 12px rgba(255,255,255,.42);
-  --sl-g-tip-lift:0 0 0 .5px rgba(20,20,22,.1),0 8px 22px -8px rgba(20,20,22,.3);
+  --sl-g-tip-lift:0 0 0 .5px rgba(30,44,80,.16),0 1px 2px rgba(30,44,80,.14),0 12px 26px -8px rgba(30,44,80,.42);
 
 }
 html[data-btr-slate][data-btr-slate][data-btr-slate-dark]{
-  --sl-g-tip-tint:rgba(46,46,54,.5);--sl-g-tip-filter:blur(18px) saturate(190%) brightness(.94);--sl-g-tip-ink:#fff;
-  --sl-g-rim:inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 0 .5px rgba(255,255,255,.12);--sl-g-glow:inset 0 0 12px rgba(255,255,255,.05);
+  --sl-g-tip-tint:linear-gradient(180deg,rgba(255,255,255,.18),rgba(255,255,255,.02) 60%),rgba(44,44,54,.5);--sl-g-tip-filter:blur(20px) saturate(200%) brightness(.94);--sl-g-tip-ink:#fff;
+  --sl-g-rim:inset 0 .5px 0 rgba(255,255,255,.42),inset 0 -.5px 0 rgba(0,0,0,.4),inset 0 0 0 .5px rgba(255,255,255,.12);--sl-g-glow:inset 0 0 12px rgba(255,255,255,.05);
   --sl-g-tip-lift:0 0 0 .5px rgba(0,0,0,.5),0 8px 22px -8px rgba(0,0,0,.6);
   /* Dark: the card still rises (#1b1b1f) and the well still sinks (#08080a). Ink on paper 16.1 / 8.9 / 6.3:1. */
   --sl-paper:#0f0f11;--sl-paper-2:#161619;--sl-card:#1b1b1f;--sl-sunk:#08080a;--sl-scheme:dark;
