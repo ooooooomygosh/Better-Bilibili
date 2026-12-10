@@ -782,10 +782,7 @@ ${FLIP}
       `<button type="button" class="entry" aria-haspopup="dialog" aria-expanded="false" aria-label="哔哩节流阀快捷面板">` +
       `<svg class="ring" viewBox="0 0 36 36" aria-hidden="true" hidden><circle class="track" cx="18" cy="18" r="${RING_R}"/><circle class="bar" cx="18" cy="18" r="${RING_R}" stroke-dasharray="${RING_C}" stroke-dashoffset="${RING_C}"/></svg>` +
       `${icon('throttle', {size: 20})}</button></div>`;
-    // Keyboard (pass 4): appended to <html> the capsule came after the whole page in Tab order and was never reached
-    // from the header; first in <body> it is the first stop, where it is drawn (fixed over the header's right end).
-    const intoBody = () => { if (document.body && host.parentNode !== document.body) document.body.prepend(host); };
-    if (document.body) intoBody(); else { html.append(host); document.addEventListener('DOMContentLoaded', intoBody, {once: true}); }
+    html.append(host);
     const entry = sh.querySelector('.entry'), batch = sh.querySelector('.batch'), ring = sh.querySelector('.ring'), bar = ring.querySelector('.bar');
     const themeBtn = sh.querySelector('.theme'), aiBtn = sh.querySelector('.ai');
     // AI 模式 lives in ai-mode.js, asked for through need.js (document_idle) once the capsule is hovered or the button focused or pressed.
@@ -814,6 +811,36 @@ ${FLIP}
         tipEl.textContent = text; tipEl.style.left = (b.offsetLeft + b.offsetWidth / 2) + 'px'; tipEl.classList.add('on');
       }, now ? 0 : 600);
     });
+    // Keyboard (pass 4): the capsule is drawn at the header's right end but lives last in the document (outside B 站's
+    // own tree), so Tab from the header ran through the endless feed and never reached it. Tab order follows where it
+    // is drawn: the header's last stop -> the capsule's buttons -> the first stop after the header, and back with Shift.
+    const TABBABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]';
+    const canTab = el => el.tabIndex >= 0 && !el.closest('[inert]') && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+    const headBarEl = () => document.querySelector('.bili-header__bar');
+    const pageStops = () => [...document.querySelectorAll(TABBABLE)].filter(el => el !== host && canTab(el));
+    const capStops = () => [...sh.querySelectorAll('button')].filter(canTab);
+    function tabBridge(e) {
+      if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
+      const bar = headBarEl(); if (!bar || host.hidden || getComputedStyle(host).visibility === 'hidden') return;
+      const caps = capStops(); if (!caps.length) return;
+      const act = document.activeElement, inCap = act === host, cur = inCap ? sh.activeElement : act;
+      let to = null;
+      if (inCap) {
+        const i = caps.indexOf(cur);
+        if (i < 0) return;
+        if (e.shiftKey && i === 0) to = pageStops().filter(el => bar.contains(el)).pop();
+        else if (!e.shiftKey && i === caps.length - 1) to = pageStops().find(el => !bar.contains(el) && (bar.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
+        else return;
+      } else if (cur && cur !== document.body) {
+        const stops = pageStops(), inBar = stops.filter(el => bar.contains(el));
+        if (!e.shiftKey && inBar.length && cur === inBar[inBar.length - 1]) to = caps[0];
+        else if (e.shiftKey && cur === stops.find(el => !bar.contains(el) && (bar.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING))) to = caps[caps.length - 1];
+        else return;
+      } else return;
+      if (!to) return;
+      e.preventDefault(); to.focus();
+    }
+    document.addEventListener('keydown', tabBridge, true);
     slotEl.addEventListener('pointerleave', tipOff);
     slotEl.addEventListener('pointerdown', tipOff);
     entry.hidden = !entryOn;
@@ -904,7 +931,7 @@ ${FLIP}
        * button alone, its nodes new, so the panel's listeners go with the old ones. */
       remove() {
         if (entry.hidden) return;
-        ro?.disconnect(); docMO?.disconnect(); headMO?.disconnect(); docMO = headMO = null;
+        ro?.disconnect(); docMO?.disconnect(); headMO?.disconnect(); docMO = headMO = null; document.removeEventListener('keydown', tabBridge, true);
         stopTheme(); host.remove(); slotCtl = null;
         const next = buildSlot(false);
         const w = host.style.getPropertyValue('--btr-q-w');
