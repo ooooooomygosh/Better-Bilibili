@@ -965,17 +965,18 @@ html[data-btr-slate~=watch]:not([data-btr-slate~=motion]) .bpx-player-progress-a
  * its line there with !important). To go back to B 站's flush edge line,
  * set on the container: --btr-sk-lift:0px;--btr-sk-gutter:0px;--btr-sk-h:2px;--btr-sk-r:0. */
 html[data-btr-slate~=watch] .bpx-player-container{--btr-sk-lift:10px;--btr-sk-h:3px;--btr-sk-r:var(--sl-r-full)}
-html[data-btr-slate~=watch] .bpx-player-container .bpx-player-shadow-progress-area:not(.permanent){height:var(--btr-sk-h)!important;border-radius:var(--btr-sk-r);overflow:hidden;box-shadow:0 0 4px rgba(0,0,0,.22);
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-shadow-progress-area:not(.permanent){height:var(--btr-sk-h)!important;border-radius:var(--btr-sk-r);overflow:hidden;box-shadow:0 0 6px rgba(0,0,0,.16);
   visibility:visible!important;opacity:0!important;pointer-events:none!important;transition:opacity var(--sl-dur-1) var(--sl-ease-in)!important}
 html[data-btr-slate~=watch] .bpx-player-container .bpx-player-control-entity[data-shadow-show=true] .bpx-player-shadow-progress-area:not(.permanent){opacity:1!important;transition:opacity var(--sl-dur-3) var(--sl-ease-out) 80ms!important}
 html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=web],[data-screen=full]) .bpx-player-control-entity[data-shadow-show=true] .bpx-player-shadow-progress-area:not(.permanent){animation:btr-sk-rest var(--sl-dur-4) var(--sl-ease-out) 4s both}
 @keyframes btr-sk-rest{to{filter:opacity(0)}}
 html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=web],[data-screen=full]) .bpx-player-shadow-progress-area:not(.permanent){top:auto!important;bottom:var(--btr-sk-lift)!important;left:var(--btr-sk-gutter,12px)!important;right:var(--btr-sk-gutter,12px)!important}
 html[data-btr-slate~=watch] .bpx-player-shadow-progress-area:not(.permanent) :is(.bpx-player-shadow-progress-schedule-wrap,.bpx-player-progress-schedule){height:100%!important}
-html[data-btr-slate~=watch] .bpx-player-shadow-progress-area:not(.permanent) .bpx-player-progress-schedule{background-color:rgba(255,255,255,.2)!important;border-radius:var(--btr-sk-r)!important;overflow:hidden}
-html[data-btr-slate~=watch] .bpx-player-shadow-progress-area:not(.permanent) .bpx-player-progress-schedule-buffer{background-color:rgba(255,255,255,.32)!important}
-/* Played, in the resting line: white, not the brand pink (logged-in pass 3 read a pink stripe on the edge, not a quiet line). */
-html[data-btr-slate~=watch] .bpx-player-shadow-progress-area:not(.permanent) .bpx-player-progress-schedule-current{background:rgba(255,255,255,.86)!important}
+html[data-btr-slate~=watch] .bpx-player-shadow-progress-area:not(.permanent) .bpx-player-progress-schedule{background-color:rgba(255,255,255,.16)!important;border-radius:var(--btr-sk-r)!important;overflow:hidden}
+html[data-btr-slate~=watch] .bpx-player-shadow-progress-area:not(.permanent) .bpx-player-progress-schedule-buffer{background-color:rgba(255,255,255,.24)!important}
+/* Played, in the resting line: white, not the brand pink (pass 3 read a pink stripe), and translucent like the iOS home indicator
+ * (pass 4 read .86 as a crisp bright bar): .58 over a .16 track, a soft wide shade for bright frames. */
+html[data-btr-slate~=watch] .bpx-player-shadow-progress-area:not(.permanent) .bpx-player-progress-schedule-current{background:rgba(255,255,255,.58)!important}
 /* The scroll mini player: the same line, inset 8px and 6px off the edge of a 400px picture. */
 html[data-btr-slate~=watch] .bpx-player-container[data-screen=mini] .bpx-player-mini-progress{left:8px!important;right:8px!important;bottom:6px!important;height:3px!important;border-radius:var(--sl-r-full)!important;overflow:hidden;
   background-color:rgba(255,255,255,.2)!important;box-shadow:0 0 4px rgba(0,0,0,.22)}

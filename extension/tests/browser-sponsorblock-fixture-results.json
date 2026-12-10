@@ -12,7 +12,7 @@
   "passed": true
  },
  {
-  "test": "playing into the segment skips it on time without a polling timer (landed at 4.02s); toast \"已跳过「赞助/恰饭」\" names the source and uses BiliThrottle tokens",
+  "test": "playing into the segment skips it on time without a polling timer (landed at 4.21s); toast \"已跳过「赞助/恰饭」\" names the source and uses BiliThrottle tokens",
   "passed": true
  },
  {
@@ -52,7 +52,7 @@
   "passed": true
  },
  {
-  "test": "danmaku pointing at the same time become a prompt (\"跳到 0:06 · 4 条弹幕指路 · 按 Enter 跳过\"); Enter jumps there",
+  "test": "danmaku are asked for once the part has played 5 s (at 5.3s); pointers at the same time become a prompt (\"跳到 0:16 · 4 条弹幕指路\"); Enter jumps there",
   "passed": true
  },
  {

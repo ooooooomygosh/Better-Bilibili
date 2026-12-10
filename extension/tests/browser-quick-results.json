@@ -6,6 +6,10 @@
    "passed": true
   },
   {
+   "test": "the panel body is not loaded with the page; hovering the entry imports it once through need()",
+   "passed": true
+  },
+  {
    "test": "first-run hint appears once and is remembered when dismissed",
    "passed": true
   },
@@ -14,7 +18,7 @@
    "passed": true
   },
   {
-   "test": "Alt+T opens the panel on the tab that fits the page (播放 on a video page); five tabs 刹车 首页 净化 播放 油门 in the same 348px panel",
+   "test": "Alt+T opens the panel on the tab that fits the page (播放 on a video page); five tabs 额度 首页 净化 播放 加速 in the same 348px panel",
    "passed": true
   },
   {
@@ -26,19 +30,15 @@
    "passed": true
   },
   {
-   "test": "switching tabs glides the panel height with the top edge fixed (top 64px, heights 516–614px); the panel sits under B 站 header popovers (z-index 1001)",
+   "test": "switching tabs glides the panel height with the top edge fixed (top 64px, heights 516–618px); the panel sits under B 站 header popovers (z-index 1001)",
    "passed": true
   },
   {
-   "test": "homepage-style switch (html.bili_dark) flips the open panel live, both ways",
+   "test": "the OS colour scheme (跟随系统, the default) flips the open panel live, both ways",
    "passed": true
   },
   {
-   "test": "video-page-style switch (bili-theme stylesheet href swap) flips the open panel live, both ways",
-   "passed": true
-  },
-  {
-   "test": "the detected B 站 theme is recorded in storage.local (biliTheme) for the extension pages to follow",
+   "test": "B 站's bili_dark class, bili-theme stylesheet and theme_style cookie do not change the panel; the page class is put back to ours",
    "passed": true
   },
   {
@@ -54,7 +54,7 @@
    "passed": true
   },
   {
-   "test": "油门 tab: load acceleration only; switch and segmented control write settings and re-render live",
+   "test": "加速 tab: load acceleration only; switch and segmented control write settings and re-render live",
    "passed": true
   },
   {
@@ -82,11 +82,11 @@
    "passed": true
   },
   {
-   "test": "刹车 tab: 用量没能保存 appears while the service worker reports saveError and goes away after",
+   "test": "额度 tab: 用量没能保存 appears while the service worker reports saveError and goes away after",
    "passed": true
   },
   {
-   "test": "刹车 tab: usage meters and presets apply and highlight",
+   "test": "额度 tab: usage meters and presets apply and highlight",
    "passed": true
   },
   {
@@ -115,6 +115,58 @@
   },
   {
    "test": "hiding the floating button keeps the panel reachable programmatically (popup / toolbar)",
+   "passed": true
+  },
+  {
+   "test": "场记 homepage: no floating button; the entry with the quota ring is the capsule's last 44px, 6px in from its end (capsule 581px wide, 102px kept free on the right: the theme button and the entry)",
+   "passed": true
+  },
+  {
+   "test": "the panel hangs 8px under the capsule, right edges aligned, as a T3 sheet (blur 28); the entry shows it is open, and a second press closes it",
+   "passed": true
+  },
+  {
+   "test": "无限下滑 past the first batch: 「第 3 批」 joins the slot (the capsule keeps room for it, the entry stays 6px from the end), a press jumps to that batch; back on batch 1 it goes",
+   "passed": true
+  },
+  {
+   "test": "a jump to the top takes 「第 N 批」 and its room away in the frame the page arrives; painted frames have the slot at the bar's width [['chip', 681, 681, False], ['top', 581, 581, True]]",
+   "passed": true
+  },
+  {
+   "test": "through the homepage scroll settle the entry stays 6px (scaled) from the capsule's end and top: [[5.9, 5.88, 0.98], [5.78, 5.76, 0.96]]",
+   "passed": true
+  },
+  {
+   "test": "a bar swapped in by B 站 (581 → 701px) carries the slot in the same frame",
+   "passed": true
+  },
+  {
+   "test": "the flight: forward the slot rides the pill's path (sl-vt-follow, the leaving ring hands over in the swap); Back with the capsule's offsets hands over the same way (sl-vt-out), without them it morphs with the capsule, both pictures on its end",
+   "passed": true
+  },
+  {
+   "test": "a video page with no capsule yet keeps the slot unseen (no lone ring on a first frame); it shows with the capsule, and the homepage never waits",
+   "passed": true
+  },
+  {
+   "test": "the slot is remembered for the next page's first frame: on, ring at 0.5 (no personal data, no width: the homepage slot shows with the bar)",
+   "passed": true
+  },
+  {
+   "test": "turning the entry off removes its button and the room it took (the theme button stays), and the snapshot says so",
+   "passed": true
+  },
+  {
+   "test": "the floating button is one 44px ink disc of T1 glass on every page: other 场记 pages and 场记 off alike",
+   "passed": true
+  },
+  {
+   "test": "one toast at a time across scripts: a claimed toast (SponsorBlock's own) closes the one on screen and is closed by the next; a released claim is left alone",
+   "passed": true
+  },
+  {
+   "test": "across every open, tab and look change the body was imported once",
    "passed": true
   },
   {
