@@ -550,7 +550,10 @@ button:disabled{cursor:default;opacity:.45}
       if (immersive) return;
       ui.toast({title: '视频页换了个排法', text: '视频放到最大，选集和推荐收在旁边一栏。', timeout: 9000, key: 'studio-intro',
         actions: [{label: '调整布局', primary: true, fn: () => setEditing(true, false)}, {label: '用回原版', fn: optOut}]});
-      if (!s.studioNoticeSeen) save({studioNoticeSeen: true});
+      // Remembered once it has been on screen for 3s, not when it is put up: on a first visit B 站 reloads the video
+      // page about a second after the notice appears, and a notice saved as seen at once went with that page unseen
+      // (logged-in pass 5). Pressing one of its buttons decides it as well (optOut / the editor save their own state).
+      setTimeout(() => { if (!s.studioNoticeSeen) save({studioNoticeSeen: true}); }, 3000);
       return;
     }
     ensureUi();
