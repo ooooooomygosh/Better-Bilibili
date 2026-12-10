@@ -250,11 +250,18 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring)
     const media = video.duration;
     return Number.isFinite(shown) && shown > 0 && !(Number.isFinite(media) && Math.abs(shown - media) <= 2) ? shown : media;
   }
+  // The track the markers go on. A video with chapters has one schedule per chapter (B 站 draws the gaps between them):
+  // the markers are laid over the whole bar then (the schedules' wrap, scaled with them on hover), never into the first
+  // chapter's schedule, where every percentage was a share of that chapter alone. The shadow bar's schedules never count.
+  function barTrack() {
+    const all = [...document.querySelectorAll('.bpx-player-progress-schedule')].filter(n => !n.closest('.bpx-player-shadow-progress-area'));
+    return (all.length > 1 && all[0].closest('.bpx-player-progress-schedule-wrap')) || all[0] || document.querySelector('.bpx-player-progress');
+  }
   function drawBar() {
     bar?.remove(); bar = null;
     if (!s.sbEnabled || !s.sbShowBar || !segs.length || !video) return;
     const d = timelineDuration(); if (!Number.isFinite(d) || d <= 0) return;
-    const track = document.querySelector('.bpx-player-progress-schedule') || document.querySelector('.bpx-player-progress');
+    const track = barTrack();
     if (!track) return;
     if (getComputedStyle(track).position === 'static') track.style.position = 'relative';
     const slate = !!ui.isSlate?.();
@@ -266,12 +273,14 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring)
       const l = Math.min(100, g.start / d * 100), w = poi ? 0 : Math.max(.25, (Math.min(g.end, d) - g.start) / d * 100);
       m.className = 'btr-sb-seg'; m.dataset.category = g.category; m.dataset.source = g.source; m.title = `${label(g)} ${range(g)} · ${origin(g)}`;
       // 场记: one ink on the bar, the category colours stay in the options' legend: a skipped stretch white, one that
-      // asks first hatched, one only shown a 2px tick at its start; a highlight a pink dot.
+      // asks first hatched, one only shown a 2px tick at its start; a highlight a pink pill ringed in white (legible on
+      // the played pink and the grey track alike; a pill, not a dot, so the track's hover scale cannot squash it).
+      // The track is round-ended and scales on hover (slate-watch.css), so the marks are rounded to match.
       const look = !slate ? `${poi ? 'width:4px;margin-left:-2px;border-radius:2px' : `width:${w}%`};background:${sb.BY_NAME[g.category].color};opacity:${g.option === 'show' ? .45 : .8}`
-        : poi ? 'width:6px;height:6px;top:50%;bottom:auto;margin:-3px 0 0 -3px;border-radius:50%;background:var(--sl-pink)'
-          : g.option === 'show' ? 'width:2px;background:rgba(255,255,255,.72)'
-            : g.option === 'manual' ? `width:${w}%;background:repeating-linear-gradient(135deg,rgba(255,255,255,.55) 0 2px,transparent 2px 4px)`
-              : `width:${w}%;background:rgba(255,255,255,.55)`;
+        : poi ? 'width:4px;margin-left:-2px;border-radius:2px;background:var(--sl-pink);box-shadow:0 0 0 1px rgba(255,255,255,.92)'
+          : g.option === 'show' ? 'width:2px;margin-left:-1px;border-radius:1px;background:rgba(255,255,255,.8)'
+            : g.option === 'manual' ? `width:${w}%;border-radius:1px;background:repeating-linear-gradient(135deg,rgba(255,255,255,.62) 0 2px,rgba(255,255,255,.14) 2px 4px)`
+              : `width:${w}%;border-radius:1px;background:rgba(255,255,255,.62)`;
       m.style.cssText = `position:absolute;top:0;bottom:0;left:${l}%;${look}`;
       bar.append(m);
     }
@@ -330,7 +339,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring)
   function keep() {
     if (!video?.isConnected) attach(findVideo());
     if (video && wired !== video) { unwire(); for (const e of EVENTS) video.addEventListener(e, onTime); video.addEventListener('pause', aim); wired = video; onTime(); }
-    if (bar ? !bar.isConnected : s.sbShowBar) drawBar();
+    if (bar ? !bar.isConnected || bar.parentNode !== barTrack() : s.sbShowBar) drawBar();
   }
   function wire() {
     const active = s.sbEnabled && segs.length > 0;

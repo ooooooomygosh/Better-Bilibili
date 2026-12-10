@@ -352,7 +352,7 @@
     if (kind) n.dataset.kind = kind;
     for (const p of parts) n.append(p === 'rail' ? blankRail(kind) : BLANK_PARTS[p]());
     n.addEventListener('animationend', e => {
-      if (e.animationName !== 'sl-ld-out' || e.target.parentNode !== n) return;
+      if (!/^sl-ld-(out|leave|gone)$/.test(e.animationName) || e.target.parentNode !== n) return;
       e.target.remove();
       if (!n.firstElementChild) n.remove();
     });
@@ -968,7 +968,31 @@
     railSoon();
   })
     .observe(html, {attributes: true, attributeFilter: [RAIL_READY]});
-  document.addEventListener('animationend', e => { if (e.animationName === 'sl-rail-in') railShown(); }, true);
+  /* Each region that fades in on sl-rail-in (the byline, the danmaku bar, the comments: slate-watch.css) is marked once
+   * its own fade has ended, so a move inside the page never replays it; that guard used to be the rail's mark, which cut
+   * a region still fading in (the danmaku bar 15ms in) and left a region arriving later with no fade at all (the
+   * comments). The rail's own mark waits until no part of the rail is fading: any sl-rail-in ending used to set it (J-04). */
+  const SETTLED = [['#arc_toolbar_report', 'data-btr-sl-upshown'], ['.bpx-player-sending-area', 'data-btr-sl-sendshown'], ['#commentapp', 'data-btr-sl-cmtshown']];
+  const railFading = () => (document.getAnimations?.() || []).some(a => a.animationName === 'sl-rail-in' && a.playState === 'running' && !!a.effect?.target?.closest?.(RAIL));
+  document.addEventListener('animationend', e => {
+    if (e.animationName !== 'sl-rail-in') return;
+    const mark = SETTLED.find(([sel]) => e.target.matches?.(sel));
+    if (mark) put({[mark[1]]: ''});
+    if (!railFading()) railShown();
+  }, true);
+  /* A blank leaves once its region's first frame is on screen: two frames after the region's fade has started (a frame
+   * callback runs only when the page is free to draw). Left to the signal alone, the blank's exit ran on the compositor
+   * while B 站's hydration kept the region's first frame from being painted, and plain paper showed between the two
+   * (J-02 again, 30-130ms on a busy page). slate-watch.css keeps the signal's exit as a later fallback. The UP card is
+   * a node of the rail that comes in with the byline, so the byline is matched first. */
+  const BLANK_OF = [['#arc_toolbar_report, .right-container .up-panel-container', 'bk-by'], ['.bpx-player-sending-area', 'bk-send'], ['#commentapp', 'bk-cmt']];
+  document.addEventListener('animationstart', e => {
+    if (e.animationName !== 'sl-rail-in') return;
+    const part = BLANK_OF.find(([sel]) => e.target.matches?.(sel))?.[1] || (e.target.closest?.(RAIL) || e.target.id === 'btr-sl-railtop' ? 'bk-rail' : '');
+    const blank = part && document.querySelector('#btr-sl-blank>.' + part);
+    if (!blank || blank.hasAttribute('data-btr-out')) return;
+    requestAnimationFrame(() => requestAnimationFrame(() => blank.setAttribute('data-btr-out', '')));
+  }, true);
   /** The rail has come in (first document): a decision already made is on screen from its first frame. */
   function railSeen() { railAt = performance.now(); if (railUp() && outline?.page === outlinePage && outlinePage) shownPage = outlinePage; railSoon(); }
 

@@ -1103,16 +1103,30 @@ test('loading state (video page): each blank is laid on its region and leaves on
   assert.match(block, /\.bk-cmt\{[^}]*left:anchor\(left,-9999px\);top:anchor\(top,-9999px\)/);
   assert.match(block, /data-btr-studio=right\] #btr-sl-blank\{--btr-fb-p:calc\(100% - var\(--btr-st-pad-r\) - var\(--btr-st-player\)\);--btr-fb-r:var\(--btr-st-pad\)\}/, 'the reversed layout');
   // J-02: the exits wait half the region's fade so the blank is never gone before the region has started to come in
-  assert.match(block, /\.bk-cmt\{animation:sl-ld-out var\(--sl-ld-d-swap,180ms\) var\(--sl-ease-out\) var\(--sl-ld-lag,90ms\) both\}/);
-  assert.match(block, /:not\(\[data-btr-slate~=motion\]\) #btr-sl-blank\{--sl-ld-lag:0s\}/);
+  assert.match(block, /\.bk-cmt\{animation:sl-ld-leave var\(--sl-ld-d-swap,180ms\) var\(--sl-ease-out\) var\(--sl-ld-lag,90ms\) both\}/);
+  // J-04: a name of its own, so the signal starts a new exit instead of re-timing the 8s limit's (long due by then)
+  assert.match(css, /@keyframes sl-ld-leave\{to\{opacity:0;visibility:hidden\}\}/);
+  assert.match(block, /:not\(\[data-btr-slate~=motion\]\) #btr-sl-blank\{--sl-ld-lag:0s;--sl-ld-d-swap:0s\}/);
   assert.match(block, /position-visibility:always;animation:sl-ld-out [^;]*var\(--sl-ld-limit,8s\) both/, 'a blank whose region never reports in goes after the limit');
   // the regions come in on the same fade, with a backwards fill only (no stacking context left on B 站's nodes)
-  assert.match(css, /\[data-btr-sl-sendin\]:not\(\[data-btr-sl-railshown\]\) \.bpx-player-sending-area\{animation:sl-rail-in var\(--sl-dur-2\) var\(--sl-ease-out\) backwards\}/);
-  assert.match(css, /\[data-btr-sl-cmtin\]:not\(\[data-btr-sl-railshown\]\) #commentapp\{animation:sl-rail-in var\(--sl-dur-2\) var\(--sl-ease-out\) backwards\}/);
-  assert.match(css, /\[data-btr-sl-upin\]:not\(\[data-btr-sl-railshown\]\) :is\(#arc_toolbar_report,\.right-container \.up-panel-container\)\{animation:sl-rail-in/);
+  // J-04: each region's own mark guards its fade (slate-boot.js sets it when that fade ends), not the rail's, which cut
+  // a region still fading in and left a region arriving later with no fade at all
+  assert.match(css, /\[data-btr-sl-sendin\]:not\(\[data-btr-sl-sendshown\]\) \.bpx-player-sending-area\{animation:sl-rail-in var\(--sl-dur-2\) var\(--sl-ease-out\) backwards\}/);
+  assert.match(css, /\[data-btr-sl-cmtin\]:not\(\[data-btr-sl-cmtshown\]\) #commentapp\{animation:sl-rail-in var\(--sl-dur-2\) var\(--sl-ease-out\) backwards\}/);
+  assert.match(css, /\[data-btr-sl-upin\]:not\(\[data-btr-sl-upshown\]\) :is\(#arc_toolbar_report,\.right-container \.up-panel-container\)\{animation:sl-rail-in/);
   // B 站's white shell under the picture is not drawn until the real bar is there, and never held for good
   assert.match(css, /:not\(\[data-btr-sl-sendin\]\) #playerWrap \.bpx-player-sending-area\{visibility:hidden;animation:sl-ld-unhide 0s 6s both\}/);
   assert.match(css, /@keyframes sl-ld-unhide\{to\{visibility:visible\}\}/);
+  // J-04: with motion a blank leaves two frames after its region's fade has started (slate-boot.js marks it), so the
+  // region's first frame is painted under it; the signal's exit is the later fallback, immediate without motion
+  assert.match(block, /#btr-sl-blank>\[data-btr-out\]\{animation:sl-ld-gone var\(--sl-ld-d-swap,180ms\) var\(--sl-ease-out\) both!important\}/);
+  assert.match(block, /#btr-sl-blank\{--sl-ld-lag:600ms\}/);
+  assert.match(block, /@media \(prefers-reduced-motion:reduce\)\{#btr-sl-blank\{--sl-ld-lag:0s!important;--sl-ld-d-swap:0s!important\}\}/);
+  const boot = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/slate-boot.js'), 'utf8');
+  assert.match(boot, /requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => blank\.setAttribute\('data-btr-out', ''\)\)\)/);
+  assert.match(boot, /\/\^sl-ld-\(out\|leave\|gone\)\$\/\.test\(e\.animationName\)/, 'a blank that left either way is removed');
+  // land, then settle: the byline and its blank wait at their first frame while the cover is flying
+  assert.match(css, /\[data-btr-vt=open\] :is\(#arc_toolbar_report,\.right-container \.up-panel-container,#btr-sl-blank>\*\)\{animation-play-state:paused!important\}/);
 });
 
 test('byline: the UP card is hit-testable above the toolbar row, and no loading layer takes clicks', () => {
