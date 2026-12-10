@@ -208,7 +208,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         args=[f'--disable-extensions-except={ext}', f'--load-extension={ext}'], viewport={'width': 1920, 'height': 1080}, locale='zh-CN')
     sw = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')
     sw.evaluate('s => chrome.storage.sync.set(s)', {'enabled': False, 'sbEnabled': False, 'statsEnabled': False, 'focusEnabled': False, 'quickFab': False,
-                                                    'homeModeChosen': True, 'aiEnabled': True, 'aiOneClick': False, 'studioIntroSeen': True})
+                                                    'homeModeChosen': True, 'aiEnabled': True, 'aiOneClick': False, 'studioNoticeSeen': True})
     cfg = lambda **kw: sw.evaluate('s => chrome.storage.sync.set(s)', kw)
     local = lambda **kw: sw.evaluate('s => chrome.storage.local.set(s)', kw)
 

@@ -11,7 +11,7 @@ test('settings fall back to the defaults and drop unknown values', () => {
   // The workbench cannot be hidden; related videos use the 净化 switch instead.
   assert.deepEqual(s.studioHidden, ['up']);
   assert.deepEqual(s.studioOrder, core.RAIL);
-  assert.equal(s.studioIntroSeen, false);
+  assert.equal(s.studioNoticeSeen, false);
 });
 
 test('a saved order keeps its sequence and gains blocks added later next to their neighbours', () => {

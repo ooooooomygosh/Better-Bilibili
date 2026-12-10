@@ -219,7 +219,7 @@ html[data-btr-studio-edit]:not([data-btr-scene-video]) ${RIGHT} ${core.BY_ID.rel
     setVars({pad: g.pad, 'pad-r': g.padRight, gap: g.gap, top: g.top, stick, player: g.player, height: g.height, rail: g.rail,
       full: g.full, 'full-height': g.fullHeight, lead: m.lead});
     if (!was || before !== JSON.stringify(geo) || wasWide !== !!m.wide) changed();
-    if (!s.studioIntroSeen && !editing) showIntro(); else placeIntro();
+    if (!s.studioNoticeSeen && !editing) showIntro(); else placeIntro();
   }
   /** Now, in this task (the splitter's drag, which must follow the pointer at once). */
   function sync() { write(read()); }
@@ -550,7 +550,7 @@ button:disabled{cursor:default;opacity:.45}
       if (immersive) return;
       ui.toast({title: '视频页换了个排法', text: '视频放到最大，选集和推荐收在旁边一栏。', timeout: 9000, key: 'studio-intro',
         actions: [{label: '调整布局', primary: true, fn: () => setEditing(true, false)}, {label: '用回原版', fn: optOut}]});
-      if (!s.studioIntroSeen) save({studioIntroSeen: true});
+      if (!s.studioNoticeSeen) save({studioNoticeSeen: true});
       return;
     }
     ensureUi();
@@ -587,7 +587,7 @@ button:disabled{cursor:default;opacity:.45}
   }
   function dismissIntro() {
     hideIntro();
-    if (!s.studioIntroSeen) save({studioIntroSeen: true});
+    if (!s.studioNoticeSeen) save({studioNoticeSeen: true});
   }
   function optOut() {
     if (editing) setEditing(false);
@@ -941,7 +941,7 @@ button:disabled{cursor:default;opacity:.45}
     editing = next;
     if (editing) {
       hideIntro();
-      if (!s.studioIntroSeen) save({studioIntroSeen: true});
+      if (!s.studioNoticeSeen) save({studioNoticeSeen: true});
       buildEditor();
       refs.scrollBack = scrollY;
       sync();

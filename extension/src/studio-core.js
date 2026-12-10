@@ -27,10 +27,12 @@
   const SIDES = Object.freeze({left: '靠左', right: '靠右'});
   const TITLES = Object.freeze({full: '完整', compact: '精简', hidden: '隐藏'});
 
+  // studioNoticeSeen (was studioIntroSeen): the layout notice is a new message, so the old card's "seen" no longer hides it
+  // (logged-in pass 4 never saw it: that profile had dismissed the old card). Shown once, then remembered as before.
   // Related videos share the 净化 switch (cleanVideoRelated) so the two places never disagree.
   const defaults = Object.freeze({
     studioEnabled: true, studioSide: 'left', studioTitle: 'compact', studioRail: 0,
-    studioHidden: Object.freeze([]), studioOrder: RAIL, studioIntroSeen: false
+    studioHidden: Object.freeze([]), studioOrder: RAIL, studioNoticeSeen: false
   });
   const KEYS = Object.freeze(Object.keys(defaults));
 
@@ -58,7 +60,7 @@
       studioRail: Number.isFinite(rail) && rail > 0 ? Math.round(rail) : 0,
       studioHidden: unique((Array.isArray(raw.studioHidden) ? raw.studioHidden : []).filter(id => HIDEABLE.includes(id))),
       studioOrder: order(raw.studioOrder),
-      studioIntroSeen: raw.studioIntroSeen === true
+      studioNoticeSeen: raw.studioNoticeSeen === true
     };
   }
 
