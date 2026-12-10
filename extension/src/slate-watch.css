@@ -975,12 +975,9 @@ html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bili-
 html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide])[data-ctrl-hidden=false] .bili-subtitle-x-subtitle-panel-position[data-position=bottom]{transform:translateY(calc(var(--btr-sk-lift) + var(--btr-sk-h) + 10px - 85px))}
 html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=web],[data-screen=full])[data-ctrl-hidden=false] .bili-subtitle-x-subtitle-panel-position[data-position=bottom]{transform:translateY(calc(var(--btr-sk-lift) + var(--btr-sk-h) + 10px - 96px))}
 html[data-btr-slate~=watch] .bpx-player-container[data-screen=mini] .bili-subtitle-x-subtitle-panel-position[data-position=bottom]{bottom:18px!important}
-html[data-btr-slate~=watch] .bpx-player-subtitle-wrap{transition:opacity var(--sl-dur-2) var(--sl-ease-out)}
-html[data-btr-slate~=watch] .bpx-player-container:has(.bpx-player-control-wrap .bpx-player-progress-wrap:is(:hover,.bpx-state-active,.bpx-state-pulling)) .bpx-player-subtitle-wrap{opacity:0}
-html[data-btr-slate~=watch]:not([data-btr-slate~=motion]) .bpx-player-subtitle-wrap{transition:none!important}
-@media (prefers-reduced-motion:reduce){
-  html[data-btr-slate~=watch] .bpx-player-subtitle-wrap{transition:none!important}
-}
+/* No fade: B 站 restyles the subtitle layer on every frame it draws a line, so a transition on it never starts (the
+ * logged-in pass saw subtitles stay up under the preview frame); the step is as quick as the preview frame's own. */
+html[data-btr-slate~=watch] .bpx-player-container:has(.bpx-player-control-wrap .bpx-player-progress-wrap:is(:hover,.bpx-state-active,.bpx-state-pulling)) .bpx-player-subtitle-wrap{opacity:0!important;transition:none!important}
 
 /* The heat curve and the chapter names above the progress track; B 站's own 高能进度条 steps aside. */
 html[data-btr-slate~=watch][data-btr-sl-heat] .bpx-player-pbp{visibility:hidden!important;pointer-events:none!important}

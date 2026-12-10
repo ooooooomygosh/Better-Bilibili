@@ -1072,7 +1072,7 @@ ${FLIP}
       outlineEl.replaceChildren();
       outlineSig = ''; outlineMarks = ''; outlineDrawn = ''; outlineRows = [];
     }
-    outlineEl.classList.toggle('stale', !o && !!outlineDrawn);
+    outlineEl.classList.toggle('stale', (!o && !!outlineDrawn) || partBound());
     outlineEl.classList.toggle('held', held);
     // The CSS height is slate-boot.js's decided one (--btr-sl-outline-h), which it changes the moment it decides: the
     // shown height is pinned inline until this block takes the new one.
@@ -1215,6 +1215,19 @@ ${FLIP}
   document.addEventListener('pointerover', onPointerOver, {capture: true, passive: true});
   document.documentElement.addEventListener('pointerleave', () => onPointerOver({target: null}), {passive: true});
   document.addEventListener('pointerdown', e => { if (e.target?.closest?.(RAIL_AREA)) railClickAt = performance.now(); }, {capture: true, passive: true});
+
+  /* A click on another part's row (选集) dims 脉络 at once: B 站 takes 2-4 s (longer logged in) to change the address,
+   * and until then the old part's chapters stood at full ink under the next part's title. Dimmed and inert (.stale)
+   * at their height, so nothing moves under the pointer, until the next part's decision is drawn (or 6 s pass). */
+  let partFrom = '', partUntil = 0;
+  const partBound = () => !!partFrom && performance.now() < partUntil && pageKey() === partFrom;
+  document.addEventListener('click', e => {
+    const row = e.button === 0 && e.target?.closest?.('.video-pod__item[data-key]');
+    if (!row || row.classList.contains('active') || !outlineDrawn || !row.closest(RAIL_AREA)) return;
+    partFrom = pageKey(); partUntil = performance.now() + 6000;
+    drawOutline();
+    setTimeout(drawOutline, 6020);
+  }, {capture: true, passive: true});
 
   /** Whether two page keys (`BVxxxx|p`) are parts of one video. */
   function sameVideo(a, b) { return !!a && !!b && a.split('|')[0].toLowerCase() === b.split('|')[0].toLowerCase(); }

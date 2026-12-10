@@ -293,7 +293,9 @@ test('moving to another video: nothing fades, the clicked cover fills the black 
   // R2-1 / F3: 脉络's rows are always the decision's own. Until it comes, the rows drawn stay dimmed only while B 站
   // still shows their video; under another video's title the block empties and keeps its place.
   assert.match(src, /if \(!p && outlineDrawn && !sameVideo\(outlineDrawn, pageKey\(\)\) && !turnover && !\(seenVideo && idOf\(\)\?\.key !== videoKey\)\) \{\n\s+outlineEl\.replaceChildren\(\);/);
-  assert.match(src, /outlineEl\.classList\.toggle\('stale', !o && !!outlineDrawn\)/);
+  assert.match(src, /outlineEl\.classList\.toggle\('stale', \(!o && !!outlineDrawn\) \|\| partBound\(\)\)/);
+  // A click on another part's row dims the old part's rows at once, until the address (and the decision) catch up.
+  assert.match(src, /partFrom = pageKey\(\); partUntil = performance\.now\(\) \+ 6000;/);
   assert.doesNotMatch(src, /toggle\('stale', \(!o \|\| held\)/, 'a held block shows the new rows, not the old ones dimmed');
   // Only the height is held, only within one video (another part, a later decision) and only while the pointer is in
   // the rail; another video takes its height with B 站's swap. Let go, the block eases to its height once.
