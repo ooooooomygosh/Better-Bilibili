@@ -55,7 +55,7 @@
     '  transition:background-color var(--sl-dur-1,100ms) var(--sl-ease-out,ease),color var(--sl-dur-1,100ms) var(--sl-ease-out,ease)}',
     'button:hover{background:var(--sl-state-hover);color:var(--sl-ink,#141416)}',
     'button:active{background:var(--sl-state-press)}',
-    'button:focus-visible,input:focus-visible{outline:var(--sl-focus-ring,2px solid #b8265c);outline-offset:var(--sl-focus-offset,2px)}',
+    'button:focus-visible{outline:none;box-shadow:0 0 0 1.5px var(--sl-paper,#f3f0ea),0 0 0 3px color-mix(in oklab,var(--sl-ink,#141416) 42%,transparent)}',
     '.icon-btn{display:grid;place-items:center;width:32px;height:32px;flex:none;border-radius:var(--sl-r-l,12px)}',
     'form{display:flex;align-items:center;gap:4px;height:44px;padding:4px 4px 4px 12px;border-radius:var(--sl-r-l,12px);background:var(--sl-card,#fbfaf7);box-shadow:var(--sl-shadow-raise)}',
     'form:focus-within{box-shadow:var(--sl-shadow-raise),0 0 0 1px color-mix(in oklab,var(--sl-ink,#141416) 28%,transparent)}',
@@ -310,7 +310,8 @@
       if (reduced.matches || !document.documentElement.matches('[data-btr-slate~=motion]')) host.hidden = true;
       else { host.setAttribute('data-leaving', ''); leaveTimer = setTimeout(() => { host.hidden = true; host.removeAttribute('data-leaving'); }, 110); }
     }
-    if (refocus) opener?.focus({preventScroll: true});
+    // Back on the button: its ring only when the sheet was opened from the keyboard.
+    if (refocus) opener?.focus({preventScroll: true, focusVisible: opener.dataset.via === 'key'});
   }
 
   prime();

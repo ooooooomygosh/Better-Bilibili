@@ -724,7 +724,11 @@ button{all:unset;box-sizing:border-box;position:relative;display:grid;place-item
   transition:background-color var(--sl-dur-1,100ms) var(--sl-ease-out,ease),color var(--sl-dur-1,100ms) var(--sl-ease-out,ease),transform var(--sl-dur-1,100ms) var(--sl-ease-out,ease)}
 button:hover{background:var(--sl-state-hover);color:var(--sl-ink,#141416)}
 button:active{background:var(--sl-state-press);transform:scale(var(--sl-scale-press,.97))}
-button:focus-visible{outline:var(--sl-focus-ring,2px solid #b8265c);outline-offset:var(--sl-focus-offset,2px)}
+/* A thin neutral ring, keyboard only (round 5: the 2px crimson ring read heavy on a 44px round button). */
+button:focus-visible{outline:none;box-shadow:0 0 0 1.5px var(--sl-paper,#f3f0ea),0 0 0 3px color-mix(in oklab,var(--sl-ink,#141416) 42%,transparent)}
+.tip{position:absolute;top:calc(100% + 8px);left:0;transform:translateX(-50%);padding:4px 8px;border-radius:var(--sl-r-s,6px);font:500 12px/16px var(--sl-sans,system-ui,sans-serif);white-space:nowrap;
+  color:var(--sl-paper,#f3f0ea);background:color-mix(in oklab,var(--sl-ink,#141416) 90%,transparent);box-shadow:0 4px 12px -4px rgba(0,0,0,.3);pointer-events:none;opacity:0;transition:opacity var(--sl-dur-1,100ms) var(--sl-ease-out,ease)}
+.tip.on{opacity:1;transition-duration:var(--sl-dur-2,180ms)}
 .entry,.theme,.ai{width:var(--sl-dock-item,44px)}
 :is(.entry,.ai)[aria-expanded=true]{background:var(--sl-state-selected);color:var(--sl-ink,#141416)}
 .entry .icon,.theme .icon{grid-area:1/1}
@@ -771,7 +775,7 @@ ${FLIP}
     host.id = 'btr-quick-slot'; host.dataset.btrFlowOwned = '';
     const sh = host.attachShadow({mode: 'open'});
     sh.innerHTML = `<style>${SLOT_CSS}</style><div class="slot"><button type="button" class="batch" hidden><span></span>${icon('up', {size: 16})}</button>` +
-      `<button type="button" class="ai" aria-haspopup="dialog" aria-expanded="false" aria-label="AI 模式" title="AI 模式">${icon('spark', {size: 20})}</button>` +
+      `<button type="button" class="ai" aria-haspopup="dialog" aria-expanded="false" aria-label="AI 模式">${icon('spark', {size: 20})}</button>` +
       `<button type="button" class="theme"></button>` +
       `<button type="button" class="entry" aria-haspopup="dialog" aria-expanded="false" aria-label="哔哩节流阀快捷面板">` +
       `<svg class="ring" viewBox="0 0 36 36" aria-hidden="true" hidden><circle class="track" cx="18" cy="18" r="${RING_R}"/><circle class="bar" cx="18" cy="18" r="${RING_R}" stroke-dasharray="${RING_C}" stroke-dashoffset="${RING_C}"/></svg>` +
@@ -785,12 +789,33 @@ ${FLIP}
     const warmAi = () => aiMode().then(() => { host.removeEventListener('pointerenter', warmAi); aiBtn.removeEventListener('focus', warmAi); }, () => {});
     host.addEventListener('pointerenter', warmAi);
     aiBtn.addEventListener('focus', warmAi);
-    aiBtn.addEventListener('click', () => { aiMode().then(() => globalThis.__BTR_AI_MODE__?.toggle(aiBtn), () => {}); });
+    aiBtn.addEventListener('click', e => { aiBtn.dataset.via = e.detail === 0 ? 'key' : 'pointer'; aiMode().then(() => globalThis.__BTR_AI_MODE__?.toggle(aiBtn), () => {}); });
+    // One designed tooltip for the capsule's buttons (no native title boxes): its label, under the button, after a
+    // 600ms rest; gone on press, on leave, or while the button's sheet is open.
+    const slotEl = sh.querySelector('.slot'), tipEl = document.createElement('span');
+    tipEl.className = 'tip'; tipEl.setAttribute('aria-hidden', 'true'); slotEl.append(tipEl);
+    let tipT = 0;
+    const tipOff = () => { clearTimeout(tipT); tipEl.classList.remove('on'); };
+    slotEl.addEventListener('pointerover', e => {
+      const b = e.target.closest?.('button');
+      if (!b || e.pointerType === 'touch') return;
+      if (b.title) { b.dataset.tip = b.title; b.removeAttribute('title'); }
+      const text = b.dataset.tip || b.getAttribute('aria-label');
+      if (!text || b.getAttribute('aria-expanded') === 'true') { tipOff(); return; }
+      const now = tipEl.classList.contains('on');
+      clearTimeout(tipT);
+      tipT = setTimeout(() => {
+        if (!b.matches(':hover') || b.getAttribute('aria-expanded') === 'true') return;
+        tipEl.textContent = text; tipEl.style.left = (b.offsetLeft + b.offsetWidth / 2) + 'px'; tipEl.classList.add('on');
+      }, now ? 0 : 600);
+    });
+    slotEl.addEventListener('pointerleave', tipOff);
+    slotEl.addEventListener('pointerdown', tipOff);
     entry.hidden = !entryOn;
     const stopTheme = onTheme(dark => {
       const label = dark ? '切换到浅色' : '切换到深色';
       themeBtn.innerHTML = icon(dark ? 'sun' : 'moon', {size: 20});
-      themeBtn.setAttribute('aria-label', label); themeBtn.title = label;
+      themeBtn.setAttribute('aria-label', label);
     });
     themeBtn.addEventListener('click', switchTheme);
     let shown = null;

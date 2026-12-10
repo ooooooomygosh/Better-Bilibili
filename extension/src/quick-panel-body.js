@@ -43,6 +43,8 @@
 .tabs button:focus-visible{outline:2px solid var(--fill);outline-offset:-2px}
 .tabs .slider{position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/5);border-radius:9px;background:var(--btr-bg);box-shadow:0 1px 4px rgba(0,0,0,.12);transition:transform var(--btr-mid) var(--btr-ease)}
 .body{overflow:auto;padding:4px 14px 6px;overscroll-behavior:contain;flex:1 1 auto;min-height:0}
+/* Round 5: when the panel is taller than the window allows (an 800px screen), a thin quiet scroller, not a chunky gutter. */
+.body,.chips ul{scrollbar-width:thin;scrollbar-color:color-mix(in oklab,currentColor 24%,transparent) transparent}
 .page{animation:page var(--btr-mid) var(--btr-ease)}
 @keyframes page{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .lead{color:var(--muted);font-size:12px;margin:6px 2px 10px}
