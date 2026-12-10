@@ -38,26 +38,27 @@
     ':host{all:initial;position:fixed;z-index:1001;top:0;right:0;width:' + WIDTH + 'px;max-width:calc(100vw - 16px);display:block}',
     ':host([hidden]){display:none}',
     '*{box-sizing:border-box;margin:0}[hidden]{display:none!important}',
-    '.pop{max-height:inherit;overflow:auto;overscroll-behavior:contain;padding:20px 20px 16px;border-radius:var(--sl-r-panel,24px);',
+    '.pop{max-height:inherit;overflow:auto;overscroll-behavior:contain;padding:12px;border-radius:var(--sl-r-panel,24px);',
     '  font:400 13px/20px var(--sl-sans,system-ui,sans-serif);color:var(--sl-ink-2,#46484f);-webkit-font-smoothing:antialiased;',
     '  background:var(--sl-g-tint-3,rgba(250,248,244,.72));-webkit-backdrop-filter:var(--sl-g-filter-3,blur(28px));backdrop-filter:var(--sl-g-filter-3,blur(28px));',
     '  border:var(--sl-g-border,0 solid transparent);box-shadow:var(--sl-g-edge,none),var(--sl-g-shadow-3,0 24px 48px -20px rgba(20,20,22,.3));',
     '  animation:in var(--sl-dur-2,180ms) var(--sl-ease-out,ease) both}',
+    '.pop.again{animation:none}',
     ':host([data-leaving]) .pop{animation:out var(--sl-dur-1,100ms) var(--sl-ease-out,ease) both}',
     '@keyframes in{from{opacity:0}}@keyframes out{to{opacity:0}}',
-    'header{display:flex;align-items:center;gap:8px;margin-bottom:16px}',
+    'header{display:flex;align-items:center;gap:8px;padding-left:8px;margin-bottom:8px}',
     'h2{flex:1;min-width:0;font:600 15px/24px var(--sl-sans,system-ui,sans-serif);color:var(--sl-ink,#141416)}',
-    'h3{font:500 12px/16px var(--sl-sans,system-ui,sans-serif);color:var(--sl-ink-3,#5f6168);margin:0 0 8px}',
-    'section+section{margin-top:20px}',
+    'h3{font:600 12px/16px var(--sl-sans,system-ui,sans-serif);color:var(--sl-ink-3,#5f6168);margin:0 0 8px;padding-left:8px}',
+    'section+section{margin-top:16px}',
     'svg{width:16px;height:16px;flex:none}',
     'button{all:unset;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:var(--sl-r-m,8px);color:var(--sl-ink-2,#46484f);',
     '  transition:background-color var(--sl-dur-1,100ms) var(--sl-ease-out,ease),color var(--sl-dur-1,100ms) var(--sl-ease-out,ease)}',
     'button:hover{background:var(--sl-state-hover);color:var(--sl-ink,#141416)}',
     'button:active{background:var(--sl-state-press)}',
     'button:focus-visible,input:focus-visible{outline:var(--sl-focus-ring,2px solid #b8265c);outline-offset:var(--sl-focus-offset,2px)}',
-    '.icon-btn{display:grid;place-items:center;width:32px;height:32px;flex:none}',
-    'form{display:flex;align-items:center;gap:4px;height:44px;padding:4px 4px 4px 14px;border-radius:var(--sl-r-l,12px);background:var(--sl-card,#fbfaf7);box-shadow:var(--sl-shadow-raise)}',
-    'form:focus-within{box-shadow:var(--sl-shadow-raise),0 0 0 1.5px var(--sl-ink-3,#5f6168)}',
+    '.icon-btn{display:grid;place-items:center;width:32px;height:32px;flex:none;border-radius:var(--sl-r-l,12px)}',
+    'form{display:flex;align-items:center;gap:4px;height:44px;padding:4px 4px 4px 12px;border-radius:var(--sl-r-l,12px);background:var(--sl-card,#fbfaf7);box-shadow:var(--sl-shadow-raise)}',
+    'form:focus-within{box-shadow:var(--sl-shadow-raise),0 0 0 1px color-mix(in oklab,var(--sl-ink,#141416) 28%,transparent)}',
     'input{all:unset;flex:1;min-width:0;height:36px;font:400 14px/20px var(--sl-sans,system-ui,sans-serif);color:var(--sl-ink,#141416)}',
     'input::placeholder{color:var(--sl-ink-4,#7f8085)}',
     'input:focus-visible{outline:0}',
@@ -65,23 +66,25 @@
     '.go:hover{background:color-mix(in oklab,var(--sl-ink,#141416) 86%,var(--sl-paper,#f3f0ea));color:var(--sl-paper,#f3f0ea)}',
     '.go:disabled,.go[aria-disabled=true]{background:var(--sl-fill-well);color:var(--sl-ink-4,#7f8085);cursor:default}',
     '.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}',
-    '.chip{height:28px;padding:0 10px;display:inline-flex;align-items:center;border-radius:var(--sl-r-full,999px);font:500 12px/16px var(--sl-sans,system-ui,sans-serif);',
-    '  color:var(--sl-ink-2,#46484f);box-shadow:inset 0 0 0 1px var(--sl-rule,rgba(20,20,22,.1))}',
-    '.list{display:grid;gap:2px;margin:0 -8px}',
-    '.row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 12px;min-height:44px;padding:6px 8px}',
+    '.chip{height:28px;padding:0 12px;display:inline-flex;align-items:center;border-radius:var(--sl-r-full,999px);font:500 12px/16px var(--sl-sans,system-ui,sans-serif);',
+    '  color:var(--sl-ink-2,#46484f);box-shadow:inset 0 0 0 .5px var(--sl-rule,rgba(20,20,22,.12))}',
+    '.list{display:grid;gap:2px}',
+    '.row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 12px;min-height:44px;padding:6px 8px;border-radius:var(--sl-r-l,12px)}',
     '.row b{font:500 14px/20px var(--sl-sans,system-ui,sans-serif);color:var(--sl-ink,#141416);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}',
     '.row small{grid-column:1;font-size:12px;line-height:16px;color:var(--sl-ink-3,#5f6168);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}',
     '.row svg{grid-row:1/span 2;grid-column:2;color:var(--sl-ink-4,#7f8085)}',
     '.row:hover svg{color:var(--sl-ink-2,#46484f)}',
-    '.now{display:flex;align-items:center;gap:8px;min-height:36px;margin-top:8px;padding:0 4px 0 12px;border-radius:var(--sl-r-m,8px);background:var(--sl-fill-well)}',
+    '.now{display:flex;align-items:center;gap:8px;min-height:36px;margin-top:8px;padding:4px 4px 4px 12px;border-radius:var(--sl-r-l,12px);background:var(--sl-fill-well)}',
     '.now span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--sl-ink,#141416)}',
     '.now span::before{content:"";display:inline-block;width:6px;height:6px;margin-right:8px;border-radius:50%;background:var(--sl-pink,#fb7299);vertical-align:2px}',
-    '.now button{height:28px;padding:0 10px;display:inline-flex;align-items:center;font:500 12px/16px var(--sl-sans,system-ui,sans-serif)}',
-    '.setup p{color:var(--sl-ink-2,#46484f)}',
-    '.setup p+p{margin-top:4px;color:var(--sl-ink-3,#5f6168);font-size:12px;line-height:18px}',
-    '.setup .primary{margin-top:16px;height:36px;padding:0 16px;display:inline-flex;align-items:center;background:var(--sl-ink,#141416);color:var(--sl-paper,#f3f0ea);font:500 13px/20px var(--sl-sans,system-ui,sans-serif)}',
-    '.setup .primary:hover{background:color-mix(in oklab,var(--sl-ink,#141416) 86%,var(--sl-paper,#f3f0ea));color:var(--sl-paper,#f3f0ea)}',
-    'footer{display:flex;align-items:center;gap:8px;margin-top:16px;padding-top:12px;border-top:1px solid var(--sl-rule,rgba(20,20,22,.1));font-size:12px;line-height:16px;color:var(--sl-ink-3,#5f6168)}',
+    '.now button{height:28px;padding:0 12px;display:inline-flex;align-items:center;font:500 12px/16px var(--sl-sans,system-ui,sans-serif)}',
+    ':host([data-compact]){width:auto}',
+    '.line{display:flex;align-items:center;gap:16px;min-height:32px;padding-left:8px}',
+    '.line p{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:500 14px/20px var(--sl-sans,system-ui,sans-serif);color:var(--sl-ink,#141416)}',
+    '.line p span{margin-left:8px;font-weight:400;font-size:13px;color:var(--sl-ink-3,#5f6168)}',
+    '.primary{flex:none;height:32px;padding:0 14px;display:inline-flex;align-items:center;border-radius:var(--sl-r-full,999px);background:var(--sl-ink,#141416);color:var(--sl-paper,#f3f0ea);font:500 13px/20px var(--sl-sans,system-ui,sans-serif)}',
+    '.primary:hover{background:color-mix(in oklab,var(--sl-ink,#141416) 86%,var(--sl-paper,#f3f0ea));color:var(--sl-paper,#f3f0ea)}',
+    'footer{display:flex;align-items:center;gap:8px;margin:12px 0 0;padding:8px 0 0 8px;border-top:.5px solid var(--sl-rule,rgba(20,20,22,.12));font-size:12px;line-height:16px;color:var(--sl-ink-3,#5f6168)}',
     'footer span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}',
     'footer button{height:28px;padding:0 8px;display:inline-flex;align-items:center;font:500 12px/16px var(--sl-sans,system-ui,sans-serif)}',
     '@media (prefers-reduced-motion:reduce){.pop,:host([data-leaving]) .pop{animation:none}button{transition:none}}',
@@ -110,11 +113,17 @@
   const send = msg => { try { return chrome.runtime.sendMessage(msg); } catch (_) { return Promise.reject(new Error('gone')); } };
 
   let host = null, root = null, opener = null, open = false, leaveTimer = 0, quickWatch = null, status = null;
+  // Read ahead: this file loads when the pointer reaches the button, so the state is usually in hand by the click and
+  // the sheet is drawn in the same frame; it is read again on every open and redrawn only if it changed.
+  let last = null, reading = null;
+  const prime = () => (reading ||= readState().then(s => { last = s; reading = null; return s; }));
+  const sig = s => JSON.stringify([verdict(s?.st), s?.st?.settings?.aiFeed !== false, s?.st?.providerName, s?.st?.model, s?.recent]);
 
+  const within = (p, ms, fallback) => Promise.race([Promise.resolve(p).catch(() => fallback), new Promise(r => setTimeout(() => r(fallback), ms))]);
   async function readState() {
     const [st, local] = await Promise.all([
-      Promise.race([send({type: 'ai-status'}).catch(() => null), new Promise(r => setTimeout(() => r(null), 600))]),
-      chrome.storage.local.get({[RECENT_KEY]: []}).catch(() => ({}))
+      within(send({type: 'ai-status'}), 1500, null),
+      within(chrome.storage.local.get({[RECENT_KEY]: []}), 600, {})
     ]);
     const recent = (Array.isArray(local?.[RECENT_KEY]) ? local[RECENT_KEY] : []).map(e => (typeof e === 'string' ? e : e?.query)).filter(q => typeof q === 'string' && q.trim()).slice(0, 3);
     return {st, recent};
@@ -122,10 +131,10 @@
 
   /** {ready} or {problem, action} from ai-status. */
   function verdict(st) {
-    if (!st || !st.ok) return {problem: '读不到 AI 设置。刷新页面后再试。', action: false};
-    if (!st.enabled) return {problem: 'AI 还没打开。', hint: '用你自己的模型接口（DeepSeek、通义千问、Kimi、OpenAI 兼容等），扩展不经手你的密钥，也不收费。', action: '打开 AI 设置'};
-    if (!st.configured) return {problem: st.problem || '还没配置对话模型。', action: '去设置'};
-    if (!st.granted) return {problem: '还没允许扩展访问 ' + (st.host || '模型接口') + '。', action: '去授权'};
+    if (!st || !st.ok) return {problem: '读不到 AI 设置', hint: '刷新页面后再试', action: false};
+    if (!st.enabled) return {problem: 'AI 还没打开', hint: '用你自己的模型，不收费'};
+    if (!st.configured) return {problem: '还没选对话模型'};
+    if (!st.granted) return {problem: '还没允许访问模型接口', hint: st.host || ''};
     return {ready: true};
   }
 
@@ -192,23 +201,26 @@
     return sec;
   }
 
-  function draw(state) {
+  function draw(state, again) {
     const {st, recent} = state;
     status = st;
-    const pop = el('div', 'pop');
+    const pop = el('div', again ? 'pop again' : 'pop');
     pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'AI 模式');
-    const head = el('header');
-    head.append(el('h2', '', 'AI 模式'), btn('icon-btn', '', () => { send({type: 'ai-open-settings'}).catch(() => {}); close(false); }, 'AI 设置'));
-    head.lastChild.append(glyph(G.gear)); head.lastChild.title = 'AI 设置';
-    pop.append(head);
     const v = verdict(st);
+    host.toggleAttribute('data-compact', !v.ready);
     if (!v.ready) {
-      const sec = el('section', 'setup');
-      sec.append(el('p', '', v.problem));
-      if (v.hint) sec.append(el('p', '', v.hint));
-      if (v.action) sec.append(btn('primary', v.action, () => { send({type: 'ai-open-settings'}).catch(() => {}); close(false); }));
-      pop.append(sec);
+      // AI off, not set up or not allowed: one line and 去设置, nothing else.
+      const line = el('div', 'line'), p = el('p', '', v.problem);
+      if (v.hint) p.append(el('span', '', v.hint));
+      p.title = v.problem + (v.hint ? '，' + v.hint : '');
+      line.append(p);
+      if (v.action !== false) line.append(btn('primary', '去设置', () => { send({type: 'ai-open-settings'}).catch(() => {}); close(false); }));
+      pop.append(line);
     } else {
+      const head = el('header');
+      head.append(el('h2', '', 'AI 模式'), btn('icon-btn', '', () => { send({type: 'ai-open-settings'}).catch(() => {}); close(false); }, 'AI 设置'));
+      head.lastChild.append(glyph(G.gear)); head.lastChild.title = 'AI 设置';
+      pop.append(head);
       const video = videoSection();
       if (video) pop.append(video);
       pop.append(findSection(st.settings?.aiFeed !== false, recent));
@@ -218,6 +230,11 @@
       pop.append(foot);
     }
     root.replaceChildren(pop);
+  }
+
+  function focusFirst() {
+    const first = root.querySelector('input:not([disabled])') || root.querySelector('.primary') || root.querySelector('.row') || root.querySelector('button');
+    first?.focus({preventScroll: true});
   }
 
   function place() {
@@ -260,13 +277,17 @@
     try { globalThis.__BTR_QUICK__?.close?.(); } catch (_) {}
     open = true;
     opener.setAttribute('aria-expanded', 'true');
-    const state = await readState();
+    const had = last;
+    const state = had || await prime();
     if (!open || opener !== button) return;
     draw(state);
+    if (had) prime().then(s => {
+      const typing = root.querySelector('input')?.value;
+      if (open && opener === button && !typing && sig(s) !== sig(had)) { const inside = root.contains(root.getRootNode().activeElement); draw(s, true); place(); if (inside) focusFirst(); }
+    });
     place();
     host.hidden = false;
-    const first = root.querySelector('input:not([disabled])') || root.querySelector('.primary') || root.querySelector('.row') || root.querySelector('button');
-    first?.focus({preventScroll: true});
+    focusFirst();
     document.addEventListener('pointerdown', onOutside, true);
     addEventListener('resize', onResize);
     // The quick panel opening takes this one away (its entry says so with aria-expanded).
@@ -292,6 +313,7 @@
     if (refocus) opener?.focus({preventScroll: true});
   }
 
+  prime();
   globalThis.__BTR_AI_MODE__ = Object.freeze({
     toggle(button) { if (open) close(true); else show(button); },
     open: show,

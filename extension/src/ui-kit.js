@@ -779,9 +779,12 @@ ${FLIP}
     html.append(host);
     const entry = sh.querySelector('.entry'), batch = sh.querySelector('.batch'), ring = sh.querySelector('.ring'), bar = ring.querySelector('.bar');
     const themeBtn = sh.querySelector('.theme'), aiBtn = sh.querySelector('.ai');
-    // AI 模式 lives in ai-mode.js, asked for through need.js (document_idle) once the button is hovered, focused or pressed.
+    // AI 模式 lives in ai-mode.js, asked for through need.js (document_idle) once the capsule is hovered or the button focused or pressed.
     const aiMode = () => { const n = globalThis.__BTR_NEED__; return n ? n('ai-mode') : Promise.reject(new Error('need')); };
-    for (const t of ['pointerenter', 'focus']) aiBtn.addEventListener(t, () => { aiMode().catch(() => {}); }, {once: true});
+    // Warmed as soon as the pointer reaches the capsule (any of its buttons), so the sheet and its state are in hand by the click.
+    const warmAi = () => aiMode().then(() => { host.removeEventListener('pointerenter', warmAi); aiBtn.removeEventListener('focus', warmAi); }, () => {});
+    host.addEventListener('pointerenter', warmAi);
+    aiBtn.addEventListener('focus', warmAi);
     aiBtn.addEventListener('click', () => { aiMode().then(() => globalThis.__BTR_AI_MODE__?.toggle(aiBtn), () => {}); });
     entry.hidden = !entryOn;
     const stopTheme = onTheme(dark => {

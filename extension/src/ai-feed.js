@@ -420,9 +420,9 @@ form .primary{min-height:34px;flex:none}
 :host([data-slate]) .surface:not([data-active]) form{display:none}
 :host([data-slate]) form{order:2;width:240px;height:32px;gap:0;padding:0 2px 0 12px;border:0;border-radius:var(--sl-r-full,999px);background:var(--sl-fill-well);box-shadow:none;
   transition:width var(--sl-dur-2,180ms) var(--sl-ease-out,ease)}
-:host([data-slate]) form:focus-within{width:340px;border:0;background:var(--sl-fill-well);box-shadow:inset 0 0 0 1.5px var(--sl-ink-3)}
+:host([data-slate]) form:focus-within{width:340px;border:0;background:var(--sl-fill-well);box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--sl-ink) 28%,transparent)}
 :host([data-slate]) form input{height:32px;padding:0;border:0;background:none;box-shadow:none;font-size:13px}
-:host([data-slate]) form input:focus-visible{outline:0}
+:host([data-slate]) form input:focus-visible{outline:0!important}
 :host([data-slate]) form .primary{height:28px;min-height:28px;padding:0 10px;border-radius:var(--sl-r-full,999px);background:transparent;color:var(--sl-ink-2);font-size:12px}
 :host([data-slate]) form .primary:hover{background:var(--sl-state-hover);color:var(--sl-ink)}
 :host([data-slate]) form .primary:disabled,:host([data-slate]) form .primary:disabled:hover{background:transparent;color:var(--sl-ink-4)}
@@ -434,7 +434,7 @@ form .primary{min-height:34px;flex:none}
 :host([data-slate]) .filter{order:4}
 :host([data-slate]) .history{order:5}
 :host([data-slate]) .context .return{order:6;margin-inline-start:0}
-:host([data-slate]) :is(button,.link){min-height:32px;height:32px;padding:0 10px;border:0;border-radius:var(--sl-r-s,6px);font:500 13px/20px var(--sl-sans,var(--btr-font));color:var(--sl-ink-2);background:transparent;
+:host([data-slate]) :is(button,.link){min-height:32px;height:32px;padding:0 12px;border:0;border-radius:var(--sl-r-full,999px);font:500 13px/20px var(--sl-sans,var(--btr-font));color:var(--sl-ink-2);background:transparent;
   transition:background-color var(--sl-dur-1,100ms) var(--sl-ease-out,ease),color var(--sl-dur-1,100ms) var(--sl-ease-out,ease)}
 :host([data-slate]) :is(button,.link):hover{background:var(--sl-state-hover);color:var(--sl-ink)}
 :host([data-slate]) :is(button,.link):active{background:var(--sl-state-press)}
@@ -450,11 +450,12 @@ form .primary{min-height:34px;flex:none}
 :host([data-slate]) .progress{gap:4px 10px}
 :host([data-slate]) .progress .tick{width:12px;height:12px;border:1.5px solid var(--sl-ink-3);border-right-color:transparent}
 :host([data-slate]) .progress[data-busy] .stage{color:var(--sl-ink-2)}
-:host([data-slate]) .problem{margin:0;padding-inline-start:10px;border-inline-start:2px solid var(--sl-pink);color:var(--sl-ink-2)}
+:host([data-slate]) .problem{margin:0;padding:0;border:0;color:var(--sl-ink-2)}
+:host([data-slate]) .problem::before{content:"";display:inline-block;width:6px;height:6px;flex:none;border-radius:50%;background:var(--sl-pink)}
 :host([data-slate]) .disclosure{order:10;flex:1 0 100%;margin:0 0 4px;padding:16px;border:0;border-radius:var(--sl-r-l,12px);background:var(--sl-fill-well);color:var(--sl-ink-2);
   animation:btr-in var(--sl-dur-2,180ms) var(--sl-ease-out,ease) both}
 :host([data-slate]) .disclosure h3{font:600 13px/20px var(--sl-sans,var(--btr-font));color:var(--sl-ink)}
-:host([data-slate]) :is(input,select){height:32px;border:0;border-radius:var(--sl-r-s,6px);background:var(--sl-card);color:var(--sl-ink);box-shadow:var(--sl-shadow-raise)}
+:host([data-slate]) :is(input,select){height:32px;border:0;border-radius:var(--sl-r-m,8px);background:var(--sl-card);color:var(--sl-ink);box-shadow:var(--sl-shadow-raise)}
 :host([data-slate]) input::placeholder{color:var(--sl-ink-4)}
 :host([data-slate]) .criteria{gap:12px 16px}
 :host([data-slate]) .criteria label{font-size:12px;line-height:16px;color:var(--sl-ink-3);gap:6px}
