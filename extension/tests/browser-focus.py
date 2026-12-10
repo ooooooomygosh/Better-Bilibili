@@ -34,7 +34,7 @@ exe=os.environ.get('CHROMIUM_PATH') or None;profile=tempfile.mkdtemp(prefix='btr
 try:
  with sync_playwright() as p:
   ctx=p.chromium.launch_persistent_context(profile,channel=None if exe else 'chromium',executable_path=exe,headless=False,
-   args=['--headless=new','--no-sandbox','--mute-audio','--autoplay-policy=no-user-gesture-required',f'--disable-extensions-except={ROOT}',f'--load-extension={ROOT}'],viewport={'width':1280,'height':800})
+   args=['--headless=new','--no-sandbox','--mute-audio','--autoplay-policy=no-user-gesture-required',f'--disable-extensions-except={ROOT}',f'--load-extension={ROOT}'],viewport={'width':1280,'height':800},color_scheme='dark')
   # Routes first: after a worker has been stopped through CDP, adding a route would wait for it forever.
   ctx.route('**/*',lambda r:serve(r) if '.bilibili.com/' in r.request.url else (r.abort() if '.hdslb.com/' in r.request.url or '.biliapi.' in r.request.url else r.continue_()))
   sw=ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')

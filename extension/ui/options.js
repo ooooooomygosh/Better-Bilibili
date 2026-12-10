@@ -110,7 +110,7 @@ const FIELDS=[
  {key:'smoothQualitySwitch',at:'speed.main',adv:true,type:'switch',label:'平滑切换清晰度',hint:'换清晰度时只替换画面轨，声音和进度不中断；遇到花屏可以关掉。',def:true,enabled:s=>s.takeover!=='compat'},
  {key:'floatingButton',at:'speed.main',adv:true,type:'switch',label:'播放设置悬浮按钮',hint:'仅在快捷面板不可用的页面显示。',def:true},
  // 外观与快捷键
- {key:'uiTheme',at:'quick.look',type:'select',label:'深浅色',hint:'B 站页面、扩展的面板、弹窗和设置页都用这一个。选浅色、深色或跟随系统，B 站页面也跟着换；之后在 B 站头像菜单里切主题，这里会改回跟随 B 站。',options:[['bili','跟随 B 站'],['system','跟随系统'],['light','浅色'],['dark','深色']]},
+ {key:'uiTheme',at:'quick.look',type:'select',label:'深浅色',hint:'B 站页面、扩展的面板、弹窗和设置页都用这一个。选浅色或深色就锁定，B 站自己的主题设置不再起作用；页面顶部的太阳 / 月亮按钮改的是同一项。',options:[['system','跟随系统'],['light','浅色'],['dark','深色']]},
  {key:'quickFab',at:'quick.look',type:'switch',label:'显示页面悬浮按钮',hint:'关掉后，从扩展图标或快捷键打开快捷面板。'},
  // 检查与回退
  {key:'updateCheck',at:'help.update',type:'switch',label:'有新版本时提醒我',hint:'仅手动安装的版本每天向 GitHub 查一次，不带任何账号信息。',def:true},
@@ -120,7 +120,7 @@ const FIELDS=[
 const BY_KEY=Object.fromEntries(FIELDS.map(f=>[f.key,f]));
 const LOCAL=new Set(FIELDS.filter(f=>f.area==='local').map(f=>f.key));
 const declared=area=>Object.fromEntries(FIELDS.filter(f=>'def' in f&&(f.area==='local')===(area==='local')).map(f=>[f.key,f.def]));
-const defaults={...declared('sync'),enabled:true,liveEnabled:false,episodeEnabled:true,autoConcurrency:true,smartPolicy:true,strategy:'auto',mode:'auto',maxAutoThreads:32,memoryBudgetMB:64,takeover:'full',...homeCore.defaults,...focusCore.defaults,filterEnabled:true,filterDedupe:true,filterDurationMin:0,filterDurationMax:0,filterViewsMin:0,filterMaxAgeDays:0,filterHideVertical:false,...cleanCore.defaults,quickFab:true,uiTheme:'bili',...sbCore.defaults,...statsCore.defaults,...sceneCore.defaults,...tweaks?.defaults,...(studioCore?Object.fromEntries(Object.entries(studioCore.defaults).filter(([k])=>k!=='studioIntroSeen')):{}),...slateCore?.defaults};
+const defaults={...declared('sync'),enabled:true,liveEnabled:false,episodeEnabled:true,autoConcurrency:true,smartPolicy:true,strategy:'auto',mode:'auto',maxAutoThreads:32,memoryBudgetMB:64,takeover:'full',...homeCore.defaults,...focusCore.defaults,filterEnabled:true,filterDedupe:true,filterDurationMin:0,filterDurationMax:0,filterViewsMin:0,filterMaxAgeDays:0,filterHideVertical:false,...cleanCore.defaults,quickFab:true,uiTheme:'system',...sbCore.defaults,...statsCore.defaults,...sceneCore.defaults,...tweaks?.defaults,...(studioCore?Object.fromEntries(Object.entries(studioCore.defaults).filter(([k])=>k!=='studioIntroSeen')):{}),...slateCore?.defaults};
 const localDefaults=declared('local');
 const kind=k=>typeof (k in defaults?defaults[k]:localDefaults[k]);
 const known=k=>k in defaults||k in localDefaults;
@@ -248,6 +248,8 @@ function applyRules(s){
 const FILTER=new Set(filterCore.KEYS);
 async function load(){
  const [s,l,fl]=await Promise.all([chrome.storage.sync.get({...defaults,...filterCore.defaults}),Object.keys(localDefaults).length?chrome.storage.local.get(localDefaults):{},filterCore.load(chrome.storage.sync)]);
+ // 跟随 B 站 is gone: a stored 'bili' is 跟随系统, here and (through ui-kit) on every page.
+ if(s.uiTheme==='bili'){s.uiTheme='system';chrome.storage.sync.set({uiTheme:'system'}).catch(()=>{});}
  cur={...s,...l,...homeCore.settings(s),...focusCore.settings(s),...fl,...cleanCore.settings(s),...sbCore.settings(s)};
  populate(cur);showMode(cur);showLists(cur);showServers(cur);applyRules(cur);showBuffer().catch(()=>{});
 }

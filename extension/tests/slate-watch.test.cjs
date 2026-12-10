@@ -1114,3 +1114,21 @@ test('loading state (video page): each blank is laid on its region and leaves on
   assert.match(css, /:not\(\[data-btr-sl-sendin\]\) #playerWrap \.bpx-player-sending-area\{visibility:hidden;animation:sl-ld-unhide 0s 6s both\}/);
   assert.match(css, /@keyframes sl-ld-unhide\{to\{visibility:visible\}\}/);
 });
+
+test('byline: the UP card is hit-testable above the toolbar row, and no loading layer takes clicks', () => {
+  const fs = require('fs'), path = require('path');
+  const watch = fs.readFileSync(path.join(__dirname, '../src/slate-watch.css'), 'utf8');
+  const slate = fs.readFileSync(path.join(__dirname, '../src/slate.css'), 'utf8');
+  const B = 'html[data-btr-slate~=watch][data-btr-sl-byline]';
+  // B 站's left column is a stacking context (z-index 1) over the rail, where the fixed UP card lives: the toolbar row's
+  // boxes took the clicks meant for the avatar, name and 关注. The row lets clicks through; its button groups do not.
+  assert.ok(watch.includes(`${B} .video-container-v1>.left-container{pointer-events:none}`));
+  assert.ok(watch.includes(`${B} .video-container-v1>.left-container>:not(#arc_toolbar_report){pointer-events:auto}`));
+  assert.ok(watch.includes(`${B} #arc_toolbar_report .video-toolbar-left{pointer-events:none}`));
+  assert.ok(watch.includes(`${B} #arc_toolbar_report .video-toolbar-left>*{pointer-events:auto}`));
+  // Every layer of ours drawn over the page while it loads or leaves is transparent to the pointer.
+  assert.ok(/#btr-sl-blank>\*\{[^}]*pointer-events:none/.test(slate), 'blanks');
+  for (const id of ['btr-slate-backing', 'btr-slate-scrim', 'btr-slate-held', 'btr-slate-poster', 'btr-slate-return', 'btr-slate-ghost', 'btr-slate-face']) {
+    assert.ok(new RegExp(`#${id}\\{[^}]*pointer-events:none`).test(slate), `#${id} lets the pointer through`);
+  }
+});

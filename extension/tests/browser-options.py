@@ -287,11 +287,10 @@ with sync_playwright() as p:
  ok('700 wide: nav is one horizontal strip above the content, full-width column, no sideways scroll, the current item scrolls into view')
  pg.close()
 
- # 1280×800, dark theme (as recorded from B 站): pinned save bar at the window bottom at top and end of the page,
+ # 1280×800, dark theme (跟随系统, the OS is dark): pinned save bar at the window bottom at top and end of the page,
  # nav highlight follows, page is dark.
- sw.evaluate("chrome.storage.local.set({biliTheme:{dark:true,at:Date.now()}})")
- pg=ctx.new_page();pg.on('pageerror',lambda e:errors.append(str(e)));pg.set_viewport_size({'width':1280,'height':800})
- pg.goto(f'chrome-extension://{eid}/ui/options.html');pg.wait_for_function("document.documentElement.dataset.theme==='dark'",timeout=3000);pg.wait_for_timeout(400)
+ pg=ctx.new_page();pg.on('pageerror',lambda e:errors.append(str(e)));pg.set_viewport_size({'width':1280,'height':800});pg.emulate_media(color_scheme='dark')
+ pg.goto(f'chrome-extension://{eid}/ui/options.html');pg.wait_for_selector('html[data-theme=dark]',state='attached',timeout=3000);pg.wait_for_timeout(400)
  bg=pg.evaluate("[document.body,document.documentElement].map(n=>getComputedStyle(n).backgroundColor).find(c=>c!=='rgba(0, 0, 0, 0)')");lum=sum(int(x) for x in bg[bg.index('(')+1:bg.index(')')].split(',')[:3])
  assert lum<150,bg
  BAR="(()=>{const r=document.querySelector('#savebar').getBoundingClientRect();return [Math.round(r.bottom),innerHeight,getComputedStyle(document.querySelector('#savebar')).position]})()"
@@ -302,7 +301,7 @@ with sync_playwright() as p:
  pg.evaluate("scrollTo(0,0)");pg.wait_for_timeout(250);assert pg.evaluate(STATE)['cur']=='#home'
  c2=contrast('dark')
  pg.screenshot(path=str(ROOT/'docs/options-1280-dark.png'))
- ok(f'1280×800 dark (跟随 B 站, page background {bg}): save bar pinned to the window bottom at top / middle / end, nav lights 首页 at the top and 检查与回退 at the end; primary button {c2[0]}:1, switch {c2[1]}:1, current nav item {c2[2]}:1')
+ ok(f'1280×800 dark (跟随系统, page background {bg}): save bar pinned to the window bottom at top / middle / end, nav lights 首页 at the top and 检查与回退 at the end; primary button {c2[0]}:1, switch {c2[1]}:1, current nav item {c2[2]}:1')
  pg.close()
  assert not errors,errors;ok('no uncaught errors on the real options page')
  ctx.close()

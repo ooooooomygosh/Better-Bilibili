@@ -151,7 +151,10 @@
     clock: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6M12 2v3"/>',
     search: '<path d="m20 20-4.2-4.2M10.8 17.6a6.8 6.8 0 1 0 0-13.6 6.8 6.8 0 0 0 0 13.6Z"/>',
     lock: '<rect x="4.5" y="10.5" width="15" height="10" rx="3"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
-    chevron: '<path d="m9 5 7 7-7 7"/>'
+    chevron: '<path d="m9 5 7 7-7 7"/>',
+    // The capsule's theme button shows the theme a press switches to: the moon in light, the sun in dark.
+    moon: '<path d="M20 14.2A8 8 0 1 1 9.8 4a6.4 6.4 0 0 0 10.2 10.2Z"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4"/>'
   };
   /** An icon as SVG markup (static, ours), `size` px square, decorative unless a label is given. */
   function icon(name, {size = 20, cls = 'icon', label = ''} = {}) {
@@ -161,16 +164,18 @@
   }
 
   /* ---------- the theme: one answer for every surface and every page (T1) ----------
-     深浅色 (uiTheme) decides when it names a theme; by default (跟随 B 站) B 站's choice does: its theme_style cookie,
-     drawn as html.bili_dark or the bili-theme/ (空间: laputa-css/) light|dark.css sheet. B 站's markers moving is B 站
-     speaking now, and wins. First frame: this origin's last record of the choice (btr-theme); the cookie (by name only)
+     深浅色 (uiTheme) is ours alone: 跟随系统 (the default, the OS decides) or a lock to 浅色 / 深色 (the capsule's sun / moon
+     button, or the options page). B 站's own theme setting is not consulted and its menu entry is hidden: what B 站
+     draws (html.bili_dark, the bili-theme/ (空间: laputa-css/) light|dark.css sheet) is brought in line with our
+     answer, and put back whenever a B 站 script moves it. The notes below on B 站's cookie and markers describe what is
+     still read to know what B 站 drew on a page (plain pages, the no-dark-look check). First frame: this origin's last record of the choice (btr-theme); the cookie (by name only)
      is asked right after without blocking (a synchronous read costs 2–6 ms). The cookie is what moves when the choice
      changed elsewhere: another tab (cookieStore 'change'), or this page while cached or prerendered, where it is read
      synchronously inside pageshow / prerenderingchange (lifecycle.onShown) to answer before the first frame shown.
      Never on a timer. A disagreeing page is brought in line as B 站's switch would (class, sheet href); the cookie is
      never written; snapshots carry no theme. The records (btr-theme, biliTheme) come from the cookie only: B 站's
      markers can echo our own class. B 站's 主题 switch used while 深浅色 names a theme sets 深浅色 back to 跟随 B 站. */
-  const MODES = ['bili', 'system', 'light', 'dark'];
+  const MODES = ['system', 'light', 'dark'];
   const PREF_KEY = 'btr-ui-theme-pref', THEME_KEY = 'btr-theme';
   const lsGet = k => { try { return localStorage.getItem(k); } catch (_) { return null; } };
   const lsSet = (k, v) => { try { if (localStorage.getItem(k) !== v) localStorage.setItem(k, v); } catch (_) {} };
@@ -242,7 +247,7 @@
   const listeners = new Set();
   // bili: B 站's choice as we know it; biliFrom: where that came from ('page' its markers, 'cookie', 'cache' this
   // origin's last record of them, 'paint' its tokens, 'default'). Only the first three are ever written into the page.
-  let started = false, last = null, pref = 'bili', bili = false, biliFrom = '', seenKey = null, seenCookie = null, cookieKnown = false, recorded = null;
+  let started = false, last = null, pref = 'system', bili = false, biliFrom = '', seenKey = null, seenCookie = null, cookieKnown = false;
   // A page script that keeps putting its own theme back would make us chase it: past a few writes a second, stop.
   let writes = 0, writesAt = 0;
   // plain: this page has no dark look (see lightOnly).
@@ -299,19 +304,17 @@
       // First look: the cookie settles a guess or a record; markers B 站 drew came from it and stay. Later, the cookie
       // moving is a change elsewhere (another tab, this page cached or prerendered) and beats stale markers; moving
       // while the reader acts here, it is B 站's switch used here.
-      if (why === 'cookie' && cookieKnown && c != null && readerActing()) adopt();
       if (cookieKnown || biliFrom !== 'page') { bili = !!c; biliFrom = 'cookie'; }
       cookieKnown = true; seenCookie = c;
     }
-    const want = pref === 'light' ? false : pref === 'dark' ? true : pref === 'system' ? darkOS.matches : bili;
-    // A guess (the tokens, the default) is never written into B 站's page; its own record of its choice is. A page
-    // with no dark look is not darkened.
-    if ((pref !== 'bili' || biliFrom === 'page' || biliFrom === 'cookie' || biliFrom === 'cache') && !(want && plain)) align(want);
+    const want = pref === 'light' ? false : pref === 'dark' ? true : darkOS.matches;
+    // B 站's page is brought in line with our answer every time (it moved its own markers, or it just loaded): its
+    // setting is never the answer. A page with no dark look is not darkened.
+    if (!(want && plain)) align(want);
     seenKey = pageState().key;
     // Remembered from the cookie only (no cookie: B 站 draws light), by a shown top page.
     if (TOP && cookieKnown && !document.hidden && !document.prerendering) {
       lsSet(THEME_KEY, seenCookie ? 'dark' : 'light');
-      record(!!seenCookie);
     }
     // Whether this page has a dark look at all, once it is marked dark (lightOnly).
     if (!want) looked = false; else if (!plain || pageTheme(pageState()) === true) lightOnly();
@@ -320,17 +323,8 @@
     last = worn;
     for (const f of listeners) { try { f(worn); } catch (_) {} }
   }
-  // B 站's own choice, for the extension pages (popup, options, report, welcome, AI) under 跟随 B 站. Written by a
-  // shown, top-level page only, from the cookie, and only when it differs.
-  function record(d) {
-    try {
-      if (recorded === d || !root.chrome?.storage?.local) return;
-      recorded = d;
-      chrome.storage.local.get('biliTheme').then(v => { if (v.biliTheme?.dark !== d) return chrome.storage.local.set({biliTheme: {dark: d, at: Date.now()}}); }).catch(() => {});
-    } catch (_) {}
-  }
   function setMode(mode) {
-    const m = MODES.includes(mode) ? mode : 'bili';
+    const m = MODES.includes(mode) ? mode : 'system'; // a stored 'bili' (the old 跟随 B 站) is 跟随系统 now
     lsSet(PREF_KEY, m);
     if (m === pref) return;
     pref = m; resolve('pref'); noteMenu();
@@ -338,44 +332,29 @@
   // The setting as this origin last mirrored it (another tab may have changed it meanwhile).
   const prefMirror = () => { const m = lsGet(PREF_KEY); if (MODES.includes(m)) pref = m; };
   // The setting as stored now: change events queued while cached arrive in a burst on restore, and the page moves
-  // once, to the last. An answer older than the reader's own switch here (adopt) is dropped.
+  // once, to the last. An answer older than the reader's own switch here (setThemeMode) is dropped.
   let prefAsk = 0;
   function syncPref() {
     const n = ++prefAsk;
-    try { chrome.storage.sync.get({uiTheme: 'bili'}).then(v => { if (n === prefAsk) setMode(v.uiTheme); }, () => {}); } catch (_) {}
+    try { chrome.storage.sync.get({uiTheme: 'system'}).then(v => {
+      if (v.uiTheme === 'bili') { try { chrome.storage.sync.set({uiTheme: 'system'}); } catch (_) {} } // migrate the removed 跟随 B 站
+      if (n === prefAsk) setMode(v.uiTheme);
+    }, () => {}); } catch (_) {}
   }
-  /** A trusted press or key here in the last few seconds: a theme change B 站 makes now is the reader's, not a
-   * script's (navigator.userActivation can stay active long after a load). */
-  let inputAt = -Infinity;
-  const felt = e => { if (e.isTrusted) inputAt = Date.now(); };
-  function readerActing() {
-    return !document.hidden && Date.now() - inputAt < 4000;
-  }
-  /** The reader used B 站's own 主题 switch while 深浅色 names a theme: the setting goes back to 跟随 B 站 everywhere,
-   * said once. */
-  function adopt() {
-    if (pref === 'bili') return;
-    pref = 'bili'; prefAsk += 1;
-    lsSet(PREF_KEY, 'bili');
-    setThemeMode('bili');
-    try { toast({text: '深浅色已改为跟随 B 站', key: 'theme', timeout: 3000}); } catch (_) {}
-    noteMenu();
-  }
-  /** B 站's avatar menu names its own 主题. While 深浅色 names one, that row says ours instead of a second answer
-   * (R2-8): the text node's data is changed in place, so B 站's own update of it (its switch) still lands. */
-  const PREF_NAME = {system: '跟随系统', light: '浅色', dark: '深色'};
-  let menuSeen = null;
+  /** B 站's avatar menu has its own 主题 row (浅色 / 深色, a pop-up of its own). Ours is the sun / moon button in the
+   * capsule, so the row goes: the reader has one control, and B 站's setting no longer matters. The row is found by its
+   * words (B 站's classes are generated) and hidden in place, again whenever B 站's menu is built or patched. */
   function noteMenu() {
-    const sp = [...document.querySelectorAll('.avatar-panel-popover .link-title > span')].find(n => /^主题|（扩展设置）$/.test(String(n.textContent || '').trim()));
-    const t = sp?.firstChild;
-    if (t?.nodeType !== 3) return;
-    const ours = /（扩展设置）$/.test(t.data), name = PREF_NAME[pref];
-    if (name) { if (!ours) sp.dataset.btrWas = t.data; const v = `主题: ${name}（扩展设置）`; if (t.data !== v) t.data = v; }
-    else if (ours) t.data = sp.dataset.btrWas || '主题';
+    for (const t of document.querySelectorAll('.avatar-panel-popover .link-title')) {
+      if (!/^\s*主题/.test(t.textContent || '')) continue;
+      const row = t.closest('.v-popover-wrap') || t.closest('.single-link-item');
+      if (row && row.style.display !== 'none') row.style.setProperty('display', 'none', 'important');
+    }
   }
-  /** Over the avatar while 深浅色 names a theme: B 站 builds or shows its menu under it. */
+  /** Over the avatar: B 站 builds or shows its menu under it. */
+  let menuSeen = null;
   function watchMenu(e) {
-    const w = PREF_NAME[pref] && e.target.closest?.('.header-avatar-wrap');
+    const w = e.target.closest?.('.header-avatar-wrap');
     if (!w || w === menuSeen) return;
     menuSeen = w;
     new MutationObserver(noteMenu).observe(w, {childList: true, subtree: true});
@@ -435,9 +414,7 @@
     darkOS.addEventListener?.('change', () => { if (pref === 'system') resolve('os'); });
     // B 站's switch announces itself (biliThemeChange, on the document or window); a capture listener on window hears
     // both. Its markers have moved by now, so resolve reads them in the same task.
-    addEventListener('biliThemeChange', () => { if (readerActing()) adopt(); resolve('page'); }, true);
-    addEventListener('pointerdown', felt, {capture: true, passive: true});
-    addEventListener('keydown', felt, {capture: true, passive: true});
+    addEventListener('biliThemeChange', () => resolve('page'), true);
     if (TOP) addEventListener('pointerover', watchMenu, {capture: true, passive: true});
     syncPref();
     try { chrome.storage.onChanged.addListener((ch, area) => { if (area === 'sync' && ch.uiTheme) syncPref(); }); } catch (_) {}
@@ -458,11 +435,13 @@
     fn(inPage ? !!last : last);
     return () => listeners.delete(fn);
   }
-  /** The 配色 setting this page goes by: 'bili' | 'system' | 'light' | 'dark'. */
+  /** The 配色 setting this page goes by: 'system' | 'light' | 'dark'. */
   function themeMode() { if (inPage) start(); return pref; }
   /** Change the 配色 setting (every page and extension page follows). */
   function setThemeMode(mode) {
     if (!MODES.includes(mode)) return Promise.resolve();
+    // This page answers at once, from the same task; every other page and tab follows through the stored setting.
+    if (inPage) { prefAsk += 1; setMode(mode); }
     try { return chrome.storage.sync.set({uiTheme: mode}); } catch (_) { return Promise.resolve(); }
   }
 
@@ -577,7 +556,7 @@
       if (p === plain) return;
       plain = p; markPlain();
       // Our own darkening of B 站's markers is taken back; B 站's own stays.
-      if (plain && !(pref === 'bili' && bili)) { align(false); seenKey = pageState().key; }
+      if (plain) { align(false); seenKey = pageState().key; }
       resolve('paint');
     }, 800);
     if (document.readyState === 'complete') go(); else addEventListener('load', go, {once: true});
@@ -718,8 +697,9 @@ button:focus-visible{outline:2px solid var(--btr-brand);outline-offset:2px}
      unseen until there is a capsule (html[data-btr-slate-back]). */
   const SLOT_KEY = 'btr-quick-slot';
   const SLOT_DOC_CSS = `
-html:is([data-btr-slate~=home],[data-btr-slate~=watch])[data-btr-quick-slot][data-btr-quick-slot] .bili-header__bar:not(#btr-none){padding-right:calc(var(--sl-dock-pad) + var(--sl-dock-item) + var(--sl-s-1))!important}
-html[data-btr-slate~=home][data-btr-quick-slot~=batch][data-btr-quick-slot] .bili-header__bar:not(#btr-none){padding-right:calc(var(--sl-dock-pad) + var(--sl-dock-item) + var(--sl-s-1) * 2 + var(--btr-q-batch-w,96px))!important}
+html:is([data-btr-slate~=home],[data-btr-slate~=watch])[data-btr-quick-slot][data-btr-quick-slot] .bili-header__bar:not(#btr-none){padding-right:calc(var(--sl-dock-pad) + (var(--sl-dock-item) + var(--sl-s-1)) * 2)!important}
+html:is([data-btr-slate~=home],[data-btr-slate~=watch])[data-btr-quick-slot~=noentry][data-btr-quick-slot] .bili-header__bar:not(#btr-none){padding-right:calc(var(--sl-dock-pad) + var(--sl-dock-item) + var(--sl-s-1))!important}
+html[data-btr-slate~=home][data-btr-quick-slot~=batch][data-btr-quick-slot] .bili-header__bar:not(#btr-none){padding-right:calc(var(--sl-dock-pad) + (var(--sl-dock-item) + var(--sl-s-1)) * 2 + var(--sl-s-1) + var(--btr-q-batch-w,96px))!important}
 #btr-quick-slot{all:initial;display:none;position:fixed;z-index:1003;top:var(--sl-dock-top,16px);height:var(--sl-dock-h,56px);pointer-events:none;contain:layout style}
 html[data-btr-slate~=home][data-btr-quick-slot] #btr-quick-slot[data-ready]{display:block;left:0;right:0;margin:0 auto;width:var(--btr-q-w,0px)}
 html[data-btr-slate~=watch][data-btr-quick-slot] #btr-quick-slot[data-ready]{display:block;left:var(--btr-st-pad,24px);width:var(--btr-q-w,var(--sl-dock-min,0px))}
@@ -743,9 +723,9 @@ button{all:unset;box-sizing:border-box;position:relative;display:grid;place-item
 button:hover{background:var(--sl-state-hover);color:var(--sl-ink,#141416)}
 button:active{background:var(--sl-state-press);transform:scale(var(--sl-scale-press,.97))}
 button:focus-visible{outline:var(--sl-focus-ring,2px solid #b8265c);outline-offset:var(--sl-focus-offset,2px)}
-.entry{width:var(--sl-dock-item,44px)}
+.entry,.theme{width:var(--sl-dock-item,44px)}
 .entry[aria-expanded=true]{background:var(--sl-state-selected);color:var(--sl-ink,#141416)}
-.entry .icon{grid-area:1/1}
+.entry .icon,.theme .icon{grid-area:1/1}
 .ring{grid-area:1/1;width:36px;height:36px;transform:rotate(-90deg);pointer-events:none;overflow:visible}
 .ring circle{fill:none;stroke-width:2}
 .ring .track{stroke:var(--sl-rule,rgba(20,20,22,.1))}
@@ -763,6 +743,21 @@ ${FLIP}
    * used fraction or null (no ring); {low} pink; {title}; {expanded}; {batch} the batch shown, 0 none. */
   function capsuleSlot() {
     if (slotCtl?.host.isConnected) return slotCtl;
+    return buildSlot(true);
+  }
+  /** The capsule's sun / moon button: one press switches light <-> dark and locks it (the same uiTheme the options
+   * page sets), so B 站's own setting never matters. The page crossfades from its old look to the new one in one
+   * view transition: the swap itself happens inside it, in one task (flip() in slate-boot.js keeps colour transitions
+   * from starting half way), so nothing flashes. */
+  function switchTheme() {
+    const to = isDark() ? 'light' : 'dark';
+    if (typeof document.startViewTransition === 'function' && !reduced.matches) {
+      try { document.startViewTransition(() => { setThemeMode(to); }); return; } catch (_) { /* no transition: swap below */ }
+    }
+    setThemeMode(to);
+  }
+  /** entryOn: whether the quick panel's own button shows; the theme button is always there. */
+  function buildSlot(entryOn) {
     const html = document.documentElement;
     if (!document.getElementById('btr-quick-slot-css')) {
       const st = document.createElement('style'); st.id = 'btr-quick-slot-css'; st.textContent = SLOT_DOC_CSS;
@@ -772,11 +767,20 @@ ${FLIP}
     host.id = 'btr-quick-slot'; host.dataset.btrFlowOwned = '';
     const sh = host.attachShadow({mode: 'open'});
     sh.innerHTML = `<style>${SLOT_CSS}</style><div class="slot"><button type="button" class="batch" hidden><span></span>${icon('up', {size: 16})}</button>` +
+      `<button type="button" class="theme"></button>` +
       `<button type="button" class="entry" aria-haspopup="dialog" aria-expanded="false" aria-label="哔哩节流阀快捷面板">` +
       `<svg class="ring" viewBox="0 0 36 36" aria-hidden="true" hidden><circle class="track" cx="18" cy="18" r="${RING_R}"/><circle class="bar" cx="18" cy="18" r="${RING_R}" stroke-dasharray="${RING_C}" stroke-dashoffset="${RING_C}"/></svg>` +
       `${icon('throttle', {size: 20})}</button></div>`;
     html.append(host);
     const entry = sh.querySelector('.entry'), batch = sh.querySelector('.batch'), ring = sh.querySelector('.ring'), bar = ring.querySelector('.bar');
+    const themeBtn = sh.querySelector('.theme');
+    entry.hidden = !entryOn;
+    const stopTheme = onTheme(dark => {
+      const label = dark ? '切换到浅色' : '切换到深色';
+      themeBtn.innerHTML = icon(dark ? 'sun' : 'moon', {size: 20});
+      themeBtn.setAttribute('aria-label', label); themeBtn.title = label;
+    });
+    themeBtn.addEventListener('click', switchTheme);
     let shown = null;
     // The bar's layout width (its `scale` settle excluded: the slot runs the same one), handed over by the observer
     // after layout and before paint, so both change in one frame; from the bar's first frame, at document_start, not
@@ -807,13 +811,23 @@ ${FLIP}
       addEventListener('load', () => { docMO?.disconnect(); docMO = null; }, {once: true});
     }
     slotCtl = {
-      host, entry, batch,
+      host, entry, batch, theme: themeBtn,
+      /** Show or hide the quick panel's button (the theme button stays); the capsule keeps room for what shows. */
+      entryOn(on) {
+        entry.hidden = !on; if (!on) batch.hidden = true;
+        const cur = new Set((html.getAttribute('data-btr-quick-slot') || '').split(/\s+/).filter(Boolean));
+        if (on) cur.delete('noentry'); else { cur.add('noentry'); cur.delete('batch'); }
+        const v = [...cur].join(' ');
+        if (html.getAttribute('data-btr-quick-slot') !== v) html.setAttribute('data-btr-quick-slot', v);
+      },
       /** Look for a bar swapped in since; on a video page with no bar yet, show at the width slate-boot.js remembered. */
       track() {
         follow();
         if (!headBar && slateKind() === 'watch') slotCtl.width(0);
       },
       set({q, low, title, expanded, batch: n} = {}) {
+        // The quick panel draws its state (it always passes a title): its button shows again if it had been taken away.
+        if (title !== undefined && entry.hidden) slotCtl.entryOn(true);
         if (q !== undefined) {
           const on = typeof q === 'number' && Number.isFinite(q);
           ring.toggleAttribute('hidden', !on);
@@ -844,12 +858,19 @@ ${FLIP}
         if (px > 0) host.style.setProperty('--btr-q-w', `${Math.round(px)}px`); else host.style.removeProperty('--btr-q-w');
         host.setAttribute('data-ready', '');
       },
+      /** The quick panel's button goes (it is switched off): the slot is torn down and drawn again with the theme
+       * button alone, its nodes new, so the panel's listeners go with the old ones. */
       remove() {
+        if (entry.hidden) return;
         ro?.disconnect(); docMO?.disconnect(); headMO?.disconnect(); docMO = headMO = null;
-        host.remove(); html.removeAttribute('data-btr-quick-slot'); slotCtl = null;
+        stopTheme(); host.remove(); slotCtl = null;
+        const next = buildSlot(false);
+        const w = host.style.getPropertyValue('--btr-q-w');
+        if (host.hasAttribute('data-ready')) { if (w) next.host.style.setProperty('--btr-q-w', w); next.host.setAttribute('data-ready', ''); }
+        next.entryOn(false);
       }
     };
-    if (!html.hasAttribute('data-btr-quick-slot')) html.setAttribute('data-btr-quick-slot', 'ring');
+    if (!html.hasAttribute('data-btr-quick-slot')) html.setAttribute('data-btr-quick-slot', entryOn ? 'ring' : 'noentry');
     return slotCtl;
   }
   function slotSnapshot() {
@@ -865,9 +886,11 @@ ${FLIP}
     const snap = slotSnapshot();
     // No snapshot yet (a first visit): the entry is on by default (quickFab), so it is drawn; quick-panel.js takes it
     // away again only for someone who turned it off and lost the snapshot.
-    if ((snap && !snap.on) || window.top !== window) return true;
+    if (window.top !== window) return true;
     const s = capsuleSlot();
     s.set({q: snap ? snap.q : null});
+    // The quick panel switched off: the theme button alone stays in the slot.
+    if (snap && !snap.on) s.entryOn(false);
     // Video page: the capsule is drawn at slate-boot's remembered width (--sl-dock-min) before B 站's bar exists, and
     // so is the slot. Homepage: the capsule is B 站's bar, and the slot shows with its first frame (the observer).
     if (kind === 'watch' && document.documentElement.style.getPropertyValue('--sl-dock-min')) s.width(0);
@@ -889,7 +912,7 @@ ${FLIP}
   // A top B 站 page answers from the start: an explicit 深浅色 must reach B 站's page before its theme sheet loads.
   if (inPage && TOP) { try { start(); } catch (_) {} }
   // Extension pages get the tokens on :root before first paint and the same answer: 深浅色 as set; 跟随 B 站 is B 站's
-  // choice as its pages recorded it (biliTheme), else the OS; asked again on changes, when shown and on restore.
+  // choice, else the OS; asked again on changes, when shown and on restore.
   try {
     if (typeof document !== 'undefined' && typeof location !== 'undefined' && !/^https?:$/.test(location.protocol) && document.head) {
       const st = document.createElement('style'); st.id = 'btr-tokens'; st.textContent = page(); document.head.prepend(st);
@@ -913,16 +936,15 @@ ${FLIP}
       const resolve = async () => {
         if (!store) return;
         try {
-          const [{uiTheme = 'bili'}, {biliTheme}] = await Promise.all([store.sync.get({uiTheme: 'bili'}), store.local.get('biliTheme')]);
+          const {uiTheme = 'system'} = await store.sync.get({uiTheme: 'system'});
           if (uiTheme === 'dark' || uiTheme === 'light') set(uiTheme);
-          else if (uiTheme === 'bili' && typeof biliTheme?.dark === 'boolean') set(biliTheme.dark ? 'dark' : 'light');
           else set(darkOS.matches ? 'dark' : 'light');
         } catch (_) {}
       };
       resolve();
       store?.onChanged?.addListener((c, area) => {
         if (area === 'sync' && c.slateEnabled) look(c.slateEnabled.newValue !== false);
-        if ((area === 'sync' && c.uiTheme) || (area === 'local' && c.biliTheme)) resolve();
+        if (area === 'sync' && c.uiTheme) resolve();
       });
       darkOS.addEventListener?.('change', resolve);
       addEventListener('pageshow', e => { if (e.persisted) resolve(); });

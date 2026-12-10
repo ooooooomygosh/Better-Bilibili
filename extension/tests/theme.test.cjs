@@ -26,7 +26,7 @@ class Node {
 
 /** A B 站 page: cookie (theme_style value or ''), signed in or not (DedeUserID), the setting mirror, markers. */
 function page({cookie = '', signedIn = true, mirror = null, cls = false, link = null, url = 'https://www.bilibili.com/', hidden = false, ls = {}, sync = {}, cookieStore = false, lifecycle = false} = {}) {
-  const p = {cookie, signedIn, store: {...ls}, win: {}, doc: {}, observers: [], local: {}, queue: [], sync: {uiTheme: 'bili', ...sync}, onChanged: [], cookieReads: 0, csGets: [], csChange: [], shownFns: [], timers: [], bg: new Map(), pointAt: null};
+  const p = {cookie, signedIn, store: {...ls}, win: {}, doc: {}, observers: [], local: {}, queue: [], sync: {uiTheme: 'system', ...sync}, onChanged: [], cookieReads: 0, csGets: [], csChange: [], shownFns: [], timers: [], bg: new Map(), pointAt: null};
   if (mirror) p.store['btr-ui-theme-pref'] = mirror;
   p.mutate = (target, attr) => p.queue.push({type: 'attributes', target, attributeName: attr, addedNodes: [], removedNodes: []});
   p.added = (target, n) => p.queue.push({type: 'childList', target, addedNodes: [n], removedNodes: []});
@@ -69,119 +69,6 @@ function page({cookie = '', signedIn = true, mirror = null, cls = false, link = 
 }
 const tick = () => new Promise(r => setImmediate(r));
 
-test('first frame: this origin\'s record of B 站\'s choice answers at document_start without reading the cookie, and B 站\'s own class is put on before its scripts run', async () => {
-  const p = page({cookie: 'dark', ls: {'btr-theme': 'dark'}, cookieStore: true});
-  p.ui.onTheme(d => p.seen.push(d));
-  assert.deepEqual(p.seen, [true]);
-  assert.equal(p.cookieReads, 0, 'no synchronous cookie read in the document_start task');
-  assert.ok(p.html.cls.has('bili_dark'), 'B 站\'s own content is dark from the first frame too');
-  assert.equal(p.csGets.length, 2, 'asked once, without blocking: signed in (DedeUserID, by name) and theme_style');
-  await p.answer();
-  assert.deepEqual(p.seen, [true], 'the cookie agrees: nothing changes');
-  assert.equal(p.cookieReads, 0);
-  // The record is out of date (the choice changed on another B 站 site): the cookie's answer follows a moment later.
-  const q = page({cookie: 'light', ls: {'btr-theme': 'dark'}, cookieStore: true});
-  q.ui.onTheme(d => q.seen.push(d));
-  assert.deepEqual(q.seen, [true]);
-  await q.answer();
-  assert.deepEqual(q.seen, [true, false]);
-  assert.ok(!q.html.cls.has('bili_dark'), 'our own class from the record is taken back');
-  assert.equal(q.store['btr-theme'], 'light', 'the record follows the cookie');
-  // No record yet: light first, then the cookie.
-  const r = page({cookie: 'dark', cookieStore: true});
-  r.ui.onTheme(d => r.seen.push(d));
-  assert.deepEqual(r.seen, [false]);
-  await r.answer();
-  assert.deepEqual(r.seen, [false, true]);
-  assert.ok(r.html.cls.has('bili_dark'));
-});
-
-test('a guess is never written into B 站\'s page; no cookie means B 站 draws light, whatever the record said', async () => {
-  const p = page({});
-  p.ui.onTheme(d => p.seen.push(d));
-  assert.deepEqual(p.seen, [false]);
-  assert.ok(!p.html.cls.has('bili_dark'));
-  const q = page({ls: {'btr-theme': 'dark'}, cookieStore: true});
-  q.ui.onTheme(d => q.seen.push(d));
-  await q.answer();
-  assert.deepEqual(q.seen, [true, false], 'signed out (no cookie), B 站 is light');
-  assert.ok(!q.html.cls.has('bili_dark'));
-});
-
-test('B 站 speaking on the page wins: its switch flips the answer at once, even before its cookie is written', () => {
-  const p = page({cookie: 'light', link: 'light', url: 'https://www.bilibili.com/video/BV1SVkHzwEPF/'});
-  p.ui.onTheme(d => p.seen.push(d));
-  p.link.setAttribute('href', p.link.attrs.href.replace('light.css', 'dark.css'));
-  p.flush();
-  assert.deepEqual(p.seen, [false, true]);
-  assert.match(p.link.attrs.href, /dark\.css/, 'never switched back to what the stale cookie says');
-  assert.ok(p.html.cls.has('bili_dark'), 'the class comes with the dark stylesheet, as on B 站\'s own dark video page');
-  // The homepage's switch: the class goes, the answer follows.
-  const h = page({cookie: 'dark'});
-  h.ui.onTheme(d => h.seen.push(d));
-  h.html.classList.remove('bili_dark'); h.flush();
-  assert.deepEqual(h.seen, [true, false]);
-});
-
-test('back/forward cache: the theme chosen on the video page reaches the restored homepage in pageshow, before its first frame', () => {
-  const p = page({cookie: 'dark', cls: true});
-  p.ui.onTheme(d => p.seen.push(d));
-  p.flush();
-  // The reader switched to light on the video page (B 站 wrote its cookie there), then came back.
-  p.cookie = 'light';
-  p.fire('pageshow', {persisted: true});
-  assert.deepEqual(p.seen, [true, false], 'answered synchronously in pageshow');
-  assert.ok(!p.html.cls.has('bili_dark'), 'B 站\'s restored homepage is brought in line (its tokens follow the class)');
-  p.flush();
-  assert.deepEqual(p.seen, [true, false], 'our own write is not taken for B 站 speaking');
-  // A restore with nothing changed touches nothing.
-  p.fire('pageshow', {persisted: true}); p.flush();
-  assert.deepEqual(p.seen, [true, false]);
-});
-
-test('lifecycle.onShown is the one path for restored and activated pages; the cookie is read synchronously only there', async () => {
-  const p = page({cookie: 'dark', cls: true, cookieStore: true, lifecycle: true});
-  p.ui.onTheme(d => p.seen.push(d));
-  await p.answer();
-  assert.equal(p.shownFns.length, 1);
-  assert.equal(p.win.pageshow, undefined, 'no pageshow listener of its own');
-  assert.equal(p.doc.prerenderingchange, undefined, 'no prerenderingchange listener of its own');
-  assert.equal(p.cookieReads, 0);
-  p.cookie = 'light';
-  p.shown('restored');
-  assert.deepEqual(p.seen, [true, false], 'inside the event');
-  assert.ok(!p.html.cls.has('bili_dark'));
-  assert.equal(p.cookieReads, 1);
-  // The setting changed in another tab while this page was cached: its mirror is read in the same moment.
-  p.store['btr-ui-theme-pref'] = 'dark';
-  p.shown('activated');
-  assert.deepEqual(p.seen, [true, false, true]);
-  assert.ok(p.html.cls.has('bili_dark'));
-});
-
-test('another tab: cookieStore reports the change live; shown again, the cookie is asked without blocking', async () => {
-  const p = page({cookie: 'dark', link: 'dark', url: 'https://www.bilibili.com/video/BV1SVkHzwEPF/', cookieStore: true});
-  p.ui.onTheme(d => p.seen.push(d));
-  await p.answer();
-  p.cookie = 'light'; p.cookieChange('light');
-  assert.deepEqual(p.seen, [true, false]);
-  assert.match(p.link.attrs.href, /bili-theme\/light\.css/, 'the video page\'s stylesheet is swapped as B 站\'s switch does');
-  p.cookie = 'dark';
-  p.fire('visibilitychange');
-  assert.deepEqual(p.seen, [true, false], 'nothing before the answer');
-  await p.answer();
-  assert.deepEqual(p.seen, [true, false, true]);
-  assert.match(p.link.attrs.href, /bili-theme\/dark\.css/);
-  p.cookie = ''; p.cookieChange(null);
-  assert.deepEqual(p.seen, [true, false, true, false], 'the cookie gone: B 站 draws light');
-  assert.equal(p.cookieReads, 0);
-  // Without cookieStore the read is synchronous.
-  const q = page({cookie: 'dark', link: 'dark', url: 'https://www.bilibili.com/video/BV1SVkHzwEPF/'});
-  q.ui.onTheme(d => q.seen.push(d));
-  q.cookie = 'light'; q.fire('visibilitychange');
-  assert.deepEqual(q.seen, [true, false]);
-});
-
 test('an unchanged cookie never overrides the page: a page B 站 draws light stays light when shown again', () => {
   const p = page({cookie: 'dark', link: 'light', url: 'https://www.bilibili.com/video/BV1SVkHzwEPF/'});
   p.ui.onTheme(d => p.seen.push(d));
@@ -189,45 +76,6 @@ test('an unchanged cookie never overrides the page: a page B 站 draws light sta
   p.fire('visibilitychange'); p.fire('pageshow', {persisted: true}); p.flush();
   assert.deepEqual(p.seen, [false]);
   assert.match(p.link.attrs.href, /light\.css/);
-});
-
-test('the 配色 setting wins on B 站\'s pages too, and B 站\'s page is brought in line in the same microtask', async () => {
-  const p = page({cookie: 'dark', mirror: 'light', sync: {uiTheme: 'light'}});
-  p.ui.onTheme(d => p.seen.push(d));
-  assert.deepEqual(p.seen, [false]);
-  assert.ok(!p.html.cls.has('bili_dark'));
-  // B 站's boot adds its class: taken away again before a frame, and B 站's own choice is still recorded as dark.
-  p.html.classList.add('bili_dark'); p.flush();
-  assert.ok(!p.html.cls.has('bili_dark'));
-  assert.deepEqual(p.seen, [false]);
-  await tick();
-  assert.equal(p.local.biliTheme?.dark, true, 'the extension pages under 跟随 B 站 still learn B 站\'s own choice');
-  // The setting changes (another tab, options): every page follows; the mirror makes the next first frame right.
-  p.sync.uiTheme = 'dark';
-  for (const f of p.onChanged) f({uiTheme: {newValue: 'dark'}}, 'sync');
-  await tick();
-  assert.deepEqual(p.seen, [false, true]);
-  assert.ok(p.html.cls.has('bili_dark'));
-  assert.equal(p.store['btr-ui-theme-pref'], 'dark');
-  assert.equal(p.ui.themeMode(), 'dark');
-  // 跟随系统: the OS decides, and its change is heard.
-  p.sync.uiTheme = 'system';
-  for (const f of p.onChanged) f({uiTheme: {newValue: 'system'}}, 'sync');
-  await tick();
-  assert.deepEqual(p.seen, [false, true, false]);
-  p.osDark = true; p.os();
-  assert.deepEqual(p.seen, [false, true, false, true]);
-});
-
-test('a page that is not shown (hidden, prerendered) writes no cache and records nothing', async () => {
-  const p = page({cookie: 'dark', hidden: true});
-  p.ui.onTheme(d => p.seen.push(d));
-  await tick();
-  assert.equal(p.store['btr-theme'], undefined);
-  assert.equal(p.local.biliTheme, undefined);
-  p.document.hidden = false; p.fire('visibilitychange'); await tick();
-  assert.equal(p.store['btr-theme'], 'dark');
-  assert.equal(p.local.biliTheme?.dark, true);
 });
 
 test('one listener family, no timers: the resolver never polls, and slate-boot stays the one writer of data-btr-slate-dark', () => {
@@ -243,27 +91,6 @@ test('one listener family, no timers: the resolver never polls, and slate-boot s
   }
 });
 
-test('extension pages: the setting, else B 站\'s recorded choice; onTheme subscribers hear the change', async () => {
-  const p = {store: {}, sync: {uiTheme: 'bili'}, local: {biliTheme: {dark: true, at: 1}}, onChanged: []};
-  const html = {dataset: {}}, headEls = [];
-  const ctx = {document: {documentElement: html, head: {prepend: n => headEls.push(n)}, createElement: () => ({}), addEventListener() {}, hidden: false},
-    location: {protocol: 'chrome-extension:'}, localStorage: {getItem: k => p.store[k] ?? null, setItem: (k, v) => { p.store[k] = v; }},
-    chrome: {storage: {sync: {get: async d => ({...d, ...p.sync})}, local: {get: async () => p.local}, onChanged: {addListener: f => p.onChanged.push(f)}}},
-    matchMedia: () => ({matches: false, addEventListener() {}}), addEventListener() {}, console, Promise};
-  ctx.globalThis = ctx; ctx.window = ctx;
-  vm.createContext(ctx); vm.runInContext(SRC, ctx);
-  const seen = [];
-  ctx.__BTR_UI__.onTheme(d => seen.push(d));
-  await tick(); await tick();
-  assert.equal(html.dataset.theme, 'dark');
-  assert.deepEqual(seen, [false, true]);
-  p.sync.uiTheme = 'light';
-  for (const f of p.onChanged) f({uiTheme: {newValue: 'light'}}, 'sync');
-  await tick(); await tick();
-  assert.equal(html.dataset.theme, 'light');
-  assert.deepEqual(seen, [false, true, false]);
-});
-
 test('shadow roots change theme in one frame with the page: no colour transition under <html data-btr-theme-flip>', () => {
   const p = page({});
   const css = p.ui.scoped('.root');
@@ -272,46 +99,6 @@ test('shadow roots change theme in one frame with the page: no colour transition
   assert.match(css, /::after\{transition:none!important\}/);
   // The capsule slot has its own sheet (not scoped()): the same rule.
   assert.match(SRC.slice(SRC.indexOf('const SLOT_CSS = '), SRC.indexOf('const RING_R')), /\$\{FLIP\}/);
-});
-
-test('the cookie\'s first answer never undoes what B 站 drew, even before its records reach the observer', async () => {
-  // A video page: the server's stylesheet says dark; the cookie (as read a moment later) says light. B 站's page wins
-  // on the first look; it is the cookie MOVING later that means a change elsewhere.
-  const p = page({cookie: 'light', url: 'https://www.bilibili.com/video/BV1SVkHzwEPF/', cookieStore: true});
-  p.ui.onTheme(d => p.seen.push(d));
-  const l = p.document.createElement('link'); l.nodeName = 'LINK'; l.rel = 'stylesheet';
-  l.attrs.href = '//s1.hdslb.com/bfs/seed/jinkela/short/bili-theme/dark.css';
-  p.head.append(l);
-  await p.answer();
-  assert.match(l.attrs.href, /bili-theme\/dark\.css/, 'not switched to the cookie\'s light');
-  assert.deepEqual(p.seen, [false, true]);
-  p.flush();
-  assert.deepEqual(p.seen, [false, true]);
-});
-
-test('JY-1: what is remembered of B 站\'s choice comes from its cookie only, never from markers that echo our own class', async () => {
-  // 深色 was set; a B 站 script read the class we put on and drew dark itself. The setting goes back to 跟随 B 站.
-  const p = page({cookie: 'light', mirror: 'dark', sync: {uiTheme: 'dark'}, link: 'light', url: 'https://www.bilibili.com/video/BV1SVkHzwEPF/', cookieStore: true});
-  p.ui.onTheme(d => p.seen.push(d));
-  await p.answer(); p.flush();
-  assert.equal(p.store['btr-theme'], 'light');
-  // The echo: B 站 swaps its own sheet to dark (cookie untouched).
-  p.link.setAttribute('href', p.link.attrs.href.replace('light.css', 'dark.css')); p.flush();
-  await p.answer();
-  assert.equal(p.store['btr-theme'], 'light', 'the echo is not remembered');
-  assert.equal(p.local.biliTheme?.dark, false, 'the extension pages are not told B 站 chose dark');
-  // Back to 跟随 B 站: the cookie's light, everywhere.
-  p.sync.uiTheme = 'bili';
-  for (const f of p.onChanged) f({uiTheme: {newValue: 'bili'}}, 'sync');
-  await tick();
-  assert.equal(p.store['btr-theme'], 'light');
-  assert.equal(p.local.biliTheme?.dark, false);
-  // A record that disagrees with the cookie never survives the first look (the next first frame is the cookie's).
-  const q = page({cookie: 'light', ls: {'btr-theme': 'dark'}, cookieStore: true});
-  q.ui.onTheme(d => q.seen.push(d));
-  q.html.classList.add('bili_dark'); q.flush();
-  await q.answer();
-  assert.equal(q.store['btr-theme'], 'light');
 });
 
 test('T1-A1: dark always carries B 站\'s class, also where B 站 draws with its stylesheet and drops the class when it injects it (动态)', async () => {
@@ -330,45 +117,6 @@ test('T1-A1: dark always carries B 站\'s class, also where B 站 draws with its
   await tick();
   assert.match(l.attrs.href, /bili-theme\/light\.css/);
   assert.ok(!p.html.cls.has('bili_dark'));
-});
-
-test('T1-A3: B 站\'s own 主题 switch used by the reader while 深浅色 names a theme sets 深浅色 back to 跟随 B 站, on every page', async () => {
-  const p = page({cookie: 'dark', mirror: 'dark', sync: {uiTheme: 'dark'}, link: 'dark', url: 'https://www.bilibili.com/video/BV1SVkHzwEPF/', cookieStore: true});
-  p.ui.onTheme(d => p.seen.push(d));
-  await p.answer(); await tick();
-  assert.equal(p.ui.themeMode(), 'dark');
-  // The reader presses B 站's switch to 浅色: href swapped, cookie written, biliThemeChange, in one task.
-  p.fire('pointerdown', {isTrusted: true});
-  p.link.setAttribute('href', p.link.attrs.href.replace('dark.css', 'light.css'));
-  p.html.classList.remove('bili_dark');
-  p.cookie = 'light';
-  p.fire('biliThemeChange');
-  assert.equal(p.ui.themeMode(), 'bili', 'the setting follows B 站 from now on');
-  assert.equal(p.store['btr-ui-theme-pref'], 'bili');
-  await tick();
-  assert.equal(p.sync.uiTheme, 'bili', 'stored for every page and the extension pages');
-  p.flush();
-  assert.match(p.link.attrs.href, /light\.css/, 'B 站\'s switch is not undone');
-  assert.deepEqual(p.seen, [true, false]);
-  // The same event with nobody acting (a script) leaves an explicit setting alone.
-  const q = page({cookie: 'dark', mirror: 'dark', sync: {uiTheme: 'dark'}, cookieStore: true});
-  q.ui.onTheme(() => {});
-  await q.answer(); await tick();
-  q.fire('pointerdown', {isTrusted: false});
-  q.fire('biliThemeChange');
-  assert.equal(q.ui.themeMode(), 'dark');
-  // A B 站 page without the event: the cookie moving while the reader acts there says the same.
-  const r = page({cookie: 'dark', mirror: 'light', sync: {uiTheme: 'light'}, cookieStore: true});
-  r.ui.onTheme(() => {});
-  await r.answer(); await tick();
-  r.fire('keydown', {isTrusted: true}); r.cookie = 'light'; r.cookieChange('light');
-  assert.equal(r.ui.themeMode(), 'bili');
-  // Another tab's switch (this one hidden, nobody acting here) only moves this page through the stored setting.
-  const s = page({cookie: 'dark', mirror: 'dark', sync: {uiTheme: 'dark'}, cookieStore: true});
-  s.ui.onTheme(() => {});
-  await s.answer(); await tick();
-  s.cookie = 'light'; s.cookieChange('light');
-  assert.equal(s.ui.themeMode(), 'dark');
 });
 
 test('JY-1: setting changes queued while the page was cached arrive as a burst on restore; the page moves once, to the last', async () => {
@@ -405,80 +153,80 @@ test('空间 draws its theme from laputa-css/light|dark.css (not the class): the
   assert.match(u.attrs.href, /light_u\.css$/, 'the shared sheet is left alone');
 });
 
-test('JY2-7: signed out, B 站 draws light whatever a leftover theme_style says, and so do we (DedeUserID by name only)', async () => {
-  const p = page({cookie: 'dark', signedIn: false, ls: {'btr-theme': 'dark'}, cookieStore: true});
+
+test('跟随系统 is the default: the OS decides, B 站\'s own choice (cookie, class) is not the answer, and its page is put in line', async () => {
+  const p = page({cookie: 'light', cookieStore: true});
   p.ui.onTheme(d => p.seen.push(d));
-  await p.answer();
-  assert.deepEqual(p.seen, [true, false]);
-  assert.ok(!p.html.cls.has('bili_dark'));
-  assert.equal(p.store['btr-theme'], 'light');
-  // The synchronous read (no cookieStore) says the same.
-  const q = page({cookie: 'dark', signedIn: false, ls: {'btr-theme': 'dark'}});
+  await p.answer(); await tick();
+  assert.equal(p.ui.themeMode(), 'system');
+  assert.deepEqual(p.seen, [false]);
+  const q = page({cookie: 'light', cookieStore: true});
   q.ui.onTheme(d => q.seen.push(d));
-  assert.deepEqual(q.seen, [false]);
-  assert.ok(!q.html.cls.has('bili_dark'));
-  // Signing out in another tab (DedeUserID deleted): light; a theme_style event alone does not sign anyone in.
-  const r = page({cookie: 'dark', link: 'dark', url: 'https://www.bilibili.com/video/BV1SVkHzwEPF/', cookieStore: true});
-  r.ui.onTheme(d => r.seen.push(d));
-  await r.answer();
-  assert.deepEqual(r.seen, [true]);
-  r.signedIn = false;
-  for (const f of r.csChange) f({changed: [], deleted: [{name: 'DedeUserID'}]});
-  await r.answer();
-  assert.deepEqual(r.seen, [true, false]);
-  assert.match(r.link.attrs.href, /light\.css/);
-  for (const f of r.csChange) f({changed: [{name: 'theme_style', value: 'dark'}], deleted: []});
-  assert.deepEqual(r.seen, [true, false]);
-  assert.doesNotMatch(SRC, /DedeUserID=([^/]|$)[^;]*\)/, 'the name is matched, the value never captured');
+  await q.answer(); await tick();
+  q.osDark = true; q.os();
+  assert.deepEqual(q.seen, [false, true], 'a dark OS is dark although B 站 chose light');
+  assert.ok(q.html.classList.contains('bili_dark'), 'B 站\'s components follow');
 });
 
-test('T1-R2-1: a page with no dark look (live) stays light: our surfaces wear light with it, our darkening is taken back, and the next visit is light at once', () => {
-  const p = page({cookie: 'light', mirror: 'dark', sync: {uiTheme: 'dark'}, url: 'https://live.bilibili.com/'});
+test('a locked theme is not B 站\'s to move: its markers are put back, its switch changes nothing of ours', async () => {
+  const p = page({cookie: 'light', mirror: 'dark', sync: {uiTheme: 'dark'}, link: 'light', cookieStore: true});
   p.ui.onTheme(d => p.seen.push(d));
-  assert.deepEqual(p.seen, [true]);
-  assert.ok(p.html.cls.has('bili_dark'), 'tried: the setting is put on B 站\'s page');
-  assert.equal(p.timers.length, 1, 'one look, after the page has drawn itself');
-  const div = new Node('DIV', p); div.parentElement = p.body;
-  p.pointAt = div; p.bg.set(p.body, 'rgb(255, 255, 255)');
-  p.timers.shift()();
-  assert.deepEqual(p.seen, [true, false], 'the page stayed white: light');
-  assert.ok(!p.html.cls.has('bili_dark'), 'our class is taken back');
-  p.flush();
-  assert.deepEqual(p.seen, [true, false], 'our own write is not B 站 speaking');
-  assert.ok(typeof JSON.parse(p.store['btr-theme-plain'])[''] === 'number', 'remembered for this kind of page');
-  assert.ok(p.html.hasAttribute('data-btr-theme-plain'), 'said to the page\'s world (settings-panel.js)');
-  // The next visit: light from the first frame, nothing written into B 站's page, nothing to look at.
-  const q = page({cookie: 'light', mirror: 'dark', sync: {uiTheme: 'dark'}, url: 'https://live.bilibili.com/', ls: {...p.store}});
-  q.ui.onTheme(d => q.seen.push(d));
-  assert.deepEqual(q.seen, [false]);
-  assert.ok(!q.html.cls.has('bili_dark'));
-  assert.equal(q.timers.length, 0);
-  assert.ok(q.html.hasAttribute('data-btr-theme-plain'), 'from the first frame');
-  // A live room is its own kind of page: tried.
-  const r = page({cookie: 'light', mirror: 'dark', sync: {uiTheme: 'dark'}, url: 'https://live.bilibili.com/21452505', ls: {...p.store}});
-  r.ui.onTheme(d => r.seen.push(d));
-  assert.deepEqual(r.seen, [true]);
-  // A page that did go dark is left alone, and remembered as such.
-  r.pointAt = r.body; r.bg.set(r.body, 'rgb(35, 37, 39)');
-  r.timers.shift()();
-  assert.deepEqual(r.seen, [true]);
-  assert.ok(r.html.cls.has('bili_dark'));
-  // B 站 drawing a remembered light-only page dark on its own: looked at again, and believed.
-  const s = page({cookie: 'dark', cls: true, url: 'https://live.bilibili.com/', ls: {...p.store}});
-  s.ui.onTheme(d => s.seen.push(d));
-  assert.deepEqual(s.seen, [false]);
-  s.pointAt = s.body; s.bg.set(s.body, 'rgb(24, 24, 26)');
-  s.timers.shift()();
-  assert.deepEqual(s.seen, [false, true]);
-  assert.equal(JSON.parse(s.store['btr-theme-plain'])[''], undefined);
-  assert.ok(!s.html.hasAttribute('data-btr-theme-plain'), 'taken back with it');
-  // 场记 pages are never looked at by paint (slate.css paints <html>).
-  const w = page({cookie: 'dark', cls: true});
-  w.html.attrs['data-btr-slate'] = 'home';
-  w.ui.onTheme(d => w.seen.push(d));
-  w.pointAt = w.body; w.bg.set(w.body, 'rgb(255, 255, 255)');
-  w.timers.shift()();
-  assert.deepEqual(w.seen, [true]);
-  assert.ok(!w.html.hasAttribute('data-btr-theme-plain'), 'never written on a 场记 page');
-  assert.ok(!r.html.hasAttribute('data-btr-theme-plain'));
+  await p.answer(); await tick();
+  assert.equal(p.ui.themeMode(), 'dark');
+  assert.ok(p.html.classList.contains('bili_dark'));
+  assert.match(p.link.attrs.href, /dark\.css/, 'B 站\'s stylesheet is brought to dark');
+  // B 站's script (or the reader, through its own menu) turns its page light again.
+  p.link.setAttribute('href', p.link.attrs.href.replace('dark.css', 'light.css'));
+  p.html.classList.remove('bili_dark');
+  p.cookie = 'light';
+  p.fire('biliThemeChange');
+  p.flush(); await tick();
+  assert.equal(p.ui.themeMode(), 'dark', 'the setting stays');
+  assert.equal(p.sync.uiTheme, 'dark', 'and is not written back to anything');
+  assert.ok(p.html.classList.contains('bili_dark'), 'B 站\'s page is put back in line');
+  assert.match(p.link.attrs.href, /dark\.css/);
+  assert.ok(!p.seen.includes(false), 'the answer never flickered to light');
+});
+
+test('the old 跟随 B 站 (a stored \'bili\') is 跟随系统, in the mirror and in storage', async () => {
+  const p = page({mirror: 'bili', sync: {uiTheme: 'bili'}, cookie: 'dark', cookieStore: true});
+  p.ui.onTheme(d => p.seen.push(d));
+  await p.answer(); await tick();
+  assert.equal(p.ui.themeMode(), 'system');
+  assert.equal(p.sync.uiTheme, 'system');
+  assert.deepEqual(p.seen, [false], 'B 站\'s dark cookie is not followed');
+});
+
+test('setThemeMode answers in this page at once and stores the lock for every other page and tab', async () => {
+  const p = page({cookieStore: true});
+  p.ui.onTheme(d => p.seen.push(d));
+  await p.answer(); await tick();
+  await p.ui.setThemeMode('dark');
+  assert.deepEqual(p.seen, [false, true], 'no wait for the storage round trip');
+  assert.equal(p.sync.uiTheme, 'dark');
+  assert.equal(p.store['btr-ui-theme-pref'], 'dark', 'the mirror the next page draws its first frame from');
+  await p.ui.setThemeMode('bili');
+  assert.equal(p.sync.uiTheme, 'dark', 'there is no 跟随 B 站 to set');
+});
+
+test('the capsule\'s theme button and B 站\'s hidden 主题 row (ui-kit)', () => {
+  const kit = fs.readFileSync(path.join(__dirname, '../src/ui-kit.js'), 'utf8');
+  // One button, in the capsule's slot, a line icon of the theme a press switches to, labelled with that action.
+  assert.match(kit, /<button type="button" class="theme"><\/button>/);
+  assert.match(kit, /icon\(dark \? 'sun' : 'moon', \{size: 20\}\)/);
+  assert.match(kit, /dark \? '切换到浅色' : '切换到深色'/);
+  assert.match(kit, /themeBtn\.addEventListener\('click', switchTheme\)/);
+  // The swap runs inside one view transition (a crossfade), and stays a plain swap with less motion.
+  assert.match(kit, /!reduced\.matches\) \{\s*try \{ document\.startViewTransition\(\(\) => \{ setThemeMode\(to\); \}\)/);
+  // The bar keeps room for the button as well as for the quick panel's.
+  assert.match(kit, /\(var\(--sl-dock-item\) \+ var\(--sl-s-1\)\) \* 2\)!important/);
+  // B 站's own row goes; its text is the only stable handle.
+  assert.match(kit, /\.avatar-panel-popover \.link-title/);
+  assert.match(kit, /\^\\s\*主题/);
+  assert.match(kit, /row\.style\.setProperty\('display', 'none', 'important'\)/);
+  assert.ok(!/adopt\(|（扩展设置）/.test(kit), 'B 站\'s switch no longer rewrites the setting');
+  const opts = fs.readFileSync(path.join(__dirname, '../ui/options.js'), 'utf8');
+  assert.match(opts, /options:\[\['system','跟随系统'\],\['light','浅色'\],\['dark','深色'\]\]/);
+  assert.match(opts, /uiTheme:'system'/);
+  assert.ok(!/跟随 B 站/.test(opts.match(/\{key:'uiTheme'[^\n]*/)[0]));
 });

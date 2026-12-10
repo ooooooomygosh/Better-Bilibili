@@ -1870,6 +1870,9 @@ test('slate-boot (BK): the transition waits for the restored feed, and the back 
   assert.match(back, /put\(\{'data-btr-backing': ''\}\);/); assert.match(back, /put\(\{'data-btr-backing': null\}\);/);
   assert.match(back, /addEventListener\('pagehide', backStop\);\n\s+addEventListener\('pageshow', backStop\);/);
   assert.match(back, /if \(!backStart\(\)\) return;/);
+  // Back from a video B 站 reached with pushState (the right rail) is a same-document traversal: no pagehide or pageshow
+  // follows, so popstate must take the paper down, else it covers the video for good and a second press is ignored.
+  assert.match(back, /addEventListener\('popstate', backStop\);/);
 });
 
 test('slate.css (LD-5, J-06): dark blanks have their own ink steps; the way home blurs the old page by 3px at most', () => {

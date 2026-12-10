@@ -89,28 +89,16 @@ with sync_playwright() as p:
  ok(f'switching tabs glides the panel height with the top edge fixed (top {tops.pop()}px, heights {min(heights)}–{max(heights)}px); the panel sits under B 站 header popovers (z-index 1001)')
  R=f"{q}.querySelector('.root').classList.contains('dark')"
  assert not page.evaluate(R)
- page.evaluate("document.documentElement.classList.add('bili_dark')");page.wait_for_function(R,timeout=2000)
- page.evaluate("document.documentElement.classList.remove('bili_dark')");page.wait_for_function(f"!{R}",timeout=2000)
- ok('homepage-style switch (html.bili_dark) flips the open panel live, both ways')
- page.evaluate("(()=>{const l=document.createElement('link');l.rel='stylesheet';l.id='th';l.href='https://s1.hdslb.com/bfs/seed/jinkela/short/bili-theme/light.css';document.head.append(l);})()");page.wait_for_timeout(400)
+ page.emulate_media(color_scheme='dark');page.wait_for_function(R,timeout=2000)
+ page.emulate_media(color_scheme='light');page.wait_for_function(f"!{R}",timeout=2000)
+ ok('the OS colour scheme (跟随系统, the default) flips the open panel live, both ways')
+ # B 站's own markers, stylesheet and cookie no longer decide: a script that sets them is put back to our answer.
+ page.evaluate("document.cookie='DedeUserID=1; path=/';document.cookie='theme_style=dark; path=/';document.documentElement.classList.add('bili_dark')");page.wait_for_timeout(500)
+ assert not page.evaluate(R) and not page.evaluate("document.documentElement.classList.contains('bili_dark')")
+ page.evaluate("(()=>{const l=document.createElement('link');l.rel='stylesheet';l.id='th';l.href='https://s1.hdslb.com/bfs/seed/jinkela/short/bili-theme/dark.css';document.head.append(l);})()");page.wait_for_timeout(500)
  assert not page.evaluate(R)
- page.evaluate("document.getElementById('th').href='https://s1.hdslb.com/bfs/seed/jinkela/short/bili-theme/dark.css'");page.wait_for_function(R,timeout=2500)
- page.evaluate("document.getElementById('th').href='https://s1.hdslb.com/bfs/seed/jinkela/short/bili-theme/light.css'");page.wait_for_function(f"!{R}",timeout=2500)
- page.evaluate("document.getElementById('th').remove()")
- ok('video-page-style switch (bili-theme stylesheet href swap) flips the open panel live, both ways')
- # B 站's switch writes its theme_style cookie with its markers: that is what the extension pages are told. A marker
- # that moves alone (a B 站 script echoing a class we put on) is never recorded (JY-1).
- page.evaluate("document.cookie='DedeUserID=1; path=/'");page.wait_for_timeout(200)
- page.evaluate("document.cookie='theme_style=dark; path=/';document.documentElement.classList.add('bili_dark')");page.wait_for_function("fixtureStorage.all.local.biliTheme?.dark===true",timeout=2500)
- page.evaluate("document.cookie='theme_style=light; path=/';document.documentElement.classList.remove('bili_dark')");page.wait_for_function("fixtureStorage.all.local.biliTheme?.dark===false",timeout=2500)
- page.evaluate("document.documentElement.classList.add('bili_dark')");page.wait_for_timeout(500)
- assert page.evaluate("fixtureStorage.all.local.biliTheme?.dark")==False and page.evaluate("localStorage.getItem('btr-theme')")=='light'
- page.evaluate("document.documentElement.classList.remove('bili_dark')");page.wait_for_timeout(200)
- # JY2-7: signed out (no DedeUserID), B 站 draws light whatever theme_style says.
- page.evaluate("document.cookie='theme_style=dark; path=/'");page.wait_for_function("fixtureStorage.all.local.biliTheme?.dark===true",timeout=2500)
- page.evaluate("document.cookie='DedeUserID=; path=/; max-age=0'");page.wait_for_function("fixtureStorage.all.local.biliTheme?.dark===false",timeout=2500)
- page.evaluate("document.cookie='theme_style=light; path=/';document.cookie='DedeUserID=1; path=/'");page.wait_for_timeout(300)
- ok('B 站\'s theme is recorded for the extension pages (biliTheme) from its cookie, never from a marker that moved alone; signed out it is light whatever theme_style says')
+ page.evaluate("document.getElementById('th').remove();document.cookie='theme_style=light; path=/'")
+ ok("B 站's bili_dark class, bili-theme stylesheet and theme_style cookie do not change the panel; the page class is put back to ours")
  # 完整设置: a just-woken service worker may drop the first request; one real click must still get through.
  page.evaluate("window.optSent=0;const o2=chromeMock.runtime.sendMessage;chromeMock.runtime.sendMessage=async m=>{if(m.type==='flow-open-options'){optSent++;return optSent===1?undefined:{ok:true};}return o2(m);};0")
  fb=page.evaluate(f"(()=>{{const r=[...{q}.querySelectorAll('.foot button')].find(b=>b.textContent==='完整设置').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}})()")
@@ -304,8 +292,8 @@ with sync_playwright() as p:
  BAR="document.querySelector('.bili-header__bar')"
  geo=page.evaluate(f"(()=>{{const b={BAR}.getBoundingClientRect(),e={S}.querySelector('.entry').getBoundingClientRect();return {{bar:[b.left,b.right,b.top],entry:[e.left,e.right,e.top,e.width],pad:getComputedStyle({BAR}).paddingRight,fab:!!{q}.querySelector('.fab'),attr:document.documentElement.getAttribute('data-btr-quick-slot'),ring:!{S}.querySelector('.ring').hasAttribute('hidden')}}}})()")
  assert not geo['fab'] and geo['attr']=='ring' and geo['ring'] and geo['entry'][3]==44,geo
- assert abs(geo['entry'][1]-(geo['bar'][1]-6))<=1 and abs(geo['entry'][2]-(geo['bar'][2]+6))<=1 and geo['pad']=='54px',geo
- ok(f"场记 homepage: no floating button; the entry with the quota ring is the capsule's last 44px, 6px in from its end (capsule {geo['bar'][1]-geo['bar'][0]:.0f}px wide, 54px kept free on the right)")
+ assert abs(geo['entry'][1]-(geo['bar'][1]-6))<=1 and abs(geo['entry'][2]-(geo['bar'][2]+6))<=1 and geo['pad']=='102px',geo
+ ok(f"场记 homepage: no floating button; the entry with the quota ring is the capsule's last 44px, 6px in from its end (capsule {geo['bar'][1]-geo['bar'][0]:.0f}px wide, 102px kept free on the right: the theme button and the entry)")
  ex,ey=page.evaluate(f"(()=>{{const r={S}.querySelector('.entry').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}})()")
  page.mouse.click(ex,ey);page.wait_for_function(P,timeout=3000);page.wait_for_timeout(400)
  pg=page.evaluate(f"(()=>{{const p={P}.getBoundingClientRect(),e={S}.querySelector('.entry').getBoundingClientRect(),b={BAR}.getBoundingClientRect();return [Math.round(p.top-b.bottom),Math.round(p.right-e.right),{S}.querySelector('.entry').getAttribute('aria-expanded'),getComputedStyle({P}).backdropFilter,{q}.querySelector('.root').classList.contains('slate')]}})()")
@@ -315,7 +303,7 @@ with sync_playwright() as p:
  ok('the panel hangs 8px under the capsule, right edges aligned, as a T3 sheet (blur 28); the entry shows it is open, and a second press closes it')
  page.evaluate("document.dispatchEvent(new CustomEvent('btr-feed-batch',{detail:{mode:'infinite',n:3,total:5}}))");page.wait_for_timeout(200)
  chip=page.evaluate(f"(()=>{{const c={S}.querySelector('.batch'),e={S}.querySelector('.entry').getBoundingClientRect(),b={BAR}.getBoundingClientRect();return [c.hidden,c.textContent,document.documentElement.getAttribute('data-btr-quick-slot'),getComputedStyle({BAR}).paddingRight,Math.round(b.right-e.right)]}})()")
- assert not chip[0] and chip[1]=='第 3 批' and 'batch' in chip[2] and chip[3]=='154px' and chip[4]==6,chip
+ assert not chip[0] and chip[1]=='第 3 批' and 'batch' in chip[2] and chip[3]=='202px' and chip[4]==6,chip
  page.evaluate(f"{S}.querySelector('.batch').click()");assert page.evaluate("window.jumpedTo")==3
  page.evaluate("document.dispatchEvent(new CustomEvent('btr-feed-batch',{detail:{mode:'infinite',n:1,total:5}}))");page.wait_for_timeout(200)
  assert page.evaluate(f"{S}.querySelector('.batch').hidden") and page.evaluate("document.documentElement.getAttribute('data-btr-quick-slot')")=='ring'
@@ -376,10 +364,11 @@ with sync_playwright() as p:
  ok(f'the slot is remembered for the next page\'s first frame: on, ring at {snap["q"]} (no personal data, no width: the homepage slot shows with the bar)')
  page.evaluate("chromeMock.storage.sync.set({quickFab:false})");page.wait_for_timeout(300)
  off=page.evaluate(f"[!!document.getElementById('btr-quick-slot'),document.documentElement.hasAttribute('data-btr-quick-slot'),getComputedStyle({BAR}).paddingRight,JSON.parse(localStorage.getItem('btr-quick-slot')).on]")
- assert off==[False,False,'6px',False],off
- ok('turning the entry off removes the slot and the room the capsule kept for it, and the snapshot says so')
+ assert off==[True,True,'54px',False],off # the slot stays for the theme button alone
+ assert page.evaluate(f"({S}).querySelector('.entry').hidden&&!({S}).querySelector('.theme').hidden"),'the entry button goes, the theme button stays'
+ ok('turning the entry off removes its button and the room it took (the theme button stays), and the snapshot says so')
  page.evaluate("chromeMock.storage.sync.set({quickFab:true});document.documentElement.setAttribute('data-btr-slate','other')");page.wait_for_function(f"{q}.querySelector('.fab')",timeout=3000);page.wait_for_timeout(300)
- look=page.evaluate(f"(()=>{{const f={q}.querySelector('.fab'),c=getComputedStyle(f);return [f.offsetWidth,c.backgroundImage,c.backdropFilter,{q}.querySelector('.root').classList.contains('slate'),!!document.getElementById('btr-quick-slot')]}})()")
+ look=page.evaluate(f"(()=>{{const f={q}.querySelector('.fab'),c=getComputedStyle(f);return [f.offsetWidth,c.backgroundImage,c.backdropFilter,{q}.querySelector('.root').classList.contains('slate'),(()=>{{const s=document.getElementById('btr-quick-slot');return !!s&&getComputedStyle(s).display!=='none'}})()]}})()")
  assert look[0]==44 and look[1]=='none' and 'blur(20px)' in look[2] and look[3] and not look[4],look
  page.evaluate("document.documentElement.removeAttribute('data-btr-slate')");page.wait_for_timeout(300)
  classic=page.evaluate(f"(()=>{{const f={q}.querySelector('.fab'),c=getComputedStyle(f);return [f.offsetWidth,c.backgroundImage,c.backdropFilter,c.backgroundColor,{q}.querySelector('.root').classList.contains('slate'),f.querySelector('svg.icon').getAttribute('stroke-width')]}})()")
