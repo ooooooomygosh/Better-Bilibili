@@ -267,6 +267,14 @@ test('ui-kit.js (the theme resolver) runs at document_start on www and on the ot
   assert.equal(load(URLS.live).runs.find(r => r.file === 'src/ui-kit.js')?.stage, 'document_idle');
 });
 
+// Wheel volume: the player pages on www only (video, bangumi, list, medialist; with and without a language prefix), isolated world,
+// top frame, document_start (it binds to the player once it exists).
+test('wheel-volume.js on www player pages only, in the isolated world', () => {
+  for (const k of VIDEO_KINDS) assert.ok(isolated(URLS[k]).includes('src/wheel-volume.js'), 'wheel-volume on ' + k);
+  for (const k of ['home', 'popular', 'search', 'space', 'dynamic', 'live', 'message', 'festival', 'mobileVideo']) assert.ok(!isolated(URLS[k]).includes('src/wheel-volume.js'), 'no wheel-volume on ' + k);
+  for (const e of manifest.content_scripts) if ((e.js || []).includes('src/wheel-volume.js')) { assert.notEqual(e.world, 'MAIN'); assert.equal(e.run_at, 'document_start'); assert.ok(!e.all_frames); }
+});
+
 // Page-world helpers: the clean share link on players (video, bangumi, list), the opener guard on every page that opens new
 // tabs, never on login/payment hosts, once per page (the second listing of a file in a pass would be skipped).
 test('share-clean.js on player pages and opener-guard.js on www and the other tab-opening hosts', () => {
