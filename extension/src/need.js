@@ -38,7 +38,9 @@
     // is hovered or focused, or when the panel opens.
     'quick-body': Object.freeze(['src/quick-panel-body.js']),
     // AI 模式 (the capsule's AI button, ui-kit.js): asked for when the button is hovered, focused or pressed.
-    'ai-mode': Object.freeze(['src/ai-mode.js'])
+    'ai-mode': Object.freeze(['src/ai-mode.js']),
+    // 主题色 (the quick panel's 外观 row): the picker, asked for when the row's button is pressed.
+    'theme-picker': Object.freeze(['src/theme-picker.js'])
   });
   const files = new Map(), bundles = new Map();
   // Called just before a bundle's files run: a stand-in that would trip the real script's load guard steps aside.

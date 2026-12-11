@@ -1958,6 +1958,8 @@ ${FLIP}
       // The light fades in afresh for each cover: the class goes, and comes back two frames later (a forced reflow to
       // restart the animation would lay B 站's whole page out inside the load event).
       img.addEventListener('load', () => { img.classList.remove('in'); requestAnimationFrame(() => requestAnimationFrame(() => img.classList.add('in'))); paintAccent(img); });
+      // 自己配色 → 跟随视频 (accent.js): the cover's colours come back at once, not at the next video.
+      document.addEventListener('btr-accent-auto', () => { if (img.complete && img.naturalWidth) paintAccent(img); });
       ambient.append(img);
     }
     // A layer of its own at the start of <body>, outside #app: Vue never meets it, not even while it is still

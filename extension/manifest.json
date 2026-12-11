@@ -314,6 +314,7 @@
       ],
       "js": [
         "src/ui-kit.js",
+        "src/accent.js",
         "src/studio-core.js",
         "src/slate-core.js",
         "src/slate-boot.js"
@@ -647,7 +648,8 @@
         "src/ai-client.js",
         "src/ai-panel.js",
         "src/ai-feed.js",
-        "src/ai-mode.js"
+        "src/ai-mode.js",
+        "src/theme-picker.js"
       ],
       "matches": [
         "https://www.bilibili.com/*"
