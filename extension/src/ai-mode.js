@@ -55,15 +55,15 @@
     '  transition:background-color var(--sl-dur-1,100ms) var(--sl-ease-out,ease),color var(--sl-dur-1,100ms) var(--sl-ease-out,ease)}',
     'button:hover{background:var(--sl-state-hover);color:var(--sl-ink,#141416)}',
     'button:active{background:var(--sl-state-press)}',
-    'button:focus-visible{outline:none;box-shadow:0 0 0 1.5px var(--sl-paper,#f3f0ea),0 0 0 3px color-mix(in oklab,var(--sl-ink,#141416) 42%,transparent)}',
+    'button:focus-visible{outline:none;box-shadow:0 0 0 1.5px var(--sl-paper,#efeeeb),0 0 0 3px color-mix(in oklab,var(--sl-ink,#141416) 42%,transparent)}',
     '.icon-btn{display:grid;place-items:center;width:32px;height:32px;flex:none;border-radius:var(--sl-r-l,12px)}',
-    'form{display:flex;align-items:center;gap:4px;height:44px;padding:4px 4px 4px 12px;border-radius:var(--sl-r-l,12px);background:var(--sl-card,#fbfaf7);box-shadow:var(--sl-shadow-raise)}',
+    'form{display:flex;align-items:center;gap:4px;height:44px;padding:4px 4px 4px 12px;border-radius:var(--sl-r-l,12px);background:var(--sl-card,#f8f7f5);box-shadow:var(--sl-shadow-raise)}',
     'form:focus-within{box-shadow:var(--sl-shadow-raise),0 0 0 1px color-mix(in oklab,var(--sl-ink,#141416) 28%,transparent)}',
     'input{all:unset;flex:1;min-width:0;height:36px;font:400 14px/20px var(--sl-sans,system-ui,sans-serif);color:var(--sl-ink,#141416)}',
     'input::placeholder{color:var(--sl-ink-4,#7f8085)}',
     'input:focus-visible{outline:0}',
-    '.go{display:grid;place-items:center;width:36px;height:36px;border-radius:var(--sl-r-m,8px);background:var(--sl-ink,#141416);color:var(--sl-paper,#f3f0ea)}',
-    '.go:hover{background:color-mix(in oklab,var(--sl-ink,#141416) 86%,var(--sl-paper,#f3f0ea));color:var(--sl-paper,#f3f0ea)}',
+    '.go{display:grid;place-items:center;width:36px;height:36px;border-radius:var(--sl-r-m,8px);background:var(--sl-ink,#141416);color:var(--sl-paper,#efeeeb)}',
+    '.go:hover{background:color-mix(in oklab,var(--sl-ink,#141416) 86%,var(--sl-paper,#efeeeb));color:var(--sl-paper,#efeeeb)}',
     '.go:disabled,.go[aria-disabled=true]{background:var(--sl-fill-well);color:var(--sl-ink-4,#7f8085);cursor:default}',
     '.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}',
     '.chip{height:28px;padding:0 12px;display:inline-flex;align-items:center;border-radius:var(--sl-r-full,999px);font:500 12px/16px var(--sl-sans,system-ui,sans-serif);',
@@ -82,8 +82,8 @@
     '.line{display:flex;align-items:center;gap:16px;min-height:32px;padding-left:8px}',
     '.line p{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:500 14px/20px var(--sl-sans,system-ui,sans-serif);color:var(--sl-ink,#141416)}',
     '.line p span{margin-left:8px;font-weight:400;font-size:13px;color:var(--sl-ink-3,#5f6168)}',
-    '.primary{flex:none;height:32px;padding:0 14px;display:inline-flex;align-items:center;border-radius:var(--sl-r-full,999px);background:var(--sl-ink,#141416);color:var(--sl-paper,#f3f0ea);font:500 13px/20px var(--sl-sans,system-ui,sans-serif)}',
-    '.primary:hover{background:color-mix(in oklab,var(--sl-ink,#141416) 86%,var(--sl-paper,#f3f0ea));color:var(--sl-paper,#f3f0ea)}',
+    '.primary{flex:none;height:32px;padding:0 14px;display:inline-flex;align-items:center;border-radius:var(--sl-r-full,999px);background:var(--sl-ink,#141416);color:var(--sl-paper,#efeeeb);font:500 13px/20px var(--sl-sans,system-ui,sans-serif)}',
+    '.primary:hover{background:color-mix(in oklab,var(--sl-ink,#141416) 86%,var(--sl-paper,#efeeeb));color:var(--sl-paper,#efeeeb)}',
     'footer{display:flex;align-items:center;gap:8px;margin:12px 0 0;padding:8px 0 0 8px;border-top:.5px solid var(--sl-rule,rgba(20,20,22,.12));font-size:12px;line-height:16px;color:var(--sl-ink-3,#5f6168)}',
     'footer span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}',
     'footer button{height:28px;padding:0 8px;display:inline-flex;align-items:center;font:500 12px/16px var(--sl-sans,system-ui,sans-serif)}',
@@ -314,7 +314,18 @@
     if (refocus) opener?.focus({preventScroll: true, focusVisible: opener.dataset.via === 'key'});
   }
 
-  prime();
+  // Warm the sheet once, off the click path: this file loads when the pointer reaches the capsule, and the first style
+  // and font pass of a new shadow tree (CJK glyph runs, the glass) cost ~30 ms that the click used to pay. One hidden
+  // layout at idle; nothing is shown and focus does not move.
+  function warm(st) {
+    if (open || host?.isConnected) return;
+    ensureHost(); draw(st);
+    host.style.visibility = 'hidden'; host.hidden = false;
+    void host.getBoundingClientRect();
+    host.hidden = true; host.style.visibility = '';
+  }
+  const idle = globalThis.requestIdleCallback || (f => setTimeout(f, 200));
+  prime().then(st => idle(() => { try { warm(st); } catch (_) {} }, {timeout: 1500}), () => {});
   globalThis.__BTR_AI_MODE__ = Object.freeze({
     toggle(button) { if (open) close(true); else show(button); },
     open: show,

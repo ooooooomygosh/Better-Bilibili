@@ -969,7 +969,7 @@ test('watch round 5, pass 2: glass on the picture, one player toast at a time, a
   // T2: the control bar is built from the C6 tokens (so reduced transparency / more contrast / forced colours reach it)
   // and is no backdrop surface once faded.
   const bar = css.match(/\.bpx-player-control-wrap::before\{\n[^}]*\}/)[0];
-  assert.match(bar, /background:var\(--sl-g-media-tint,/);
+  assert.match(bar, /background:linear-gradient\(180deg,color-mix\(in oklab,var\(--sl-amb-accent,transparent\) 26%,transparent\),[^;]*var\(--sl-g-media-tint,/); // round 11b: the video's tint over the media glass
   assert.match(bar, /backdrop-filter:var\(--sl-g-filter-2,/);
   assert.match(bar, /box-shadow:var\(--sl-g-edge-dark,[^;]*\),var\(--sl-g-shadow-2,/);
   assert.match(bar, /border:var\(--sl-g-border,0\)/);
@@ -1079,7 +1079,7 @@ test('the shadow sheets drop their transitions while the theme flips (DS-T1-3)',
 
 test('no B 站 blue left on the player: the mini progress line is pink, the danmaku switch badge is ink (DS-W-2, DS-W-3)', () => {
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/slate-watch.css'), 'utf8');
-  assert.match(css, /:is\(\.bpx-player-progress-schedule-current,\.bpx-player-container\[data-screen=mini\] \.bpx-player-mini-progress-tempo\)\{background:var\(--sl-pink\)!important\}/);
+  assert.match(css, /:is\(\.bpx-player-progress-schedule-current,\.bpx-player-container\[data-screen=mini\] \.bpx-player-mini-progress-tempo\)\{background:var\(--sl-amb-accent,var\(--sl-pink\)\)!important;transition:background-color [^}]*\}/); // round 11: the video's colour, pink when it has none
   assert.match(css, /\.bpx-player-sending-bar \.bpx-player-dm-switch \.bui-danmaku-switch-on path:not\(:first-child\)\{fill:var\(--sl-ink\)!important\}/);
 });
 

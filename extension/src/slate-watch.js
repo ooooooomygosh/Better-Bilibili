@@ -183,7 +183,7 @@
 .auto{display:flex;align-items:center;gap:8px;height:40px;padding:0;border:0;background:none;cursor:pointer;
   font:400 12px/16px var(--sl-sans,system-ui);color:var(--sl-ink-3,#5f6168)}
 .sw{position:relative;flex:none;width:28px;height:16px;border-radius:999px;background:var(--sl-rule-2,rgba(20,20,22,.18));transition:background-color var(--sl-dur-2,.2s)}
-.sw::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:var(--sl-paper,#f3f0ea);
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:var(--sl-paper,#efeeeb);
   transition:left var(--sl-dur-3,.32s) var(--sl-ease-spring,ease)}
 .auto[aria-checked=true] .sw{background:var(--sl-ink,#141416)}
 .auto[aria-checked=true] .sw::after{left:14px}
@@ -1957,7 +1957,9 @@ ${FLIP}
       img.alt = ''; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
       // The light fades in afresh for each cover: the class goes, and comes back two frames later (a forced reflow to
       // restart the animation would lay B 站's whole page out inside the load event).
-      img.addEventListener('load', () => { img.classList.remove('in'); requestAnimationFrame(() => requestAnimationFrame(() => img.classList.add('in'))); });
+      img.addEventListener('load', () => { img.classList.remove('in'); requestAnimationFrame(() => requestAnimationFrame(() => img.classList.add('in'))); paintAccent(img); });
+      // 自己配色 → 跟随视频 (accent.js): the cover's colours come back at once, not at the next video.
+      document.addEventListener('btr-accent-auto', () => { if (img.complete && img.naturalWidth) paintAccent(img); });
       ambient.append(img);
     }
     // A layer of its own at the start of <body>, outside #app: Vue never meets it, not even while it is still
@@ -1968,12 +1970,53 @@ ${FLIP}
     if (ambient.parentNode !== body) body.prepend(ambient);
     hide(ambient, false);
     const img = ambient.firstChild;
-    if (src !== cover) { cover = src; img.classList.remove('in'); img.src = src; }
+    // hdslb answers with Access-Control-Allow-Origin: *, so the 64x36 cover can be read for its colour (paintAccent).
+    if (src !== cover) { cover = src; img.classList.remove('in'); img.crossOrigin = /^https:\/\/[^/]*hdslb\.com\//.test(src) ? 'anonymous' : null; img.src = src; }
     // Not measured on this pass: a new layer gets its place on the next one.
     if (!g) { if (!ambient.style.getPropertyValue('--btr-sl-amb-w')) schedule(); return; }
     const set = (k, v) => { const s = `${Math.round(v)}px`; if (ambient.style.getPropertyValue(k) !== s) ambient.style.setProperty(k, s); };
     for (const [k, v] of Object.entries(g)) set(`--btr-sl-amb-${k}`, v);
   }
+  /* The video's colour: the 64x36 cover (already loaded for the light) read once, its most colourful well-lit pixels
+   * averaged, then clamped in OKLCH so a grey, a near-black or a blown-out cover still gives a tasteful accent. Two
+   * custom properties on <html>, written once per cover (never per frame): --sl-amb-accent (marks: the progress bar,
+   * focus, the slab's glow) and --sl-amb-ink (text-safe: L .48 on light paper, .8 on dark, 4.5:1 or more). Nothing is
+   * written when the cover cannot be read or is grey; the pink stays. */
+  function paintAccent(img) {
+    // The reader's own colours (theme picker, ui-kit.js) win over the video's.
+    if (!img.crossOrigin || html.getAttribute('data-btr-accent') === 'custom') return;
+    let data;
+    try {
+      const c = document.createElement('canvas'); c.width = 16; c.height = 9;
+      const g = c.getContext('2d', {willReadFrequently: true}); g.drawImage(img, 0, 0, 16, 9);
+      data = g.getImageData(0, 0, 16, 9).data;
+    } catch (_) { return; }
+    const acc = accentOf(data), dark = html.hasAttribute('data-btr-slate-dark');
+    // Three lights for the bloom: the whole cover, its left half and its right half (each falls back to the whole).
+    const half = side => { const out = []; for (let y = 0; y < 9; y++) for (let x = side ? 8 : 0; x < (side ? 16 : 8); x++) { const i = (y * 16 + x) * 4; out.push(data[i], data[i + 1], data[i + 2], 255); } return accentOf(out) || acc; };
+    const ok = (a, L) => a ? 'oklch(' + L + ' ' + a.c.toFixed(3) + ' ' + a.h.toFixed(1) + ')' : '';
+    const want = {'--sl-amb-accent': ok(acc, dark ? .74 : .64), '--sl-amb-ink': acc ? ok({c: Math.min(acc.c, .14), h: acc.h}, dark ? .8 : .48) : '',
+      '--sl-amb-c1': ok(acc, .7), '--sl-amb-c2': ok(acc && half(1), .72), '--sl-amb-c3': ok(acc && half(0), .66)};
+    swapPalette(want);
+    globalThis.__BTR_SLATE_CORE__.ambRemember(location.pathname, acc, acc && half(1), acc && half(0));
+  }
+  /** Writes a palette on <html> without a snap: the bloom fades out (200ms), the colours change, it fades back in on the
+   * spring; the paper and the accent marks follow with their own colour transitions. Once per cover (the budget counts
+   * this one root write). */
+  let swapT = 0;
+  function swapPalette(want) {
+    const same = Object.entries(want).every(([k, v]) => html.style.getPropertyValue(k) === v);
+    if (same) return;
+    const write = () => { swapT = 0; for (const [k, v] of Object.entries(want)) if (html.style.getPropertyValue(k) !== v) html.style.setProperty(k, v); html.removeAttribute('data-btr-amb-swap'); };
+    const first = !html.style.getPropertyValue('--sl-amb-c1');
+    clearTimeout(swapT);
+    if (first || matchMedia('(prefers-reduced-motion: reduce)').matches) return write();
+    html.setAttribute('data-btr-amb-swap', '');
+    swapT = setTimeout(write, 200);
+  }
+  const accentOf = globalThis.__BTR_SLATE_CORE__.accentOf; // slate-core.js: the homepage reads covers the same way
+
+
   /** Where the container and the player are, in the ambient's containing block: <body> (the page itself while it is
    * not positioned). */
   function readAmbient(box) {
@@ -2064,6 +2107,66 @@ ${FLIP}
     wideTurn = turn;
     turn.finished.finally(() => { if (wideTurn === turn) wideTurn = null; });
   }, true);
+
+  /* ---------- 影院 (cinema) ----------
+   * 宽屏 is drawn as a floating slab over a dimmed page (slate-watch.css, keyed on html[data-btr-studio-wide]). Two small
+   * things the sheet cannot do: scrolling down past the slab gives the page back its paper (one attribute, written only
+   * when the threshold is crossed), and Esc leaves 影院 through B 站's own button (so its remembered choice follows),
+   * unless something else is open to take the Esc first. */
+  let cinemaRest = false;
+  const cinemaOn = () => on && screenMode() === 'wide' && !document.fullscreenElement;
+  addEventListener('scroll', () => {
+    const rest = cinemaOn() && scrollY > 160;
+    if (rest !== cinemaRest) { cinemaRest = rest; html.toggleAttribute('data-btr-cinema-rest', rest); }
+  }, {passive: true});
+  // The slab's place in 影院: B 站's 宽屏 box scaled (never up) and moved so that it is the largest box of its own shape
+  // that fits the window with 28px all round, centred. Measured with our transform off, written on #playerWrap only.
+  const CIN_M = 28;
+  function fitCinema() {
+    const wrap = document.getElementById('playerWrap');
+    if (!wrap) return;
+    if (!cinemaOn()) { if (wrap.style.getPropertyValue('--btr-cin-s')) for (const k of ['--btr-cin-s', '--btr-cin-x', '--btr-cin-y']) wrap.style.removeProperty(k); return; }
+    const p = document.querySelector('.bpx-player-container');
+    if (!p) return;
+    const t = new DOMMatrixReadOnly(getComputedStyle(wrap).transform === 'none' ? undefined : getComputedStyle(wrap).transform);
+    const r = p.getBoundingClientRect(), w = r.width / (t.a || 1), h = r.height / (t.d || 1);
+    const left = r.left - t.e, top = r.top - t.f + scrollY;
+    const wrapR = wrap.getBoundingClientRect(), ox = wrapR.left - t.e, oy = wrapR.top - t.f + scrollY;
+    const vw = document.documentElement.clientWidth, vh = innerHeight;
+    if (w < 200 || h < 120) return;
+    const s = Math.min(1, (vw - 2 * CIN_M) / w, (vh - 2 * CIN_M) / h);
+    const x = (vw - w * s) / 2 - left, y = (vh - h * s) / 2 - top;
+    // transform-origin is the wrap's corner: move the player's corner, scaled about it.
+    const tx = x - (left - ox) * (s - 1), ty = y - (top - oy) * (s - 1);
+    const set = (k, v) => { if (wrap.style.getPropertyValue(k) !== v) wrap.style.setProperty(k, v); };
+    set('--btr-cin-s', s.toFixed(4)); set('--btr-cin-x', tx.toFixed(1) + 'px'); set('--btr-cin-y', ty.toFixed(1) + 'px');
+    setTimeout(() => schedule(), 700); // the ambient light follows the slab once it has landed
+  }
+  new MutationObserver(() => requestAnimationFrame(fitCinema)).observe(html, {attributes: true, attributeFilter: ['data-btr-studio-wide']});
+  addEventListener('resize', () => requestAnimationFrame(fitCinema), {passive: true});
+
+  // The capsule recedes in 影院 and comes back while the pointer is near the top (or focus is in it, slate-watch.css).
+  let cinemaPeek = false;
+  addEventListener('pointermove', e => {
+    if ((e.clientY < 104) === cinemaPeek) return; // nothing to change: no DOM read on an ordinary move
+    const peek = e.clientY < 104 && cinemaOn();
+    if (peek !== cinemaPeek) { cinemaPeek = peek; html.toggleAttribute('data-btr-cinema-peek', peek); }
+  }, {passive: true});
+  addEventListener('focusin', e => {
+    const t = e.target;
+    const peek = cinemaOn() && !!t?.closest?.('.bili-header__bar,#btr-quick-slot,#btr-slate-back,#btr-slate-dock');
+    if (peek && !cinemaPeek) { cinemaPeek = true; html.setAttribute('data-btr-cinema-peek', ''); }
+  });
+  addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.repeat || !cinemaOn() || scrollY > 160) return;
+    const a = document.activeElement;
+    if (a && (a.isContentEditable || /^(?:INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+    if (document.querySelector('dialog[open],[aria-modal=true],[aria-expanded=true],.bpx-player-ctrl-setting-box:hover')) return;
+    const btn = document.querySelector('.bpx-player-container[data-screen=wide] ' + WIDE_BTN);
+    if (!btn) return;
+    e.preventDefault();
+    btn.click();
+  });
 
   /* ---------- moving to another video inside the page ---------- */
   // A related video clicked in the rail: its cover stands in the player box until the next video shows a frame,

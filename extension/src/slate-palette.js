@@ -20,7 +20,7 @@
   const MOD = MAC ? '⌘' : 'Ctrl';
   // slate.css --sl-ease-glass (the glass spring: 3% over, at rest by the end) and --sl-glass-from, for the script
   // animation; slate-palette.test.cjs keeps them equal.
-  const SPRING = 'linear(0,.065,.213,.388,.558,.705,.821,.907,.965,1.002,1.022,1.03,1.031,1.028,1.023,1.018,1.012,1.008,1.005,1.002,1)';
+  const SPRING = 'linear(0,0.05,0.166,0.31,0.457,0.593,0.709,0.804,0.877,0.931,0.968,0.993,1.008,1.016,1.02,1.02,1.018,1.015,1.012,1.009,1.007,1.005,1.003,1.002,1)';
   const GLASS_FROM = .96;
 
   const P = (d, extra = '') => `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="${d}"/>${extra}</svg>`;
@@ -72,7 +72,7 @@ input::placeholder{color:var(--sl-ink-3,#5f6168);font-weight:400}
 .row{display:flex;align-items:center;gap:var(--sl-s-3,12px);min-height:52px;padding:var(--sl-s-2,8px) var(--sl-s-3,12px);border-radius:var(--sl-r-l,12px);cursor:pointer;user-select:none}
 .row:not([aria-selected=true]):hover{background:var(--sl-state-hover,rgba(20,20,22,.06))}
 .row[aria-selected=true]{background:var(--sl-state-selected,rgba(20,20,22,.08))}
-.thumb{width:80px;aspect-ratio:16/9;flex:none;overflow:hidden;border-radius:var(--sl-r-s,6px);background:var(--sl-sunk,#e6e1d7);box-shadow:inset 0 0 0 1px var(--sl-cover-edge,rgba(20,20,22,.07))}
+.thumb{width:80px;aspect-ratio:16/9;flex:none;overflow:hidden;border-radius:var(--sl-r-s,6px);background:var(--sl-sunk,#e2e0db);box-shadow:inset 0 0 0 1px var(--sl-cover-edge,rgba(20,20,22,.07))}
 .thumb img{display:block;width:100%;height:100%;object-fit:cover}
 .thumb.none{display:grid;place-items:center;color:var(--sl-ink-3,#5f6168)}
 .thumb.none svg{width:22px;height:22px}

@@ -174,8 +174,8 @@ with sync_playwright() as p:
  assert option.evaluate("document.querySelector('#uiTheme').value")=='system' and option.evaluate(TH)=='light'
  assert option.evaluate("[...document.querySelectorAll('#uiTheme option')].map(o=>o.value).join()")=='system,light,dark'
  option.emulate_media(color_scheme='dark');option.wait_for_function(f"({TH})==='dark'",timeout=3000)
- # The options page wears 场记's card token in dark (ui-kit.js SLATE map: --btr-bg is --sl-card, #1b1b1f), as every panel does.
- assert option.evaluate(TOK)=='#1b1b1f',option.evaluate(TOK)
+ # The options page wears 场记's card token in dark (ui-kit.js SLATE map: --btr-bg is --sl-card, #222227), as every panel does.
+ assert option.evaluate(TOK)=='#222227',option.evaluate(TOK)
  option.emulate_media(color_scheme='light');option.wait_for_function(f"({TH})==='light'",timeout=3000)
  option.select_option('#uiTheme','dark');option.wait_for_function(f"fixtureStorage.all.sync.uiTheme==='dark'&&({TH})==='dark'",timeout=3000)
  option.select_option('#uiTheme','light');option.emulate_media(color_scheme='dark');option.wait_for_timeout(300);assert option.evaluate(TH)=='light'

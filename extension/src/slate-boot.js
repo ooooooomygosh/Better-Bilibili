@@ -56,6 +56,8 @@
   // faceParts): drawn there from the first frame until B 站's own are in.
   const DOCK_FACE = 'btr-slate-dock-face';
   const html = document.documentElement;
+  // Easing from the motion tokens (slate.css: springs sampled into linear()), the literal only where the sheet is missing.
+  const tok = (name, fb) => getComputedStyle(html).getPropertyValue(name).trim() || fb;
   /* The frame pass the video page's scripts share (studio-core.js, loaded just before this file: every read of a frame
    * first, then every write, so B 站's page is laid out once for all of them), and its queue for work that can wait. */
   const FRAME = globalThis.__BTR_FRAME__ || {request: (key, job) => requestAnimationFrame(() => job.write?.(job.read?.())), later: fn => setTimeout(fn, 1)};
@@ -276,42 +278,48 @@
   };
   const bline = (box, x, base, w) => bmark(box, 'l', x, base, w);
   const bdiv = cls => { const d = document.createElement('div'); if (cls) d.className = cls; return d; };
+  // A calm progress pill (one step of the load per sixth), not a clapper's stripes.
   function blankMeter() {
     const m = document.createElement('span'); m.className = 'bk-meter';
-    for (let k = 0; k < 6; k++) m.append(document.createElement('i'));
     m.append(document.createElement('b'));
     return m;
   }
+  /* The real cards' own box (measured on the settled rail): cover 128x72 at the card's top-left + 8px, radius 8; info 12px
+   * to its right (140px), two 20px title lines (second ~60%), one 16px meta line under them; pitch 95. The marks are
+   * bars as thick as the text is tall, round-ended: title 12px on each 20px line, meta 10px on its 16px line. */
+  const frac = f => 'calc((100% - 152px) * ' + f.toFixed(2) + ')';
+  const bar = (box, x, y, w, h) => bmark(box, 'l t', x, y, w, h);
   function blankList(kind) {
     const list = bdiv('bk-list');
+    const delay = (el, k) => { el.style.setProperty('--sk-d', (150 + Math.min(k, 9) * 30) + 'ms'); return el; };
     if (kind !== 'next') {
-      if (kind === 'pod') { const h = bdiv(); h.style.height = '80px'; bline(h, 0, 27, 56); bline(h, 0, 55, 88); list.append(h); }
+      if (kind === 'pod') { const h = bdiv(); h.style.height = '80px'; bar(h, 0, 21, 56, 12); bar(h, 0, 49, 88, 12); list.append(delay(h, 0)); }
       for (let k = 0; k < 22; k++) {
         const row = bdiv();
-        bline(row, 6, 25, 8); bline(row, 50, 26, Math.round(250 * BW[k % BW.length])); bline(row, 'calc(100% - 37px)', 25, 33);
-        list.append(row);
+        bar(row, 6, 15, 8, 10); bar(row, 50, 15, Math.round(250 * BW[k % BW.length]), 10); bar(row, 'calc(100% - 37px)', 15, 33, 10);
+        list.append(delay(row, k + 1));
       }
     } else {
       for (let k = 0; k < 10; k++) {
-        const c = bdiv(), first = k === 0, t = first ? 20 : 0;
-        c.style.height = first ? '125px' : '97px';
-        if (first) { c.style.marginTop = '8px'; bmark(c, 'r', 0, 116, '100%'); bline(c, 156, 21, 36); }
-        bmark(c, 'c', 0, 8, 144, 81);
-        bline(c, 156, 8 + t + 15, Math.round(200 * (.8 + .1 * BW[k % BW.length])));
-        bline(c, 156, 8 + t + 35, Math.round(160 * BW[(k + 5) % BW.length]));
-        bline(c, 156, 8 + t + 56, 60); bline(c, 156, 8 + t + 72, 84);
-        list.append(c);
+        const c = bdiv(), first = k === 0, t = first ? 39 : 0;   // the first row carries the 接下来 heading above its cover
+        c.style.height = first ? '134px' : '95px';
+        if (first) { c.style.marginTop = '8px'; bmark(c, 'r', 0, 0, '100%'); bar(c, 0, 14, 44, 12); }
+        bmark(c, 'c', 0, 8 + t, 128, 72);
+        bar(c, 140, 8 + t + 4, frac(.8 + .15 * BW[k % BW.length]), 12);
+        bar(c, 140, 8 + t + 24, frac(.42 + .22 * BW[(k + 5) % BW.length]), 12);
+        bar(c, 140, 8 + t + 47, frac(.3 + .12 * BW[(k + 2) % BW.length]), 10);
+        list.append(delay(c, k));
       }
     }
     return list;
   }
   function blankRail(kind) {
     const r = bdiv('bk-rail'), ol = bdiv('bk-ol');
-    bline(ol, 0, 13, 24);
+    bar(ol, 0, 8, 24, 12);
     const rows = bdiv('bk-olr'); ol.append(rows);
-    for (let k = 0; k < 12; k++) { bline(rows, 6, 32 * k + 21, 33); bline(rows, 50, 32 * k + 21, Math.round(150 * BW[(k + 3) % BW.length])); }
+    for (let k = 0; k < 12; k++) { bar(rows, 6, 32 * k + 11, 33, 10); bar(rows, 50, 32 * k + 11, Math.round(150 * BW[(k + 3) % BW.length]), 10); }
     const st = bdiv('bk-strip');
-    bline(st, 0, 25, 48); bline(st, 68, 25, 28);
+    bar(st, 0, 14, 52, 12); bar(st, 70, 14, 40, 12);
     bmark(st, 'r', 0, 40, '100%');
     r.append(blankMeter(), ol, st);
     if (kind) r.append(blankList(kind));
@@ -319,21 +327,24 @@
   }
   function blankSend() {
     const s = bdiv('bk-send');
-    bmark(s, 'l', 0, 'calc(50% + 5px)', 60);
-    bmark(s, 'w o', 92, 'calc(50% - 12px)', 24, 24); bmark(s, 'w o', 134, 'calc(50% - 12px)', 24, 24);
-    bmark(s, 'w', 176, 'calc(50% - 18px)', 'calc(100% - 176px)', 36);
+    // The real bar (measured): 「n 人正在看」 at 0, the switch and settings icons 24px at 105 and 141, the input well from 177 to
+    // the edge (36px, radius 12) with the 发送 button inside its right end.
+    bmark(s, 'l t', 0, 'calc(50% - 5px)', 70, 10);
+    bmark(s, 'w o', 105, 'calc(50% - 12px)', 24, 24); bmark(s, 'w o', 141, 'calc(50% - 12px)', 24, 24);
+    bmark(s, 'w', 177, 'calc(50% - 18px)', 'calc(100% - 177px)', 36);
+    bmark(s, 'w w2', 'calc(100% - 66px)', 'calc(50% - 14px)', 58, 28);
     return s;
   }
   function blankByline() {
     const b = bdiv('bk-by');
     bmark(b, 'r', 0, 0, '100%');
     bmark(b, 'w o', 0, 12, 40, 40);
-    bline(b, 52, 38, 64);
+    bar(b, 52, 22, 96, 12); bar(b, 52, 42, 64, 10);
     return b;
   }
   function blankComments() {
     const c = bdiv('bk-cmt');
-    bline(c, 0, 16, 28); bline(c, 40, 16, 36); bline(c, 88, 16, 60);
+    bar(c, 0, 4, 28, 12); bar(c, 40, 4, 36, 12); bar(c, 88, 4, 60, 12);
     bmark(c, 'w o', 0, 47, 48, 48); bmark(c, 'w', 64, 46, 'calc(100% - 64px)', 50);
     for (let k = 0; k < 5; k++) {
       const y = 128 + 104 * k;
@@ -428,7 +439,7 @@
     const card = a.closest('.bili-video-card') || a;
     if (card === intentCard) return;
     intentCard = card; clearTimeout(intentTimer);
-    intentTimer = setTimeout(() => { if (intentCard === card && card.isConnected) intent(a); }, INTENT_MS);
+    intentTimer = setTimeout(() => { if (intentCard === card && card.isConnected) { intent(a); ambIntent(a); } }, INTENT_MS);
   }, true);
   document.addEventListener('pointerout', e => {
     if (intentCard && !intentCard.contains(e.relatedTarget)) { intentCard = null; clearTimeout(intentTimer); }
@@ -436,6 +447,23 @@
   document.addEventListener('pointercancel', release, true);
   document.addEventListener('pointerup', e => { if (pressed && !pressed.contains(e.target)) release(); }, true);
   const sameTab = () => !!s.slateSameTab;
+  /* The video's colour before its page exists (B6): a card the pointer rests on has its 64x36 cover read once (hdslb
+   * answers CORS with *), its colours kept per video (slate-core ambRemember). The video page paints them on its first
+   * frame, so the skeleton, the canvas tint and the bloom are the video's from the start, in this tab or a new one. */
+  function ambIntent(a) {
+    if (navigator.connection?.saveData || core.ambRecall(a.href)) return;
+    const img = coverOf(a), src = img && (img.currentSrc || img.src);
+    if (!src || !/hdslb\.com/.test(src)) return;
+    const pic = new Image(); pic.crossOrigin = 'anonymous'; pic.decoding = 'async';
+    pic.src = src.replace(/@[^/]*$/, '') + '@64w_36h_1c.webp';
+    pic.decode().then(() => {
+      const cv = document.createElement('canvas'); cv.width = 16; cv.height = 9;
+      const g = cv.getContext('2d', {willReadFrequently: true}); g.drawImage(pic, 0, 0, 16, 9);
+      const d = g.getImageData(0, 0, 16, 9).data, half = side => { const out = []; for (let y = 0; y < 9; y++) for (let x = side ? 8 : 0; x < (side ? 16 : 8); x++) { const i = (y * 16 + x) * 4; out.push(d[i], d[i + 1], d[i + 2], 255); } return core.accentOf(out); };
+      const acc = core.accentOf(d);
+      core.ambRemember(a.href, acc, acc && half(1), acc && half(0));
+    }, () => {});
+  }
 
   /* The click, before the new page can be drawn (slate.css, <html data-btr-leaving>): the homepage gives way to the video
    * page's paper, laid in 180ms, with the clicked card's title where the title will be and the blanks of the danmaku bar
@@ -1323,7 +1351,7 @@
       });
     } else {
       // The browser gave up waiting (its limit is four seconds): the cover comes up where the player will be.
-      img.animate?.([{opacity: 0}, {opacity: 1}], {duration: ms('--sl-dur-2', 180), easing: 'cubic-bezier(.2,.75,.25,1)'});
+      img.animate?.([{opacity: 0}, {opacity: 1}], {duration: ms('--sl-dur-2', 180), easing: tok('--sl-ease-out', 'cubic-bezier(.2,.75,.25,1)')});
     }
     land(img, flight, r);
     sharpen(img, h.cover, r);
@@ -1338,7 +1366,7 @@
     if (!r) return;
     const well = document.createElement('div');
     well.id = 'btr-slate-poster'; well.setAttribute('aria-hidden', 'true');
-    Object.assign(well.style, {left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', background: 'var(--sl-ld-cover)', animation: 'none'});
+    Object.assign(well.style, {left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', background: 'var(--sl-ld-poster)', animation: 'none'});
     html.append(well);
     land(well, null, r);
   }
@@ -1474,7 +1502,7 @@
     flight?.finally(() => { flying = false; });
     const leave = () => {
       if (gone) return; gone = true;
-      const a = img.animate?.([{opacity: 1}, {opacity: 0}], {duration: fade, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards'});
+      const a = img.animate?.([{opacity: 1}, {opacity: 0}], {duration: fade, easing: tok('--sl-ease-in', 'cubic-bezier(.4,0,1,1)'), fill: 'forwards'});
       if (a) a.finished.then(() => img.remove(), () => img.remove()); else img.remove();
     };
     const tick = () => {
@@ -1613,7 +1641,7 @@
     const started = performance.now();
     const leave = () => {
       if (!img.isConnected) return;
-      const a = img.animate?.([{opacity: 1}, {opacity: 0}], {duration: ms('--sl-dur-2', 180), easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards'});
+      const a = img.animate?.([{opacity: 1}, {opacity: 0}], {duration: ms('--sl-dur-2', 180), easing: tok('--sl-ease-in', 'cubic-bezier(.4,0,1,1)'), fill: 'forwards'});
       if (a) a.finished.then(() => img.remove(), () => img.remove()); else img.remove();
     };
     let frames = 0;
@@ -2081,6 +2109,12 @@
     preLayout(); syncMemTab(); planOutline();
   });
 
+  // First frame of a video page: the colours remembered for it (ambIntent, or the last visit), unless the reader chose
+  // their own (accent.js, data-btr-accent=custom). slate-watch.js reads the cover again and changes them only if they differ.
+  if (!html.hasAttribute('data-btr-accent')) {
+    const pal = core.ambPalette(core.ambRecall(location.pathname), !!ui?.isDark?.());
+    if (pal) put({}, pal); // one style write, through the file's one root writer
+  }
   globalThis.__BTR_SLATE__ = Object.freeze({
     get settings() { return {...s}; }, get kind() { return kind; },
     active: () => !!html.getAttribute('data-btr-slate'), moving,

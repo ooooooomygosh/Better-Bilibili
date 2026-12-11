@@ -563,7 +563,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     ab, pl = amb.locator('img').bounding_box(), rect('#bilibili-player')
     assert abs(ab['x'] + ab['width'] / 2 - (pl['x'] + pl['w'] / 2)) < 2, (ab, pl)
     page.wait_for_timeout(1700)
-    assert amb.locator('img').evaluate("i => getComputedStyle(i).opacity") == '0.07'
+    assert amb.locator('img').evaluate("i => getComputedStyle(i).opacity") == '0.34'
     assert 'blur(16px)' in amb.locator('img').evaluate("i => getComputedStyle(i).filter")
     assert amb.locator('img').evaluate("i => i.getAttribute('src')").endswith('@64w_36h_1c.webp'), 'the smallest cover is enough for a light'
     ok('环境光：64×36 的小封面放大、模糊 16px 垫在播放器后面，浅色压到 0.07，居中对齐播放器')

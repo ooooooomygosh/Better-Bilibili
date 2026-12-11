@@ -20,7 +20,7 @@ with sync_playwright() as p:
  page.evaluate("window.msgL=[];chromeMock.runtime.onMessage={addListener:f=>msgL.push(f)};window.shortcut=null;const o0=chromeMock.runtime.sendMessage;chromeMock.runtime.sendMessage=async m=>m.type==='flow-shortcut'?(window.shortcut==null?undefined:{shortcut:window.shortcut}):o0(m);0")
  SEND="t=>{let out;for(const f of msgL)f({type:t},{id:chromeMock.runtime.id},r=>{out=r});return out}"
  # need() as src/need.js provides it in the isolated world: the panel body is imported on first use only.
- page.evaluate("src=>{window.needCalls=[];window.__BTR_NEED__=f=>{needCalls.push(f);return new Promise(r=>setTimeout(()=>{new Function(src)();r()},20))}}",(ROOT/'src/quick-panel-body.js').read_text())
+ page.evaluate("([src,pick])=>{window.needCalls=[];window.__BTR_NEED__=f=>{needCalls.push(f);return new Promise(r=>setTimeout(()=>{new Function(f==='theme-picker'?pick:src)();r()},20))}}",[(ROOT/'src/quick-panel-body.js').read_text(),(ROOT/'src/accent.js').read_text()+';\n'+(ROOT/'src/theme-picker.js').read_text()])
  page.evaluate("code=>new Function('chrome',code)(window.chromeMock)",(ROOT/'src/quick-panel.js').read_text())
  q="document.getElementById('btr-quick').shadowRoot"
  page.wait_for_function(f"{q}?.querySelector('.fab')",timeout=5000)
@@ -137,7 +137,19 @@ with sync_playwright() as p:
  # 播放: 空降助手, 观看场景, 评论 IP 属地 and the clean link, each in the panel's own row style.
  page.evaluate("history.replaceState(null,'','/video/BV1xx411c7mD/?spm_id_from=333.1007&vd_source=abc&p=2');navigator.clipboard.writeText=async t=>{window.copied=t};0")
  page.evaluate(f"[...{q}.querySelectorAll('.tabs button')].find(b=>b.textContent==='播放').click()");page.wait_for_timeout(300)
- subs=page.evaluate(f"[...{q}.querySelectorAll('.body .sub')].map(n=>n.textContent).join()");assert subs=='空降助手,AI 助手,观看场景,播放',subs
+ subs=page.evaluate(f"[...{q}.querySelectorAll('.body .sub')].map(n=>n.textContent).join()");assert subs=='空降助手,AI 助手,观看场景,播放,外观',subs
+ # 外观 → 主题色 → 调整: the theme picker loads on demand (need('theme-picker')) and opens as a dialog; the quick panel gives way.
+ adj=f"[...{q}.querySelectorAll('.row')].find(r=>r.querySelector('b')?.textContent==='主题色').querySelector('.act')"
+ page.evaluate(f"{adj}.click()");page.wait_for_function("document.getElementById('btr-theme-picker')",timeout=6000);page.wait_for_timeout(300)
+ pk=page.evaluate("(()=>{const r=document.getElementById('btr-theme-picker').shadowRoot;return {role:r.querySelector('.tp').getAttribute('role'),seg:[...r.querySelectorAll('.seg button')].map(b=>b.textContent).join(),focus:!!r.activeElement}})()")
+ assert pk['role']=='dialog' and pk['seg'].startswith('跟随视频,自己配色') and pk['focus'],pk
+ page.evaluate("[...document.getElementById('btr-theme-picker').shadowRoot.querySelectorAll('.seg button')].find(b=>b.textContent==='自己配色').click()");page.wait_for_timeout(200)
+ assert page.evaluate("document.getElementById('btr-theme-picker').shadowRoot.querySelectorAll('.dot').length")>=1
+ page.keyboard.press('Escape');page.wait_for_function("!document.getElementById('btr-theme-picker')",timeout=3000)
+ assert page.evaluate("fixtureStorage.all.sync.accentMode")=='custom'
+ page.evaluate("fixtureStorage.all.sync.accentMode='auto'")
+ page.evaluate("__BTR_QUICK__.open('play')");page.wait_for_function(f"{q}.querySelector('.panel')",timeout=3000);page.wait_for_timeout(400)
+ ok('外观 → 主题色 → 调整 opens the theme picker on a click (loaded on demand, a dialog with focus inside); 自己配色 is stored and Esc closes it')
  page.evaluate(f"{q}.querySelector('#q-sbEnabled').click()");page.wait_for_timeout(200);assert page.evaluate("fixtureStorage.all.sync.sbEnabled")==False
  page.evaluate(f"{q}.querySelector('#q-commentLocation').click()");page.wait_for_timeout(200);assert page.evaluate("typeof fixtureStorage.all.sync.commentLocation")=='boolean'
  copy=f"[...{q}.querySelectorAll('.row .act')].find(b=>b.textContent==='复制')"
@@ -297,7 +309,7 @@ with sync_playwright() as p:
  ex,ey=page.evaluate(f"(()=>{{const r={S}.querySelector('.entry').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}})()")
  page.mouse.click(ex,ey);page.wait_for_function(P,timeout=3000);page.wait_for_timeout(400)
  pg=page.evaluate(f"(()=>{{const p={P}.getBoundingClientRect(),e={S}.querySelector('.entry').getBoundingClientRect(),b={BAR}.getBoundingClientRect();return [Math.round(p.top-b.bottom),Math.round(p.right-e.right),{S}.querySelector('.entry').getAttribute('aria-expanded'),getComputedStyle({P}).backdropFilter,{q}.querySelector('.root').classList.contains('slate')]}})()")
- assert pg[0]==8 and abs(pg[1])<=1 and pg[2]=='true' and 'blur(28px)' in pg[3] and pg[4],pg
+ assert pg[0]==8 and abs(pg[1])<=1 and pg[2]=='true' and 'blur(36px)' in pg[3] and pg[4],pg
  page.mouse.click(ex,ey);page.wait_for_timeout(500)
  assert not page.evaluate(f"!!{P}") and page.evaluate(f"{S}.querySelector('.entry').getAttribute('aria-expanded')")=='false'
  ok('the panel hangs 8px under the capsule, right edges aligned, as a T3 sheet (blur 28); the entry shows it is open, and a second press closes it')
@@ -369,7 +381,7 @@ with sync_playwright() as p:
  ok('turning the entry off removes its button and the room it took (the theme button stays), and the snapshot says so')
  page.evaluate("chromeMock.storage.sync.set({quickFab:true});document.documentElement.setAttribute('data-btr-slate','other')");page.wait_for_function(f"{q}.querySelector('.fab')",timeout=3000);page.wait_for_timeout(300)
  look=page.evaluate(f"(()=>{{const f={q}.querySelector('.fab'),c=getComputedStyle(f);return [f.offsetWidth,c.backgroundImage,c.backdropFilter,{q}.querySelector('.root').classList.contains('slate'),(()=>{{const s=document.getElementById('btr-quick-slot');return !!s&&getComputedStyle(s).display!=='none'}})()]}})()")
- assert look[0]==44 and look[1]=='none' and 'blur(20px)' in look[2] and look[3] and not look[4],look
+ assert look[0]==44 and look[1]=='none' and 'blur(32px)' in look[2] and look[3] and not look[4],look
  page.evaluate("document.documentElement.removeAttribute('data-btr-slate')");page.wait_for_timeout(300)
  classic=page.evaluate(f"(()=>{{const f={q}.querySelector('.fab'),c=getComputedStyle(f);return [f.offsetWidth,c.backgroundImage,c.backdropFilter,c.backgroundColor,{q}.querySelector('.root').classList.contains('slate'),f.querySelector('svg.icon').getAttribute('stroke-width')]}})()")
  # 场记 off: the same disc from the fallbacks (no slate.css), the kit's icon; the panel itself keeps the classic look.

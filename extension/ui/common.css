@@ -343,3 +343,20 @@ label.p-row{cursor:pointer}
 :root[data-slate] .switch span::after{background:var(--btr-bg)}
 :root[data-slate] .seg button[aria-checked=true],:root[data-slate] .seg button[aria-pressed=true]{box-shadow:0 0 0 .5px var(--btr-line2),0 1px 2px rgba(0,0,0,.08)}
 :root[data-slate] .mode-card:has(input:checked){border-color:var(--btr-text1);background:var(--btr-state-selected);box-shadow:none}
+
+/* ---------- Round 14: the same depth as the pages they belong to ----------
+ * The canvas is the slate canvas (ui-kit fallbacks), lit from the top by a static bloom in the video colour or the
+ * reader's own (--sl-amb-accent, painted by accent.js on these pages too), groups are raised cards with a layered
+ * shadow, the switch and the buttons move on the spring. Static: nothing here repaints on scroll. */
+:root{--btr-spring:linear(0,0.05,0.166,0.31,0.457,0.593,0.709,0.804,0.877,0.931,0.968,0.993,1.008,1.016,1.02,1.02,1.018,1.015,1.012,1.009,1.007,1.005,1.003,1.002,1);
+  background:radial-gradient(1100px 480px at 50% -140px,color-mix(in oklab,var(--sl-amb-accent,oklch(.72 .09 250)) 15%,transparent),transparent 72%) no-repeat,var(--btr-bg2)}
+:root[data-theme=dark]{background:radial-gradient(1100px 480px at 50% -140px,color-mix(in oklab,var(--sl-amb-accent,oklch(.72 .09 250)) 24%,transparent),transparent 72%) no-repeat,var(--btr-bg2)}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){background:radial-gradient(1100px 480px at 50% -140px,color-mix(in oklab,var(--sl-amb-accent,oklch(.72 .09 250)) 24%,transparent),transparent 72%) no-repeat,var(--btr-bg2)}}
+.group{border-radius:var(--btr-r-lg);box-shadow:0 1px 0 rgba(255,255,255,.5) inset,0 1px 2px rgba(20,20,24,.05),0 12px 28px -18px rgba(20,20,24,.2)}
+:root[data-theme=dark] .group{box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 14px 32px -18px rgba(0,0,0,.65)}
+@media (prefers-color-scheme:dark){:root:not([data-theme]) .group{box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 14px 32px -18px rgba(0,0,0,.65)}}
+.switch span::after{transition:transform var(--btr-slow,280ms) var(--btr-spring)}
+button,.button-link{transition-timing-function:var(--btr-spring)}
+button:active:not(:disabled){transform:scale(.97)}
+@media (prefers-reduced-motion:reduce){.switch span::after,button,.button-link{transition-duration:0s}button:active:not(:disabled){transform:none}}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){:root,:root[data-theme=dark]{background:var(--btr-bg2)}}

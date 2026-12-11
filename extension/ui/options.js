@@ -695,3 +695,5 @@ addEventListener('focus',()=>{showAiStatus();showUpdate();});
 
 // One load, after every generated control (schema rows, 空降助手 categories) exists.
 load().catch(e=>status(e.message,'error'));
+// 主题色: the picker, inline.
+try{const h=document.getElementById('accentPicker');if(h&&globalThis.__BTR_THEME_PICKER__)globalThis.__BTR_THEME_PICKER__.open({host:h});}catch(_){}

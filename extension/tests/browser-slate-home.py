@@ -384,7 +384,7 @@ with sync_playwright() as p:
       m.remove(); return out; }""")
     assert chrome['side'] == 'none' and (chrome['foot'][0] not in ('idle', 'loading', '') or chrome['foot'][1] == 'none'), chrome
     # T3 (slate.css C6): the one filter is the 28px tier, the largest any surface may use.
-    assert 'blur(28px)' in chrome['blur'] and chrome['radius'] == '16px' and chrome['ink'] == page.evaluate("(() => { const t = document.createElement('i'); t.style.color = 'var(--sl-ink)'; document.body.append(t); const c = getComputedStyle(t).color; t.remove(); return c; })()"), chrome
+    assert 'blur(36px)' in chrome['blur'] and chrome['radius'] == '16px' and chrome['ink'] == page.evaluate("(() => { const t = document.createElement('i'); t.style.color = 'var(--sl-ink)'; document.body.append(t); const c = getComputedStyle(t).color; t.remove(); return c; })()"), chrome
     page.evaluate('scrollTo(0, 0)')
     for _ in range(10):
         if page.evaluate("document.querySelector('#btr-flow-feed .btr-batch[data-btr-cv]')"):

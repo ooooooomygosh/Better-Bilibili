@@ -41,18 +41,18 @@ html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]):no
  * picture in 3%; the title keeps its colour. Distances come from the tokens, so they are 0 without motion. */
 html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card{--sl-cover-lift:0px;background:none!important;font-family:var(--sl-sans);transform:none!important}
 html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card__image{border-radius:var(--sl-r-cover)!important;overflow:hidden!important;background:var(--sl-sunk)!important;isolation:isolate;
-  transform:translateY(var(--sl-cover-lift));transition:transform var(--sl-dur-3) var(--sl-ease-out)!important}
+  transform:translateY(var(--sl-cover-lift)) scale(var(--sl-cover-grow,1));transition:transform var(--sl-dur-3) var(--sl-ease-glass)!important}
 /* The hover shadow lives on its own layer under the cover and only its opacity changes (the compositor's job): a
  * transitioning box-shadow repainted every card the pointer swept across, every frame. */
 html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card__image--link{position:relative}
 html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card__image--link::before{content:"";position:absolute;inset:0;border-radius:var(--sl-r-cover);pointer-events:none;
-  box-shadow:var(--sl-shadow-lift);opacity:0;transform:translateY(var(--sl-cover-lift));transition:opacity var(--sl-dur-3) var(--sl-ease-out),transform var(--sl-dur-3) var(--sl-ease-out)}
+  box-shadow:var(--sl-shadow-lift-card);opacity:0;transform:translateY(var(--sl-cover-lift)) scale(var(--sl-cover-grow,1));transition:opacity var(--sl-dur-3) var(--sl-ease-out),transform var(--sl-dur-3) var(--sl-ease-glass)}
 html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card__image::after{content:""!important;position:absolute;inset:0;z-index:5;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 1px var(--sl-cover-edge)}
 html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) :is(.bili-video-card__image--wrap,.bili-video-card__cover){border-radius:inherit!important}
-html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card__cover img{transition:transform var(--sl-dur-4) var(--sl-ease-out)!important}
-html[data-btr-slate~=home]:not([data-btr-hover-hold]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card:hover{--sl-cover-lift:var(--sl-move-lift)}
+html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card__cover img{transition:transform var(--sl-dur-4) var(--sl-ease-out),filter var(--sl-dur-3) var(--sl-ease-out)!important}
+html[data-btr-slate~=home]:not([data-btr-hover-hold]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card:hover{--sl-cover-lift:var(--sl-move-lift);--sl-cover-grow:var(--sl-scale-grow)}
 html[data-btr-slate~=home]:not([data-btr-hover-hold]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card:hover .bili-video-card__image--link::before{opacity:1}
-html[data-btr-slate~=home]:not([data-btr-hover-hold]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card:hover .bili-video-card__cover img{transform:scale(var(--sl-scale-zoom))}
+html[data-btr-slate~=home]:not([data-btr-hover-hold]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card:hover .bili-video-card__cover img{transform:scale(var(--sl-scale-zoom));filter:brightness(var(--sl-hover-bright)) saturate(var(--sl-hover-sat))}
 html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card:active .bili-video-card__image{transform:translateY(var(--sl-cover-lift)) scale(var(--sl-scale-press-card));transition-duration:var(--sl-dur-1)!important}
 /* Back from the back/forward cache (home-enhancer.js holdHover): the card the reader opened still counts as hovered
  * until the pointer really moves, so none of the hover rules here apply under [data-btr-hover-hold], and B 站's
@@ -220,31 +220,31 @@ html[data-btr-slate~=home] #btr-flow-feed .btr-reg.r{right:-4px}
 /* The strip claps shut, the digits flip in. Only with the motion flag and when the system allows motion. */
 @media (prefers-reduced-motion:no-preference){
   html[data-btr-slate~=home][data-btr-slate~=motion] #btr-flow-feed .btr-divider::after{animation:sl-clap var(--sl-dur-3) cubic-bezier(.5,0,.75,0) both 100ms}
-  html[data-btr-slate~=home][data-btr-slate~=motion] #btr-flow-feed .btr-flip i{animation:sl-flip var(--sl-dur-3) cubic-bezier(.2,.8,.2,1) both}
+  html[data-btr-slate~=home][data-btr-slate~=motion] #btr-flow-feed .btr-flip i{animation:sl-flip var(--sl-dur-3) var(--sl-ease-out) both}
   html[data-btr-slate~=home][data-btr-slate~=motion] #btr-flow-feed .btr-flip+.btr-flip i{animation-delay:70ms}
 }
 @keyframes sl-clap{from{transform:rotate(-3deg);opacity:0}70%{transform:rotate(0)}85%{transform:translateY(1px)}}
 @keyframes sl-flip{from{transform:translateY(-100%)}}
 
 /* ---------- skeletons: exactly the size of the cards they stand for ---------- */
-/* Cover 16:9 with the clapper's stripes, then two title bars on 22px lines and a meta bar on a 20px line:
+/* Cover 16:9 on the quiet fill (--sl-sk, slate.css), then two title bars on 22px lines and a meta bar on a 20px line:
  * 12 + 44 + 4 + 20 under the cover, as on a real card, so nothing moves when the batch lands. */
 html[data-btr-slate~=home] :is(#btr-flow-feed,[data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container) .bili-video-card__skeleton{background:none!important;animation:none!important}
 html[data-btr-slate~=home] :is(#btr-flow-feed,[data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container) .bili-video-card__skeleton--cover{position:relative;overflow:hidden;aspect-ratio:16/9;height:auto!important;padding:0!important;border-radius:var(--sl-r-cover)!important;
-  background:repeating-linear-gradient(-45deg,var(--sl-fill-well) 0 8px,transparent 8px 16px),var(--sl-paper-2)!important;box-shadow:inset 0 0 0 1px var(--sl-rule)}
+  background:var(--sl-sk)!important}
 html[data-btr-slate~=home] :is(#btr-flow-feed,[data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container) .bili-video-card__skeleton--info{display:block!important;padding:12px 24px 0 0!important;margin:0!important;height:auto!important}
 html[data-btr-slate~=home] :is(#btr-flow-feed,[data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container) .bili-video-card__skeleton--right{display:flex!important;flex-direction:column;width:auto!important;margin:0!important;padding:0!important}
-html[data-btr-slate~=home] :is(#btr-flow-feed,[data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container) .bili-video-card__skeleton--text{height:12px!important;margin:5px 0!important;width:88%!important;border-radius:var(--sl-r-xs)!important;background:var(--sl-fill-tag)!important;animation:none!important}
+html[data-btr-slate~=home] :is(#btr-flow-feed,[data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container) .bili-video-card__skeleton--text{height:14px!important;margin:4px 0!important;width:88%!important;border-radius:7px!important;background:var(--sl-sk-bar)!important;animation:none!important}
 html[data-btr-slate~=home] :is(#btr-flow-feed,[data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container) .bili-video-card__skeleton--text.short{width:56%!important}
-html[data-btr-slate~=home] :is(#btr-flow-feed,[data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container) .bili-video-card__skeleton--light{height:10px!important;margin:9px 0 5px!important;width:40%!important;border-radius:var(--sl-r-xs)!important;background:var(--sl-fill-tag)!important;animation:none!important}
+html[data-btr-slate~=home] :is(#btr-flow-feed,[data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container) .bili-video-card__skeleton--light{height:12px!important;margin:8px 0 4px!important;width:40%!important;border-radius:6px!important;background:var(--sl-sk-bar)!important;animation:none!important}
 html[data-btr-slate~=home] #btr-flow-feed .btr-skel{animation:none!important}
 html[data-btr-slate~=home] #btr-flow-feed .btr-skeletons{margin-top:40px!important}
 /* The sheen moves a layer as wide as the cover across it with transform, so the compositor runs it: animating
  * background-position restyled and repainted every skeleton on the main thread each frame. */
 @media (prefers-reduced-motion:no-preference){
   html[data-btr-slate~=home][data-btr-slate~=motion] :is(#btr-flow-feed,[data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container) .bili-video-card__skeleton--cover::before{content:"";position:absolute;inset:0;
-    background:linear-gradient(100deg,transparent 20%,color-mix(in oklab,var(--sl-card) 70%,transparent) 50%,transparent 80%);transform:translateX(-100%);will-change:transform;
-    animation:sl-sweep 1.6s cubic-bezier(.45,0,.55,1) infinite}
+    background:linear-gradient(105deg,transparent 38%,var(--sl-sk-sheen) 50%,transparent 62%);transform:translateX(-100%);will-change:transform;
+    animation:sl-sk-sheen 2.8s var(--sl-ease-out) 700ms infinite}
 }
 @keyframes sl-sweep{to{transform:translateX(100%)}}
 
@@ -343,3 +343,5 @@ html[data-btr-slate~=home] :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .b
 /* The note above the oldest batch still kept: one meta line in ink, no dashed box. */
 html[data-btr-slate~=home] #btr-flow-feed .btr-older{margin:var(--sl-s-6) 0 0;padding:0;border:0;border-radius:0;font:var(--sl-t-meta);color:var(--sl-ink-3);text-align:left}
 html[data-btr-slate~=home] #btr-flow-feed .btr-older b{display:inline;margin-right:var(--sl-s-2);font:500 13px/20px var(--sl-sans);color:var(--sl-ink-2)}
+/* A hero card's cover is the largest thing on the page: it keeps its own lift and zoom, no extra growth. */
+html[data-btr-slate~=home][data-btr-slate~=hero] [data-btr-hero][data-btr-hero] .bili-video-card:not([data-btr-hover-hold] *):hover{--sl-cover-grow:1!important}

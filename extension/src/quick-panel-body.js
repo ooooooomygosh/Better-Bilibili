@@ -301,6 +301,14 @@
     }
 
     /** A row with one small button at the right, for things that are done rather than switched. */
+    /** 主题色: 跟随视频 or 自己配色, edited in the picker (theme-picker.js, loaded only when opened). */
+    function accentRow() {
+      return act('主题色', () => (globalThis.__BTR_ACCENT__?.current().mode === 'custom' ? '自己配色' : '跟随视频') + '，背景光晕和强调色都按它', '调整', () => {
+        const n = globalThis.__BTR_NEED__;
+        if (!n) return;
+        n('theme-picker').then(() => { close(); globalThis.__BTR_THEME_PICKER__?.open(); }, () => toast('配色面板没能打开'));
+      });
+    }
     function act(label, hint, text, fn) {
       const r = el('div', 'row'), t = el('div', 't');
       t.append(el('b', null, label));
@@ -510,6 +518,7 @@
       p.append(el('div', 'sub', '外观'));
       p.append(sw('homeEnabled', '首页净化与操作栏', '关闭即恢复 B 站原生首页'));
       p.append(seg('homeTheme', '首页背景', 'B 站深色模式下可换成纯黑', [['native', '原生'], ['oled', '纯黑']]));
+      p.append(accentRow());
       return p;
     }
     function cleaner() {
@@ -576,6 +585,8 @@
         catch (_) { toast('复制失败，请从地址栏复制'); }
       }));
       p.append(group('', undefined, '', ...more));
+      p.append(el('div', 'sub', '外观'));
+      p.append(accentRow());
       return p;
     }
     // 油门: load acceleration only.
