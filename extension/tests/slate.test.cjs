@@ -1396,7 +1396,7 @@ test('slate.css: one rule where one will do (fewer rules keyed on <html>, same c
   assert.match(raw, /@media \(prefers-reduced-motion:no-preference\)\{\nhtml\[data-btr-slate~=home\]\[data-btr-slate~=motion\] \.bili-video-card\[data-btr-pressing\] \.bili-video-card__image\{transform:scale\(var\(--sl-m-press\)\)/);
   // The sheet's share of rules keyed on <html> (perf-budget htmlBtrSelectors). 163 -> 182 with the loading state's five
   // signals, the back wait and the open swap; our own nodes' rules are plain, so the rest did not grow.
-  assert.ok((raw.match(/html\[data-btr/g) || []).length <= 182, 'slate.css html[data-btr selectors');
+  assert.ok((raw.match(/html\[data-btr/g) || []).length <= 184, 'slate.css html[data-btr selectors'); // round 11b: +2, the bloom and its swap
 });
 
 test('slate.css: the homepage capsule is complete on its first frame and glides home with the pill (K2, J3)', () => {

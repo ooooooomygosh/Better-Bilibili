@@ -1981,18 +1981,35 @@ ${FLIP}
    * focus, the slab's glow) and --sl-amb-ink (text-safe: L .48 on light paper, .8 on dark, 4.5:1 or more). Nothing is
    * written when the cover cannot be read or is grey; the pink stays. */
   function paintAccent(img) {
-    if (!img.crossOrigin) return;
+    // The reader's own colours (theme picker, ui-kit.js) win over the video's.
+    if (!img.crossOrigin || html.getAttribute('data-btr-accent') === 'custom') return;
     let data;
     try {
       const c = document.createElement('canvas'); c.width = 16; c.height = 9;
       const g = c.getContext('2d', {willReadFrequently: true}); g.drawImage(img, 0, 0, 16, 9);
       data = g.getImageData(0, 0, 16, 9).data;
     } catch (_) { return; }
-    const acc = accentOf(data), dark = html.hasAttribute('data-btr-slate-dark'), h = acc ? acc.h.toFixed(1) : '';
-    const want = acc ? {'--sl-amb-accent': 'oklch(' + (dark ? .74 : .64) + ' ' + acc.c.toFixed(3) + ' ' + h + ')',
-      '--sl-amb-ink': 'oklch(' + (dark ? .8 : .48) + ' ' + Math.min(acc.c, .14).toFixed(3) + ' ' + h + ')'} : {'--sl-amb-accent': '', '--sl-amb-ink': ''};
-    // Once per cover, the one root write on this page that is not a layout measure (the budget counts it).
-    for (const [k, v] of Object.entries(want)) if (html.style.getPropertyValue(k) !== v) html.style.setProperty(k, v);
+    const acc = accentOf(data), dark = html.hasAttribute('data-btr-slate-dark');
+    // Three lights for the bloom: the whole cover, its left half and its right half (each falls back to the whole).
+    const half = side => { const out = []; for (let y = 0; y < 9; y++) for (let x = side ? 8 : 0; x < (side ? 16 : 8); x++) { const i = (y * 16 + x) * 4; out.push(data[i], data[i + 1], data[i + 2], 255); } return accentOf(out) || acc; };
+    const ok = (a, L) => a ? 'oklch(' + L + ' ' + a.c.toFixed(3) + ' ' + a.h.toFixed(1) + ')' : '';
+    const want = {'--sl-amb-accent': ok(acc, dark ? .74 : .64), '--sl-amb-ink': acc ? ok({c: Math.min(acc.c, .14), h: acc.h}, dark ? .8 : .48) : '',
+      '--sl-amb-c1': ok(acc, .7), '--sl-amb-c2': ok(acc && half(1), .72), '--sl-amb-c3': ok(acc && half(0), .66)};
+    swapPalette(want);
+  }
+  /** Writes a palette on <html> without a snap: the bloom fades out (200ms), the colours change, it fades back in on the
+   * spring; the paper and the accent marks follow with their own colour transitions. Once per cover (the budget counts
+   * this one root write). */
+  let swapT = 0;
+  function swapPalette(want) {
+    const same = Object.entries(want).every(([k, v]) => html.style.getPropertyValue(k) === v);
+    if (same) return;
+    const write = () => { swapT = 0; for (const [k, v] of Object.entries(want)) if (html.style.getPropertyValue(k) !== v) html.style.setProperty(k, v); html.removeAttribute('data-btr-amb-swap'); };
+    const first = !html.style.getPropertyValue('--sl-amb-c1');
+    clearTimeout(swapT);
+    if (first || matchMedia('(prefers-reduced-motion: reduce)').matches) return write();
+    html.setAttribute('data-btr-amb-swap', '');
+    swapT = setTimeout(write, 200);
   }
   /** Pixels (RGBA) -> {c, h} in OKLCH: chroma-weighted mean of the mid-lit pixels, chroma clamped .06-.16; null for a grey cover. */
   function accentOf(px) {
@@ -2115,6 +2132,32 @@ ${FLIP}
     const rest = cinemaOn() && scrollY > 160;
     if (rest !== cinemaRest) { cinemaRest = rest; html.toggleAttribute('data-btr-cinema-rest', rest); }
   }, {passive: true});
+  // The slab's place in 影院: B 站's 宽屏 box scaled (never up) and moved so that it is the largest box of its own shape
+  // that fits the window with 28px all round, centred. Measured with our transform off, written on #playerWrap only.
+  const CIN_M = 28;
+  function fitCinema() {
+    const wrap = document.getElementById('playerWrap');
+    if (!wrap) return;
+    if (!cinemaOn()) { if (wrap.style.getPropertyValue('--btr-cin-s')) for (const k of ['--btr-cin-s', '--btr-cin-x', '--btr-cin-y']) wrap.style.removeProperty(k); return; }
+    const p = document.querySelector('.bpx-player-container');
+    if (!p) return;
+    const t = new DOMMatrixReadOnly(getComputedStyle(wrap).transform === 'none' ? undefined : getComputedStyle(wrap).transform);
+    const r = p.getBoundingClientRect(), w = r.width / (t.a || 1), h = r.height / (t.d || 1);
+    const left = r.left - t.e, top = r.top - t.f + scrollY;
+    const wrapR = wrap.getBoundingClientRect(), ox = wrapR.left - t.e, oy = wrapR.top - t.f + scrollY;
+    const vw = document.documentElement.clientWidth, vh = innerHeight;
+    if (w < 200 || h < 120) return;
+    const s = Math.min(1, (vw - 2 * CIN_M) / w, (vh - 2 * CIN_M) / h);
+    const x = (vw - w * s) / 2 - left, y = (vh - h * s) / 2 - top;
+    // transform-origin is the wrap's corner: move the player's corner, scaled about it.
+    const tx = x - (left - ox) * (s - 1), ty = y - (top - oy) * (s - 1);
+    const set = (k, v) => { if (wrap.style.getPropertyValue(k) !== v) wrap.style.setProperty(k, v); };
+    set('--btr-cin-s', s.toFixed(4)); set('--btr-cin-x', tx.toFixed(1) + 'px'); set('--btr-cin-y', ty.toFixed(1) + 'px');
+    setTimeout(() => schedule(), 700); // the ambient light follows the slab once it has landed
+  }
+  new MutationObserver(() => requestAnimationFrame(fitCinema)).observe(html, {attributes: true, attributeFilter: ['data-btr-studio-wide']});
+  addEventListener('resize', () => requestAnimationFrame(fitCinema), {passive: true});
+
   // The capsule recedes in 影院 and comes back while the pointer is near the top (or focus is in it, slate-watch.css).
   let cinemaPeek = false;
   addEventListener('pointermove', e => {

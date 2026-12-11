@@ -17,13 +17,22 @@
  * "alias" are the earlier ones; they point at the canonical token and keep working. */
 html[data-btr-slate][data-btr-slate]{
   /* Paper in three layers: the card is one step lighter (raised), the well one step darker (sunk). Same in dark. */
-  --sl-paper:#efeeeb;--sl-paper-2:#e7e5e1;--sl-card:#f8f7f5;--sl-sunk:#e2e0db;--sl-scheme:light;
+  --sl-paper-0:#efeeeb;--sl-paper-2-0:#e7e5e1;--sl-card-0:#f8f7f5;--sl-sunk-0:#e2e0db;--sl-scheme:light;
+  /* Round 11b: the canvas and every elevation take a faint tint of the colour in play (the video's, or the reader's own
+     from the theme picker): --sl-amb-accent mixed in at --sl-tint-amt. With no colour the mix is the base with itself. */
+  --sl-tint-amt:5%;--sl-amb-tint:var(--sl-amb-accent,var(--sl-paper-0));
+  --sl-paper:color-mix(in oklab,var(--sl-paper-0),var(--sl-amb-tint) var(--sl-tint-amt));
+  --sl-paper-2:color-mix(in oklab,var(--sl-paper-2-0),var(--sl-amb-tint) var(--sl-tint-amt));
+  --sl-card:color-mix(in oklab,var(--sl-card-0),var(--sl-amb-tint) calc(var(--sl-tint-amt) * .6));
+  --sl-sunk:color-mix(in oklab,var(--sl-sunk-0),var(--sl-amb-tint) var(--sl-tint-amt));
+  /* The bloom: up to three colours spread over the top of the page (html::before), at this strength. */
+  --sl-bloom-a:30%;
   /* Round 11 elevation scale: the canvas is a warm neutral grey (never white); each step up is lighter and casts a
      softer, wider shadow. e0 canvas, e1 cards and panels (white at .78 over the canvas), e2 floating sheets, e3 the slab. */
   --sl-e1:rgba(255,255,255,.78);--sl-e2:rgba(255,255,255,.86);
   --sl-e1-shadow:0 0 0 .5px rgba(40,36,30,.06),0 1px 2px rgba(40,36,30,.06),0 8px 24px -12px rgba(40,36,30,.14);
   --sl-slab-shadow:0 0 0 .5px rgba(30,26,20,.10),0 2px 4px rgba(30,26,20,.10),0 12px 28px -10px rgba(30,26,20,.22),0 48px 96px -32px rgba(30,26,20,.32);
-  --sl-cinema-veil:#d9d6d1;
+  --sl-cinema-veil:color-mix(in oklab,#08080a 84%,var(--sl-amb-accent,#08080a));
   /* A fine grain laid on the capsule glass so it does not read as flat paint (64px tile, 3% opacity in the image). */
   --sl-grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E");
   /* Ink on paper 16.2 / 8.1 / 5.4:1 (on card 17.6 / 8.8 / 5.9). ink-3 is the lightest ink text may use;
@@ -165,12 +174,12 @@ html[data-btr-slate][data-btr-slate][data-btr-slate-dark]{
   --sl-g-rim:inset 0 .5px 0 rgba(255,255,255,.42),inset 0 -.5px 0 rgba(0,0,0,.4),inset 0 0 0 .5px rgba(255,255,255,.12);--sl-g-glow:inset 0 0 12px rgba(255,255,255,.05);
   --sl-g-tip-lift:0 0 0 .5px rgba(0,0,0,.5),0 8px 22px -8px rgba(0,0,0,.6);
   /* Dark: the card still rises (#1b1b1f) and the well still sinks (#08080a). Ink on paper 16.1 / 8.9 / 6.3:1. */
-  --sl-paper:#151518;--sl-paper-2:#1c1c20;--sl-card:#222227;--sl-sunk:#0e0e10;--sl-scheme:dark;
+  --sl-paper-0:#151518;--sl-paper-2-0:#1c1c20;--sl-card-0:#222227;--sl-sunk-0:#0e0e10;--sl-scheme:dark;--sl-tint-amt:7%;--sl-bloom-a:58%;
   /* Layered charcoal, never black: each elevation one step lighter with a faint top highlight. */
   --sl-e1:rgba(36,36,41,.82);--sl-e2:rgba(44,44,50,.86);
   --sl-e1-shadow:inset 0 .5px 0 rgba(255,255,255,.07),0 0 0 .5px rgba(0,0,0,.5),0 10px 28px -12px rgba(0,0,0,.6);
   --sl-slab-shadow:inset 0 0 0 .5px rgba(255,255,255,.06),0 0 0 .5px rgba(0,0,0,.7),0 2px 6px rgba(0,0,0,.45),0 16px 36px -12px rgba(0,0,0,.6),0 56px 120px -36px rgba(0,0,0,.75);
-  --sl-cinema-veil:#0b0b0d;
+
   --sl-ink:#eeebe5;--sl-ink-2:#b0afaa;--sl-ink-3:#939398;--sl-ink-4:#6c6c71;
   --sl-rule:rgba(238,235,229,.10);--sl-rule-2:rgba(238,235,229,.18);
   --sl-pink-ink:#ff8cae;--sl-pink-soft:rgba(251,114,153,.16);
@@ -200,7 +209,7 @@ html[data-btr-slate][data-btr-slate][data-btr-slate-dark]{
   --sl-ld-tick-off:color-mix(in oklab,var(--sl-ink) 26%,transparent);
 }
 /* OLED sits on the dark theme, so it has to out-rank it. */
-html[data-btr-slate][data-btr-slate][data-btr-slate-dark][data-btr-oled]{--sl-paper:#000;--sl-paper-2:#000;--sl-card:#0c0c0e}
+html[data-btr-slate][data-btr-slate][data-btr-slate-dark][data-btr-oled]{--sl-paper:#000;--sl-paper-2:#000;--sl-card:#0c0c0e;--sl-bloom-a:40%}
 /* The theme changes in one frame. A page that is already drawn (B 站's switch, another tab, a page back from the
  * back/forward cache, a prerendered page shown) gets <html data-btr-theme-flip> with the new theme in the same write,
  * for one frame (slate-boot.js): no colour transition starts, so nothing is seen half in the old theme. Every
@@ -244,12 +253,21 @@ html[data-btr-slate][data-btr-slate]:not([data-btr-slate~=motion]){--sl-move-lif
  * included. The mapping sits on <body>, so <html> keeps B 站's own --bg1 and the rest. <html>'s background is our
  * paper, so a painted colour says nothing about B 站's theme: the theme is decided once, by ui-kit's resolver, and
  * reaches this sheet only as <html data-btr-slate-dark>. */
-html[data-btr-slate]:not([data-btr-slate~=other]){background:var(--sl-paper)!important;color-scheme:var(--sl-scheme)}
+html[data-btr-slate]:not([data-btr-slate~=other]){background-color:var(--sl-paper)!important;color-scheme:var(--sl-scheme);transition:background-color var(--sl-dur-swap-in,520ms) var(--sl-spring-smooth)}
 html[data-btr-slate]:not([data-btr-slate~=other]) body{
   --bg1:var(--sl-paper);--bg2:var(--sl-paper-2);--bg3:var(--sl-sunk);--bg1_float:var(--sl-card);--bg2_float:var(--sl-paper-2);
   --text1:var(--sl-ink);--text2:var(--sl-ink-2);--text3:var(--sl-ink-3);--line_regular:var(--sl-rule);--line_light:var(--sl-rule);--line_bold:var(--sl-rule-2);
   --graph_bg_thin:var(--sl-sunk);--graph_bg_regular:var(--sl-sunk);--graph_weak:var(--sl-rule);
-  background:var(--sl-paper)!important;color:var(--sl-ink);-webkit-font-smoothing:antialiased}
+  background:transparent!important;color:var(--sl-ink);-webkit-font-smoothing:antialiased}
+/* Round 11b bloom: the colour in play spread wide over the top of the page, three soft radial lights under everything
+ * (a negative z-index child of the root: above <html>'s paper, below the page). Static: painted once per palette. A
+ * palette change fades it out and back in (data-btr-amb-swap, slate-watch.js / ui-kit.js), so colours never snap. */
+html[data-btr-slate]:not([data-btr-slate~=other])::before{content:"";position:absolute;z-index:-1;left:0;top:0;width:100%;height:min(1100px,130vh);pointer-events:none;
+  background:radial-gradient(56% 62% at 26% 8%,color-mix(in oklab,var(--sl-amb-c1,transparent) calc(var(--sl-bloom-a) * var(--sl-amb-int,1)),transparent),transparent 72%),
+    radial-gradient(48% 56% at 78% 4%,color-mix(in oklab,var(--sl-amb-c2,transparent) calc(var(--sl-bloom-a) * var(--sl-amb-int,1) * .9),transparent),transparent 70%),
+    radial-gradient(70% 46% at 50% 46%,color-mix(in oklab,var(--sl-amb-c3,transparent) calc(var(--sl-bloom-a) * var(--sl-amb-int,1) * .55),transparent),transparent 74%);
+  opacity:1;transition:opacity var(--sl-dur-swap-in,520ms) var(--sl-spring-smooth)}
+html[data-btr-slate][data-btr-amb-swap]:not([data-btr-slate~=other])::before{opacity:0;transition:opacity var(--sl-dur-swap-out,200ms) var(--sl-ease-in)}
 html[data-btr-slate]:not([data-btr-slate~=other]) ::selection{background:var(--sl-pink-soft)}
 
 /* ---------- the capsule header (T1) ----------
