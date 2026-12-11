@@ -764,7 +764,17 @@ ${FLIP}
   function switchTheme() {
     const to = isDark() ? 'light' : 'dark';
     if (typeof document.startViewTransition === 'function' && !reduced.matches) {
-      try { document.startViewTransition(() => { setThemeMode(to); }); return; } catch (_) { /* no transition: swap below */ }
+      // A view transition on a page with a classic scrollbar lays its snapshot out at the window's width, one scrollbar
+      // wider than the page, and a horizontal scrollbar shows for as long as it runs: the root clips the x axis
+      // meanwhile (overflow-x:clip, slate.css; the y axis and sticky are untouched).
+      const html = document.documentElement;
+      try {
+        html.toggleAttribute('data-btr-theme-vt', true);
+        const turn = document.startViewTransition(() => { setThemeMode(to); });
+        const end = () => html.toggleAttribute('data-btr-theme-vt', false);
+        turn.finished.then(end, end);
+        return;
+      } catch (_) { html.toggleAttribute('data-btr-theme-vt', false); /* no transition: swap below */ }
     }
     setThemeMode(to);
   }

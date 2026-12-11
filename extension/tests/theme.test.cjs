@@ -217,7 +217,9 @@ test('the capsule\'s theme button and B 站\'s hidden 主题 row (ui-kit)', () =
   assert.match(kit, /dark \? '切换到浅色' : '切换到深色'/);
   assert.match(kit, /themeBtn\.addEventListener\('click', switchTheme\)/);
   // The swap runs inside one view transition (a crossfade), and stays a plain swap with less motion.
-  assert.match(kit, /!reduced\.matches\) \{\s*try \{ document\.startViewTransition\(\(\) => \{ setThemeMode\(to\); \}\)/);
+  assert.match(kit, /!reduced\.matches\) \{[\s\S]*?try \{\s*html\.toggleAttribute\('data-btr-theme-vt', true\);\s*const turn = document\.startViewTransition\(\(\) => \{ setThemeMode\(to\); \}\)/);
+  // the x axis is clipped for exactly as long as the transition runs (a classic scrollbar's width of overflow), then released
+  assert.match(kit, /turn\.finished\.then\(end, end\)/);
   // The bar keeps room for the button as well as for the quick panel's.
   assert.match(kit, /\(var\(--sl-dock-item\) \+ var\(--sl-s-1\)\) \* 2\)!important/);
   // B 站's own row goes; its text is the only stable handle.

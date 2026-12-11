@@ -154,7 +154,8 @@ html[data-btr-slate][data-btr-slate]{
   --sl-ease-quint:var(--sl-ease-out);
   --sl-ease-glass:linear(0,0.05,0.166,0.31,0.457,0.593,0.709,0.804,0.877,0.931,0.968,0.993,1.008,1.016,1.02,1.02,1.018,1.015,1.012,1.009,1.007,1.005,1.003,1.002,1);
   --sl-stagger:24ms;
-  --sl-move-lift:-4px;--sl-move-enter:8px;--sl-scale-press:.97;--sl-scale-press-card:.985;--sl-scale-zoom:1.03;
+  --sl-move-lift:-6px;--sl-move-enter:8px;--sl-scale-press:.97;--sl-scale-press-card:.985;--sl-scale-zoom:1.04;--sl-scale-grow:1.025;--sl-hover-bright:1.05;--sl-hover-sat:1.06;
+  --sl-shadow-lift-card:0 24px 40px -16px color-mix(in oklab,var(--sl-amb-accent,#141416) 42%,rgba(20,20,22,.5)),0 8px 16px -8px rgba(20,20,22,.2),0 0 0 .5px rgba(20,20,22,.08);
   --sl-ease:var(--sl-ease-out);      /* alias */
   --sl-spring:var(--sl-ease-spring); /* alias */
   --sl-bloom:var(--sl-ease-out);
@@ -186,6 +187,7 @@ html[data-btr-slate][data-btr-slate][data-btr-slate-dark]{
   --sl-cover-edge:rgba(255,255,255,.06);
   --sl-shadow-raise:0 1px 2px rgba(0,0,0,.5),inset 0 .5px 0 rgba(255,255,255,.10);
   --sl-shadow-lift:0 18px 36px -16px rgba(0,0,0,.8),0 4px 8px -4px rgba(0,0,0,.4);
+  --sl-shadow-lift-card:0 26px 44px -16px color-mix(in oklab,var(--sl-amb-accent,#000) 36%,rgba(0,0,0,.78)),0 8px 18px -8px rgba(0,0,0,.5),0 0 0 .5px rgba(255,255,255,.07);--sl-hover-bright:1.07;
   --sl-shadow-float:0 16px 40px -12px rgba(0,0,0,.72),0 2px 8px rgba(0,0,0,.3);
   /* Dark glass: (1 - .5)(1 - .52) = 1 - .76, the settled tint again. */
   --sl-g-sat:160%;--sl-g-bright:.88;
@@ -243,9 +245,9 @@ html[data-btr-slate][data-btr-theme-flip] :not(#btr-n#btr-n#btr-n){transition:no
 }
 /* Less motion (the OS setting, or 动效 switched off): distances and scaling go to zero, long durations fall to 180ms. */
 @media (prefers-reduced-motion:reduce){
-  html[data-btr-slate][data-btr-slate]{--sl-move-lift:0px;--sl-move-enter:0px;--sl-scale-press:1;--sl-scale-press-card:1;--sl-scale-zoom:1;--sl-glass-from:1;--sl-dur-3:var(--sl-dur-2);--sl-dur-4:var(--sl-dur-2)}
+  html[data-btr-slate][data-btr-slate]{--sl-move-lift:0px;--sl-move-enter:0px;--sl-scale-press:1;--sl-scale-press-card:1;--sl-scale-zoom:1;--sl-scale-grow:1;--sl-glass-from:1;--sl-dur-3:var(--sl-dur-2);--sl-dur-4:var(--sl-dur-2)}
 }
-html[data-btr-slate][data-btr-slate]:not([data-btr-slate~=motion]){--sl-move-lift:0px;--sl-move-enter:0px;--sl-scale-press:1;--sl-scale-press-card:1;--sl-scale-zoom:1;--sl-glass-from:1;--sl-dur-3:var(--sl-dur-2);--sl-dur-4:var(--sl-dur-2)}
+html[data-btr-slate][data-btr-slate]:not([data-btr-slate~=motion]){--sl-move-lift:0px;--sl-move-enter:0px;--sl-scale-press:1;--sl-scale-press-card:1;--sl-scale-zoom:1;--sl-scale-grow:1;--sl-glass-from:1;--sl-dur-3:var(--sl-dur-2);--sl-dur-4:var(--sl-dur-2)}
 /* The paper, and B 站's own variables pointed at the paper and ink: one mapping recolours most of the page, comments
  * included. The mapping sits on <body>, so <html> keeps B 站's own --bg1 and the rest. <html>'s background is our
  * paper, so a painted colour says nothing about B 站's theme: the theme is decided once, by ui-kit's resolver, and
@@ -868,3 +870,7 @@ html[data-btr-slate~=home] .bili-video-card[data-btr-landing] .bili-video-card__
   html[data-btr-slate] .bili-video-card:is([data-btr-landing],[data-btr-pressing]) :is(.bili-video-card__image,.bili-video-card__cover img){animation:none!important;transform:none!important}
 }
 
+/* A view transition (the theme switch, a card opening or closing) lays its snapshot out one scrollbar wider than the page
+ * on a classic scrollbar, which showed a horizontal one while it ran. Clip the x axis for exactly that time: clip makes
+ * no scroll container, so sticky and the y axis are as before. */
+html[data-btr-slate][data-btr-theme-vt],html[data-btr-slate][data-btr-vt]{overflow-x:clip}

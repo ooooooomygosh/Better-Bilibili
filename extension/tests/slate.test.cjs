@@ -1927,3 +1927,16 @@ test('J-12 chapters read ahead: trimmed like the player answer, kept fresh and f
   assert.match(boot, /navigator\.connection\?\.saveData/);
 });
 
+test('round 14: a home card lifts and grows on the glass spring with an accent-tinted shadow; a view transition never shows a horizontal scrollbar', () => {
+  const css = read('src', 'slate.css'), home = read('src', 'slate-home.css');
+  assert.match(css, /--sl-move-lift:-6px/);
+  assert.match(css, /--sl-scale-grow:1\.025/);
+  assert.match(css, /--sl-shadow-lift-card:[^;]*var\(--sl-amb-accent/);
+  assert.match(css, /--sl-scale-grow:1;/, 'reduced motion and no-motion switch the growth off');
+  assert.match(home, /scale\(var\(--sl-cover-grow,1\)\);transition:transform var\(--sl-dur-3\) var\(--sl-ease-glass\)/);
+  assert.match(home, /\.bili-video-card:hover\{--sl-cover-lift:var\(--sl-move-lift\);--sl-cover-grow:var\(--sl-scale-grow\)\}/);
+  assert.match(home, /filter:brightness\(var\(--sl-hover-bright\)\)/);
+  // the hover moves the cover and its shadow layer, never the card the pointer rests on: no flicker under a still pointer
+  assert.doesNotMatch(home, /\.bili-video-card:hover\{[^}]*transform/);
+  assert.match(css, /html\[data-btr-slate\]\[data-btr-theme-vt\],html\[data-btr-slate\]\[data-btr-vt\]\{overflow-x:clip\}/);
+});
