@@ -20,7 +20,7 @@
   const MOD = MAC ? '⌘' : 'Ctrl';
   // slate.css --sl-ease-glass (the glass spring: 3% over, at rest by the end) and --sl-glass-from, for the script
   // animation; slate-palette.test.cjs keeps them equal.
-  const SPRING = 'linear(0,.065,.213,.388,.558,.705,.821,.907,.965,1.002,1.022,1.03,1.031,1.028,1.023,1.018,1.012,1.008,1.005,1.002,1)';
+  const SPRING = 'linear(0,0.05,0.166,0.31,0.457,0.593,0.709,0.804,0.877,0.931,0.968,0.993,1.008,1.016,1.02,1.02,1.018,1.015,1.012,1.009,1.007,1.005,1.003,1.002,1)';
   const GLASS_FROM = .96;
 
   const P = (d, extra = '') => `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="${d}"/>${extra}</svg>`;

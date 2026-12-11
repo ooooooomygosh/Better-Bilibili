@@ -791,8 +791,11 @@ html[data-btr-slate~=watch] #btr-sl-ambient[hidden]{display:none}
 html[data-btr-slate~=watch]:not([data-btr-studio]) #btr-sl-ambient{display:none}
 html[data-btr-slate~=watch] #btr-sl-ambient img{position:absolute;left:var(--btr-sl-amb-x,0px);top:calc(var(--btr-sl-amb-y,0px) + 80px);width:var(--btr-sl-amb-w,0px);height:var(--btr-sl-amb-h,0px);
   max-width:none;object-fit:cover;filter:blur(16px) saturate(1.3);transform:scale(1.25);opacity:0}
-html[data-btr-slate~=watch] #btr-sl-ambient img.in{opacity:.07}
-html[data-btr-slate~=watch][data-btr-slate-dark] #btr-sl-ambient img.in{opacity:.3}
+html[data-btr-slate~=watch] #btr-sl-ambient img.in{opacity:.2}
+html[data-btr-slate~=watch][data-btr-slate-dark] #btr-sl-ambient img.in{opacity:.42}
+/* 影院: the light blooms wider and stronger around the slab (still the same static layer, its opacity only). */
+html[data-btr-slate~=watch][data-btr-studio-wide]:not([data-btr-cinema-rest]) #btr-sl-ambient img.in{opacity:.42}
+html[data-btr-slate~=watch][data-btr-slate-dark][data-btr-studio-wide]:not([data-btr-cinema-rest]) #btr-sl-ambient img.in{opacity:.62}
 @media (prefers-reduced-motion:no-preference){
   html[data-btr-slate~=watch][data-btr-slate~=motion] #btr-sl-ambient img.in{animation:btr-sl-amb 1s .36s var(--sl-ease-out) both}
 }
@@ -822,6 +825,27 @@ html[data-btr-slate~=watch][data-btr-studio] #bilibili-player-placeholder-top{bo
 html[data-btr-slate~=watch] .bpx-player-video-area .bpx-player-cmd-dm-wrap{position:absolute;top:0;left:0}
 /* No glow around the player: the picture's edge is enough. */
 html[data-btr-slate~=watch][data-btr-studio] .bpx-player-container:is([data-screen=normal],[data-screen=wide]){box-shadow:none!important}
+/* Round 11: the picture is a floating slab — a tight contact shadow and a wide soft one (static: drawn once, the video
+ * layer composites above it, so playback adds nothing). The colour around it is the ambient light's. */
+html[data-btr-slate~=watch][data-btr-studio] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-video-area{box-shadow:var(--sl-slab-shadow)}
+
+/* ---------- 影院 (cinema): B 站's 宽屏, with the page dimmed around a floating slab ----------
+ * B 站's own button and its remembered 宽屏 choice drive it (html[data-btr-studio-wide], studio.js); the morph in and out
+ * is the existing btr-wide view transition. The page around goes to the veil colour through the paper token (one
+ * restyle on the switch, nothing per frame), the capsule recedes until the pointer comes to it or focus lands in it,
+ * and scrolling down past the slab (data-btr-cinema-rest, slate-watch.js) gives the page its paper back. */
+html[data-btr-slate~=watch][data-btr-slate][data-btr-studio-wide][data-btr-studio-wide]:not([data-btr-cinema-rest]){--sl-paper:var(--sl-cinema-veil)}
+html[data-btr-slate~=watch][data-btr-studio]:not(#btr-n){transition:background-color var(--sl-dur-4) var(--sl-spring-smooth)}
+html[data-btr-slate~=watch][data-btr-studio] body:not(#btr-n){transition:background-color var(--sl-dur-4) var(--sl-spring-smooth)}
+html[data-btr-slate~=watch][data-btr-studio-wide]:not([data-btr-cinema-rest]):not([data-btr-cinema-peek]) :is(.bili-header__bar:not(#btr-none):not(:focus-within),#btr-quick-slot:not(:focus-within),#btr-slate-back,#btr-slate-face,#btr-slate-dock):not(#btr-n){opacity:0!important}
+html[data-btr-slate~=watch][data-btr-studio] :is(.bili-header__bar:not(#btr-none),#btr-quick-slot,#btr-slate-back,#btr-slate-face,#btr-slate-dock):not(#btr-n){transition:opacity var(--sl-dur-3) var(--sl-spring-smooth)!important}
+html[data-btr-slate~=watch][data-btr-studio-wide]:not([data-btr-cinema-rest]) :is(.video-container-v1>.right-container,.left-container>:not(#playerWrap)){opacity:.35;transition:opacity var(--sl-dur-4) var(--sl-spring-smooth)}
+html[data-btr-slate~=watch][data-btr-studio] :is(.video-container-v1>.right-container,.left-container>:not(#playerWrap)){transition:opacity var(--sl-dur-4) var(--sl-spring-smooth)}
+html[data-btr-slate~=watch][data-btr-studio-wide] .bpx-player-container[data-screen=wide] .bpx-player-video-area{border-radius:20px}
+@media (prefers-reduced-motion:reduce){
+  html[data-btr-slate~=watch][data-btr-studio]:not(#btr-n),html[data-btr-slate~=watch][data-btr-studio] body:not(#btr-n),
+  html[data-btr-slate~=watch][data-btr-studio] :is(.video-container-v1>.right-container,.left-container>:not(#playerWrap)){transition-duration:var(--sl-dur-2)}
+}
 html[data-btr-slate~=watch][data-btr-studio] #bilibili-player-placeholder{box-shadow:none!important}
 html[data-btr-slate~=watch][data-btr-studio] #bilibili-player-placeholder-bottom{background:transparent!important}
 /* B 站's grey skeleton blocks under the picture stay painted after the player mounts; on the transparent bar they would

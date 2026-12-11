@@ -1219,7 +1219,7 @@ test('slate.css glass tokens (C6): four tiers, a hard blur ceiling, dark values,
   const light = css.slice(css.indexOf('html[data-btr-slate][data-btr-slate]{'), css.indexOf('html[data-btr-slate][data-btr-slate][data-btr-slate-dark]{'));
   const dark = css.slice(css.indexOf('html[data-btr-slate][data-btr-slate][data-btr-slate-dark]{'), css.indexOf('html[data-btr-slate][data-btr-slate][data-btr-slate-dark][data-btr-oled]'));
   const tok = (block, name) => { const m = block.match(new RegExp(`(?:^|[;{\\s])${name}:([^;]+);`)); return m && m[1].trim(); };
-  const blurs = {'--sl-g-blur-1': '20px', '--sl-g-blur-1-lens': '8px', '--sl-g-blur-2': '20px', '--sl-g-blur-3': '28px', '--sl-g-blur-4': '12px'};
+  const blurs = {'--sl-g-blur-1': '32px', '--sl-g-blur-1-lens': '8px', '--sl-g-blur-2': '20px', '--sl-g-blur-3': '36px', '--sl-g-blur-4': '16px'}; // round 11: deeper glass
   for (const [k, v] of Object.entries(blurs)) assert.equal(tok(light, k), v, k);
   for (const k of ['--sl-g-filter-1', '--sl-g-filter-2', '--sl-g-filter-3', '--sl-g-filter-4', '--sl-g-tint-1', '--sl-g-tint-1-settled', '--sl-g-settle', '--sl-g-tint-3', '--sl-g-tint-4',
     '--sl-g-media-tint', '--sl-g-dark-tint', '--sl-g-edge', '--sl-g-edge-dark', '--sl-g-shadow-1', '--sl-g-shadow-2', '--sl-g-shadow-3', '--sl-g-shadow-4', '--sl-g-press-light', '--sl-g-scrim',
@@ -1255,7 +1255,7 @@ test('slate.css capsule (T1): the filter on ::before, the settle on the composit
   assert.match(bar, /transform:none!important/); assert.match(bar, /left:0!important;right:0!important;margin:0 auto!important/); assert.match(bar, /width:fit-content!important/);
   assert.match(bar, /anchor-name:--btr-capsule/);
   const before = body(P + '::before'), after = body(P + '::after');
-  assert.match(before, /backdrop-filter:var\(--sl-g-filter-1\)/); assert.match(before, /background:var\(--sl-g-tint-1\)/); assert.match(before, /box-shadow:var\(--sl-g-edge\)/);
+  assert.match(before, /backdrop-filter:var\(--sl-g-filter-1\)/); assert.match(before, /background:var\(--sl-grain\) 0 0\/64px 64px,var\(--sl-g-sheen\),var\(--sl-g-tint-1\)/); assert.match(before, /box-shadow:var\(--sl-g-edge\)/);
   assert.match(before, /z-index:-1/); assert.match(after, /z-index:-2/); assert.match(after, /opacity:0/); assert.doesNotMatch(after, /backdrop-filter/);
   // Settle: scale and ::after opacity on the same scroll timeline; no custom-property animation anywhere in the sheet.
   assert.doesNotMatch(css, /@property/);

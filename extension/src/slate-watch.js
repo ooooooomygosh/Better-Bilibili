@@ -2065,6 +2065,40 @@ ${FLIP}
     turn.finished.finally(() => { if (wideTurn === turn) wideTurn = null; });
   }, true);
 
+  /* ---------- 影院 (cinema) ----------
+   * 宽屏 is drawn as a floating slab over a dimmed page (slate-watch.css, keyed on html[data-btr-studio-wide]). Two small
+   * things the sheet cannot do: scrolling down past the slab gives the page back its paper (one attribute, written only
+   * when the threshold is crossed), and Esc leaves 影院 through B 站's own button (so its remembered choice follows),
+   * unless something else is open to take the Esc first. */
+  let cinemaRest = false;
+  const cinemaOn = () => on && screenMode() === 'wide' && !document.fullscreenElement;
+  addEventListener('scroll', () => {
+    const rest = cinemaOn() && scrollY > 160;
+    if (rest !== cinemaRest) { cinemaRest = rest; html.toggleAttribute('data-btr-cinema-rest', rest); }
+  }, {passive: true});
+  // The capsule recedes in 影院 and comes back while the pointer is near the top (or focus is in it, slate-watch.css).
+  let cinemaPeek = false;
+  addEventListener('pointermove', e => {
+    if ((e.clientY < 104) === cinemaPeek) return; // nothing to change: no DOM read on an ordinary move
+    const peek = e.clientY < 104 && cinemaOn();
+    if (peek !== cinemaPeek) { cinemaPeek = peek; html.toggleAttribute('data-btr-cinema-peek', peek); }
+  }, {passive: true});
+  addEventListener('focusin', e => {
+    const t = e.target;
+    const peek = cinemaOn() && !!t?.closest?.('.bili-header__bar,#btr-quick-slot,#btr-slate-back,#btr-slate-dock');
+    if (peek && !cinemaPeek) { cinemaPeek = true; html.setAttribute('data-btr-cinema-peek', ''); }
+  });
+  addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.repeat || !cinemaOn() || scrollY > 160) return;
+    const a = document.activeElement;
+    if (a && (a.isContentEditable || /^(?:INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+    if (document.querySelector('dialog[open],[aria-modal=true],[aria-expanded=true],.bpx-player-ctrl-setting-box:hover')) return;
+    const btn = document.querySelector('.bpx-player-container[data-screen=wide] ' + WIDE_BTN);
+    if (!btn) return;
+    e.preventDefault();
+    btn.click();
+  });
+
   /* ---------- moving to another video inside the page ---------- */
   // A related video clicked in the rail: its cover stands in the player box until the next video shows a frame,
   // instead of B 站's black box. Only for a plain click that leads to a move inside the page (within 2 s).

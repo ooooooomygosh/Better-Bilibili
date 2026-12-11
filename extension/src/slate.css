@@ -17,7 +17,15 @@
  * "alias" are the earlier ones; they point at the canonical token and keep working. */
 html[data-btr-slate][data-btr-slate]{
   /* Paper in three layers: the card is one step lighter (raised), the well one step darker (sunk). Same in dark. */
-  --sl-paper:#f3f0ea;--sl-paper-2:#ebe7df;--sl-card:#fbfaf7;--sl-sunk:#e6e1d7;--sl-scheme:light;
+  --sl-paper:#efeeeb;--sl-paper-2:#e7e5e1;--sl-card:#f8f7f5;--sl-sunk:#e2e0db;--sl-scheme:light;
+  /* Round 11 elevation scale: the canvas is a warm neutral grey (never white); each step up is lighter and casts a
+     softer, wider shadow. e0 canvas, e1 cards and panels (white at .78 over the canvas), e2 floating sheets, e3 the slab. */
+  --sl-e1:rgba(255,255,255,.78);--sl-e2:rgba(255,255,255,.86);
+  --sl-e1-shadow:0 0 0 .5px rgba(40,36,30,.06),0 1px 2px rgba(40,36,30,.06),0 8px 24px -12px rgba(40,36,30,.14);
+  --sl-slab-shadow:0 0 0 .5px rgba(30,26,20,.10),0 2px 4px rgba(30,26,20,.10),0 12px 28px -10px rgba(30,26,20,.22),0 48px 96px -32px rgba(30,26,20,.32);
+  --sl-cinema-veil:#d9d6d1;
+  /* A fine grain laid on the capsule glass so it does not read as flat paint (64px tile, 3% opacity in the image). */
+  --sl-grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E");
   /* Ink on paper 16.2 / 8.1 / 5.4:1 (on card 17.6 / 8.8 / 5.9). ink-3 is the lightest ink text may use;
      ink-4 is for icons, disabled and decoration only (3:1, WCAG 1.4.11). */
   --sl-ink:#141416;--sl-ink-2:#46484f;--sl-ink-3:#5f6168;--sl-ink-4:#7f8085;
@@ -76,14 +84,14 @@ html[data-btr-slate][data-btr-slate]{
      popovers and menus, T4 toasts. One recipe for all of them: a single backdrop-filter, a tint, the rim and lens as
      inset shadows on the same box, the outer shadow. Budget: the largest blur is 28px, at most two steady backdrop
      surfaces on a page (three with a modal), and a tint at .9 or more gets no filter at all (that would be fake glass). */
-  --sl-g-blur-1:20px;--sl-g-blur-1-lens:8px;--sl-g-blur-2:20px;--sl-g-blur-3:28px;--sl-g-blur-4:12px;
-  --sl-g-sat:180%;--sl-g-bright:1.04;
+  --sl-g-blur-1:32px;--sl-g-blur-1-lens:8px;--sl-g-blur-2:20px;--sl-g-blur-3:36px;--sl-g-blur-4:16px;
+  --sl-g-sat:190%;--sl-g-bright:1.05;
   --sl-g-filter-1:blur(var(--sl-g-blur-1)) saturate(var(--sl-g-sat)) brightness(var(--sl-g-bright));
   --sl-g-filter-3:blur(var(--sl-g-blur-3)) saturate(var(--sl-g-sat)) brightness(var(--sl-g-bright));
   --sl-g-filter-4:blur(var(--sl-g-blur-4)) saturate(var(--sl-g-sat)) brightness(var(--sl-g-bright));
   /* Paper tints: the capsule at rest and settled (scrolled), sheets, toasts. --sl-g-settle is what the settled capsule
      lays over its rest tint: (1 - .56)(1 - .5) = 1 - .78, so rest plus settle is the settled tint exactly. */
-  --sl-g-tint-1:rgba(250,248,244,.56);--sl-g-tint-1-settled:rgba(250,248,244,.78);--sl-g-settle:rgba(250,248,244,.5);
+  --sl-g-tint-1:rgba(252,251,249,.5);--sl-g-tint-1-settled:rgba(252,251,249,.74);--sl-g-settle:rgba(252,251,249,.48);
   --sl-g-tint-3:rgba(250,248,244,.72);--sl-g-tint-4:rgba(250,248,244,.8);
   --sl-glass-solid:#f6f4ef;
   /* Rim and lens on the glass box itself: a bright 1px top edge, a quieter bottom one, a hairline all round, the soft
@@ -93,7 +101,9 @@ html[data-btr-slate][data-btr-slate]{
   --sl-g-outline:0 0 0 .5px rgba(20,20,22,.12);
   /* No border, except in forced colours, where box-shadows are dropped and each glass surface needs a real edge. */
   --sl-g-border:0 solid transparent;
-  --sl-g-shadow-1:var(--sl-g-outline),var(--sl-shadow-float);
+  --sl-g-shadow-1:var(--sl-g-outline),0 1px 2px rgba(30,26,20,.08),0 6px 16px -6px rgba(30,26,20,.14),0 24px 48px -20px rgba(30,26,20,.24);
+  /* The refraction-like sheen across the glass: light gathers at the top edge and at the far end. */
+  --sl-g-sheen:linear-gradient(172deg,rgba(255,255,255,.34),rgba(255,255,255,0) 46%),radial-gradient(120% 140% at 100% 0,rgba(255,255,255,.18),transparent 60%);
   --sl-g-shadow-3:var(--sl-g-outline),0 24px 48px -20px rgba(20,20,22,.3),0 4px 12px -4px rgba(20,20,22,.08);
   --sl-g-shadow-4:var(--sl-g-outline),var(--sl-shadow-float);
   /* Pressed glass catches a little light (a state layer, opacity only). */
@@ -126,11 +136,14 @@ html[data-btr-slate][data-btr-slate]{
 
   /* Motion: four durations, three curves. Springs only on things under 64px. Distances are tokens so they can go to 0. */
   --sl-dur-1:100ms;--sl-dur-2:180ms;--sl-dur-3:280ms;--sl-dur-4:460ms;
-  --sl-ease-out:cubic-bezier(.2,.75,.25,1);--sl-ease-in:cubic-bezier(.4,0,1,1);--sl-ease-spring:cubic-bezier(.34,1.36,.64,1);
+  --sl-ease-out:var(--sl-spring-smooth);
+  /* Round 11 springs, sampled from a mass-spring (scripts/spring.py): smooth = critically damped (response .5 s, no overshoot), the default for
+     anything that moves; bouncy = damping .78 (about 2% over), for glass and the slab growing into place. */
+  --sl-spring-smooth:linear(0,0.079,0.236,0.403,0.551,0.671,0.764,0.833,0.883,0.919,0.945,0.962,0.974,0.983,0.988,0.992,0.995,0.997,0.998,0.998,1);--sl-spring-bouncy:var(--sl-ease-glass);--sl-ease-in:cubic-bezier(.4,0,1,1);--sl-ease-spring:cubic-bezier(.34,1.36,.64,1);
   /* Glass motion: a quint ease-out for things that only appear, and a damped spring (3% over, at rest by the end) for
      glass that grows into place. slate-palette.js carries the same spring for its script animation. */
   --sl-ease-quint:cubic-bezier(.22,1,.36,1);
-  --sl-ease-glass:linear(0,.065,.213,.388,.558,.705,.821,.907,.965,1.002,1.022,1.03,1.031,1.028,1.023,1.018,1.012,1.008,1.005,1.002,1);
+  --sl-ease-glass:linear(0,0.05,0.166,0.31,0.457,0.593,0.709,0.804,0.877,0.931,0.968,0.993,1.008,1.016,1.02,1.02,1.018,1.015,1.012,1.009,1.007,1.005,1.003,1.002,1);
   --sl-stagger:24ms;
   --sl-move-lift:-4px;--sl-move-enter:8px;--sl-scale-press:.97;--sl-scale-press-card:.985;--sl-scale-zoom:1.03;
   --sl-ease:var(--sl-ease-out);      /* alias */
@@ -152,7 +165,12 @@ html[data-btr-slate][data-btr-slate][data-btr-slate-dark]{
   --sl-g-rim:inset 0 .5px 0 rgba(255,255,255,.42),inset 0 -.5px 0 rgba(0,0,0,.4),inset 0 0 0 .5px rgba(255,255,255,.12);--sl-g-glow:inset 0 0 12px rgba(255,255,255,.05);
   --sl-g-tip-lift:0 0 0 .5px rgba(0,0,0,.5),0 8px 22px -8px rgba(0,0,0,.6);
   /* Dark: the card still rises (#1b1b1f) and the well still sinks (#08080a). Ink on paper 16.1 / 8.9 / 6.3:1. */
-  --sl-paper:#0f0f11;--sl-paper-2:#161619;--sl-card:#1b1b1f;--sl-sunk:#08080a;--sl-scheme:dark;
+  --sl-paper:#151518;--sl-paper-2:#1c1c20;--sl-card:#222227;--sl-sunk:#0e0e10;--sl-scheme:dark;
+  /* Layered charcoal, never black: each elevation one step lighter with a faint top highlight. */
+  --sl-e1:rgba(36,36,41,.82);--sl-e2:rgba(44,44,50,.86);
+  --sl-e1-shadow:inset 0 .5px 0 rgba(255,255,255,.07),0 0 0 .5px rgba(0,0,0,.5),0 10px 28px -12px rgba(0,0,0,.6);
+  --sl-slab-shadow:inset 0 0 0 .5px rgba(255,255,255,.06),0 0 0 .5px rgba(0,0,0,.7),0 2px 6px rgba(0,0,0,.45),0 16px 36px -12px rgba(0,0,0,.6),0 56px 120px -36px rgba(0,0,0,.75);
+  --sl-cinema-veil:#0b0b0d;
   --sl-ink:#eeebe5;--sl-ink-2:#b0afaa;--sl-ink-3:#939398;--sl-ink-4:#6c6c71;
   --sl-rule:rgba(238,235,229,.10);--sl-rule-2:rgba(238,235,229,.18);
   --sl-pink-ink:#ff8cae;--sl-pink-soft:rgba(251,114,153,.16);
@@ -168,6 +186,9 @@ html[data-btr-slate][data-btr-slate][data-btr-slate-dark]{
   --sl-g-edge:inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(255,255,255,.05),inset 0 0 0 .5px rgba(255,255,255,.1),
     inset 0 10px 16px -12px rgba(255,255,255,.1),inset 0 -10px 16px -14px rgba(0,0,0,.55);
   --sl-g-outline:0 0 0 .5px rgba(0,0,0,.7);
+  --sl-g-shadow-1:var(--sl-g-outline),0 2px 4px rgba(0,0,0,.35),0 10px 24px -8px rgba(0,0,0,.55),0 28px 56px -22px rgba(0,0,0,.6);
+  --sl-g-sheen:linear-gradient(172deg,rgba(255,255,255,.09),rgba(255,255,255,0) 46%),radial-gradient(120% 140% at 100% 0,rgba(255,255,255,.05),transparent 60%);
+  --sl-grain:none;
   --sl-g-shadow-3:var(--sl-g-outline),0 24px 48px -20px rgba(0,0,0,.72),0 4px 12px -4px rgba(0,0,0,.4);
   --sl-g-press-light:rgba(255,255,255,.08);
   --sl-glass-rim:linear-gradient(165deg,rgba(255,255,255,.32),rgba(255,255,255,.1) 28%,rgba(255,255,255,.03) 55%,rgba(255,255,255,.14));
@@ -199,7 +220,7 @@ html[data-btr-slate][data-btr-theme-flip] :not(#btr-n#btr-n#btr-n){transition:no
 /* Round 6: motion tokens collapse under reduced motion; small glass goes solid under reduced transparency
    (the accessibility blocks' specificity, so they win in light and dark). */
 @media (prefers-reduced-motion:reduce){html[data-btr-slate][data-btr-slate][data-btr-slate]{--sl-pop-scale:1;--sl-pop-out-scale:1;--sl-dur-pop:var(--sl-dur-2)}}
-@media (prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){html[data-btr-slate][data-btr-slate][data-btr-slate]{--sl-g-tip-tint:var(--sl-paper,#f3f0ea);--sl-g-tip-filter:none;--sl-g-glow:0 0 transparent}}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){html[data-btr-slate][data-btr-slate][data-btr-slate]{--sl-g-sheen:linear-gradient(transparent,transparent);--sl-grain:none;--sl-g-tip-tint:var(--sl-paper,#f3f0ea);--sl-g-tip-filter:none;--sl-g-glow:0 0 transparent}}
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more){
   html[data-btr-slate][data-btr-slate][data-btr-slate]{--sl-g-tint-1:var(--sl-glass-solid);--sl-g-tint-1-settled:var(--sl-glass-solid);--sl-g-settle:transparent;
     --sl-g-tint-3:var(--sl-glass-solid);--sl-g-tint-4:var(--sl-glass-solid);--sl-g-media-tint:#16161a;--sl-g-dark-tint:#18181c;
@@ -253,7 +274,7 @@ html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar:not(#btr-non
   box-shadow:var(--sl-g-shadow-1)!important;anchor-name:--btr-capsule;
   color:var(--sl-ink)!important;font-family:var(--sl-sans)!important;animation:none!important;transition:none!important
 }
-html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar::before{content:""!important;display:block!important;position:absolute!important;inset:0!important;border-radius:inherit!important;pointer-events:none!important;z-index:-1!important;background:var(--sl-g-tint-1);-webkit-backdrop-filter:var(--sl-g-filter-1);backdrop-filter:var(--sl-g-filter-1);box-shadow:var(--sl-g-edge)}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar::before{content:""!important;display:block!important;position:absolute!important;inset:0!important;border-radius:inherit!important;pointer-events:none!important;z-index:-1!important;background:var(--sl-grain) 0 0/64px 64px,var(--sl-g-sheen),var(--sl-g-tint-1);-webkit-backdrop-filter:var(--sl-g-filter-1);backdrop-filter:var(--sl-g-filter-1);box-shadow:var(--sl-g-edge)}
 html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar::after{content:""!important;display:block!important;position:absolute!important;inset:0!important;border-radius:inherit!important;pointer-events:none!important;z-index:-2!important;background:var(--sl-g-settle);opacity:0}
 /* On the video page the capsule starts at the page's left edge, in line with the player: B 站's server-rendered
  * mini header and the hydrated one alike, so the swap between them does not move it. The selector must outrank the
