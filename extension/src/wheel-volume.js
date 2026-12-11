@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  const PX_PER_STEP = 40, STEP = 0.02, MAX_DELTA = 240, IDLE_MS = 400;
+  const PX_PER_STEP = 40, STEP = 0.02, MAX_DELTA = 240, IDLE_MS = 400, UNMUTE_STEPS = 3;
 
   /** One wheel's travel in pixels (lines and pages are converted), clamped so a single event never jumps the level. */
   function pixels(d, mode, page) {
@@ -43,19 +43,24 @@
       // A change of direction starts the count again, so a flick back is not eaten by the remainder of the first.
       if (acc && (acc > 0) !== up) acc = 0;
       acc += up ? travel : -travel;
-      const steps = Math.trunc(Math.abs(acc) / PX_PER_STEP);
+      let steps = Math.trunc(Math.abs(acc) / PX_PER_STEP);
       let volume = p.volume, muted = !!p.muted;
       if (!steps) return {volume, muted, changed: false};
       acc -= Math.sign(acc) * steps * PX_PER_STEP;
       if (muted && !up) return {volume, muted, changed: false};
-      if (muted) muted = false;
+      if (muted) {
+        muted = false;
+        // Coming out of mute lands on at least one mouse notch (6%), so a 100 px notch (4%) or a trackpad's first 2% step
+        // does not leave the sound barely audible; a bigger gesture keeps its own, larger, change.
+        steps = Math.max(steps, UNMUTE_STEPS);
+      }
       volume = Math.max(0, Math.min(1, Math.round((volume + (up ? 1 : -1) * steps * STEP) * 100) / 100));
       return {volume, muted, changed: true};
     }
     return {feed};
   }
 
-  const api = Object.freeze({createState, pixels, handUp, PX_PER_STEP, STEP});
+  const api = Object.freeze({createState, pixels, handUp, PX_PER_STEP, STEP, UNMUTE_STEPS});
   if (typeof module === 'object' && module.exports) { module.exports = api; return; }
   if (root.__BTR_WHEEL_VOLUME__ || root.top !== root || root.location.hostname !== 'www.bilibili.com') return;
   Object.defineProperty(root, '__BTR_WHEEL_VOLUME__', {value: api});

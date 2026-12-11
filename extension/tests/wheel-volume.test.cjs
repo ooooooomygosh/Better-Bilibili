@@ -58,6 +58,33 @@ test('clamped to 0..1, lines and pages are pixels, one event never jumps more th
 });
 
 test('muted: up unmutes and raises, down leaves it muted (and the wheel is still taken)', () => {
-  assert.deepEqual(createState().feed(W({deltaY: -40}), {volume: .3, muted: true}), {volume: .32, muted: false, changed: true});
+  assert.deepEqual(createState().feed(W({deltaY: -40}), {volume: .3, muted: true}), {volume: .36, muted: false, changed: true}); // unmute lands on a notch, 6%
   assert.deepEqual(createState().feed(W({deltaY: 40}), {volume: .3, muted: true}), {volume: .3, muted: true, changed: false});
+});
+
+test('muted at 0: many tiny 6 px trackpad deltas up unmute once 40 px is summed, landing on 6%, then rise smoothly', () => {
+  const s = createState(); let p = {volume: 0, muted: true}; const seen = [];
+  for (let i = 0; i < 24; i++) {
+    const out = s.feed(W({deltaY: -6, now: i * 30}), p);
+    assert.ok(out);
+    if (out.changed) p = {volume: out.volume, muted: out.muted};
+    seen.push(p.muted ? 'm' : p.volume);
+  }
+  assert.deepEqual(seen.slice(0, 6), ['m', 'm', 'm', 'm', 'm', 'm']); // 36 px: not yet
+  assert.equal(seen[6], .06);                                          // 42 px: unmuted, one notch
+  assert.equal(p.muted, false);
+  assert.ok(p.volume > .06, 'keeps rising after the unmute: ' + p.volume);
+  for (let i = 7; i < seen.length; i++) if (seen[i] !== 'm') assert.ok(seen[i] >= seen[i - 1] || seen[i - 1] === 'm');
+});
+
+test('muted at 50%: small up deltas unmute and add one notch; a 100 px notch unmutes to +6 too', () => {
+  const s = createState(); let p = {volume: .5, muted: true};
+  for (let i = 0; i < 8; i++) { const out = s.feed(W({deltaY: -6, now: i * 30}), p); if (out.changed) p = {volume: out.volume, muted: out.muted}; }
+  assert.deepEqual(p, {volume: .56, muted: false});
+  assert.deepEqual(createState().feed(W({deltaY: -100}), {volume: 0, muted: true}), {volume: .06, muted: false, changed: true});
+  assert.deepEqual(createState().feed(W({deltaY: -120}), {volume: .5, muted: true}), {volume: .56, muted: false, changed: true});
+  // a big gesture keeps its own larger change
+  assert.equal(createState().feed(W({deltaY: -240}), {volume: .2, muted: true}).volume, .32);
+  // unmuted, the notch is unchanged
+  assert.equal(createState().feed(W({deltaY: -100}), {volume: .5, muted: false}).volume, .54);
 });
