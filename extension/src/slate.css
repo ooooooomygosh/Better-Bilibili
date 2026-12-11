@@ -136,9 +136,8 @@ html[data-btr-slate][data-btr-slate]{
   --sl-ease:var(--sl-ease-out);      /* alias */
   --sl-spring:var(--sl-ease-spring); /* alias */
   --sl-bloom:cubic-bezier(.16,1,.3,1);
-  /* Liquid glass motion (round 6): a sheet grows from its anchor (scale .96, 6px of blur clearing) on the glass spring
-     in 340ms and leaves faster (150ms, ease-in, a little blur). Reduced motion: opacity only, no blur. */
-  --sl-dur-pop:340ms;--sl-dur-dismiss:150ms;--sl-pop-scale:.96;--sl-pop-blur:6px;--sl-pop-out-scale:.98;--sl-pop-out-blur:3px;
+  /* Glass motion: a sheet grows from its anchor (scale .96, 340ms, glass spring), leaves in 150ms. Opacity and scale only (no filter over a backdrop-filter). */
+  --sl-dur-pop:340ms;--sl-dur-dismiss:150ms;--sl-pop-scale:.96;--sl-pop-out-scale:.98;
   /* Small glass (the capsule's tooltip), same family as the sheets (pass 5 read the dark pill as flat paint on the white
      header): light glass in the light theme, dark in the dark one. A thin tint over a strongly saturated blur, a bright
      specular line on top, a half-pixel rim, a soft inner glow, then a hairline and a lift so it parts from a white page. */
@@ -199,8 +198,8 @@ html[data-btr-slate][data-btr-theme-flip] :not(#btr-n#btr-n#btr-n){transition:no
 }
 /* Round 6: motion tokens collapse under reduced motion; small glass goes solid under reduced transparency
    (the accessibility blocks' specificity, so they win in light and dark). */
-@media (prefers-reduced-motion:reduce){html[data-btr-slate][data-btr-slate][data-btr-slate]{--sl-pop-scale:1;--sl-pop-blur:0px;--sl-pop-out-scale:1;--sl-pop-out-blur:0px;--sl-dur-pop:var(--sl-dur-2)}}
-@media (prefers-reduced-transparency:reduce){html[data-btr-slate][data-btr-slate][data-btr-slate]{--sl-g-tip-tint:var(--sl-paper,#f3f0ea);--sl-g-tip-filter:none;--sl-g-glow:0 0 transparent}}
+@media (prefers-reduced-motion:reduce){html[data-btr-slate][data-btr-slate][data-btr-slate]{--sl-pop-scale:1;--sl-pop-out-scale:1;--sl-dur-pop:var(--sl-dur-2)}}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){html[data-btr-slate][data-btr-slate][data-btr-slate]{--sl-g-tip-tint:var(--sl-paper,#f3f0ea);--sl-g-tip-filter:none;--sl-g-glow:0 0 transparent}}
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more){
   html[data-btr-slate][data-btr-slate][data-btr-slate]{--sl-g-tint-1:var(--sl-glass-solid);--sl-g-tint-1-settled:var(--sl-glass-solid);--sl-g-settle:transparent;
     --sl-g-tint-3:var(--sl-glass-solid);--sl-g-tint-4:var(--sl-glass-solid);--sl-g-media-tint:#16161a;--sl-g-dark-tint:#18181c;
