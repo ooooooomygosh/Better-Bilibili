@@ -14,7 +14,7 @@
     'background:var(--bg,rgba(250,249,247,.86));-webkit-backdrop-filter:blur(28px) saturate(180%);backdrop-filter:blur(28px) saturate(180%);' +
     'box-shadow:0 1px 0 rgba(255,255,255,.5) inset,0 0 0 1px rgba(0,0,0,.08),0 24px 60px -16px rgba(0,0,0,.35);display:grid;gap:12px}' +
     '.tp.dark{--ink:#ececef;--sub:#a1a1aa;--bg:rgba(30,30,34,.86);--line:rgba(255,255,255,.12)}' +
-    '.fixed{position:fixed;right:24px;top:72px;z-index:2147483600;animation:in .42s var(--spring,cubic-bezier(.2,.9,.3,1.1))}' +
+    '.fixed{position:fixed;right:24px;top:72px;z-index:2147483600;animation:in var(--sl-dur-pop,340ms) var(--sl-ease-glass,cubic-bezier(.2,.9,.3,1.1))}' +
     '@keyframes in{from{opacity:0;transform:translateY(-6px) scale(.97)}}' +
     'h2{margin:0;font-size:14px;font-weight:600;display:flex;justify-content:space-between;align-items:center}' +
     'button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}' +
@@ -25,7 +25,7 @@
     'background:linear-gradient(to top,oklch(.7 .04 0/0),oklch(.7 .04 0/0)),linear-gradient(to top,rgba(160,160,165,1),rgba(160,160,165,0)),' +
     'linear-gradient(90deg,oklch(.7 .16 0),oklch(.7 .16 60),oklch(.7 .16 120),oklch(.7 .16 180),oklch(.7 .16 240),oklch(.7 .16 300),oklch(.7 .16 360))}' +
     '.blend{position:absolute;inset:auto 0 0 0;height:22px;border-radius:0 0 14px 14px;pointer-events:none}' +
-    '.dot{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35);cursor:grab;padding:0;transition:transform .3s var(--spring,ease)}' +
+    '.dot{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35);cursor:grab;padding:0;transition:transform .3s var(--sl-ease-glass,ease)}' +
     '.dot:active{cursor:grabbing;transform:scale(1.15)}.dot:focus-visible{outline:2px solid #fff;outline-offset:3px}' +
     '.row{display:flex;gap:8px;align-items:center;justify-content:space-between}.sub{color:var(--sub,#71717a);font-size:12px}' +
     '.pre{display:flex;gap:6px;flex-wrap:wrap}.pre button{width:30px;height:30px;border-radius:50%;box-shadow:0 0 0 1px var(--line,rgba(0,0,0,.1))}' +

@@ -56,6 +56,8 @@
   // faceParts): drawn there from the first frame until B 站's own are in.
   const DOCK_FACE = 'btr-slate-dock-face';
   const html = document.documentElement;
+  // Easing from the motion tokens (slate.css: springs sampled into linear()), the literal only where the sheet is missing.
+  const tok = (name, fb) => getComputedStyle(html).getPropertyValue(name).trim() || fb;
   /* The frame pass the video page's scripts share (studio-core.js, loaded just before this file: every read of a frame
    * first, then every write, so B 站's page is laid out once for all of them), and its queue for work that can wait. */
   const FRAME = globalThis.__BTR_FRAME__ || {request: (key, job) => requestAnimationFrame(() => job.write?.(job.read?.())), later: fn => setTimeout(fn, 1)};
@@ -1340,7 +1342,7 @@
       });
     } else {
       // The browser gave up waiting (its limit is four seconds): the cover comes up where the player will be.
-      img.animate?.([{opacity: 0}, {opacity: 1}], {duration: ms('--sl-dur-2', 180), easing: 'cubic-bezier(.2,.75,.25,1)'});
+      img.animate?.([{opacity: 0}, {opacity: 1}], {duration: ms('--sl-dur-2', 180), easing: tok('--sl-ease-out', 'cubic-bezier(.2,.75,.25,1)')});
     }
     land(img, flight, r);
     sharpen(img, h.cover, r);
@@ -1491,7 +1493,7 @@
     flight?.finally(() => { flying = false; });
     const leave = () => {
       if (gone) return; gone = true;
-      const a = img.animate?.([{opacity: 1}, {opacity: 0}], {duration: fade, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards'});
+      const a = img.animate?.([{opacity: 1}, {opacity: 0}], {duration: fade, easing: tok('--sl-ease-in', 'cubic-bezier(.4,0,1,1)'), fill: 'forwards'});
       if (a) a.finished.then(() => img.remove(), () => img.remove()); else img.remove();
     };
     const tick = () => {
@@ -1630,7 +1632,7 @@
     const started = performance.now();
     const leave = () => {
       if (!img.isConnected) return;
-      const a = img.animate?.([{opacity: 1}, {opacity: 0}], {duration: ms('--sl-dur-2', 180), easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards'});
+      const a = img.animate?.([{opacity: 1}, {opacity: 0}], {duration: ms('--sl-dur-2', 180), easing: tok('--sl-ease-in', 'cubic-bezier(.4,0,1,1)'), fill: 'forwards'});
       if (a) a.finished.then(() => img.remove(), () => img.remove()); else img.remove();
     };
     let frames = 0;

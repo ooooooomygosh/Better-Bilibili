@@ -148,16 +148,16 @@ html[data-btr-slate][data-btr-slate]{
   --sl-ease-out:var(--sl-spring-smooth);
   /* Round 11 springs, sampled from a mass-spring (scripts/spring.py): smooth = critically damped (response .5 s, no overshoot), the default for
      anything that moves; bouncy = damping .78 (about 2% over), for glass and the slab growing into place. */
-  --sl-spring-smooth:linear(0,0.079,0.236,0.403,0.551,0.671,0.764,0.833,0.883,0.919,0.945,0.962,0.974,0.983,0.988,0.992,0.995,0.997,0.998,0.998,1);--sl-spring-bouncy:var(--sl-ease-glass);--sl-ease-in:cubic-bezier(.4,0,1,1);--sl-ease-spring:cubic-bezier(.34,1.36,.64,1);
+  --sl-spring-smooth:linear(0,0.079,0.236,0.403,0.551,0.671,0.764,0.833,0.883,0.919,0.945,0.962,0.974,0.983,0.988,0.992,0.995,0.997,0.998,0.998,1);--sl-spring-bouncy:var(--sl-ease-glass);--sl-ease-in:cubic-bezier(.4,0,1,1);--sl-ease-spring:var(--sl-ease-glass);
   /* Glass motion: a quint ease-out for things that only appear, and a damped spring (3% over, at rest by the end) for
      glass that grows into place. slate-palette.js carries the same spring for its script animation. */
-  --sl-ease-quint:cubic-bezier(.22,1,.36,1);
+  --sl-ease-quint:var(--sl-ease-out);
   --sl-ease-glass:linear(0,0.05,0.166,0.31,0.457,0.593,0.709,0.804,0.877,0.931,0.968,0.993,1.008,1.016,1.02,1.02,1.018,1.015,1.012,1.009,1.007,1.005,1.003,1.002,1);
   --sl-stagger:24ms;
   --sl-move-lift:-4px;--sl-move-enter:8px;--sl-scale-press:.97;--sl-scale-press-card:.985;--sl-scale-zoom:1.03;
   --sl-ease:var(--sl-ease-out);      /* alias */
   --sl-spring:var(--sl-ease-spring); /* alias */
-  --sl-bloom:cubic-bezier(.16,1,.3,1);
+  --sl-bloom:var(--sl-ease-out);
   /* Glass motion: a sheet grows from its anchor (scale .96, 340ms, glass spring), leaves in 150ms. Opacity and scale only (no filter over a backdrop-filter). */
   --sl-dur-pop:340ms;--sl-dur-dismiss:150ms;--sl-pop-scale:.96;--sl-pop-out-scale:.98;
   /* Small glass (the capsule's tooltip), same family as the sheets (pass 5 read the dark pill as flat paint on the white
@@ -736,7 +736,7 @@ html[data-btr-slate]{
   --sl-m-d-press:100ms;--sl-m-d-reveal:340ms;--sl-m-d-fly:520ms;--sl-m-d-fly-back:440ms;--sl-m-d-swap:120ms;
   --sl-m-d-leave:160ms;--sl-m-d-develop:1400ms;--sl-m-d-settle:420ms;--sl-m-d-handover:320ms;--sl-m-d-flight:var(--sl-m-d-fly);
   --sl-m-t-reveal:60ms;--sl-m-t-land:480ms;--sl-m-t-handover:420ms;
-  --sl-m-ease-fly:cubic-bezier(.3,.1,.1,1);--sl-m-spring-settle:cubic-bezier(.34,1.56,.64,1);
+  --sl-m-ease-fly:cubic-bezier(.3,.1,.1,1);--sl-m-spring-settle:var(--sl-ease-glass);
   --sl-m-press:.985;--sl-m-recede-blur:3px;--sl-m-return-scale:.97;--sl-m-return-blur:3px;
   --sl-m-leave-scale:1.02;--sl-m-settle-from:.97;--sl-m-sat-fly:.6;--sl-m-dim-fly:.92;--sl-m-r-player:18px;
   --sl-m-shadow-press:0 6px 14px -10px rgba(20,20,22,.4);--sl-m-shadow-rest:0 0 0 0 rgba(20,20,22,0);--sl-m-shadow-player:0 40px 90px -30px rgba(0,0,0,.7);

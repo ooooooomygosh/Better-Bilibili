@@ -220,7 +220,7 @@ html[data-btr-slate~=home] #btr-flow-feed .btr-reg.r{right:-4px}
 /* The strip claps shut, the digits flip in. Only with the motion flag and when the system allows motion. */
 @media (prefers-reduced-motion:no-preference){
   html[data-btr-slate~=home][data-btr-slate~=motion] #btr-flow-feed .btr-divider::after{animation:sl-clap var(--sl-dur-3) cubic-bezier(.5,0,.75,0) both 100ms}
-  html[data-btr-slate~=home][data-btr-slate~=motion] #btr-flow-feed .btr-flip i{animation:sl-flip var(--sl-dur-3) cubic-bezier(.2,.8,.2,1) both}
+  html[data-btr-slate~=home][data-btr-slate~=motion] #btr-flow-feed .btr-flip i{animation:sl-flip var(--sl-dur-3) var(--sl-ease-out) both}
   html[data-btr-slate~=home][data-btr-slate~=motion] #btr-flow-feed .btr-flip+.btr-flip i{animation-delay:70ms}
 }
 @keyframes sl-clap{from{transform:rotate(-3deg);opacity:0}70%{transform:rotate(0)}85%{transform:translateY(1px)}}
