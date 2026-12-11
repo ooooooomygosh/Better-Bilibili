@@ -55,7 +55,7 @@ with sync_playwright() as p:
     for i in range(n):
         ctx=p.chromium.launch_persistent_context(tempfile.mkdtemp(),channel='chromium',headless=False,args=[f'--disable-extensions-except={ext}',f'--load-extension={ext}','--autoplay-policy=no-user-gesture-required','--mute-audio','--disable-renderer-backgrounding','--disable-background-timer-throttling','--disable-backgrounding-occluded-windows','--disable-gpu-vsync','--disable-frame-rate-limit'],viewport={'width':1440,'height':900},locale='zh-CN')
         sw=ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')
-        sw.evaluate("()=>chrome.storage.sync.set({homeModeChosen:true,studioIntroSeen:true})")
+        sw.evaluate("()=>chrome.storage.sync.set({homeModeChosen:true,studioNoticeSeen:true})")
         page=ctx.pages[0]; PAGE[0]=page
         page.add_init_script(INIT)
         page.goto('https://www.bilibili.com/robots.txt',wait_until='domcontentloaded',timeout=60000)
