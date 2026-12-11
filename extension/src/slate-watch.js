@@ -738,6 +738,7 @@ ${FLIP}
   function syncHeat() {
     const wrap = document.querySelector('.bpx-player-control-wrap');
     const want = !!((heatData || chapters.length) && wrap && flags().includes('glass') && embedded());
+    bindScrub(); // the subtitles step aside on [data-btr-sl-scrub] with or without the curve
     if (!want) {
       if (heatEl) { heatEl.remove(); heatEl = null; }
       setAttr('data-btr-sl-heat', null);
@@ -809,7 +810,14 @@ ${FLIP}
   // While the pointer is on the progress bar the glass grows and the curve unfolds (slate-watch.css). Keyed on an
   // attribute set here rather than :has(:hover) on the player, which re-matched on every hover change inside it.
   function onScrubIn(e) { measureScrub(); setAttr('data-btr-sl-scrub', ''); onScrub(e); }
-  function onScrubOut() { setAttr('data-btr-sl-scrub', null); }
+  // A drag that leaves the bar (B 站's .bpx-state-pulling) keeps it until the button is let go.
+  function onScrubOut(e) {
+    if (e?.buttons & 1) {
+      addEventListener('pointerup', () => { if (!scrubbed?.matches(':hover')) setAttr('data-btr-sl-scrub', null); }, {once: true, capture: true, passive: true});
+      return;
+    }
+    setAttr('data-btr-sl-scrub', null);
+  }
   function bindScrub() {
     const area = document.querySelector('.bpx-player-progress-area');
     if (area === scrubbed) return;
@@ -1072,10 +1080,19 @@ ${FLIP}
       outlineEl.replaceChildren();
       outlineSig = ''; outlineMarks = ''; outlineDrawn = ''; outlineRows = [];
     }
-    outlineEl.classList.toggle('stale', !o && !!outlineDrawn);
+    outlineEl.classList.toggle('stale', (!o && !!outlineDrawn) || partBound());
     outlineEl.classList.toggle('held', held);
     // The CSS height is slate-boot.js's decided one (--btr-sl-outline-h), which it changes the moment it decides: the
     // shown height is pinned inline until this block takes the new one.
+    if (!p && o && outlineDrawn) {
+      // Decided, and this page (another part, say) has no 脉络: the dimmed rows go and the place closes, eased, so 选集
+      // rises into it; nothing waits as an empty slot.
+      outlineEl.replaceChildren();
+      outlineSig = ''; outlineMarks = ''; outlineDrawn = ''; outlineRows = [];
+      outlineEl.classList.remove('stale', 'held');
+      easeOutline(); outlineEl.style.removeProperty('height'); outlineH = null;
+      return;
+    }
     if (!p || held) {
       if (outlineH != null && outlineEl.style.height !== `${outlineH}px`) outlineEl.style.height = `${outlineH}px`;
       if (!p) return;
@@ -1215,6 +1232,19 @@ ${FLIP}
   document.addEventListener('pointerover', onPointerOver, {capture: true, passive: true});
   document.documentElement.addEventListener('pointerleave', () => onPointerOver({target: null}), {passive: true});
   document.addEventListener('pointerdown', e => { if (e.target?.closest?.(RAIL_AREA)) railClickAt = performance.now(); }, {capture: true, passive: true});
+
+  /* A click on another part's row (选集) dims 脉络 at once: B 站 takes 2-4 s (longer logged in) to change the address,
+   * and until then the old part's chapters stood at full ink under the next part's title. Dimmed and inert (.stale)
+   * at their height, so nothing moves under the pointer, until the next part's decision is drawn (or 6 s pass). */
+  let partFrom = '', partUntil = 0;
+  const partBound = () => !!partFrom && performance.now() < partUntil && pageKey() === partFrom;
+  document.addEventListener('click', e => {
+    const row = e.button === 0 && e.target?.closest?.('.video-pod__item[data-key]');
+    if (!row || row.classList.contains('active') || !outlineDrawn || !row.closest(RAIL_AREA)) return;
+    partFrom = pageKey(); partUntil = performance.now() + 6000;
+    drawOutline();
+    setTimeout(drawOutline, 6020);
+  }, {capture: true, passive: true});
 
   /** Whether two page keys (`BVxxxx|p`) are parts of one video. */
   function sameVideo(a, b) { return !!a && !!b && a.split('|')[0].toLowerCase() === b.split('|')[0].toLowerCase(); }

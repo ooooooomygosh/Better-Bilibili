@@ -127,7 +127,7 @@ test('skip prompt: 按 Enter 跳过 on a line of its own, no separator left at a
   assert.match(js, /\.root\.slate \.toast \.x\{background:transparent;/, 'the close button stays bare over the toast button rule');
   assert.match(js, /releaseSlot = ui\.claimToast\?\.\('btr-sb'/);
   // Segment marks on 场记: one ink (white), hatched when asked first, a tick when only shown, a pink dot for a highlight.
-  assert.match(js, /g\.option === 'manual' \? `width:\$\{w\}%;background:repeating-linear-gradient\(135deg,/);
+  assert.match(js, /g\.option === 'manual' \? `width:\$\{w\}%;border-radius:1px;background:repeating-linear-gradient\(135deg,/);
   assert.match(js, /\.msg small \.k\.key\{display:block\}/);
   assert.match(js, /\.msg b\{font-weight:600;text-spacing-trim:trim-start\}/, 'a title opening with 「 starts on the line under it');
   assert.match(js, /\.msg small \.k\{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:top\}/);

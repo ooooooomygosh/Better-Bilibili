@@ -208,7 +208,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         args=[f'--disable-extensions-except={ext}', f'--load-extension={ext}'], viewport={'width': 1920, 'height': 1080}, locale='zh-CN')
     sw = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')
     sw.evaluate('s => chrome.storage.sync.set(s)', {'enabled': False, 'sbEnabled': False, 'statsEnabled': False, 'focusEnabled': False, 'quickFab': False,
-                                                    'homeModeChosen': True, 'aiEnabled': True, 'aiOneClick': False, 'studioIntroSeen': True})
+                                                    'homeModeChosen': True, 'aiEnabled': True, 'aiOneClick': False, 'studioNoticeSeen': True})
     cfg = lambda **kw: sw.evaluate('s => chrome.storage.sync.set(s)', kw)
     local = lambda **kw: sw.evaluate('s => chrome.storage.local.set(s)', kw)
 
@@ -781,8 +781,9 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     page.wait_for_function("!document.querySelector('#btr-sl-tabs,#btr-sl-verdict,#btr-sl-outline,#btr-sl-more,#btr-sl-ambient,.btr-sl-heat')")
     # Facts about this document stay: the page's own view_points (slate-early.js) and "the UP card was parsed", "the
     # danmaku bar is mounted", "the comments are in" (slate-boot.js sets each once; dropping one would bring a blank or
-    # a hold back over a region that is already there when 场记 is turned back on).
-    left = page.evaluate("[...document.documentElement.attributes].map(a => a.name).filter(n => n.startsWith('data-btr-rail') || (n.startsWith('data-btr-sl-') && !n.startsWith('data-btr-sl-vp') && !['data-btr-sl-upin', 'data-btr-sl-sendin', 'data-btr-sl-cmtin'].includes(n)))")
+    # a hold back over a region that is already there when 场记 is turned back on), and that each region's fade has
+    # played (J-04: turned back on, a region already on screen must not fade in again).
+    left = page.evaluate("[...document.documentElement.attributes].map(a => a.name).filter(n => n.startsWith('data-btr-rail') || (n.startsWith('data-btr-sl-') && !n.startsWith('data-btr-sl-vp') && !['data-btr-sl-upin', 'data-btr-sl-sendin', 'data-btr-sl-cmtin', 'data-btr-sl-upshown', 'data-btr-sl-sendshown', 'data-btr-sl-cmtshown'].includes(n)))")
     assert left == [], left
     assert page.evaluate("document.documentElement.style.getPropertyValue('--btr-sl-progress')") == ''
     assert page.evaluate("getComputedStyle(document.querySelector('.up-panel-container')).position") != 'fixed', 'the UP card is back in the rail'

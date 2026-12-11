@@ -22,6 +22,8 @@ html[data-btr-slate~=watch][data-btr-studio] .video-container-v1>.right-containe
 html[data-btr-slate~=watch][data-btr-studio-wide] .video-container-v1>.right-container{margin-top:calc(var(--btr-st-full-height) + var(--sl-s-8,32px))!important}
 /* 网页全屏: the player covers the window; the capsule header (fixed, z-index 1002) would sit on top of it. */
 html[data-btr-slate~=watch][data-btr-sl-webscreen] .bili-header__bar:not(#btr-none){visibility:hidden!important}
+/* 网页全屏 is immersive: the capsule and any first-visit note leave with B 站's header (round 5, logged-in pass 3). */
+html[data-btr-slate~=watch][data-btr-sl-webscreen] :is(#btr-quick-slot,#btr-ai-mode,btr-ai-mode,[data-btr-toast=studio-intro]){visibility:hidden!important;pointer-events:none!important}
 /* No z-index on B 站's columns: it would trap the web-full-screen and mini players (fixed, z-index 100000) inside a
  * stacking context under the rail and the capsule. The ambient light stays under the columns by paint order: it is
  * an earlier sibling, and the layout positions both columns. */
@@ -103,10 +105,10 @@ html[data-btr-slate~=watch][data-btr-studio][data-btr-sl-vwait] .left-container:
 .btr-sl-label{flex:none;font:var(--sl-t-label);letter-spacing:.02em;color:var(--sl-ink-3)}
 .btr-sl-go{all:unset;flex:none;cursor:pointer;font:var(--sl-t-label);letter-spacing:.02em;color:var(--sl-ink-3);transition:color var(--sl-dur-2)}
 .btr-sl-go:hover{color:var(--sl-ink)}
-.btr-sl-go:focus-visible{outline:var(--sl-focus-ring);outline-offset:2px;border-radius:2px}
+.btr-sl-go:focus-visible{outline:var(--sl-focus-ring);outline-offset:2px;border-radius:var(--sl-r-xs)}
 .btr-sl-vtext{text-autospace:no-autospace}
 .btr-sl-time{all:unset;cursor:pointer;font:500 12px/16px var(--sl-mono);font-variant-numeric:tabular-nums;color:var(--sl-ink);
-  text-decoration:underline;text-decoration-color:var(--sl-rule-2);text-underline-offset:4px;border-radius:4px;transition:text-decoration-color var(--sl-dur-2) var(--sl-ease-out)}
+  text-decoration:underline;text-decoration-color:var(--sl-rule-2);text-underline-offset:4px;border-radius:var(--sl-r-xs);transition:text-decoration-color var(--sl-dur-2) var(--sl-ease-out)}
 .btr-sl-time:hover{text-decoration-color:var(--sl-ink)}
 .btr-sl-time:focus-visible{outline:var(--sl-focus-ring);outline-offset:2px}
 
@@ -800,7 +802,7 @@ html[data-btr-slate~=watch][data-btr-slate-dark] #btr-sl-ambient img.in{opacity:
  * at the picture's place, under the capsule header. */
 #btr-sl-poster{display:none}
 html[data-btr-slate~=watch] #btr-sl-poster{display:block;position:absolute;z-index:1000;margin:0;object-fit:cover;border-radius:var(--sl-r-panel);background:#000;pointer-events:none;
-  transition:opacity var(--sl-dur-3,.32s) var(--sl-ease-out,ease)}
+  transition:opacity var(--sl-dur-3) var(--sl-ease-out)}
 html[data-btr-slate~=watch] #btr-sl-poster.out{opacity:0}
 @media (prefers-reduced-motion:reduce){html[data-btr-slate~=watch] #btr-sl-poster{transition:none}}
 
@@ -900,12 +902,126 @@ html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([dat
 html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([data-screen=normal],[data-screen=wide])[data-ctrl-hidden=true] .bpx-player-control-wrap::before{opacity:0;visibility:hidden;
   transition:opacity var(--sl-dur-2) var(--sl-ease-out),top var(--sl-dur-3) var(--sl-ease-out),visibility 0s linear var(--sl-dur-2)}
 html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-shadow-progress-area{top:auto!important;bottom:-12px!important;left:-12px!important;right:-12px!important}
+/* ...and it floats like the glass did: a 3px round-ended line 6px above the picture's edge, exactly under the track it
+ * stands for (the wrap's 12px inset), so the bar settles into it as the controls hide instead of jumping to the edge.
+ * B 站's .permanent strip (a 30px labelled band) keeps the edge-to-edge geometry above. */
+html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-shadow-progress-area:not(.permanent){bottom:calc(var(--btr-sk-lift) - 12px)!important;left:calc(var(--btr-sk-gutter,24px) - 12px)!important;right:calc(var(--btr-sk-gutter,24px) - 12px)!important}
 /* Pink only for the played part; the buffer is white. */
 /* The scroll mini player draws a thin progress line of its own (B 站 blue): the same pink as the main bar's. */
 html[data-btr-slate~=watch] :is(.bpx-player-progress-schedule-current,.bpx-player-container[data-screen=mini] .bpx-player-mini-progress-tempo){background:var(--sl-pink)!important}
-html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-progress-schedule-buffer{background:rgba(255,255,255,.26)!important}
 /* The preview frame B 站 shows over the bar moves above the unfolded curve. */
 html[data-btr-slate~=watch][data-btr-slate~=glass][data-btr-sl-heat] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-progress-popup{bottom:72px!important}
+
+/* ---------- the seek bar (every screen but the mini player, which draws its own line) ----------
+ * One floating surface, not two. The glass control bar is already the capsule that floats on the picture; a second,
+ * detached seek capsule would be a third backdrop surface (the budget is two), would sit where the heat curve unfolds,
+ * B 站's preview frame opens and the skip toast stands, and would put two edges where one reads. So the seek bar stays
+ * inside the capsule and is drawn with care, and when the controls hide it floats on as the 3px line above.
+ * At rest a 4px round-ended track (each chapter its own pill, 4px apart: B 站's 2px gap plus 1px clipped off each end).
+ * On the pointer it swells to 10px (J-12: 7px read as no change on a chapter video). The schedules are drawn at their
+ * hover size (10px, ends truly round) and scaled to .4 at rest, so the swell is transform only and the round ends are
+ * exact where they are looked at; the wrap stays centred on B 站's 4px track, so the heat curve and hit area never move;
+ * the chapter under the pointer lightens instead of thickening on its own (B 站's 1.5 × 1.8 in two 100ms steps), the
+ * playhead grows out of the played end as a 12px white disc, and a 2px white tick marks where a click lands. Buffered
+ * is a clear step above the track; played is pink and nothing else on the bar is. B 站's lottie thumb (a cartoon TV
+ * in its blue) and its blue triangles give way to these. */
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-schedule-wrap{top:-3px!important;height:10px!important;transform:scaleY(.4)!important;transition:transform var(--sl-dur-2) var(--sl-ease-quint)}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-schedule-wrap>.bpx-player-progress-schedule,html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-schedule-wrap>.bpx-player-progress-schedule>:is(.bpx-player-progress-schedule-buffer,.bpx-player-progress-schedule-current){height:100%!important}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-schedule-padding{top:-6px!important;height:22px!important}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-schedule-segment{clip-path:inset(0 1px round 999px)}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-schedule-segment:first-child{clip-path:inset(0 1px 0 0 round 999px)}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-schedule-segment:last-child{clip-path:inset(0 0 0 1px round 999px)}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-wrap:is(:hover,.bpx-state-active,.bpx-state-pulling) .bpx-player-progress-schedule-wrap{transform:none!important}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-schedule{border-radius:var(--sl-r-full)!important;background-color:rgba(255,255,255,.24)!important;transform:none!important;
+  transition:background-color var(--sl-dur-2) var(--sl-ease-out)!important}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-schedule.hover{background-color:rgba(255,255,255,.36)!important}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-schedule-buffer{background-color:rgba(255,255,255,.34)!important}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area :is(.bpx-player-progress-thumb-icon,.bpx-player-progress-move-indicator>div){visibility:hidden!important}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-thumb::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#fff;pointer-events:none;
+  box-shadow:0 0 0 .5px rgba(0,0,0,.24),0 1px 3px rgba(0,0,0,.4);transform:scale(0);transition:transform var(--sl-dur-2) var(--sl-ease-quint)}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-wrap:is(:hover,.bpx-state-active) .bpx-player-progress-thumb::after{transform:scale(1)}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-cursor{width:14px!important;height:14px!important;left:-7px!important;top:-5px!important;border-radius:50%!important;background:#fff!important;box-shadow:0 0 0 .5px rgba(0,0,0,.24),0 1px 3px rgba(0,0,0,.4)}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-move-indicator::before{content:"";position:absolute;left:3px;top:1px;width:2px;height:14px;border-radius:1px;background:rgba(255,255,255,.9);box-shadow:0 0 0 .5px rgba(0,0,0,.24)}
+/* The time readout in tabular numerals, so 1:09 to 1:10 doesn't nudge the buttons beside it. */
+html[data-btr-slate~=watch] .bpx-player-ctrl-time :is(.bpx-player-ctrl-time-label,.bpx-player-ctrl-time-current,.bpx-player-ctrl-time-duration,input){font-variant-numeric:tabular-nums}
+/* B 站's preview frame: the capsule family's 12px radius, a light hairline rim drawn over the picture (::after, so the image
+ * can't cover it), a soft lift. Paint only: no size changes.
+ * Placeholder (pass 6): B 站 keeps the frame at 160x90 with class "hidden" and an empty image while the sprite loads, which
+ * showed nothing (or on a first hover, only the time). That state is drawn as a frosted rounded box with a slow sheen,
+ * and the picture fades in over it when it is ready. */
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview{border-radius:var(--sl-r-l,12px);overflow:hidden;isolation:isolate;
+  box-shadow:0 1px 2px rgba(0,0,0,.18),0 14px 32px -12px rgba(0,0,0,.55)}
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:2;
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.34),inset 0 1px 0 rgba(255,255,255,.26)}
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview.hidden{background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.16) 50%,transparent 65%) 0 0/250% 100% no-repeat,
+  linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.03)),rgba(24,24,30,.42);
+  -webkit-backdrop-filter:blur(16px) saturate(170%);backdrop-filter:blur(16px) saturate(170%)}
+@media (prefers-reduced-motion:no-preference){
+  html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview.hidden{animation:btr-pv-sheen 1.4s linear infinite}
+  html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview-image{animation:btr-pv-in var(--sl-dur-2,180ms) var(--sl-ease-out,ease-out) both}}
+@keyframes btr-pv-sheen{from{background-position:150% 0,0 0,0 0}to{background-position:-50% 0,0 0,0 0}}
+@keyframes btr-pv-in{from{opacity:0}}
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview-image{border-radius:inherit}
+/* The time: a frosted chip (not charcoal): a dark glass tint at half, a sheen from the top, a crisp specular line on top and a
+ * darker line under, blur and saturation on what lies under it (the picture), and a shade behind the digits for bright frames.
+ * Hidden while it has no time yet (an empty chip was a bare dot). */
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview-time{z-index:3;background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,.06) 55%,rgba(255,255,255,.1)),rgba(22,22,28,.58)!important;border-radius:999px!important;
+  -webkit-backdrop-filter:blur(14px) saturate(200%) brightness(.92);backdrop-filter:blur(14px) saturate(200%) brightness(.92);
+  box-shadow:inset 0 .5px 0 rgba(255,255,255,.6),inset 0 -.5px 0 rgba(0,0,0,.3),0 0 0 .5px rgba(255,255,255,.18),0 3px 8px -2px rgba(0,0,0,.5);
+  color:#fff!important;text-shadow:0 .5px 2px rgba(0,0,0,.55);font-variant-numeric:tabular-nums;letter-spacing:.02em}
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview-time:empty{display:none!important}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview.hidden,html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview-time{-webkit-backdrop-filter:none;backdrop-filter:none}
+  html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview.hidden{background:#222228}
+  html[data-btr-slate~=watch] .bpx-player-container .bpx-player-progress-area .bpx-player-progress-preview-time{background:#18181c!important}}
+html[data-btr-slate~=watch]:not([data-btr-slate~=motion]) .bpx-player-progress-area :is(.bpx-player-progress-schedule-wrap,.bpx-player-progress-schedule),
+html[data-btr-slate~=watch]:not([data-btr-slate~=motion]) .bpx-player-progress-area .bpx-player-progress-thumb::after{transition:none!important}
+@media (prefers-reduced-motion:reduce){
+  html[data-btr-slate~=watch] .bpx-player-container .bpx-player-shadow-progress-area:not(.permanent){transition:none!important;animation-duration:1ms!important}
+  html[data-btr-slate~=watch] .bpx-player-progress-area :is(.bpx-player-progress-schedule-wrap,.bpx-player-progress-schedule),
+  html[data-btr-slate~=watch] .bpx-player-progress-area .bpx-player-progress-thumb::after{transition:none!important}
+}
+
+/* ---------- the hidden line, the mini player's line, subtitles (J-12) ----------
+ * One line in every screen. When the controls hide, the bar settles into a 3px round-ended line --btr-sk-lift above
+ * the picture's edge, its ends under the track's ends (--btr-sk-gutter from the picture's sides: 24px in the glass
+ * capsule, 12px in web and full screen). Quiet: a low-contrast translucent track and buffer, and a soft shade (no hard
+ * outline) so it still reads on a white frame. It cross-fades with the controls (B 站 flips visibility, which pops; here
+ * it is opacity, a beat after the controls leave), and in web and full screen it rests out of sight after 4 s idle,
+ * as Apple's player does; any pointer move brings the controls, and it, back. Full screen shows it as well (B 站 hides
+ * its line there with !important). To go back to B 站's flush edge line,
+ * set on the container: --btr-sk-lift:0px;--btr-sk-gutter:0px;--btr-sk-h:2px;--btr-sk-r:0. */
+html[data-btr-slate~=watch] .bpx-player-container{--btr-sk-lift:10px;--btr-sk-h:3px;--btr-sk-r:var(--sl-r-full)}
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-shadow-progress-area:not(.permanent){height:var(--btr-sk-h)!important;border-radius:var(--btr-sk-r);overflow:hidden;box-shadow:0 0 6px rgba(0,0,0,.16);
+  visibility:visible!important;opacity:0!important;pointer-events:none!important;transition:opacity var(--sl-dur-1) var(--sl-ease-in)!important}
+html[data-btr-slate~=watch] .bpx-player-container .bpx-player-control-entity[data-shadow-show=true] .bpx-player-shadow-progress-area:not(.permanent){opacity:1!important;transition:opacity var(--sl-dur-3) var(--sl-ease-out) 80ms!important}
+html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=web],[data-screen=full]) .bpx-player-control-entity[data-shadow-show=true] .bpx-player-shadow-progress-area:not(.permanent){animation:btr-sk-rest var(--sl-dur-4) var(--sl-ease-out) 4s both}
+@keyframes btr-sk-rest{to{filter:opacity(0)}}
+html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=web],[data-screen=full]) .bpx-player-shadow-progress-area:not(.permanent){top:auto!important;bottom:var(--btr-sk-lift)!important;left:var(--btr-sk-gutter,12px)!important;right:var(--btr-sk-gutter,12px)!important}
+html[data-btr-slate~=watch] .bpx-player-shadow-progress-area:not(.permanent) :is(.bpx-player-shadow-progress-schedule-wrap,.bpx-player-progress-schedule){height:100%!important}
+html[data-btr-slate~=watch] .bpx-player-shadow-progress-area:not(.permanent) .bpx-player-progress-schedule{background-color:rgba(255,255,255,.16)!important;border-radius:var(--btr-sk-r)!important;overflow:hidden}
+html[data-btr-slate~=watch] .bpx-player-shadow-progress-area:not(.permanent) .bpx-player-progress-schedule-buffer{background-color:rgba(255,255,255,.24)!important}
+/* Played, in the resting line: white, not the brand pink (pass 3 read a pink stripe), and translucent like the iOS home indicator
+ * (pass 4 read .86 as a crisp bright bar): .58 over a .16 track, a soft wide shade for bright frames. */
+html[data-btr-slate~=watch] .bpx-player-shadow-progress-area:not(.permanent) .bpx-player-progress-schedule-current{background:rgba(255,255,255,.58)!important}
+/* The scroll mini player: the same line, inset 8px and 6px off the edge of a 400px picture. */
+html[data-btr-slate~=watch] .bpx-player-container[data-screen=mini] .bpx-player-mini-progress{left:8px!important;right:8px!important;bottom:6px!important;height:3px!important;border-radius:var(--sl-r-full)!important;overflow:hidden;
+  background-color:rgba(255,255,255,.2)!important;box-shadow:0 0 4px rgba(0,0,0,.22)}
+html[data-btr-slate~=watch] .bpx-player-container[data-screen=mini] .bpx-player-mini-progress-buffer{background-color:rgba(255,255,255,.5)!important}
+/* Subtitles stand clear of whatever is under them: 10px above the hidden line, and lifted above the controls while
+ * they show (85px in the capsule, 96px in web and full screen, B 站's own heights; it steps with the controls as B 站's
+ * does: B 站 re-renders the line every frame, which restarts any transition on it, so an eased lift never left 0).
+ * While the seek bar is under the pointer they step aside: the preview frame and the heat curve take that place. */
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bili-subtitle-x-subtitle-panel-position[data-position=bottom]{bottom:calc(var(--btr-sk-lift) + var(--btr-sk-h) + 10px)!important}
+html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide])[data-ctrl-hidden=false] .bili-subtitle-x-subtitle-panel-position[data-position=bottom]{transform:translateY(calc(var(--btr-sk-lift) + var(--btr-sk-h) + 10px - 85px))}
+html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=web],[data-screen=full])[data-ctrl-hidden=false] .bili-subtitle-x-subtitle-panel-position[data-position=bottom]{transform:translateY(calc(var(--btr-sk-lift) + var(--btr-sk-h) + 10px - 96px))}
+html[data-btr-slate~=watch] .bpx-player-container[data-screen=mini] .bili-subtitle-x-subtitle-panel-position[data-position=bottom]{bottom:18px!important}
+/* No fade: B 站 restyles the subtitle layer on every frame it draws a line, so a transition on it never starts (the
+ * logged-in pass saw subtitles stay up under the preview frame); the step is as quick as the preview frame's own. */
+/* Keyed on [data-btr-sl-scrub] (slate-watch.js, set while the pointer is on the progress area or drags from it), not
+ * :has(:hover) on the player: B 站 changes classes inside the player every frame, and each change re-ran that :has()
+ * over the player and restyled it (round 9: style 68 -> 800ms per 10s of hover over a playing video). */
+html[data-btr-slate~=watch][data-btr-sl-scrub] .bpx-player-container .bpx-player-subtitle-wrap{opacity:0!important;transition:none!important}
 
 /* The heat curve and the chapter names above the progress track; B 站's own 高能进度条 steps aside. */
 html[data-btr-slate~=watch][data-btr-sl-heat] .bpx-player-pbp{visibility:hidden!important;pointer-events:none!important}
@@ -949,11 +1065,16 @@ html[data-btr-slate~=watch]:not([data-btr-slate~=motion]) :is(.btr-sl-heat-box,.
  * these boxes at document_start; without it no blank is drawn and the regions are shown as before. */
 @keyframes sl-ld-out{to{opacity:0;visibility:hidden}}
 @keyframes sl-ld-unhide{to{visibility:visible}}
+/* The exits on a region's signal are animations of their own name: a blank already runs sl-ld-out (its 8s limit) from
+ * the first frame, and a rule that only changed that animation's delay kept its start time, so a signal seconds later
+ * found the exit long due and the blank cut out in one frame, with no fade (J-04). A new name starts a new exit. */
+@keyframes sl-ld-leave{to{opacity:0;visibility:hidden}}
+@keyframes sl-ld-gone{to{opacity:0;visibility:hidden}}
 @supports (anchor-name:--btr-a) and (top:anchor(top)){
   html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]) #btr-sl-blank{display:contents}
   /* position-visibility:always: the anchors are held at visibility:hidden (the rail, the byline row) and the default
    * would hide the blanks with them. A blank whose region never reports in goes after 8s anyway. */
-  html[data-btr-slate~=watch] #btr-sl-blank>*{position-visibility:always;animation:sl-ld-out var(--sl-ld-d-swap,180ms) var(--sl-ease-out) var(--sl-ld-limit,8s) both}
+  html[data-btr-slate~=watch] #btr-sl-blank>*{position-visibility:always;animation:sl-ld-out var(--sl-ld-d-swap,var(--sl-dur-2)) var(--sl-ease-out) var(--sl-ld-limit,8s) both}
   html[data-btr-slate~=watch] #commentapp{anchor-name:--btr-sl-cmt}
   /* the danmaku bar's strip is on #playerWrap (server-rendered); --btr-player exists only once the player mounts */
   html[data-btr-slate~=watch] #playerWrap{anchor-name:--btr-sl-playerwrap}
@@ -978,22 +1099,34 @@ html[data-btr-slate~=watch]:not([data-btr-slate~=motion]) :is(.btr-sl-heat-box,.
   html[data-btr-slate~=watch] #btr-sl-blank>.bk-cmt{position-anchor:--btr-sl-cmt;left:anchor(left,-9999px);top:anchor(top,-9999px);width:anchor-size(width,var(--btr-st-player));height:560px;
     -webkit-mask-image:linear-gradient(#000 60%,transparent);mask-image:linear-gradient(#000 60%,transparent)}
   html[data-btr-slate~=watch]:not([data-btr-sl-byline]) #btr-sl-blank>.bk-by{display:none}
-  html[data-btr-slate~=watch]:not([data-btr-slate~=motion]) #btr-sl-blank{--sl-ld-lag:0s}
+  html[data-btr-slate~=watch]:not([data-btr-slate~=motion]) #btr-sl-blank{--sl-ld-lag:0s;--sl-ld-d-swap:0s}
+  /* J-04: with motion the blank leaves when slate-boot.js marks it [data-btr-out], two frames after its region's fade
+   * has started, so the region's first frame is on screen under it; the signal's own exit below is only the fallback
+   * (a region that never fades), later. Without motion nothing fades: the signal's exit is immediate and takes no time. */
+  #btr-sl-blank{--sl-ld-lag:600ms}
+  @media (prefers-reduced-motion:reduce){#btr-sl-blank{--sl-ld-lag:0s!important;--sl-ld-d-swap:0s!important}}
+  #btr-sl-blank>[data-btr-out]{animation:sl-ld-gone var(--sl-ld-d-swap,var(--sl-dur-2)) var(--sl-ease-out) both!important}
   /* each blank leaves on the frame its region arrives, after a lag of half the region's own fade: the region fades in
    * from that frame, and a blank that finished before the region's first step (a busy frame lets the exit run its
    * whole 180ms in one) left plain paper between them (J-02) */
   html[data-btr-slate~=watch][data-btr-sl-outline][data-btr-sl-railready] #btr-sl-blank>.bk-rail,
   html[data-btr-slate~=watch][data-btr-sl-upin] #btr-sl-blank>.bk-by,
   html[data-btr-slate~=watch][data-btr-sl-sendin] #btr-sl-blank>.bk-send,
-  html[data-btr-slate~=watch][data-btr-sl-cmtin] #btr-sl-blank>.bk-cmt{animation:sl-ld-out var(--sl-ld-d-swap,180ms) var(--sl-ease-out) var(--sl-ld-lag,90ms) both}
+  html[data-btr-slate~=watch][data-btr-sl-cmtin] #btr-sl-blank>.bk-cmt{animation:sl-ld-leave var(--sl-ld-d-swap,var(--sl-dur-2)) var(--sl-ease-out) var(--sl-ld-lag,90ms) both}
 }
 /* The regions that used to cut in come in on the same fade (backwards fill only: nothing is left animated, so no
  * stacking context stays behind on B 站's nodes). The UP card is a fixed node of its own, so it fades with the row. */
 @media (prefers-reduced-motion:no-preference){
-  html[data-btr-slate~=watch][data-btr-slate~=motion][data-btr-sl-byline][data-btr-sl-upin]:not([data-btr-sl-railshown]) :is(#arc_toolbar_report,.right-container .up-panel-container){animation:sl-rail-in var(--sl-dur-2) var(--sl-ease-out) backwards}
-  html[data-btr-slate~=watch][data-btr-slate~=motion][data-btr-sl-sendin]:not([data-btr-sl-railshown]) .bpx-player-sending-area{animation:sl-rail-in var(--sl-dur-2) var(--sl-ease-out) backwards}
-  html[data-btr-slate~=watch][data-btr-slate~=motion][data-btr-sl-cmtin]:not([data-btr-sl-railshown]) #commentapp{animation:sl-rail-in var(--sl-dur-2) var(--sl-ease-out) backwards}
+  html[data-btr-slate~=watch][data-btr-slate~=motion][data-btr-sl-byline][data-btr-sl-upin]:not([data-btr-sl-upshown]) :is(#arc_toolbar_report,.right-container .up-panel-container){animation:sl-rail-in var(--sl-dur-2) var(--sl-ease-out) backwards}
+  html[data-btr-slate~=watch][data-btr-slate~=motion][data-btr-sl-sendin]:not([data-btr-sl-sendshown]) .bpx-player-sending-area{animation:sl-rail-in var(--sl-dur-2) var(--sl-ease-out) backwards}
+  html[data-btr-slate~=watch][data-btr-slate~=motion][data-btr-sl-cmtin]:not([data-btr-sl-cmtshown]) #commentapp{animation:sl-rail-in var(--sl-dur-2) var(--sl-ease-out) backwards}
 }
+/* Land, then settle: the byline is often in before the cover has landed in the player (upin 130ms into a 520ms
+ * flight), and its fade under the flying cover was a second motion competing with the flight. While the transition
+ * runs (<html data-btr-vt=open>, slate-boot.js, gone when it has finished) the byline's fade and its blank's exit stand
+ * at their first frame; they play from there the moment the cover has landed. Only the play state is held: the
+ * attribute's removal is all it waits for. */
+html[data-btr-slate~=watch][data-btr-vt=open] :is(#arc_toolbar_report,.right-container .up-panel-container,#btr-sl-blank>*){animation-play-state:paused!important}
 /* B 站's bar under the picture while the player boots (a white shell for ~1.4s, a grey one, then the real bar with
  * 「n人正在看」 and the input) is not drawn until it is the real bar (data-btr-sl-sendin); the blank stands there. If
  * the signal never comes the bar shows after 6s (the blank goes with it). */

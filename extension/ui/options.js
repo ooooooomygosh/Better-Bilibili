@@ -120,7 +120,7 @@ const FIELDS=[
 const BY_KEY=Object.fromEntries(FIELDS.map(f=>[f.key,f]));
 const LOCAL=new Set(FIELDS.filter(f=>f.area==='local').map(f=>f.key));
 const declared=area=>Object.fromEntries(FIELDS.filter(f=>'def' in f&&(f.area==='local')===(area==='local')).map(f=>[f.key,f.def]));
-const defaults={...declared('sync'),enabled:true,liveEnabled:false,episodeEnabled:true,autoConcurrency:true,smartPolicy:true,strategy:'auto',mode:'auto',maxAutoThreads:32,memoryBudgetMB:64,takeover:'full',...homeCore.defaults,...focusCore.defaults,filterEnabled:true,filterDedupe:true,filterDurationMin:0,filterDurationMax:0,filterViewsMin:0,filterMaxAgeDays:0,filterHideVertical:false,...cleanCore.defaults,quickFab:true,uiTheme:'system',...sbCore.defaults,...statsCore.defaults,...sceneCore.defaults,...tweaks?.defaults,...(studioCore?Object.fromEntries(Object.entries(studioCore.defaults).filter(([k])=>k!=='studioIntroSeen')):{}),...slateCore?.defaults};
+const defaults={...declared('sync'),enabled:true,liveEnabled:false,episodeEnabled:true,autoConcurrency:true,smartPolicy:true,strategy:'auto',mode:'auto',maxAutoThreads:32,memoryBudgetMB:64,takeover:'full',...homeCore.defaults,...focusCore.defaults,filterEnabled:true,filterDedupe:true,filterDurationMin:0,filterDurationMax:0,filterViewsMin:0,filterMaxAgeDays:0,filterHideVertical:false,...cleanCore.defaults,quickFab:true,uiTheme:'system',...sbCore.defaults,...statsCore.defaults,...sceneCore.defaults,...tweaks?.defaults,...(studioCore?Object.fromEntries(Object.entries(studioCore.defaults).filter(([k])=>k!=='studioNoticeSeen')):{}),...slateCore?.defaults};
 const localDefaults=declared('local');
 const kind=k=>typeof (k in defaults?defaults[k]:localDefaults[k]);
 const known=k=>k in defaults||k in localDefaults;

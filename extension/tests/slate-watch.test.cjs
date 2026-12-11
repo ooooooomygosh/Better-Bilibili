@@ -293,7 +293,9 @@ test('moving to another video: nothing fades, the clicked cover fills the black 
   // R2-1 / F3: 脉络's rows are always the decision's own. Until it comes, the rows drawn stay dimmed only while B 站
   // still shows their video; under another video's title the block empties and keeps its place.
   assert.match(src, /if \(!p && outlineDrawn && !sameVideo\(outlineDrawn, pageKey\(\)\) && !turnover && !\(seenVideo && idOf\(\)\?\.key !== videoKey\)\) \{\n\s+outlineEl\.replaceChildren\(\);/);
-  assert.match(src, /outlineEl\.classList\.toggle\('stale', !o && !!outlineDrawn\)/);
+  assert.match(src, /outlineEl\.classList\.toggle\('stale', \(!o && !!outlineDrawn\) \|\| partBound\(\)\)/);
+  // A click on another part's row dims the old part's rows at once, until the address (and the decision) catch up.
+  assert.match(src, /partFrom = pageKey\(\); partUntil = performance\.now\(\) \+ 6000;/);
   assert.doesNotMatch(src, /toggle\('stale', \(!o \|\| held\)/, 'a held block shows the new rows, not the old ones dimmed');
   // Only the height is held, only within one video (another part, a later decision) and only while the pointer is in
   // the rail; another video takes its height with B 站's swap. Let go, the block eases to its height once.
@@ -484,7 +486,7 @@ test('description card and 脉络 CSS: final from the first frame', () => {
   const wsrc = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/slate-watch.js'), 'utf8');
   assert.match(wsrc, /if \(b\.classList\.contains\('all'\)\) \{\n\s*\/\/[^\n]*\n\s*easeOutline\(\);/);
   assert.match(wsrc, /function easeOutline\(\) \{\n\s+if \(!outlineEl \|\| !moving\(\)\) return;\n\s+outlineEl\.classList\.add\('ease'\);/);
-  assert.equal((wsrc.match(/easeOutline\(\);/g) || []).length, 2, 'eased only for 全部 / 收起 and for a held height let go');
+  assert.equal((wsrc.match(/easeOutline\(\);/g) || []).length, 3, 'eased only for 全部 / 收起, a held height let go, and a part with no 脉络 closing its place');
   for (const [sel, body] of css.matchAll(/([^{}]*)\{([^}]*transition:height[^}]*)\}/g)) assert.match(sel, /\[data-btr-sl-railshown\]/, `a height ease before the reveal: ${sel.trim()} {${body}}`);
   // Fixed row heights matching slate-outline-core H.
   // The caption is one tier: 脉络 and its source in the label type, ink-3, on a 16px line.
@@ -1103,16 +1105,30 @@ test('loading state (video page): each blank is laid on its region and leaves on
   assert.match(block, /\.bk-cmt\{[^}]*left:anchor\(left,-9999px\);top:anchor\(top,-9999px\)/);
   assert.match(block, /data-btr-studio=right\] #btr-sl-blank\{--btr-fb-p:calc\(100% - var\(--btr-st-pad-r\) - var\(--btr-st-player\)\);--btr-fb-r:var\(--btr-st-pad\)\}/, 'the reversed layout');
   // J-02: the exits wait half the region's fade so the blank is never gone before the region has started to come in
-  assert.match(block, /\.bk-cmt\{animation:sl-ld-out var\(--sl-ld-d-swap,180ms\) var\(--sl-ease-out\) var\(--sl-ld-lag,90ms\) both\}/);
-  assert.match(block, /:not\(\[data-btr-slate~=motion\]\) #btr-sl-blank\{--sl-ld-lag:0s\}/);
+  assert.match(block, /\.bk-cmt\{animation:sl-ld-leave var\(--sl-ld-d-swap,var\(--sl-dur-2\)\) var\(--sl-ease-out\) var\(--sl-ld-lag,90ms\) both\}/);
+  // J-04: a name of its own, so the signal starts a new exit instead of re-timing the 8s limit's (long due by then)
+  assert.match(css, /@keyframes sl-ld-leave\{to\{opacity:0;visibility:hidden\}\}/);
+  assert.match(block, /:not\(\[data-btr-slate~=motion\]\) #btr-sl-blank\{--sl-ld-lag:0s;--sl-ld-d-swap:0s\}/);
   assert.match(block, /position-visibility:always;animation:sl-ld-out [^;]*var\(--sl-ld-limit,8s\) both/, 'a blank whose region never reports in goes after the limit');
   // the regions come in on the same fade, with a backwards fill only (no stacking context left on B 站's nodes)
-  assert.match(css, /\[data-btr-sl-sendin\]:not\(\[data-btr-sl-railshown\]\) \.bpx-player-sending-area\{animation:sl-rail-in var\(--sl-dur-2\) var\(--sl-ease-out\) backwards\}/);
-  assert.match(css, /\[data-btr-sl-cmtin\]:not\(\[data-btr-sl-railshown\]\) #commentapp\{animation:sl-rail-in var\(--sl-dur-2\) var\(--sl-ease-out\) backwards\}/);
-  assert.match(css, /\[data-btr-sl-upin\]:not\(\[data-btr-sl-railshown\]\) :is\(#arc_toolbar_report,\.right-container \.up-panel-container\)\{animation:sl-rail-in/);
+  // J-04: each region's own mark guards its fade (slate-boot.js sets it when that fade ends), not the rail's, which cut
+  // a region still fading in and left a region arriving later with no fade at all
+  assert.match(css, /\[data-btr-sl-sendin\]:not\(\[data-btr-sl-sendshown\]\) \.bpx-player-sending-area\{animation:sl-rail-in var\(--sl-dur-2\) var\(--sl-ease-out\) backwards\}/);
+  assert.match(css, /\[data-btr-sl-cmtin\]:not\(\[data-btr-sl-cmtshown\]\) #commentapp\{animation:sl-rail-in var\(--sl-dur-2\) var\(--sl-ease-out\) backwards\}/);
+  assert.match(css, /\[data-btr-sl-upin\]:not\(\[data-btr-sl-upshown\]\) :is\(#arc_toolbar_report,\.right-container \.up-panel-container\)\{animation:sl-rail-in/);
   // B 站's white shell under the picture is not drawn until the real bar is there, and never held for good
   assert.match(css, /:not\(\[data-btr-sl-sendin\]\) #playerWrap \.bpx-player-sending-area\{visibility:hidden;animation:sl-ld-unhide 0s 6s both\}/);
   assert.match(css, /@keyframes sl-ld-unhide\{to\{visibility:visible\}\}/);
+  // J-04: with motion a blank leaves two frames after its region's fade has started (slate-boot.js marks it), so the
+  // region's first frame is painted under it; the signal's exit is the later fallback, immediate without motion
+  assert.match(block, /#btr-sl-blank>\[data-btr-out\]\{animation:sl-ld-gone var\(--sl-ld-d-swap,var\(--sl-dur-2\)\) var\(--sl-ease-out\) both!important\}/);
+  assert.match(block, /#btr-sl-blank\{--sl-ld-lag:600ms\}/);
+  assert.match(block, /@media \(prefers-reduced-motion:reduce\)\{#btr-sl-blank\{--sl-ld-lag:0s!important;--sl-ld-d-swap:0s!important\}\}/);
+  const boot = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/slate-boot.js'), 'utf8');
+  assert.match(boot, /requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => blank\.setAttribute\('data-btr-out', ''\)\)\)/);
+  assert.match(boot, /\/\^sl-ld-\(out\|leave\|gone\)\$\/\.test\(e\.animationName\)/, 'a blank that left either way is removed');
+  // land, then settle: the byline and its blank wait at their first frame while the cover is flying
+  assert.match(css, /\[data-btr-vt=open\] :is\(#arc_toolbar_report,\.right-container \.up-panel-container,#btr-sl-blank>\*\)\{animation-play-state:paused!important\}/);
 });
 
 test('byline: the UP card is hit-testable above the toolbar row, and no loading layer takes clicks', () => {

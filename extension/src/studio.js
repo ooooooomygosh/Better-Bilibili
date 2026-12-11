@@ -23,6 +23,7 @@
   let player = null, container = null, uiHost = null, refs = null, loop = 0, drag = null, lastScreen = '';
   // The last pass written, with the window size it was made for; and that pass kept while the player covers the page.
   let laid = null, parked = null;
+  const BORN_SETTLED = globalThis.__BTR_BORN_TICKET__ === true;
 
   /* ---------- page CSS (inert until <html data-btr-studio>) ---------- */
   const on = 'html[data-btr-studio]';
@@ -219,7 +220,7 @@ html[data-btr-studio-edit]:not([data-btr-scene-video]) ${RIGHT} ${core.BY_ID.rel
     setVars({pad: g.pad, 'pad-r': g.padRight, gap: g.gap, top: g.top, stick, player: g.player, height: g.height, rail: g.rail,
       full: g.full, 'full-height': g.fullHeight, lead: m.lead});
     if (!was || before !== JSON.stringify(geo) || wasWide !== !!m.wide) changed();
-    if (!s.studioIntroSeen && !editing) showIntro(); else placeIntro();
+    if (!s.studioNoticeSeen && !editing) showIntro(); else placeIntro();
   }
   /** Now, in this task (the splitter's drag, which must follow the pointer at once). */
   function sync() { write(read()); }
@@ -493,7 +494,16 @@ button:disabled{cursor:default;opacity:.45}
   /* Placed in the shared frame pass like the layout itself (reads after the frame's layout, writes after every read):
    * measured in the middle of a task, the card would make the browser lay the whole page out there. It is drawn only
    * once placed, and comes in from there. */
+  /* J-12: under 场记 the note waited only for the rail's fade to end, so it landed with the page still arriving (the
+   * comments, the danmaku bar). It now waits INTRO_SETTLE more after the rail is shown, a beat of nothing moving. */
+  const INTRO_SETTLE = 1600;
+  let introSettled = false, introTimer = 0;
+  function settleIntro() {
+    if (introSettled || introTimer || !html.hasAttribute('data-btr-sl-railshown')) return;
+    introTimer = setTimeout(() => { introTimer = 0; introSettled = true; placeIntro(); }, INTRO_SETTLE);
+  }
   function placeIntro() {
+    settleIntro();
     if (!refs?.intro || !geo) return;
     if (FRAME) FRAME.request('studio-intro', {read: readIntro, write: writeIntro});
     else requestAnimationFrame(() => writeIntro(readIntro()));
@@ -512,7 +522,7 @@ button:disabled{cursor:default;opacity:.45}
     const {rail, ws} = m;
     // Under 场记 the rail is held until it comes in as one (slate.css): the note comes with it, under the strip, rather
     // than at the bottom first and then moving up. Placed again when the rail is shown (the observer at the end).
-    if (card.style.visibility === 'hidden' && slateWatch() && !html.hasAttribute('data-btr-sl-railshown')) return;
+    if (card.style.visibility === 'hidden' && slateWatch() && !introSettled) return;
     const width = Math.round(Math.min(360, Math.max(300, (rail?.width || 344) - 8)));
     card.style.width = `${width}px`;
     const x = rail ? (s.studioSide === 'left' ? rail.right - width - 4 : rail.left + 4) : innerWidth - width - 24;
@@ -525,16 +535,46 @@ button:disabled{cursor:default;opacity:.45}
     if (m.at !== width) placeIntro();
     if (card.style.visibility !== 'hidden') return;
     card.style.visibility = '';
-    ui.animate(card, [{opacity: 0, transform: 'translateY(6px)'}, {opacity: 1, transform: 'none'}], {duration: ui.MOTION.slow});
+    html.setAttribute('data-btr-studio-intro', '');
+    // Arrives where it sits, opacity only (README: nothing moves), once the page has settled.
+    ui.animate(card, [{opacity: 0}, {opacity: 1}], {duration: ui.MOTION.slow});
   }
   function showIntro() {
     if (!active) return;
     if (refs?.intro) { placeIntro(); return; }
+    // Round 5 (logged-in pass 3): under 场记 the note is no card over the rail (it covered 选集's rows) but the page's
+    // one calm notice at the bottom, shown once, gone on its own, never in 网页全屏 (slate-watch.css) or full screen.
+    if (slateWatch()) {
+      if (introToasted) return;
+      introToasted = true;
+      // Wait for a page that will stay (pass 6). On a first visit B 站 sets up the visitor and reloads the video page
+      // twice, ~4-9s in each (/video/BV -> /video/BV/ -> /zh-Hans/video/BV/, the same with the extension off), and a
+      // notice put up in either went with it unseen. The page that stays is born with the visitor's tickets
+      // (bili_ticket in the cookie jar when it began, studio-core.js): that one shows the notice 2.5s after it began; a
+      // browser that never gets them shows it after 12s.
+      const wait = Math.max(0, (BORN_SETTLED ? 2500 : 12000) - performance.now());
+      setTimeout(showNotice, wait);
+      return;
+    }
     ensureUi();
     const card = el('section', 'intro');
     card.setAttribute('role', 'region');
     card.setAttribute('aria-labelledby', 'btr-studio-intro-title');
     card.setAttribute('aria-describedby', 'btr-studio-intro-text');
+    return introCard(card);
+  }
+  function showNotice() {
+    if (!active || !slateWatch() || s.studioNoticeSeen) return;
+    const immersive = !!document.fullscreenElement || html.hasAttribute('data-btr-sl-webscreen');
+    if (immersive) return;
+    ui.toast({title: '视频页换了个排法', text: '视频放到最大，选集和推荐收在旁边一栏。', timeout: 9000, key: 'studio-intro',
+      actions: [{label: '调整布局', primary: true, fn: () => setEditing(true, false)}, {label: '用回原版', fn: optOut}]});
+    // Remembered once it has been on screen for 3s, not when it is put up: on a first visit B 站 reloads the video
+    // page about a second after the notice appears, and a notice saved as seen at once went with that page unseen
+    // (logged-in pass 5). Pressing one of its buttons decides it as well (optOut / the editor save their own state).
+    setTimeout(() => { if (!s.studioNoticeSeen) save({studioNoticeSeen: true}); }, 3000);
+  }
+  function introCard(card) {
     const h = el('h2', '', '视频页换了个排法');
     h.id = 'btr-studio-intro-title';
     const p = el('p', '', '视频放到最大，UP主、选集和推荐收在旁边一栏。');
@@ -551,6 +591,7 @@ button:disabled{cursor:default;opacity:.45}
     placeIntro();
     addEventListener('keydown', introKey, true);
   }
+  let introToasted = false;
   function introKey(e) {
     if (e.key === 'Escape' && refs?.intro && !editing) { dismissIntro(); }
   }
@@ -558,11 +599,12 @@ button:disabled{cursor:default;opacity:.45}
     removeEventListener('keydown', introKey, true);
     if (!refs?.intro) return;
     const card = refs.intro; refs.intro = null;
+    html.removeAttribute('data-btr-studio-intro');
     ui.fadeOut(card, ui.MOTION.fast);
   }
   function dismissIntro() {
     hideIntro();
-    if (!s.studioIntroSeen) save({studioIntroSeen: true});
+    if (!s.studioNoticeSeen) save({studioNoticeSeen: true});
   }
   function optOut() {
     if (editing) setEditing(false);
@@ -916,7 +958,7 @@ button:disabled{cursor:default;opacity:.45}
     editing = next;
     if (editing) {
       hideIntro();
-      if (!s.studioIntroSeen) save({studioIntroSeen: true});
+      if (!s.studioNoticeSeen) save({studioNoticeSeen: true});
       buildEditor();
       refs.scrollBack = scrollY;
       sync();

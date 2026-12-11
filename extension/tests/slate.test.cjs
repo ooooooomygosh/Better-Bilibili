@@ -585,7 +585,9 @@ test('slate.css: the rail is held by a plain rule until 「脉络」 is decided 
   assert.match(css, /@keyframes sl-rail-in\{from\{opacity:0\}to\{opacity:1\}\}/);
   // slate-boot.js marks the end of the fade, and only on a video page with a decision.
   const src = read('src', 'slate-boot.js');
-  assert.match(src, /addEventListener\('animationend', e => \{ if \(e\.animationName === 'sl-rail-in'\) railShown\(\); \}, true\)/);
+  // J-04: the mark waits until no part of the rail is still fading; each region gets its own mark when its fade ends.
+  assert.match(src, /const railFading = \(\) => \(document\.getAnimations\?\.\(\) \|\| \[\]\)\.some\(a => a\.animationName === 'sl-rail-in' && a\.playState === 'running' && !!a\.effect\?\.target\?\.closest\?\.\(RAIL\)\);/);
+  assert.match(src, /if \(e\.animationName !== 'sl-rail-in'\) return;\n    const mark = SETTLED\.find\(\(\[sel\]\) => e\.target\.matches\?\.\(sel\)\);\n    if \(mark\) put\(\{\[mark\[1\]\]: ''\}\);\n    if \(!railFading\(\)\) railShown\(\);/);
   assert.match(src.slice(src.indexOf('function railShown(')), /^function railShown\(\) \{ if \(revealing\(\)\) put\(\{\[RAIL_SHOWN\]: ''\}\); \}/);
   assert.match(src, /const revealing = \(\) => kind === 'watch' && html\.hasAttribute\(OUTLINE\) && html\.hasAttribute\(RAIL_READY\);/);
   // The 800ms fallback for railshown starts only once the fade can have started (decided and ready), never before.
@@ -1900,3 +1902,26 @@ test('slate-boot: the cover is handed over on a painted frame, a direct open get
   assert.match(src, /function directWell\(\)/);
   assert.match(src, /backBtn\.style\.setProperty\('background', 'var\(--sl-state-press\)'\)/);
 });
+
+test('J-12 chapters read ahead: trimmed like the player answer, kept fresh and few, taken as foretold', () => {
+  const ans = {code: 0, data: {bvid: 'BV1rpWjevEip', cid: 36010, page_no: 2, view_points: [{from: 90.4, content: ' 二  '}, {from: 0, content: '一'}, {from: 5, content: ''}]}};
+  const info = core.vpPrePoints(ans);
+  assert.deepEqual(info, {bvid: 'BV1rpWjevEip', cid: '36010', page: 2, vp: [{from: 0, content: '一'}, {from: 90, content: '二'}]});
+  assert.equal(core.vpPrePoints({code: -404}), null);
+  assert.deepEqual(core.vpPrePoints({code: 0, data: {bvid: 'BV1a', cid: 1, page_no: 1}}).vp, [], 'no chapters is an answer too');
+  const now = 1e12;
+  let raw = core.vpPreKeep(null, 'BV1rpWjevEip/p2', info.vp, now);
+  assert.deepEqual(core.vpPreRecall(raw, 'BV1rpWjevEip/p2', now + 1000), info.vp);
+  assert.equal(core.vpPreRecall(raw, 'BV1rpWjevEip/p2', now + core.VP_PRE_TTL), null, 'stale');
+  assert.equal(core.vpPreRecall(raw, 'BV1x', now), null);
+  raw = core.vpPreKeep(raw, 'BV1none', [], now);
+  assert.deepEqual(core.vpPreRecall(raw, 'BV1none', now), []);
+  for (let i = 0; i < 20; i++) raw = core.vpPreKeep(raw, 'BV' + i, [], now);
+  assert.equal(Object.keys(JSON.parse(raw)).length, core.VP_PRE_MAX);
+  assert.equal(core.vpPreRecall(raw, 'BV19', now)?.length, 0, 'the newest stay');
+  const boot = read('src', 'slate-boot.js');
+  assert.match(boot, /foretold = foretell\(store\);\n\s+if \(foretold === null\) foretold = preRecall\(store\);/);
+  assert.match(boot, /PRE_DWELL = 150, PRE_PER_MIN = 12/);
+  assert.match(boot, /navigator\.connection\?\.saveData/);
+});
+

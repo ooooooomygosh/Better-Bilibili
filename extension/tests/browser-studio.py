@@ -146,7 +146,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
     intro.get_by_role('button', name='知道了').click()
     expect(intro).to_have_count(0)
     page.wait_for_function("1")
-    assert read('studioIntroSeen')['studioIntroSeen'] is True
+    assert read('studioNoticeSeen')['studioNoticeSeen'] is True
     page.set_viewport_size({'width': 1990, 'height': 980}); page.wait_for_timeout(150); page.set_viewport_size({'width': 2000, 'height': 980})
     expect(intro).to_have_count(0)
     ok('第一次打开有说明卡片，贴在工作台下面；点「知道了」后不再出现')
@@ -322,7 +322,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
     if PREVIEW:
         # B 站's dark theme as the extension sees it, for the screenshots only.
         page.evaluate("() => { document.documentElement.classList.add('bili_dark'); document.body.style.background = '#17181a'; document.body.style.color = '#e3e5e7'; }")
-        cfg(studioIntroSeen=False)
+        cfg(studioNoticeSeen=False)
         page.wait_for_timeout(1500)
         shot(page, 'studio-intro-dark.png')
         ui.get_by_role('button', name='调整布局').click()

@@ -421,9 +421,24 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
 
   // One-time hint next to the entry for new users.
   let tip = null, tipTimer = 0, tipPending = false;
+  /* J-12: on a 场记 video page the hint waits for the page to settle (the rail shown, then TIP_SETTLE of nothing
+   * arriving) and for the layout note to be gone: two cards at once, or one landing with the page, read as noise. */
+  const TIP_SETTLE = 2400;
+  let tipWaits = 0, tipCalmAt = 0;
+  function tipBusy() {
+    const h = document.documentElement;
+    if (!/(?:^|\s)watch(?:\s|$)/.test(h.getAttribute('data-btr-slate') || '')) return false;
+    if (!h.hasAttribute('data-btr-sl-railshown') || h.hasAttribute('data-btr-studio-intro')) { tipCalmAt = 0; return true; }
+    if (!tipCalmAt) tipCalmAt = performance.now();
+    return performance.now() - tipCalmAt < TIP_SETTLE;
+  }
   function showTip() {
     tipTimer = 0;
     if ((!fab && !slot) || tip || open) return;
+    // Round 5: never on a 场记 video page (the layout note is that page's one note, and the capsule leaves in 网页全屏);
+    // the note waits for the next homepage or other page.
+    if (/(?:^|s)watch(?:s|$)/.test(document.documentElement.getAttribute('data-btr-slate') || '')) return;
+    if (tipBusy()) { if (++tipWaits < 120) tipTimer = setTimeout(showTip, 500); return; }
     tip = el('div', 'tip'); tip.setAttribute('role', 'status');
     tip.append(el('b', null, '常用开关都在这里'), el('p', null, slot ? '观看额度、首页、净化、播放和加速，点开就能改。' : '观看额度、首页、净化、播放和加速，点开就能改。按钮可以上下拖动。'));
     tip.append(btn('知道了', null, dismissTip));
@@ -431,19 +446,19 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
       const p = underSlot(240);
       tip.style.top = `${p.top}px`; tip.style.right = `${p.right}px`;
       root().append(tip);
-      ui.animate(tip, [{opacity: 0, transform: 'translateY(-4px)'}, {opacity: 1, transform: 'none'}], {duration: MOTION.slow});
+      ui.animate(tip, [{opacity: 0}, {opacity: 1}], {duration: MOTION.slow});
       return;
     }
     const a = anchor();
     tip.style.bottom = `${a.bottom + 2}px`; tip.style.right = `${a.right + a.size + 14}px`;
     root().append(tip);
-    ui.animate(tip, [{opacity: 0, transform: 'translateX(8px)'}, {opacity: 1, transform: 'none'}], {duration: MOTION.slow});
+    ui.animate(tip, [{opacity: 0}, {opacity: 1}], {duration: MOTION.slow});
   }
   function dismissTip() {
     if (!tip) return;
     const t = tip; tip = null;
     tipPending = false;
-    ui.fadeOut(t, MOTION.mid, [{opacity: 1}, {opacity: 0, transform: slot ? 'translateY(-4px)' : 'translateX(8px)'}]);
+    ui.fadeOut(t, MOTION.mid, [{opacity: 1}, {opacity: 0}]);
     chrome.storage.local.set({flowQuickTipSeen: true}).catch(() => {});
   }
   function dropTip() { clearTimeout(tipTimer); tipTimer = 0; tip?.remove(); tip = null; }
