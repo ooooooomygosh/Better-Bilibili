@@ -565,9 +565,49 @@
     return !!anchors && player >= BYLINE_MIN_PLAYER && !h.has('up') && !h.has('toolbar');
   }
 
+  /** Pixels (RGBA) -> {c, h} in OKLCH: chroma-weighted mean of the mid-lit pixels, chroma clamped .06-.16; null for a grey cover. */
+  function accentOf(px) {
+    const lin = v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; };
+    let a = 0, b = 0, w = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      const r = lin(px[i]), g = lin(px[i + 1]), bl = lin(px[i + 2]);
+      const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * bl), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * bl), s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * bl);
+      const L = .2104542553 * l + .793617785 * m - .0040720468 * s, A = 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, B = .0259040371 * l + .7827717662 * m - .808675766 * s;
+      const C = Math.hypot(A, B);
+      if (L < .18 || L > .95 || C < .03) continue;
+      const k = C * (1 - Math.abs(L - .62));
+      a += A * k; b += B * k; w += k;
+    }
+    if (w <= 0) return null;
+    const c = Math.hypot(a / w, b / w);
+    if (c < .025) return null;
+    return {c: Math.max(.06, Math.min(.16, c * 1.2)), h: (Math.atan2(b / w, a / w) * 180 / Math.PI + 360) % 360};
+  }
+  /* The cover's colours per video ({c, h} x3: whole, right half, left half), kept in localStorage (the last 80) so the
+   * video page paints them on its first frame: from the homepage's hover (slate-boot.js) or the last visit (slate-watch.js).
+   * ambPalette turns them into the five --sl-amb-* values for a theme, with the same lightness clamps as the cover path. */
+  const AMB = 'btr-amb', AMB_MAX = 80, bvOf = s => (/\/video\/(BV\w{10})/.exec(s || '') || [])[1] || '';
+  const ch = a => a ? [Math.round(a.c * 1000) / 1000, Math.round(a.h)] : 0;
+  function ambRemember(where, a, r, l) {
+    const id = bvOf(where);
+    if (!id || !a) return;
+    try {
+      const m = JSON.parse(localStorage.getItem(AMB) || '{}');
+      delete m[id]; m[id] = [ch(a), ch(r), ch(l)];
+      const keys = Object.keys(m); for (let k = 0; k < keys.length - AMB_MAX; k++) delete m[keys[k]];
+      localStorage.setItem(AMB, JSON.stringify(m));
+    } catch (_) {}
+  }
+  function ambRecall(where) { try { return JSON.parse(localStorage.getItem(AMB) || '{}')[bvOf(where)] || null; } catch (_) { return null; } }
+  function ambPalette(e, dark) {
+    if (!e || !e[0]) return null;
+    const ok = (x, L) => 'oklch(' + L + ' ' + x[0] + ' ' + x[1] + ')', a = e[0];
+    return {'--sl-amb-accent': ok(a, dark ? .74 : .64), '--sl-amb-ink': ok([Math.min(a[0], .14), a[1]], dark ? .8 : .48),
+      '--sl-amb-c1': ok(a, .7), '--sl-amb-c2': ok(e[1] || a, .72), '--sl-amb-c3': ok(e[2] || a, .66)};
+  }
   const api = Object.freeze({defaults, settings, page, flag, count, ageExact, ageHours, hoursSince, median, pickHero, heroFacts, short, ago, batchSize, chapters, clock,
     backAction, fitCover, travel, vpFor, VP_WAIT, VP_CAP, VP_GRACE, VP_ASK, VP_LAST, outlineWait, vpLearn, vpMarks, vpMarkSet, outlineKeep, VP_ROWS_MAX, VP_ROWS_CHARS, vpKey, VP_PRE_MAX, VP_PRE_TTL, vpPrePoints, vpPreKeep, vpPreRecall,
-    vpRowsRemember, vpForetell, vpRowsRecall, RAIL_READY_AFTER_DECISION, RAIL_READY_AFTER_LOAD, railReadyAt, svgData, faceParts, faceSrc, faceCount, faceKeep, coverAt, outlineEntry, RAIL_TABS, memTab, blankKind, sheetBoxes, BYLINE_MIN_PLAYER, bylineEarly});
+    vpRowsRemember, vpForetell, vpRowsRecall, RAIL_READY_AFTER_DECISION, RAIL_READY_AFTER_LOAD, railReadyAt, svgData, faceParts, faceSrc, faceCount, faceKeep, coverAt, outlineEntry, RAIL_TABS, memTab, accentOf, ambRemember, ambRecall, ambPalette, bvOf, blankKind, sheetBoxes, BYLINE_MIN_PLAYER, bylineEarly});
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.__BTR_SLATE_CORE__ = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

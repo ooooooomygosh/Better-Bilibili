@@ -428,7 +428,7 @@
     const card = a.closest('.bili-video-card') || a;
     if (card === intentCard) return;
     intentCard = card; clearTimeout(intentTimer);
-    intentTimer = setTimeout(() => { if (intentCard === card && card.isConnected) intent(a); }, INTENT_MS);
+    intentTimer = setTimeout(() => { if (intentCard === card && card.isConnected) { intent(a); ambIntent(a); } }, INTENT_MS);
   }, true);
   document.addEventListener('pointerout', e => {
     if (intentCard && !intentCard.contains(e.relatedTarget)) { intentCard = null; clearTimeout(intentTimer); }
@@ -436,6 +436,23 @@
   document.addEventListener('pointercancel', release, true);
   document.addEventListener('pointerup', e => { if (pressed && !pressed.contains(e.target)) release(); }, true);
   const sameTab = () => !!s.slateSameTab;
+  /* The video's colour before its page exists (B6): a card the pointer rests on has its 64x36 cover read once (hdslb
+   * answers CORS with *), its colours kept per video (slate-core ambRemember). The video page paints them on its first
+   * frame, so the skeleton, the canvas tint and the bloom are the video's from the start, in this tab or a new one. */
+  function ambIntent(a) {
+    if (navigator.connection?.saveData || core.ambRecall(a.href)) return;
+    const img = coverOf(a), src = img && (img.currentSrc || img.src);
+    if (!src || !/hdslb\.com/.test(src)) return;
+    const pic = new Image(); pic.crossOrigin = 'anonymous'; pic.decoding = 'async';
+    pic.src = src.replace(/@[^/]*$/, '') + '@64w_36h_1c.webp';
+    pic.decode().then(() => {
+      const cv = document.createElement('canvas'); cv.width = 16; cv.height = 9;
+      const g = cv.getContext('2d', {willReadFrequently: true}); g.drawImage(pic, 0, 0, 16, 9);
+      const d = g.getImageData(0, 0, 16, 9).data, half = side => { const out = []; for (let y = 0; y < 9; y++) for (let x = side ? 8 : 0; x < (side ? 16 : 8); x++) { const i = (y * 16 + x) * 4; out.push(d[i], d[i + 1], d[i + 2], 255); } return core.accentOf(out); };
+      const acc = core.accentOf(d);
+      core.ambRemember(a.href, acc, acc && half(1), acc && half(0));
+    }, () => {});
+  }
 
   /* The click, before the new page can be drawn (slate.css, <html data-btr-leaving>): the homepage gives way to the video
    * page's paper, laid in 180ms, with the clicked card's title where the title will be and the blanks of the danmaku bar
@@ -2081,6 +2098,12 @@
     preLayout(); syncMemTab(); planOutline();
   });
 
+  // First frame of a video page: the colours remembered for it (ambIntent, or the last visit), unless the reader chose
+  // their own (accent.js, data-btr-accent=custom). slate-watch.js reads the cover again and changes them only if they differ.
+  if (!html.hasAttribute('data-btr-accent')) {
+    const pal = core.ambPalette(core.ambRecall(location.pathname), !!ui?.isDark?.());
+    if (pal) put({}, pal); // one style write, through the file's one root writer
+  }
   globalThis.__BTR_SLATE__ = Object.freeze({
     get settings() { return {...s}; }, get kind() { return kind; },
     active: () => !!html.getAttribute('data-btr-slate'), moving,

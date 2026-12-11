@@ -1998,6 +1998,7 @@ ${FLIP}
     const want = {'--sl-amb-accent': ok(acc, dark ? .74 : .64), '--sl-amb-ink': acc ? ok({c: Math.min(acc.c, .14), h: acc.h}, dark ? .8 : .48) : '',
       '--sl-amb-c1': ok(acc, .7), '--sl-amb-c2': ok(acc && half(1), .72), '--sl-amb-c3': ok(acc && half(0), .66)};
     swapPalette(want);
+    globalThis.__BTR_SLATE_CORE__.ambRemember(location.pathname, acc, acc && half(1), acc && half(0));
   }
   /** Writes a palette on <html> without a snap: the bloom fades out (200ms), the colours change, it fades back in on the
    * spring; the paper and the accent marks follow with their own colour transitions. Once per cover (the budget counts
@@ -2013,24 +2014,8 @@ ${FLIP}
     html.setAttribute('data-btr-amb-swap', '');
     swapT = setTimeout(write, 200);
   }
-  /** Pixels (RGBA) -> {c, h} in OKLCH: chroma-weighted mean of the mid-lit pixels, chroma clamped .06-.16; null for a grey cover. */
-  function accentOf(px) {
-    const lin = v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; };
-    let a = 0, b = 0, w = 0;
-    for (let i = 0; i < px.length; i += 4) {
-      const r = lin(px[i]), g = lin(px[i + 1]), bl = lin(px[i + 2]);
-      const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * bl), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * bl), s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * bl);
-      const L = .2104542553 * l + .793617785 * m - .0040720468 * s, A = 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, B = .0259040371 * l + .7827717662 * m - .808675766 * s;
-      const C = Math.hypot(A, B);
-      if (L < .18 || L > .95 || C < .03) continue;
-      const k = C * (1 - Math.abs(L - .62));
-      a += A * k; b += B * k; w += k;
-    }
-    if (w <= 0) return null;
-    const c = Math.hypot(a / w, b / w);
-    if (c < .025) return null;
-    return {c: Math.max(.06, Math.min(.16, c * 1.2)), h: (Math.atan2(b / w, a / w) * 180 / Math.PI + 360) % 360};
-  }
+  const accentOf = globalThis.__BTR_SLATE_CORE__.accentOf; // slate-core.js: the homepage reads covers the same way
+
 
   /** Where the container and the player are, in the ambient's containing block: <body> (the page itself while it is
    * not positioned). */
