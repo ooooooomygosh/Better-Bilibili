@@ -817,20 +817,22 @@ html[data-btr-slate~=watch] #btr-sl-poster.out{opacity:0}
 html[data-btr-slate~=watch]:active-view-transition-type(btr-wide) .bpx-player-container .bpx-player-video-area{view-transition-name:btr-wide-picture}
 html:active-view-transition-type(btr-wide)::view-transition-old(btr-wide-picture){animation:none;opacity:0}
 html:active-view-transition-type(btr-wide)::view-transition-new(btr-wide-picture){animation:none;opacity:1}
-html[data-btr-slate~=watch][data-btr-studio] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-video-area,
+html[data-btr-slate~=watch][data-btr-studio] .bpx-player-container:where(:not([data-screen=web],[data-screen=full],[data-screen=mini])) .bpx-player-video-area,
 html[data-btr-slate~=watch][data-btr-studio] #bilibili-player-placeholder-top{border-radius:var(--sl-r-panel);overflow:hidden}
 /* B 站's command-danmaku layer gets its place (absolute, over the picture) from a player stylesheet that arrives after
  * the layer is in the page: until then it sits under the picture, and the move to its place counted as a 0.23 layout
  * shift on every landing (JY-7). It is put there from the first frame, where B 站 puts it anyway. */
 html[data-btr-slate~=watch] .bpx-player-video-area .bpx-player-cmd-dm-wrap{position:absolute;top:0;left:0}
+/* Round 13: the black box B 站 draws before its first frame, and the slot's own box, are the slab's shape too: no square corner under the rounded picture. */
+html[data-btr-slate~=watch][data-btr-studio] :is(#bilibili-player,#playerWrap,.bpx-player-container:where(:not([data-screen=web],[data-screen=full],[data-screen=mini])),.bpx-player-primary-area,.bpx-player-video-wrap){border-radius:18px}
 /* No glow around the player: the picture's edge is enough. */
 html[data-btr-slate~=watch][data-btr-studio] .bpx-player-container:is([data-screen=normal],[data-screen=wide]){box-shadow:none!important}
 /* Round 11: the picture is a floating slab — a tight contact shadow and a wide soft one (static: drawn once, the video
  * layer composites above it, so playback adds nothing). The colour around it is the ambient light's. */
-html[data-btr-slate~=watch][data-btr-studio] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-video-area{border-radius:18px;
+html[data-btr-slate~=watch][data-btr-studio] .bpx-player-container:where(:not([data-screen=web],[data-screen=full],[data-screen=mini])) .bpx-player-video-area{border-radius:18px;
   box-shadow:0 0 0 1px rgba(255,255,255,.07),var(--sl-slab-shadow),0 36px 90px -28px color-mix(in oklab,var(--sl-amb-accent,transparent) 70%,transparent)}
 /* The hairline highlight rim: a light top edge on the slab, over the picture (pointer-events none, static). */
-html[data-btr-slate~=watch][data-btr-studio] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-video-area::after{content:"";position:absolute;inset:0;z-index:100;border-radius:inherit;pointer-events:none;
+html[data-btr-slate~=watch][data-btr-studio] .bpx-player-container:where(:not([data-screen=web],[data-screen=full],[data-screen=mini])) .bpx-player-video-area::after{content:"";position:absolute;inset:0;z-index:100;border-radius:inherit;pointer-events:none;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 0 .5px rgba(255,255,255,.12)}
 
 /* ---------- 影院 (cinema): B 站's 宽屏, with the page dimmed around a floating slab ----------

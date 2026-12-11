@@ -204,9 +204,6 @@ html[data-btr-slate][data-btr-slate][data-btr-slate-dark]{
   --sl-glass-lens:inset 0 10px 16px -12px rgba(255,255,255,.12),inset 0 -10px 16px -14px rgba(0,0,0,.55);
   --sl-glass-line:rgba(255,255,255,.12);--sl-glass-edge:rgba(0,0,0,.7);
   /* Loading blanks: dark paper swallows the light steps (5% well, 14% stripe, 16% line are about 1.1:1 on #0f0f11). */
-  --sl-ld-well:color-mix(in oklab,var(--sl-ink) 10%,transparent);
-  --sl-ld-line:color-mix(in oklab,var(--sl-ink) 24%,transparent);
-  --sl-ld-tick-off:color-mix(in oklab,var(--sl-ink) 26%,transparent);
 }
 /* OLED sits on the dark theme, so it has to out-rank it. */
 html[data-btr-slate][data-btr-slate][data-btr-slate-dark][data-btr-oled]{--sl-paper:#000;--sl-paper-2:#000;--sl-card:#0c0c0e;--sl-bloom-a:40%}
@@ -628,16 +625,23 @@ html[data-btr-slate~=watch]:not([data-btr-slate~=other]) #btr-slate-dock{display
  * ones in ink, the next one breathing (opacity only). The blanks' placement on the video page is slate-watch.css. */
 /* ---- tokens (into the token block) ---- */
 html[data-btr-slate][data-btr-slate]{
-  --sl-ld-line:color-mix(in oklab,var(--sl-ink) 16%,transparent);
-  --sl-ld-well:var(--sl-fill-well);
-  --sl-ld-cover:var(--sl-sunk);
-  --sl-ld-tick-off:color-mix(in oklab,var(--sl-ink) 14%,transparent);
-  --sl-ld-tick-on:var(--sl-ink-2);
-  --sl-ld-tick-w:8px;--sl-ld-tick-h:12px;--sl-ld-tick-gap:6px;--sl-ld-tick-skew:-24deg; /* 6 stripes: 78px */
-  --sl-ld-d-wait:1100ms;   /* the next stripe breathes .16 ↔ .6, the page's one loop */
-  --sl-ld-t-wait:400ms;    /* nothing breathes on a page that is ready within half a second */
-  --sl-ld-d-step:var(--sl-dur-3);  /* a stripe fills / the breath moves on: 280ms */
-  --sl-ld-d-swap:var(--sl-dur-2);  /* 180ms, the rail's own sl-rail-in: blank out and region in, same frame */
+  /* Round 13: one quiet fill for every placeholder, tinted by the video's colour (--sl-amb-ink; the ink without one).
+   * Mixing a little of the ink into the paper sinks it in light (dark ink) and lifts it in dark (light ink): the same
+   * rule, both themes, never black and never a harsh grey. */
+  --sl-sk:color-mix(in oklab,var(--sl-paper),var(--sl-amb-ink,var(--sl-ink)) 9%);
+  --sl-sk-bar:color-mix(in oklab,var(--sl-paper),var(--sl-amb-ink,var(--sl-ink)) 7%);
+  --sl-sk-hi:color-mix(in oklab,var(--sl-paper),var(--sl-amb-ink,var(--sl-ink)) 13%);
+  --sl-sk-sheen:color-mix(in oklab,var(--sl-amb-ink,var(--sl-ink)) 8%,transparent);
+  --sl-ld-line:var(--sl-sk-bar);
+  --sl-ld-well:var(--sl-sk);
+  --sl-ld-cover:var(--sl-sk);
+  /* the player's slot before its first frame: the video's own colours (the cached palette), over the quiet fill */
+  --sl-ld-poster:radial-gradient(120% 130% at 18% 12%,color-mix(in oklab,var(--sl-amb-c1,transparent) 34%,transparent),transparent 62%),radial-gradient(110% 120% at 88% 92%,color-mix(in oklab,var(--sl-amb-c2,transparent) 30%,transparent),transparent 60%),var(--sl-sk);
+  --sl-ld-tick-off:var(--sl-sk-bar);
+  --sl-ld-tick-on:var(--sl-amb-ink,var(--sl-ink-2));
+  --sl-ld-tick-w:8px;--sl-ld-tick-h:12px;--sl-ld-tick-gap:6px;
+  --sl-ld-d-step:var(--sl-dur-3);  /* the pill fills: 280ms */
+  --sl-ld-d-swap:calc(var(--sl-dur-2) + 40ms);  /* 220ms: the blank leaves as its region comes in (a crossfade in place) */
   --sl-ld-limit:8s;        /* a region that never reports in: its blank goes anyway */
 }
 @media (prefers-contrast:more){html[data-btr-slate][data-btr-slate][data-btr-slate]{--sl-ld-line:var(--sl-rule-2);--sl-ld-tick-off:var(--sl-rule-2)}}
@@ -646,8 +650,11 @@ html[data-btr-slate][data-btr-slate]{
 #btr-sl-blank{display:none}
 #btr-sl-blank>*{position:absolute;box-sizing:border-box;margin:0;pointer-events:none;contain:layout paint}
 #btr-sl-blank :is(.l,.w,.c,.r){position:absolute;display:block}
-#btr-sl-blank .l{height:1px;background:var(--sl-ld-line)}
+/* a text bar sits on its baseline (10px high, round-ended); .t is placed by its top and height instead */
+#btr-sl-blank .l{height:10px;margin-top:-10px;border-radius:6px;background:var(--sl-ld-line)}
+#btr-sl-blank .l.t{margin-top:0}
 #btr-sl-blank .w{background:var(--sl-ld-well);border-radius:var(--sl-r-l)}
+#btr-sl-blank .w.w2{background:var(--sl-sk-hi);border-radius:10px}
 #btr-sl-blank .w.o{border-radius:50%}
 #btr-sl-blank .c{background:var(--sl-ld-cover);border-radius:var(--sl-r-m)}
 #btr-sl-blank .r{height:1px;background:var(--sl-rule)}
@@ -663,34 +670,34 @@ html[data-btr-slate][data-btr-slate]{
 /* drawn when the kind is known (on the homepage at once; on the video page as the rail's SSR is parsed): one fade */
 #btr-sl-blank .bk-list.late{animation:sl-vt-in var(--sl-ld-d-swap) var(--sl-ease-out) both}
 
-/* ---- the 场记板 meter ----
- * --n = steps reached, counted by CSS from attributes that already exist (no script writes it): 1 the click (the
+/* ---- the load meter: a calm pill ----
+ * --n = steps reached of six, counted by CSS from attributes that already exist (no script writes it): 1 the click (the
  * homepage's sheet), 2 the document is here, +1 the UP card is in (upin), +1 the danmaku bar is mounted (sendin),
- * +1 Vue has hydrated, +1 「脉络」 is decided. railready then takes the whole rail blank away, meter included. A stripe
- * fills in 280ms; the breathing stripe slides to the next slot on the same curve. */
-#btr-sl-blank .bk-meter,#btr-slate-backing .bk-meter{position:absolute;top:14px;right:4px;z-index:1;display:flex;gap:var(--sl-ld-tick-gap);transform:skewX(var(--sl-ld-tick-skew));
+ * +1 Vue has hydrated, +1 「脉络」 is decided. railready then takes the whole rail blank away, meter included. The
+ * fill grows on the spring (transform only). */
+#btr-sl-blank .bk-meter,#btr-slate-backing .bk-meter{position:absolute;top:18px;right:12px;z-index:1;width:44px;height:6px;border-radius:3px;overflow:hidden;background:var(--sl-sk-bar);
   --n:calc(var(--btr-ld-n0,2) + var(--btr-ld-a,0) + var(--btr-ld-b,0) + var(--btr-ld-c,0) + var(--btr-ld-d,0))}
-#btr-sl-blank .bk-meter i,#btr-slate-backing .bk-meter i{position:relative;width:var(--sl-ld-tick-w);height:var(--sl-ld-tick-h);border-radius:1px;background:var(--sl-ld-tick-off)}
-#btr-sl-blank .bk-meter i::after,#btr-slate-backing .bk-meter i::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--sl-ld-tick-on);
-  opacity:clamp(0,var(--n) - var(--k) + 1,1);transition:opacity var(--sl-ld-d-step) var(--sl-ease-out)}
-#btr-sl-blank .bk-meter i:nth-child(1),#btr-slate-backing .bk-meter i:nth-child(1){--k:1}#btr-sl-blank .bk-meter i:nth-child(2),#btr-slate-backing .bk-meter i:nth-child(2){--k:2}#btr-sl-blank .bk-meter i:nth-child(3),#btr-slate-backing .bk-meter i:nth-child(3){--k:3}
-#btr-sl-blank .bk-meter i:nth-child(4),#btr-slate-backing .bk-meter i:nth-child(4){--k:4}#btr-sl-blank .bk-meter i:nth-child(5),#btr-slate-backing .bk-meter i:nth-child(5){--k:5}#btr-sl-blank .bk-meter i:nth-child(6),#btr-slate-backing .bk-meter i:nth-child(6){--k:6}
-#btr-sl-blank .bk-meter b,#btr-slate-backing .bk-meter b{position:absolute;left:0;top:0;width:var(--sl-ld-tick-w);height:var(--sl-ld-tick-h);border-radius:1px;background:var(--sl-ld-tick-on);opacity:.16;
-  translate:calc(var(--n) * (var(--sl-ld-tick-w) + var(--sl-ld-tick-gap))) 0;transition:translate var(--sl-ld-d-step) var(--sl-ease-out)}
-@media (prefers-reduced-motion:no-preference){
-  html[data-btr-slate~=motion] #btr-sl-blank .bk-meter b,html[data-btr-slate~=motion] #btr-slate-backing .bk-meter b{animation:sl-ld-wait var(--sl-ld-d-wait) ease-in-out var(--sl-ld-t-wait) infinite alternate both;will-change:opacity}
-}
-@keyframes sl-ld-wait{from{opacity:.16}to{opacity:.6}}
+#btr-sl-blank .bk-meter b,#btr-slate-backing .bk-meter b{position:absolute;inset:0;border-radius:inherit;background:var(--sl-ld-tick-on);opacity:.7;transform-origin:0 50%;
+  transform:scaleX(calc(var(--n) / 6));transition:transform var(--sl-ld-d-step) var(--sl-ease-out)}
 html[data-btr-slate][data-btr-sl-upin] #btr-sl-blank .bk-meter{--btr-ld-a:1}
 html[data-btr-slate][data-btr-sl-sendin] #btr-sl-blank .bk-meter{--btr-ld-b:1}
 html[data-btr-slate][data-btr-hydrated] #btr-sl-blank .bk-meter{--btr-ld-c:1}
 html[data-btr-slate][data-btr-sl-outline] #btr-sl-blank .bk-meter{--btr-ld-d:1}
-html[data-btr-slate][data-btr-sl-upin][data-btr-sl-sendin][data-btr-hydrated][data-btr-sl-outline] #btr-sl-blank .bk-meter b{animation:none;opacity:0}
-/* The back press (#btr-slate-backing, below) shows the same meter fixed at its first step: the sheet is leaving, not loading. */
+/* The back press (#btr-slate-backing, below) shows the same pill at its first step: the sheet is leaving, not loading. */
 #btr-slate-backing .bk-meter{--n:1}
-/* less motion: no breath (the next stripe at .35), no slide; the fills still crossfade (they move nothing) */
-@media (prefers-reduced-motion:reduce){#btr-sl-blank .bk-meter b,#btr-slate-backing .bk-meter b{animation:none;opacity:.35;transition:none}}
-html[data-btr-slate]:not([data-btr-slate~=motion]) #btr-sl-blank .bk-meter b,html[data-btr-slate]:not([data-btr-slate~=motion]) #btr-slate-backing .bk-meter b{animation:none;opacity:.35;transition:none}
+/* ---- entrance, and one sheen for the whole rail ----
+ * Marks rise in with a 30ms stagger (--sk-d, set per row: 150ms + 30ms a row), on the spring. The 150ms head start is the
+ * "no flash" rule: a region that arrives before it never shows its blank (the marks are still at opacity 0 when the blank
+ * leaves). One sheen, one layer over the rail (the rail is contain:paint, so it is clipped to it): a soft diagonal band
+ * sliding across with transform alone — the compositor runs it, nothing is repainted. */
+@keyframes sl-sk-in{from{opacity:0;transform:translateY(6px)}}
+@keyframes sl-sk-sheen{0%{transform:translateX(-100%)}60%,100%{transform:translateX(100%)}}
+@media (prefers-reduced-motion:no-preference){
+  html[data-btr-slate~=motion] #btr-sl-blank :is(.bk-list>*,.bk-strip,.bk-ol,.bk-send>*,.bk-by>*,.bk-cmt>*){animation:sl-sk-in var(--sl-dur-3) var(--sl-ease-out) both;animation-delay:var(--sk-d,150ms)}
+  html[data-btr-slate~=motion] #btr-sl-blank .bk-rail::after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;
+    background:linear-gradient(105deg,transparent 38%,var(--sl-sk-sheen) 50%,transparent 62%);will-change:transform;
+    animation:sl-sk-sheen 2.8s var(--sl-ease-out) 700ms infinite}
+}
 /* ---- homepage → video: lay the sheet, then cut ----
  * The homepage is never seen through a fog or a blur on its way out. On the click #btr-slate-scrim becomes the video
  * page's paper, opaque, in 180ms; 120ms in, the sheet's blank fades in on it (a page that is ready at once never shows
@@ -705,8 +712,7 @@ html[data-btr-slate]:not([data-btr-slate~=motion]) #btr-sl-blank .bk-meter b,htm
 @media (max-width:1599px){#btr-slate-scrim .btr-sl-sheet-title{font:600 28px/36px var(--sl-display)}}
 #btr-slate-scrim .bk-meter{--btr-ld-n0:1}
 #btr-slate-scrim[data-btr-swapped] .bk-meter{--btr-ld-n0:2}
-#btr-slate-scrim[data-btr-swapped] .bk-meter i::after,#btr-slate-scrim[data-btr-swapped] .bk-meter b{transition:none}
-#btr-slate-scrim[data-btr-swapped] .bk-meter b{animation:none;opacity:.35}
+#btr-slate-scrim[data-btr-swapped] .bk-meter b{transition:none}
 /* less motion: the sheet is laid all the same (opacity only) */
 html[data-btr-slate~=home][data-btr-leaving=still] #btr-slate-scrim{animation:sl-vt-in var(--sl-dur-2) linear both}
 
@@ -723,9 +729,8 @@ html[data-btr-slate][data-btr-vt=open]:not([data-btr-vt-set])::view-transition-n
   html[data-btr-slate~=home][data-btr-leaving] #btr-slate-scrim{background:Canvas}
   #btr-sl-blank :is(.l,.r){background:GrayText}
   #btr-sl-blank :is(.w,.c){background:none;outline:1px solid GrayText;outline-offset:-1px}
-  #btr-sl-blank .bk-meter i{background:none;outline:1px solid GrayText}
-  #btr-sl-blank .bk-meter i::after{background:CanvasText}
-  #btr-sl-blank .bk-meter b{display:none}
+  #btr-sl-blank .bk-meter{background:none;outline:1px solid GrayText}
+  #btr-sl-blank .bk-meter b{background:CanvasText}
 }
 
 
@@ -814,10 +819,10 @@ html[data-btr-slate][data-btr-vt]::view-transition-new(btr-dock){height:100%;ani
 #btr-slate-backing{display:none}
 html[data-btr-slate~=watch][data-btr-backing] #btr-slate-backing{display:block;position:fixed;inset:0;z-index:1001;pointer-events:none;background:var(--sl-paper);
   animation:sl-vt-in var(--sl-dur-3) var(--sl-ease-out) 200ms both}
-#btr-slate-backing .bk-meter{top:calc(var(--sl-dock-top) + var(--sl-dock-h) + 28px);left:50%;right:auto;margin-left:calc(var(--sl-ld-tick-w) * -3 - var(--sl-ld-tick-gap) * 2.5);animation:none}
+#btr-slate-backing .bk-meter{top:calc(var(--sl-dock-top) + var(--sl-dock-h) + 28px);left:50%;right:auto;margin-left:-22px;animation:none}
 @media (forced-colors:active){
   html[data-btr-slate~=watch][data-btr-backing] #btr-slate-backing{background:Canvas}
-  #btr-slate-backing .bk-meter i{background:none;outline:1px solid GrayText}
+  #btr-slate-backing .bk-meter{background:none;outline:1px solid GrayText}
   #btr-slate-backing .bk-meter i::after{background:CanvasText}
   #btr-slate-backing .bk-meter b{display:none}
 }
@@ -838,6 +843,7 @@ html[data-btr-slate~=home][data-btr-feed-restore]{min-height:var(--btr-restore-h
  * keyframes animate the filter itself, which the compositor runs: the landing is when B 站's page is busiest, and a
  * custom-property animation would need its main thread every frame. */
 #btr-slate-poster{position:fixed;z-index:2147480000;object-fit:cover;border-radius:var(--sl-m-r-player);pointer-events:none;
+  box-shadow:0 0 0 1px rgba(255,255,255,.07),var(--sl-slab-shadow),0 36px 90px -28px color-mix(in oklab,var(--sl-amb-accent,transparent) 70%,transparent);
   animation:sl-develop var(--sl-m-d-develop) linear both}
 @keyframes sl-develop{
   0%{filter:saturate(1) brightness(1);animation-timing-function:ease-in-out}

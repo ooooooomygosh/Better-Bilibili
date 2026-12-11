@@ -487,8 +487,7 @@ test('slate.css: the captured homepage shows a settled strip; the video page cha
   // pageswap: the sheet's meter is a complete, quiet one in the still the browser shows until the video page is drawn:
   // it steps to 2 without a transition and stops breathing.
   assert.match(body(/^#btr-slate-scrim\[data-btr-swapped\] \.bk-meter$/), /--btr-ld-n0:2/);
-  assert.match(body(/^#btr-slate-scrim\[data-btr-swapped\] \.bk-meter b$/), /animation:none/);
-  assert.match(body(/^#btr-slate-scrim\[data-btr-swapped\] \.bk-meter i::after,#btr-slate-scrim\[data-btr-swapped\] \.bk-meter b$/), /transition:none/);
+  assert.match(body(/^#btr-slate-scrim\[data-btr-swapped\] \.bk-meter b$/), /transition:none/);
   // The capsule's entries wait for the full header (its search field), with a limit.
   assert.match(body(/\.bili-header__bar:not\(:has\(\.center-search-container input\)\)>\*$/), /animation:sl-dock-late [^;]* [1-9]\d*(\.\d+)?s both/);
   // B 站's own entries replace the remembered face in place, in one frame: no second fade (K2).
@@ -1746,27 +1745,20 @@ test('slate.css (LD): the loading state is one blank sheet and one meter; no fog
   assert.match(body(`${O}[data-btr-vt-set]::view-transition-new(root)`), /mix-blend-mode:normal/);
   for (const w of ['old', 'new']) assert.doesNotMatch(body(`${O}:not([data-btr-vt-set])::view-transition-${w}(root)`), /scale|blur|brightness|filter/);
   // The four marks and nothing else is drawn on a blank; the one moving thing is the breathing stripe, opacity only.
-  assert.match(body('#btr-sl-blank .l'), /height:1px;background:var\(--sl-ld-line\)/);
+  assert.match(body('#btr-sl-blank .l'), /height:10px;margin-top:-10px;border-radius:6px;background:var\(--sl-ld-line\)/);
   assert.match(body('#btr-sl-blank .w'), /background:var\(--sl-ld-well\)/); assert.match(body('#btr-sl-blank .c'), /background:var\(--sl-ld-cover\)/);
   assert.match(body('#btr-sl-blank .r'), /background:var\(--sl-rule\)/);
-  assert.match(css, /@keyframes sl-ld-wait\{from\{opacity:\.16\}to\{opacity:\.6\}\}/);
-  assert.equal((css.match(/animation:sl-ld-wait /g) || []).length, 1, 'the one loop of the page');
-  // Six stripes, each filled by its own step; --n is counted from attributes that exist, no script writes it.
+  // A calm pill filled by six steps; --n is counted from attributes that exist, no script writes it.
   assert.match(body('#btr-sl-blank .bk-meter'), /--n:calc\(var\(--btr-ld-n0,2\) \+ var\(--btr-ld-a,0\) \+ var\(--btr-ld-b,0\) \+ var\(--btr-ld-c,0\) \+ var\(--btr-ld-d,0\)\)/);
   for (const [attr, v] of [['data-btr-sl-upin', 'a'], ['data-btr-sl-sendin', 'b'], ['data-btr-hydrated', 'c'], ['data-btr-sl-outline', 'd']]) {
     assert.equal(body(`html[data-btr-slate][${attr}] #btr-sl-blank .bk-meter`), `--btr-ld-${v}:1`);
   }
-  for (let k = 1; k <= 6; k++) assert.ok(rules.some(([s, b]) => s.includes(`#btr-sl-blank .bk-meter i:nth-child(${k})`) && b === `--k:${k}`), `stripe ${k}`);
-  // The breath is opacity and translate only, and never runs under less motion or with 动效 off (a fixed .35).
-  assert.match(css, /animation:sl-ld-wait var\(--sl-ld-d-wait\) ease-in-out var\(--sl-ld-t-wait\) infinite alternate both;will-change:opacity/);
-  assert.match(css, /@media \(prefers-reduced-motion:no-preference\)\{\s*html\[data-btr-slate~=motion\] #btr-sl-blank \.bk-meter b,/);
-  assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{#btr-sl-blank \.bk-meter b,#btr-slate-backing \.bk-meter b\{animation:none;opacity:\.35;transition:none\}\}/);
-  assert.match(css, /html\[data-btr-slate\]:not\(\[data-btr-slate~=motion\]\) #btr-sl-blank \.bk-meter b,[^{]*\{animation:none;opacity:\.35;transition:none\}/);
+  // The pill grows by transform on the spring; the sheen is a single transform loop (tested in the Round 13 test below).
   // More contrast: the lines and the stripes at rule-2. Forced colours: outlines in GrayText, CanvasText fills, no breath.
   assert.match(css, /@media \(prefers-contrast:more\)\{html\[data-btr-slate\]\[data-btr-slate\]\[data-btr-slate\]\{--sl-ld-line:var\(--sl-rule-2\);--sl-ld-tick-off:var\(--sl-rule-2\)\}\}/);
   const forced = css.slice(css.indexOf('@media (forced-colors:active){\n  html[data-btr-slate~=home][data-btr-leaving] #btr-slate-scrim'));
   assert.match(forced, /#btr-slate-scrim\{background:Canvas\}/); assert.match(forced, /#btr-sl-blank :is\(\.l,\.r\)\{background:GrayText\}/);
-  assert.match(forced, /#btr-sl-blank \.bk-meter i::after\{background:CanvasText\}/); assert.match(forced, /#btr-sl-blank \.bk-meter b\{display:none\}/);
+  assert.match(forced, /#btr-sl-blank \.bk-meter b\{background:CanvasText\}/);
   // Colours are tokens only (the dark and OLED themes need no rule of their own here).
   for (const [s, b] of rules.filter(([s]) => s.startsWith('#btr-sl-blank') || s.startsWith('#btr-slate-backing'))) assert.doesNotMatch(b.replace(/mask-image:[^;]*;?/g, ''), /#[0-9a-f]{3,8}\b|rgba?\(/i, s);
   // Only one place draws a blank on the homepage: inside the scrim.
@@ -1844,7 +1836,8 @@ test('slate-boot (LD): the sheet on the click, the sharp cover, the blanks and s
   // The signals: the real danmaku bar and the comments' height, each with a limit after load, staged into the shared pass.
   assert.match(src, /querySelector\('#playerWrap \.bpx-player-container\[data-screen\] \.bpx-player-sending-area \.bpx-player-dm-input'\)/);
   assert.match(src, /\(el\?\.getBoundingClientRect\(\)\.height \|\| 0\) > 300\) cmtOut\(\)/);
-  assert.match(src, /bmark\(s, 'w o', 92, [^\n]*bmark\(s, 'w o', 134, /); assert.match(src, /bmark\(s, 'w', 176, 'calc\(50% - 18px\)', 'calc\(100% - 176px\)', 36\)/);
+  // Round 13: the real bar's measured geometry — icons at 105 and 141, the input well from 177, the 发送 button inside its end.
+  assert.match(src, /bmark\(s, 'w o', 105, [^\n]*bmark\(s, 'w o', 141, /); assert.match(src, /bmark\(s, 'w', 177, 'calc\(50% - 18px\)', 'calc\(100% - 177px\)', 36\)/);
   assert.match(src, /afterLoad\(6000, sendOut\); afterLoad\(8000, cmtOut\);/);
   assert.match(src, /rootWrite\(\{\[SEND_IN\]: ''\}\)/); assert.match(src, /rootWrite\(\{\[CMT_IN\]: ''\}\)/);
   assert.match(src, /if \(kind === 'watch' && s\.slateEnabled\) armSignals\(\);/);
@@ -1877,12 +1870,21 @@ test('slate-boot (BK): the transition waits for the restored feed, and the back 
   assert.match(back, /addEventListener\('popstate', backStop\);/);
 });
 
-test('slate.css (LD-5, J-06): dark blanks have their own ink steps; the way home blurs the old page by 3px at most', () => {
+test('slate.css (Round 13): one quiet fill tinted by the video (sunk in light, lifted in dark), never black; one sheen layer; the way home blurs the old page by 3px at most', () => {
   const css = fs.readFileSync(path.join(__dirname, '../src/slate.css'), 'utf8');
-  const dark = css.match(/--sl-glass-edge:rgba\(0,0,0,\.7\);[^}]*?--sl-ld-well:color-mix\(in oklab,var\(--sl-ink\) (\d+)%[^}]*--sl-ld-line:color-mix\(in oklab,var\(--sl-ink\) (\d+)%[^}]*--sl-ld-tick-off:color-mix\(in oklab,var\(--sl-ink\) (\d+)%/);
-  assert.ok(dark, 'dark ld tokens');
-  assert.ok(+dark[1] >= 9 && +dark[2] >= 22 && +dark[3] >= 22, 'dark ink steps above the light ones (5 / 16 / 14)');
-  assert.ok(css.indexOf(dark[0]) < css.indexOf('@media (prefers-contrast:more){html[data-btr-slate][data-btr-slate][data-btr-slate]{--sl-ld-line'), 'more-contrast comes later and wins');
+  assert.match(css, /--sl-sk:color-mix\(in oklab,var\(--sl-paper\),var\(--sl-amb-ink,var\(--sl-ink\)\) 9%\)/);
+  assert.match(css, /--sl-ld-well:var\(--sl-sk\);\s*--sl-ld-cover:var\(--sl-sk\)/);
+  assert.doesNotMatch(css, /--sl-ld-\w+:[^;]*(#000\b|black)/);
+  // one sheen for the whole rail: a single ::after on .bk-rail, transform only, none under reduced motion (inside no-preference)
+  assert.equal((css.match(/#btr-sl-blank \.bk-rail::after\{/g) || []).length, 1);
+  assert.match(css, /@keyframes sl-sk-sheen\{0%\{transform:translateX\(-100%\)\}60%,100%\{transform:translateX\(100%\)\}\}/);
+  assert.match(css, /@media \(prefers-reduced-motion:no-preference\)\{\s*html\[data-btr-slate~=motion\] #btr-sl-blank :is\(\.bk-list>\*[^)]*\)\{animation:sl-sk-in/);
+  // rows come in with a 30ms stagger after a 150ms head start (no skeleton flash for a region that arrives sooner)
+  const boot = fs.readFileSync(path.join(__dirname, '../src/slate-boot.js'), 'utf8');
+  assert.match(boot, /150 \+ Math\.min\(k, 9\) \* 30/);
+  // the real card's box: cover 128x72, info 140px in, 12px title bars on 20px lines
+  assert.match(boot, /bmark\(c, 'c', 0, 8 \+ t, 128, 72\)/);
+  assert.match(boot, /bar\(c, 140, 8 \+ t \+ 4, [^\n]*, 12\);\s*bar\(c, 140, 8 \+ t \+ 24, [^\n]*, 12\);\s*bar\(c, 140, 8 \+ t \+ 47, [^\n]*, 10\)/);
   const blur = css.match(/--sl-m-recede-blur:(\d+)px/);
   assert.ok(blur && +blur[1] <= 3, 'a video frame blurred wider than 3px reads as streaks');
 });

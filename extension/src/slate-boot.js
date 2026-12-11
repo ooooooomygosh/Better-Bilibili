@@ -278,42 +278,48 @@
   };
   const bline = (box, x, base, w) => bmark(box, 'l', x, base, w);
   const bdiv = cls => { const d = document.createElement('div'); if (cls) d.className = cls; return d; };
+  // A calm progress pill (one step of the load per sixth), not a clapper's stripes.
   function blankMeter() {
     const m = document.createElement('span'); m.className = 'bk-meter';
-    for (let k = 0; k < 6; k++) m.append(document.createElement('i'));
     m.append(document.createElement('b'));
     return m;
   }
+  /* The real cards' own box (measured on the settled rail): cover 128x72 at the card's top-left + 8px, radius 8; info 12px
+   * to its right (140px), two 20px title lines (second ~60%), one 16px meta line under them; pitch 95. The marks are
+   * bars as thick as the text is tall, round-ended: title 12px on each 20px line, meta 10px on its 16px line. */
+  const frac = f => 'calc((100% - 152px) * ' + f.toFixed(2) + ')';
+  const bar = (box, x, y, w, h) => bmark(box, 'l t', x, y, w, h);
   function blankList(kind) {
     const list = bdiv('bk-list');
+    const delay = (el, k) => { el.style.setProperty('--sk-d', (150 + Math.min(k, 9) * 30) + 'ms'); return el; };
     if (kind !== 'next') {
-      if (kind === 'pod') { const h = bdiv(); h.style.height = '80px'; bline(h, 0, 27, 56); bline(h, 0, 55, 88); list.append(h); }
+      if (kind === 'pod') { const h = bdiv(); h.style.height = '80px'; bar(h, 0, 21, 56, 12); bar(h, 0, 49, 88, 12); list.append(delay(h, 0)); }
       for (let k = 0; k < 22; k++) {
         const row = bdiv();
-        bline(row, 6, 25, 8); bline(row, 50, 26, Math.round(250 * BW[k % BW.length])); bline(row, 'calc(100% - 37px)', 25, 33);
-        list.append(row);
+        bar(row, 6, 15, 8, 10); bar(row, 50, 15, Math.round(250 * BW[k % BW.length]), 10); bar(row, 'calc(100% - 37px)', 15, 33, 10);
+        list.append(delay(row, k + 1));
       }
     } else {
       for (let k = 0; k < 10; k++) {
-        const c = bdiv(), first = k === 0, t = first ? 20 : 0;
-        c.style.height = first ? '125px' : '97px';
-        if (first) { c.style.marginTop = '8px'; bmark(c, 'r', 0, 116, '100%'); bline(c, 156, 21, 36); }
-        bmark(c, 'c', 0, 8, 144, 81);
-        bline(c, 156, 8 + t + 15, Math.round(200 * (.8 + .1 * BW[k % BW.length])));
-        bline(c, 156, 8 + t + 35, Math.round(160 * BW[(k + 5) % BW.length]));
-        bline(c, 156, 8 + t + 56, 60); bline(c, 156, 8 + t + 72, 84);
-        list.append(c);
+        const c = bdiv(), first = k === 0, t = first ? 39 : 0;   // the first row carries the 接下来 heading above its cover
+        c.style.height = first ? '134px' : '95px';
+        if (first) { c.style.marginTop = '8px'; bmark(c, 'r', 0, 0, '100%'); bar(c, 0, 14, 44, 12); }
+        bmark(c, 'c', 0, 8 + t, 128, 72);
+        bar(c, 140, 8 + t + 4, frac(.8 + .15 * BW[k % BW.length]), 12);
+        bar(c, 140, 8 + t + 24, frac(.42 + .22 * BW[(k + 5) % BW.length]), 12);
+        bar(c, 140, 8 + t + 47, frac(.3 + .12 * BW[(k + 2) % BW.length]), 10);
+        list.append(delay(c, k));
       }
     }
     return list;
   }
   function blankRail(kind) {
     const r = bdiv('bk-rail'), ol = bdiv('bk-ol');
-    bline(ol, 0, 13, 24);
+    bar(ol, 0, 8, 24, 12);
     const rows = bdiv('bk-olr'); ol.append(rows);
-    for (let k = 0; k < 12; k++) { bline(rows, 6, 32 * k + 21, 33); bline(rows, 50, 32 * k + 21, Math.round(150 * BW[(k + 3) % BW.length])); }
+    for (let k = 0; k < 12; k++) { bar(rows, 6, 32 * k + 11, 33, 10); bar(rows, 50, 32 * k + 11, Math.round(150 * BW[(k + 3) % BW.length]), 10); }
     const st = bdiv('bk-strip');
-    bline(st, 0, 25, 48); bline(st, 68, 25, 28);
+    bar(st, 0, 14, 52, 12); bar(st, 70, 14, 40, 12);
     bmark(st, 'r', 0, 40, '100%');
     r.append(blankMeter(), ol, st);
     if (kind) r.append(blankList(kind));
@@ -321,21 +327,24 @@
   }
   function blankSend() {
     const s = bdiv('bk-send');
-    bmark(s, 'l', 0, 'calc(50% + 5px)', 60);
-    bmark(s, 'w o', 92, 'calc(50% - 12px)', 24, 24); bmark(s, 'w o', 134, 'calc(50% - 12px)', 24, 24);
-    bmark(s, 'w', 176, 'calc(50% - 18px)', 'calc(100% - 176px)', 36);
+    // The real bar (measured): 「n 人正在看」 at 0, the switch and settings icons 24px at 105 and 141, the input well from 177 to
+    // the edge (36px, radius 12) with the 发送 button inside its right end.
+    bmark(s, 'l t', 0, 'calc(50% - 5px)', 70, 10);
+    bmark(s, 'w o', 105, 'calc(50% - 12px)', 24, 24); bmark(s, 'w o', 141, 'calc(50% - 12px)', 24, 24);
+    bmark(s, 'w', 177, 'calc(50% - 18px)', 'calc(100% - 177px)', 36);
+    bmark(s, 'w w2', 'calc(100% - 66px)', 'calc(50% - 14px)', 58, 28);
     return s;
   }
   function blankByline() {
     const b = bdiv('bk-by');
     bmark(b, 'r', 0, 0, '100%');
     bmark(b, 'w o', 0, 12, 40, 40);
-    bline(b, 52, 38, 64);
+    bar(b, 52, 22, 96, 12); bar(b, 52, 42, 64, 10);
     return b;
   }
   function blankComments() {
     const c = bdiv('bk-cmt');
-    bline(c, 0, 16, 28); bline(c, 40, 16, 36); bline(c, 88, 16, 60);
+    bar(c, 0, 4, 28, 12); bar(c, 40, 4, 36, 12); bar(c, 88, 4, 60, 12);
     bmark(c, 'w o', 0, 47, 48, 48); bmark(c, 'w', 64, 46, 'calc(100% - 64px)', 50);
     for (let k = 0; k < 5; k++) {
       const y = 128 + 104 * k;
@@ -1357,7 +1366,7 @@
     if (!r) return;
     const well = document.createElement('div');
     well.id = 'btr-slate-poster'; well.setAttribute('aria-hidden', 'true');
-    Object.assign(well.style, {left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', background: 'var(--sl-ld-cover)', animation: 'none'});
+    Object.assign(well.style, {left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', background: 'var(--sl-ld-poster)', animation: 'none'});
     html.append(well);
     land(well, null, r);
   }
