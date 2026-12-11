@@ -141,6 +141,14 @@
     }
     (o.host || document.body || document.documentElement).append(host);
     drawDots(true); sync();
+    // accent.js may not have its stored answer yet (an extension page just opened): take storage's, unless already edited.
+    let touched = false; box.addEventListener('input', () => { touched = true; }, true); box.addEventListener('keydown', () => { touched = true; }, true); box.addEventListener('pointerdown', () => { touched = true; }, true);
+    try {
+      chrome.storage.sync.get(['accentMode', 'accentTheme']).then(v => {
+        if (touched || current !== api) return;
+        mode = v.accentMode === 'custom' ? 'custom' : 'auto'; theme = ac.normalize(v.accentTheme); drawDots(true); sync();
+      }, () => {});
+    } catch (_) {}
     (mode === 'custom' && dotEls[0] ? dotEls[0] : mode === 'custom' ? mCustom : mAuto).focus();
     const api = {close, root: sh}; current = api; return api;
   }
