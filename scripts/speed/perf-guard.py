@@ -8,10 +8,10 @@ bar hover / press (worst Event Timing duration, 0 = under 16 ms), AI mode open (
 frame; cold = first open, warm = second). Medians go to the summary. Compare builds with the same n back to back.
 """
 
-import sys, json, time, tempfile, statistics
+import os, sys, json, time, tempfile, statistics
 from playwright.sync_api import sync_playwright
 ext, kind, n, outp = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
-VIDEO='https://www.bilibili.com/video/BV16KCLziEQr'
+VIDEO='https://www.bilibili.com/zh-Hans/video/BV16KCLziEQr/' if os.environ.get('PERF_COOKIES') else 'https://www.bilibili.com/video/BV16KCLziEQr'  # the settled address: no redirect hops
 INIT = """(()=>{const P=window.__perf={lt:[],cls:0,shifts:0,ev:[]};
 try{new PerformanceObserver(l=>{for(const e of l.getEntries())P.lt.push([e.startTime,e.duration])}).observe({type:'longtask',buffered:true})}catch(e){}
 try{new PerformanceObserver(l=>{for(const e of l.getEntries())if(!e.hadRecentInput){P.cls+=e.value;P.shifts++}}).observe({type:'layout-shift',buffered:true})}catch(e){}
@@ -27,10 +27,10 @@ def ready(page, cond, t=40):
     return False
 PAGE=[None]
 def ev(js):
-    for k in range(6):
+    for k in range(20):  # a first visit reloads the video page twice (4-9 s in each): the context goes away under us
         try: return PAGE[0].evaluate(js)
         except Exception as e:
-            if k==5: raise
+            if k==19: raise
             PAGE[0].wait_for_timeout(1000)
 def ext_time(profile):
     nodes={x['id']:x for x in profile['nodes']}
@@ -57,6 +57,8 @@ with sync_playwright() as p:
         sw=ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')
         sw.evaluate("()=>chrome.storage.sync.set({homeModeChosen:true,studioNoticeSeen:true})")
         page=ctx.pages[0]; PAGE[0]=page
+        # PERF_COOKIES=<json from ctx.cookies() of a page that has been visited once>: a visitor's cookies skip the first-visit reload chain, so playback starts in one document
+        if os.environ.get('PERF_COOKIES'): ctx.add_cookies(json.load(open(os.environ['PERF_COOKIES'])))
         page.add_init_script(INIT)
         page.goto('https://www.bilibili.com/robots.txt',wait_until='domcontentloaded',timeout=60000)
         cdp=ctx.new_cdp_session(page)
@@ -73,8 +75,7 @@ with sync_playwright() as p:
             page.add_style_tag(content='.bili-mini-mask{display:none!important}')
         except Exception: pass
         ev("window.__perf.ev=[]")
-        if kind=='video':
-            ready(page,"!!document.querySelector('.bpx-player-progress-wrap')",15)
+        if kind=='video' and ready(page,"!!document.querySelector('.bpx-player-progress-wrap')",25):
             page.mouse.move(700,350); page.wait_for_timeout(600)
             b=ev("(()=>{const r=document.querySelector('.bpx-player-progress-wrap').getBoundingClientRect();return [r.left,r.top,r.width,r.height]})()")
             y=b[1]+b[3]/2
