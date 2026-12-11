@@ -932,7 +932,12 @@ html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([dat
 html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-shadow-progress-area:not(.permanent){bottom:calc(var(--btr-sk-lift) - 12px)!important;left:calc(var(--btr-sk-gutter,24px) - 12px)!important;right:calc(var(--btr-sk-gutter,24px) - 12px)!important}
 /* Pink only for the played part; the buffer is white. */
 /* The scroll mini player draws a thin progress line of its own (B 站 blue): the same pink as the main bar's. */
-html[data-btr-slate~=watch] :is(.bpx-player-progress-schedule-current,.bpx-player-container[data-screen=mini] .bpx-player-mini-progress-tempo){background:var(--sl-pink)!important}
+html[data-btr-slate~=watch] :is(.bpx-player-progress-schedule-current,.bpx-player-container[data-screen=mini] .bpx-player-mini-progress-tempo){background:var(--sl-amb-accent,var(--sl-pink))!important}
+/* Round 11: the video's colour (slate-watch.js paintAccent) on the watch page: the keyboard ring, a faint wash in the
+ * capsule glass, the slab's glow in cinema. Text never uses the mark colour; --sl-amb-ink is the text-safe one. */
+html[data-btr-slate~=watch][data-btr-slate]{--sl-focus:var(--sl-amb-ink,var(--sl-pink-ink));--sl-g-wash:color-mix(in oklab,var(--sl-amb-accent,transparent) 9%,transparent)}
+html[data-btr-slate~=watch]:not([data-btr-slate~=other]) .bili-header__bar:not(#btr-none)::before{background:var(--sl-grain) 0 0/64px 64px,var(--sl-g-sheen),linear-gradient(var(--sl-g-wash),var(--sl-g-wash)),var(--sl-g-tint-1)}
+html[data-btr-slate~=watch][data-btr-studio-wide]:not([data-btr-cinema-rest]) .bpx-player-container[data-screen=wide] .bpx-player-video-area{box-shadow:var(--sl-slab-shadow),0 0 120px -20px color-mix(in oklab,var(--sl-amb-accent,transparent) 45%,transparent)}
 /* The preview frame B 站 shows over the bar moves above the unfolded curve. */
 html[data-btr-slate~=watch][data-btr-slate~=glass][data-btr-sl-heat] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-progress-popup{bottom:72px!important}
 

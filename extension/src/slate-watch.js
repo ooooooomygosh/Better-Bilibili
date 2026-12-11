@@ -1957,7 +1957,7 @@ ${FLIP}
       img.alt = ''; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
       // The light fades in afresh for each cover: the class goes, and comes back two frames later (a forced reflow to
       // restart the animation would lay B 站's whole page out inside the load event).
-      img.addEventListener('load', () => { img.classList.remove('in'); requestAnimationFrame(() => requestAnimationFrame(() => img.classList.add('in'))); });
+      img.addEventListener('load', () => { img.classList.remove('in'); requestAnimationFrame(() => requestAnimationFrame(() => img.classList.add('in'))); paintAccent(img); });
       ambient.append(img);
     }
     // A layer of its own at the start of <body>, outside #app: Vue never meets it, not even while it is still
@@ -1968,12 +1968,51 @@ ${FLIP}
     if (ambient.parentNode !== body) body.prepend(ambient);
     hide(ambient, false);
     const img = ambient.firstChild;
-    if (src !== cover) { cover = src; img.classList.remove('in'); img.src = src; }
+    // hdslb answers with Access-Control-Allow-Origin: *, so the 64x36 cover can be read for its colour (paintAccent).
+    if (src !== cover) { cover = src; img.classList.remove('in'); img.crossOrigin = /^https:\/\/[^/]*hdslb\.com\//.test(src) ? 'anonymous' : null; img.src = src; }
     // Not measured on this pass: a new layer gets its place on the next one.
     if (!g) { if (!ambient.style.getPropertyValue('--btr-sl-amb-w')) schedule(); return; }
     const set = (k, v) => { const s = `${Math.round(v)}px`; if (ambient.style.getPropertyValue(k) !== s) ambient.style.setProperty(k, s); };
     for (const [k, v] of Object.entries(g)) set(`--btr-sl-amb-${k}`, v);
   }
+  /* The video's colour: the 64x36 cover (already loaded for the light) read once, its most colourful well-lit pixels
+   * averaged, then clamped in OKLCH so a grey, a near-black or a blown-out cover still gives a tasteful accent. Two
+   * custom properties on <html>, written once per cover (never per frame): --sl-amb-accent (marks: the progress bar,
+   * focus, the slab's glow) and --sl-amb-ink (text-safe: L .48 on light paper, .8 on dark, 4.5:1 or more). Nothing is
+   * written when the cover cannot be read or is grey; the pink stays. */
+  function paintAccent(img) {
+    if (!img.crossOrigin) return;
+    let data;
+    try {
+      const c = document.createElement('canvas'); c.width = 16; c.height = 9;
+      const g = c.getContext('2d', {willReadFrequently: true}); g.drawImage(img, 0, 0, 16, 9);
+      data = g.getImageData(0, 0, 16, 9).data;
+    } catch (_) { return; }
+    const acc = accentOf(data), dark = html.hasAttribute('data-btr-slate-dark'), h = acc ? acc.h.toFixed(1) : '';
+    const want = acc ? {'--sl-amb-accent': 'oklch(' + (dark ? .74 : .64) + ' ' + acc.c.toFixed(3) + ' ' + h + ')',
+      '--sl-amb-ink': 'oklch(' + (dark ? .8 : .48) + ' ' + Math.min(acc.c, .14).toFixed(3) + ' ' + h + ')'} : {'--sl-amb-accent': '', '--sl-amb-ink': ''};
+    // Once per cover, the one root write on this page that is not a layout measure (the budget counts it).
+    for (const [k, v] of Object.entries(want)) if (html.style.getPropertyValue(k) !== v) html.style.setProperty(k, v);
+  }
+  /** Pixels (RGBA) -> {c, h} in OKLCH: chroma-weighted mean of the mid-lit pixels, chroma clamped .06-.16; null for a grey cover. */
+  function accentOf(px) {
+    const lin = v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; };
+    let a = 0, b = 0, w = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      const r = lin(px[i]), g = lin(px[i + 1]), bl = lin(px[i + 2]);
+      const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * bl), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * bl), s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * bl);
+      const L = .2104542553 * l + .793617785 * m - .0040720468 * s, A = 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, B = .0259040371 * l + .7827717662 * m - .808675766 * s;
+      const C = Math.hypot(A, B);
+      if (L < .18 || L > .95 || C < .03) continue;
+      const k = C * (1 - Math.abs(L - .62));
+      a += A * k; b += B * k; w += k;
+    }
+    if (w <= 0) return null;
+    const c = Math.hypot(a / w, b / w);
+    if (c < .025) return null;
+    return {c: Math.max(.06, Math.min(.16, c * 1.2)), h: (Math.atan2(b / w, a / w) * 180 / Math.PI + 360) % 360};
+  }
+
   /** Where the container and the player are, in the ambient's containing block: <body> (the page itself while it is
    * not positioned). */
   function readAmbient(box) {

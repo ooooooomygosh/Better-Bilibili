@@ -1079,7 +1079,7 @@ test('the shadow sheets drop their transitions while the theme flips (DS-T1-3)',
 
 test('no B 站 blue left on the player: the mini progress line is pink, the danmaku switch badge is ink (DS-W-2, DS-W-3)', () => {
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/slate-watch.css'), 'utf8');
-  assert.match(css, /:is\(\.bpx-player-progress-schedule-current,\.bpx-player-container\[data-screen=mini\] \.bpx-player-mini-progress-tempo\)\{background:var\(--sl-pink\)!important\}/);
+  assert.match(css, /:is\(\.bpx-player-progress-schedule-current,\.bpx-player-container\[data-screen=mini\] \.bpx-player-mini-progress-tempo\)\{background:var\(--sl-amb-accent,var\(--sl-pink\)\)!important\}/); // round 11: the video's colour, pink when it has none
   assert.match(css, /\.bpx-player-sending-bar \.bpx-player-dm-switch \.bui-danmaku-switch-on path:not\(:first-child\)\{fill:var\(--sl-ink\)!important\}/);
 });
 
