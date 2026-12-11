@@ -314,7 +314,18 @@
     if (refocus) opener?.focus({preventScroll: true, focusVisible: opener.dataset.via === 'key'});
   }
 
-  prime();
+  // Warm the sheet once, off the click path: this file loads when the pointer reaches the capsule, and the first style
+  // and font pass of a new shadow tree (CJK glyph runs, the glass) cost ~30 ms that the click used to pay. One hidden
+  // layout at idle; nothing is shown and focus does not move.
+  function warm(st) {
+    if (open || host?.isConnected) return;
+    ensureHost(); draw(st);
+    host.style.visibility = 'hidden'; host.hidden = false;
+    void host.getBoundingClientRect();
+    host.hidden = true; host.style.visibility = '';
+  }
+  const idle = globalThis.requestIdleCallback || (f => setTimeout(f, 200));
+  prime().then(st => idle(() => { try { warm(st); } catch (_) {} }, {timeout: 1500}), () => {});
   globalThis.__BTR_AI_MODE__ = Object.freeze({
     toggle(button) { if (open) close(true); else show(button); },
     open: show,
