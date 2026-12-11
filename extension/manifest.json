@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "哔哩节流阀 · BiliThrottle",
   "short_name": "BiliThrottle",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "description": "B 站的油门和刹车：视频加载加速、无限下滑、屏蔽与净化、空降助手、AI 速览与思维导图、一句话换推荐，加上观看额度和自律锁，想停的时候停得下来。",
   "minimum_chrome_version": "114",
   "permissions": [
@@ -664,6 +664,6 @@
       "use_dynamic_url": true
     }
   ],
-  "version_name": "3.0.1 · 场记界面",
+  "version_name": "3.1.0 · 场记界面",
   "options_page": "ui/options.html"
 }
