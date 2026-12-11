@@ -401,7 +401,7 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
     if (!wasOpen && !slot) { panel.style.top = ''; panel.style.bottom = `${panelBottomGap}px`; panel.style.maxHeight = ''; positionPanel(body.measureTallest()); }
     panel.style.visibility = '';
     // Grow out of the corner it is anchored to: no slide, so it never looks like it jumps into place.
-    if (!wasOpen) { panel.style.transformOrigin = slot ? 'top right' : 'bottom right'; ui.animate(panel, [{opacity: 0, transform: slot ? 'scale(.96)' : 'scale(.97)'}, {opacity: 1, transform: 'none'}], {duration: MOTION.mid}); }
+    if (!wasOpen) { panel.style.transformOrigin = slot ? 'top right' : 'bottom right'; ui.animate(panel, [{opacity: 0, transform: 'scale(.96)', filter: 'blur(6px)'}, {opacity: 1, transform: 'none', filter: 'none'}], {duration: 340, easing: 'linear(0,.065,.213,.388,.558,.705,.821,.907,.965,1.002,1.022,1.03,1.031,1.028,1.023,1.018,1.012,1.008,1.005,1.002,1)'}); }
     panel.focus({preventScroll: true}); // Focus the dialog itself; Tab then walks into the controls.
     renderEntry();
     syncPoll();
@@ -411,7 +411,7 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
     if (!panel || !open) return;
     open = false;
     const p = panel; panel = null; body?.reset();
-    ui.fadeOut(p, MOTION.mid, [{opacity: 1, transform: 'none'}, {opacity: 0, transform: slot ? 'translateY(-4px) scale(.97)' : 'translateY(8px) scale(.97)'}]);
+    ui.fadeOut(p, 150, [{opacity: 1, transform: 'none', filter: 'none'}, {opacity: 0, transform: 'scale(.98)', filter: 'blur(3px)'}]);
     renderEntry();
     const target = returnFocus?.isConnected && returnFocus !== document.body ? returnFocus : slot?.entry || fab;
     target?.focus({preventScroll: true});

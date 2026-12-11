@@ -793,6 +793,8 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
       globalThis.__BTR_AI_FEED__?.start(q);ai.value='';ai.blur();});
     // The time line sits right before the switch it belongs to (one cluster on the right, 12px apart); the take control,
     // unseen until there is a second batch, keeps its place on the outer side, so nothing in the row moves when it shows.
+    // ai-feed.js hands focus back here when the control it was on goes (回到推荐, 取消搜索, Esc).
+    document.addEventListener('btr-ai-ask-focus',e=>{if(!ask.isConnected||ask.hidden)return;const t=e.detail?.text;if(t){ai.value=t;ai.scrollIntoView({block:'center'});}ai.focus({preventScroll:true});if(t)ai.setSelectionRange(t.length,t.length);});
     right.append(hist,note,modes,ask);
     m.append(h1,chan,right,el('i','reg l'),el('i','reg r'));
     Object.assign(refs,{mast:m,mChan:chan,mNote:note,mLive:live,mNoteSig:'',mHist:hist,mCnt:cnt,mBack:back,mNext:next,mModeB:mb,mModeI:mi,mAsk:ask});
@@ -923,7 +925,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     makeBar();
     // The masthead drawn before hydration (earlyBar) takes its place in the flow, over the same box, in this task.
     if(bar.hasAttribute('data-btr-early')){bar.removeAttribute('data-btr-early');bar.inert=false;}
-    if(bar.parentNode!==grid.parentNode||bar.nextElementSibling!==grid)grid.before(bar);
+    if(bar.parentNode!==grid.parentNode||(bar.nextElementSibling!==grid&&!(bar.nextElementSibling?.id==='btr-ai-feed'&&bar.nextElementSibling.nextElementSibling===grid)))grid.before(bar); // the 场记 AI strip (ai-feed.js) may sit between
     toggle('data-btr-home-ui',true); columnCount();render();theme();infinite?.sync();
   }
   /* 场记, before hydration: the masthead goes up with the grid's first frame (R2-3) instead of ~250 ms after it, when

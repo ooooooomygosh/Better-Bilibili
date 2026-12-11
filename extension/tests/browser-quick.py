@@ -292,8 +292,8 @@ with sync_playwright() as p:
  BAR="document.querySelector('.bili-header__bar')"
  geo=page.evaluate(f"(()=>{{const b={BAR}.getBoundingClientRect(),e={S}.querySelector('.entry').getBoundingClientRect();return {{bar:[b.left,b.right,b.top],entry:[e.left,e.right,e.top,e.width],pad:getComputedStyle({BAR}).paddingRight,fab:!!{q}.querySelector('.fab'),attr:document.documentElement.getAttribute('data-btr-quick-slot'),ring:!{S}.querySelector('.ring').hasAttribute('hidden')}}}})()")
  assert not geo['fab'] and geo['attr']=='ring' and geo['ring'] and geo['entry'][3]==44,geo
- assert abs(geo['entry'][1]-(geo['bar'][1]-6))<=1 and abs(geo['entry'][2]-(geo['bar'][2]+6))<=1 and geo['pad']=='102px',geo
- ok(f"场记 homepage: no floating button; the entry with the quota ring is the capsule's last 44px, 6px in from its end (capsule {geo['bar'][1]-geo['bar'][0]:.0f}px wide, 102px kept free on the right: the theme button and the entry)")
+ assert abs(geo['entry'][1]-(geo['bar'][1]-6))<=1 and abs(geo['entry'][2]-(geo['bar'][2]+6))<=1 and geo['pad']=='150px',geo
+ ok(f"场记 homepage: no floating button; the entry with the quota ring is the capsule's last 44px, 6px in from its end (capsule {geo['bar'][1]-geo['bar'][0]:.0f}px wide, 150px kept free on the right: the AI button, the theme button and the entry)")
  ex,ey=page.evaluate(f"(()=>{{const r={S}.querySelector('.entry').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}})()")
  page.mouse.click(ex,ey);page.wait_for_function(P,timeout=3000);page.wait_for_timeout(400)
  pg=page.evaluate(f"(()=>{{const p={P}.getBoundingClientRect(),e={S}.querySelector('.entry').getBoundingClientRect(),b={BAR}.getBoundingClientRect();return [Math.round(p.top-b.bottom),Math.round(p.right-e.right),{S}.querySelector('.entry').getAttribute('aria-expanded'),getComputedStyle({P}).backdropFilter,{q}.querySelector('.root').classList.contains('slate')]}})()")
@@ -303,7 +303,7 @@ with sync_playwright() as p:
  ok('the panel hangs 8px under the capsule, right edges aligned, as a T3 sheet (blur 28); the entry shows it is open, and a second press closes it')
  page.evaluate("document.dispatchEvent(new CustomEvent('btr-feed-batch',{detail:{mode:'infinite',n:3,total:5}}))");page.wait_for_timeout(200)
  chip=page.evaluate(f"(()=>{{const c={S}.querySelector('.batch'),e={S}.querySelector('.entry').getBoundingClientRect(),b={BAR}.getBoundingClientRect();return [c.hidden,c.textContent,document.documentElement.getAttribute('data-btr-quick-slot'),getComputedStyle({BAR}).paddingRight,Math.round(b.right-e.right)]}})()")
- assert not chip[0] and chip[1]=='第 3 批' and 'batch' in chip[2] and chip[3]=='202px' and chip[4]==6,chip
+ assert not chip[0] and chip[1]=='第 3 批' and 'batch' in chip[2] and chip[3]=='250px' and chip[4]==6,chip
  page.evaluate(f"{S}.querySelector('.batch').click()");assert page.evaluate("window.jumpedTo")==3
  page.evaluate("document.dispatchEvent(new CustomEvent('btr-feed-batch',{detail:{mode:'infinite',n:1,total:5}}))");page.wait_for_timeout(200)
  assert page.evaluate(f"{S}.querySelector('.batch').hidden") and page.evaluate("document.documentElement.getAttribute('data-btr-quick-slot')")=='ring'
@@ -364,7 +364,7 @@ with sync_playwright() as p:
  ok(f'the slot is remembered for the next page\'s first frame: on, ring at {snap["q"]} (no personal data, no width: the homepage slot shows with the bar)')
  page.evaluate("chromeMock.storage.sync.set({quickFab:false})");page.wait_for_timeout(300)
  off=page.evaluate(f"[!!document.getElementById('btr-quick-slot'),document.documentElement.hasAttribute('data-btr-quick-slot'),getComputedStyle({BAR}).paddingRight,JSON.parse(localStorage.getItem('btr-quick-slot')).on]")
- assert off==[True,True,'54px',False],off # the slot stays for the theme button alone
+ assert off==[True,True,'102px',False],off # the slot stays for the AI and theme buttons
  assert page.evaluate(f"({S}).querySelector('.entry').hidden&&!({S}).querySelector('.theme').hidden"),'the entry button goes, the theme button stays'
  ok('turning the entry off removes its button and the room it took (the theme button stays), and the snapshot says so')
  page.evaluate("chromeMock.storage.sync.set({quickFab:true});document.documentElement.setAttribute('data-btr-slate','other')");page.wait_for_function(f"{q}.querySelector('.fab')",timeout=3000);page.wait_for_timeout(300)
@@ -383,7 +383,8 @@ with sync_playwright() as p:
   return {afterClaim,afterToast,log,shown:[...document.querySelectorAll('[data-btr-toast]')].map(h=>h.dataset.btrToast)}})()""")
  assert one['afterClaim']==0 and one['afterToast']==['b'] and one['log']==['sb closed true'] and one['shown']==['c'],one
  ok('one toast at a time across scripts: a claimed toast (SponsorBlock\'s own) closes the one on screen and is closed by the next; a released claim is left alone')
- assert page.evaluate("needCalls.length")==1,page.evaluate("needCalls")
+ # (the capsule's AI button warms ai-mode.js when the pointer passes over it; that is a call of its own)
+ assert page.evaluate("needCalls.filter(c=>c==='src/quick-panel-body.js').length")==1,page.evaluate("needCalls")
  ok('across every open, tab and look change the body was imported once')
  assert not errors,errors;ok('no uncaught errors')
  browser.close()

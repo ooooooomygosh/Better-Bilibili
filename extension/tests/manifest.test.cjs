@@ -56,7 +56,8 @@ const LAZY = new Set(['__BTR_AI__', '__BTR_AI_FEED__', '__BTR_QUICK__', '__BTR_S
 // bridge.js and notification-view.js (__BTR_NOTIFICATION_VIEW__ / __BTR_NOTICES_READY__), page-hook.js and
 // stats-panel.js (__BILI_STATS_PANEL__ / __BTR_STATS_READER__).
 for (const g of ['__BTR_NOTIFICATION_VIEW__', '__BTR_NOTICES_READY__', '__BILI_STATS_PANEL__', '__BTR_STATS_READER__']) LAZY.add(g);
-const LAZY_IN = {'src/page-hook.js': ['__BTR_BILIBILI_SITE__'], 'src/slate-watch.js': ['__BTR_AI_CORE__'], 'src/watch-layout.js': ['__BTR_AI_CORE__']};
+// ui-kit.js (document_start) asks need.js for AI 模式 only when the capsule's AI button is hovered, focused or pressed.
+const LAZY_IN = {'src/ui-kit.js': ['__BTR_NEED__', '__BTR_AI_MODE__'], 'src/page-hook.js': ['__BTR_BILIBILI_SITE__'], 'src/slate-watch.js': ['__BTR_AI_CORE__'], 'src/watch-layout.js': ['__BTR_AI_CORE__']};
 
 test('every page kind runs each file at most once per world, and every listing runs', () => {
   for (const [kind, url] of Object.entries(URLS)) {
@@ -264,6 +265,14 @@ test('ui-kit.js (the theme resolver) runs at document_start on www and on the ot
     for (const f of ['src/quick-panel.js', 'src/notification-view.js']) if (at(f) >= 0) assert.ok(at('src/ui-kit.js') < at(f), `${f} after ui-kit on ${k}`);
   }
   assert.equal(load(URLS.live).runs.find(r => r.file === 'src/ui-kit.js')?.stage, 'document_idle');
+});
+
+// Wheel volume: the player pages on www only (video, bangumi, list, medialist; with and without a language prefix), isolated world,
+// top frame, document_start (it binds to the player once it exists).
+test('wheel-volume.js on www player pages only, in the isolated world', () => {
+  for (const k of VIDEO_KINDS) assert.ok(isolated(URLS[k]).includes('src/wheel-volume.js'), 'wheel-volume on ' + k);
+  for (const k of ['home', 'popular', 'search', 'space', 'dynamic', 'live', 'message', 'festival', 'mobileVideo']) assert.ok(!isolated(URLS[k]).includes('src/wheel-volume.js'), 'no wheel-volume on ' + k);
+  for (const e of manifest.content_scripts) if ((e.js || []).includes('src/wheel-volume.js')) { assert.notEqual(e.world, 'MAIN'); assert.equal(e.run_at, 'document_start'); assert.ok(!e.all_frames); }
 });
 
 // Page-world helpers: the clean share link on players (video, bangumi, list), the opener guard on every page that opens new

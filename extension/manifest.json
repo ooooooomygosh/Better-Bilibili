@@ -135,6 +135,22 @@
       "matches": [
         "https://www.bilibili.com/video/*",
         "https://www.bilibili.com/*/video/*",
+        "https://www.bilibili.com/bangumi/play/*",
+        "https://www.bilibili.com/*/bangumi/play/*",
+        "https://www.bilibili.com/list/*",
+        "https://www.bilibili.com/*/list/*",
+        "https://www.bilibili.com/medialist/*",
+        "https://www.bilibili.com/*/medialist/*"
+      ],
+      "js": [
+        "src/wheel-volume.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.bilibili.com/video/*",
+        "https://www.bilibili.com/*/video/*",
         "https://www.bilibili.com/list/*",
         "https://www.bilibili.com/*/list/*"
       ],
@@ -630,7 +646,8 @@
         "src/ai-core.js",
         "src/ai-client.js",
         "src/ai-panel.js",
-        "src/ai-feed.js"
+        "src/ai-feed.js",
+        "src/ai-mode.js"
       ],
       "matches": [
         "https://www.bilibili.com/*"

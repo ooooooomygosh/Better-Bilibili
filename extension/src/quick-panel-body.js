@@ -43,6 +43,14 @@
 .tabs button:focus-visible{outline:2px solid var(--fill);outline-offset:-2px}
 .tabs .slider{position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/5);border-radius:9px;background:var(--btr-bg);box-shadow:0 1px 4px rgba(0,0,0,.12);transition:transform var(--btr-mid) var(--btr-ease)}
 .body{overflow:auto;padding:4px 14px 6px;overscroll-behavior:contain;flex:1 1 auto;min-height:0}
+/* Round 5: when the panel is taller than the window allows (an 800px screen), a thin quiet scroller, not a chunky gutter. */
+/* The bottom edge fades (24px) only while there is more below (data-more, from the scroll position): at the end of the
+   scroll the last card's border is whole (pass 5 saw the fade cut it on 首页). */
+.body{padding-bottom:12px}
+.body[data-more]{-webkit-mask-image:linear-gradient(#000 calc(100% - 24px),transparent);mask-image:linear-gradient(#000 calc(100% - 24px),transparent)}
+/* The scroller as an overlay: a thin thumb, no track, shown while hovering or scrolling. */
+.body,.chips ul{scrollbar-width:thin;scrollbar-color:transparent transparent}
+.body:is(:hover,[data-scrolling]),.chips ul:hover{scrollbar-color:color-mix(in oklab,currentColor 26%,transparent) transparent}
 .page{animation:page var(--btr-mid) var(--btr-ease)}
 @keyframes page{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .lead{color:var(--muted);font-size:12px;margin:6px 2px 10px}
@@ -137,7 +145,7 @@
 @media (prefers-reduced-motion:reduce){.panel{transition:none}}
 @media(max-width:480px){.foot{flex-wrap:wrap}}
 .root.slate .panel{border:var(--btr-g-border);border-radius:var(--btr-r-panel);background:var(--btr-g3-tint);
-  -webkit-backdrop-filter:var(--btr-g3-filter);backdrop-filter:var(--btr-g3-filter);box-shadow:var(--btr-g-edge),var(--btr-g-shadow-3)}
+  -webkit-backdrop-filter:var(--btr-g3-filter);backdrop-filter:var(--btr-g3-filter);box-shadow:var(--btr-g-edge),var(--sl-g-glow,0 0 transparent),var(--btr-g-shadow-3)}
 .root.slate .head{padding:16px 12px 8px 16px}
 .root.slate .logo{width:32px;height:32px;border-radius:var(--btr-r-sm);background:var(--btr-state-selected);color:var(--btr-text1)}
 .root.slate .head h2{font:600 15px/22px var(--btr-font);letter-spacing:-.01em}
@@ -662,6 +670,13 @@
         e.preventDefault(); selectTab(TABS[next][0], true);
       });
       const body = el('div', 'body'); body.id = 'q-panel'; body.setAttribute('role', 'tabpanel'); body.tabIndex = -1;
+      // data-more: content below the fold (the fade); data-scrolling: the thumb shows while it moves, 900ms after.
+      let edgeRaf = 0, scrollT = 0;
+      const edge = () => { edgeRaf = 0; body.toggleAttribute('data-more', body.scrollHeight - body.scrollTop - body.clientHeight > 2); };
+      const edgeSoon = () => { if (!edgeRaf) edgeRaf = requestAnimationFrame(edge); };
+      body.addEventListener('scroll', () => { edgeSoon(); body.setAttribute('data-scrolling', ''); clearTimeout(scrollT); scrollT = setTimeout(() => body.removeAttribute('data-scrolling'), 900); }, {passive: true});
+      new MutationObserver(edgeSoon).observe(body, {childList: true, subtree: true});
+      if (typeof ResizeObserver === 'function') new ResizeObserver(edgeSoon).observe(body);
       const foot = el('div', 'foot');
       foot.append(btn('完整设置', null, () => openOptions()),
         btn('使用指南', null, () => openPage('flow-open-welcome')),

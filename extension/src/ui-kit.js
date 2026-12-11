@@ -152,6 +152,8 @@
     search: '<path d="m20 20-4.2-4.2M10.8 17.6a6.8 6.8 0 1 0 0-13.6 6.8 6.8 0 0 0 0 13.6Z"/>',
     lock: '<rect x="4.5" y="10.5" width="15" height="10" rx="3"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
     chevron: '<path d="m9 5 7 7-7 7"/>',
+    // AI 模式: one four-point spark and a small one, drawn on the same 1.8 stroke as the rest.
+    spark: '<path d="M10 5c.7 3.8 2.4 5.5 6.2 6.2-3.8.7-5.5 2.4-6.2 6.2-.7-3.8-2.4-5.5-6.2-6.2C7.6 10.5 9.3 8.8 10 5Z"/><path d="M18 3.5v4M16 5.5h4"/>',
     // The capsule's theme button shows the theme a press switches to: the moon in light, the sun in dark.
     moon: '<path d="M20 14.2A8 8 0 1 1 9.8 4a6.4 6.4 0 0 0 10.2 10.2Z"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4"/>'
@@ -697,9 +699,9 @@ button:focus-visible{outline:2px solid var(--btr-brand);outline-offset:2px}
      unseen until there is a capsule (html[data-btr-slate-back]). */
   const SLOT_KEY = 'btr-quick-slot';
   const SLOT_DOC_CSS = `
-html:is([data-btr-slate~=home],[data-btr-slate~=watch])[data-btr-quick-slot][data-btr-quick-slot] .bili-header__bar:not(#btr-none){padding-right:calc(var(--sl-dock-pad) + (var(--sl-dock-item) + var(--sl-s-1)) * 2)!important}
-html:is([data-btr-slate~=home],[data-btr-slate~=watch])[data-btr-quick-slot~=noentry][data-btr-quick-slot] .bili-header__bar:not(#btr-none){padding-right:calc(var(--sl-dock-pad) + var(--sl-dock-item) + var(--sl-s-1))!important}
-html[data-btr-slate~=home][data-btr-quick-slot~=batch][data-btr-quick-slot] .bili-header__bar:not(#btr-none){padding-right:calc(var(--sl-dock-pad) + (var(--sl-dock-item) + var(--sl-s-1)) * 2 + var(--sl-s-1) + var(--btr-q-batch-w,96px))!important}
+html:is([data-btr-slate~=home],[data-btr-slate~=watch])[data-btr-quick-slot][data-btr-quick-slot] .bili-header__bar:not(#btr-none){padding-right:calc(var(--sl-dock-pad) + (var(--sl-dock-item) + var(--sl-s-1)) * 3)!important}
+html:is([data-btr-slate~=home],[data-btr-slate~=watch])[data-btr-quick-slot~=noentry][data-btr-quick-slot] .bili-header__bar:not(#btr-none){padding-right:calc(var(--sl-dock-pad) + (var(--sl-dock-item) + var(--sl-s-1)) * 2)!important}
+html[data-btr-slate~=home][data-btr-quick-slot~=batch][data-btr-quick-slot] .bili-header__bar:not(#btr-none){padding-right:calc(var(--sl-dock-pad) + (var(--sl-dock-item) + var(--sl-s-1)) * 3 + var(--sl-s-1) + var(--btr-q-batch-w,96px))!important}
 #btr-quick-slot{all:initial;display:none;position:fixed;z-index:1003;top:var(--sl-dock-top,16px);height:var(--sl-dock-h,56px);pointer-events:none;contain:layout style}
 html[data-btr-slate~=home][data-btr-quick-slot] #btr-quick-slot[data-ready]{display:block;left:0;right:0;margin:0 auto;width:var(--btr-q-w,0px)}
 html[data-btr-slate~=watch][data-btr-quick-slot] #btr-quick-slot[data-ready]{display:block;left:var(--btr-st-pad,24px);width:var(--btr-q-w,var(--sl-dock-min,0px))}
@@ -722,10 +724,20 @@ button{all:unset;box-sizing:border-box;position:relative;display:grid;place-item
   transition:background-color var(--sl-dur-1,100ms) var(--sl-ease-out,ease),color var(--sl-dur-1,100ms) var(--sl-ease-out,ease),transform var(--sl-dur-1,100ms) var(--sl-ease-out,ease)}
 button:hover{background:var(--sl-state-hover);color:var(--sl-ink,#141416)}
 button:active{background:var(--sl-state-press);transform:scale(var(--sl-scale-press,.97))}
-button:focus-visible{outline:var(--sl-focus-ring,2px solid #b8265c);outline-offset:var(--sl-focus-offset,2px)}
-.entry,.theme{width:var(--sl-dock-item,44px)}
-.entry[aria-expanded=true]{background:var(--sl-state-selected);color:var(--sl-ink,#141416)}
+/* A thin neutral ring, keyboard only (round 5: the 2px crimson ring read heavy on a 44px round button). */
+/* Keyboard ring (pass 5: the 1.5px pale ring vanished beside B 站's card outlines): 2px, 2px off the button, ink at 80%,
+   which is over 3:1 against the capsule in both themes. Keyboard only. */
+button:focus-visible{outline:2px solid color-mix(in oklab,var(--sl-ink,#141416) 80%,transparent);outline-offset:2px;box-shadow:none}
+.tip{position:absolute;top:calc(100% + 8px);left:0;translate:-50% 0;transform-origin:top center;transform:scale(var(--sl-pop-scale,.96));padding:4px 10px;border-radius:var(--sl-r-full,999px);font:500 12px/16px var(--sl-sans,system-ui,sans-serif);white-space:nowrap;
+  color:var(--sl-g-tip-ink,#141416);background:var(--sl-g-tip-tint,rgba(255,255,255,.46));-webkit-backdrop-filter:var(--sl-g-tip-filter,blur(18px) saturate(210%));backdrop-filter:var(--sl-g-tip-filter,blur(18px) saturate(210%));
+  box-shadow:var(--sl-g-rim,inset 0 1px 0 rgba(255,255,255,.95)),var(--sl-g-glow,0 0 transparent),var(--sl-g-tip-lift,0 8px 22px -8px rgba(20,20,22,.3));pointer-events:none;opacity:0;visibility:hidden;contain:layout style;
+  transition:opacity var(--sl-dur-1,100ms) var(--sl-ease-in,ease-in),transform var(--sl-dur-1,100ms) var(--sl-ease-in,ease-in),visibility 0s linear var(--sl-dur-1,100ms)}
+.tip.on{opacity:1;transform:none;visibility:visible;transition:opacity var(--sl-dur-2,180ms) var(--sl-ease-out,ease),transform var(--sl-dur-pop,340ms) var(--sl-ease-glass,ease-out),visibility 0s}
+.entry,.theme,.ai{width:var(--sl-dock-item,44px)}
+:is(.entry,.ai)[aria-expanded=true]{background:var(--sl-state-selected);color:var(--sl-ink,#141416)}
 .entry .icon,.theme .icon{grid-area:1/1}
+/* The spark's mass sits left of its box (the small spark is lighter): 0.5px right puts it on the theme icon's centre. */
+.ai .icon{transform:translateX(.5px)}
 .ring{grid-area:1/1;width:36px;height:36px;transform:rotate(-90deg);pointer-events:none;overflow:visible}
 .ring circle{fill:none;stroke-width:2}
 .ring .track{stroke:var(--sl-rule,rgba(20,20,22,.1))}
@@ -767,18 +779,88 @@ ${FLIP}
     host.id = 'btr-quick-slot'; host.dataset.btrFlowOwned = '';
     const sh = host.attachShadow({mode: 'open'});
     sh.innerHTML = `<style>${SLOT_CSS}</style><div class="slot"><button type="button" class="batch" hidden><span></span>${icon('up', {size: 16})}</button>` +
+      `<button type="button" class="ai" aria-haspopup="dialog" aria-expanded="false" aria-label="AI 模式">${icon('spark', {size: 20})}</button>` +
       `<button type="button" class="theme"></button>` +
       `<button type="button" class="entry" aria-haspopup="dialog" aria-expanded="false" aria-label="哔哩节流阀快捷面板">` +
       `<svg class="ring" viewBox="0 0 36 36" aria-hidden="true" hidden><circle class="track" cx="18" cy="18" r="${RING_R}"/><circle class="bar" cx="18" cy="18" r="${RING_R}" stroke-dasharray="${RING_C}" stroke-dashoffset="${RING_C}"/></svg>` +
       `${icon('throttle', {size: 20})}</button></div>`;
     html.append(host);
     const entry = sh.querySelector('.entry'), batch = sh.querySelector('.batch'), ring = sh.querySelector('.ring'), bar = ring.querySelector('.bar');
-    const themeBtn = sh.querySelector('.theme');
+    const themeBtn = sh.querySelector('.theme'), aiBtn = sh.querySelector('.ai');
+    // AI 模式 lives in ai-mode.js, asked for through need.js (document_idle) once the capsule is hovered or the button focused or pressed.
+    const aiMode = () => { const n = globalThis.__BTR_NEED__; return n ? n('ai-mode') : Promise.reject(new Error('need')); };
+    // Warmed as soon as the pointer reaches the capsule (any of its buttons), so the sheet and its state are in hand by the click.
+    const warmAi = () => aiMode().then(() => { host.removeEventListener('pointerenter', warmAi); aiBtn.removeEventListener('focus', warmAi); }, () => {});
+    host.addEventListener('pointerenter', warmAi);
+    aiBtn.addEventListener('focus', warmAi);
+    aiBtn.addEventListener('click', e => { aiBtn.dataset.via = e.detail === 0 ? 'key' : 'pointer'; aiMode().then(() => globalThis.__BTR_AI_MODE__?.toggle(aiBtn), () => {}); });
+    // One designed tooltip for the capsule's buttons (no native title boxes): its label, under the button, after a
+    // 600ms rest; gone on press, on leave, or while the button's sheet is open.
+    const slotEl = sh.querySelector('.slot'), tipEl = document.createElement('span');
+    tipEl.className = 'tip'; tipEl.setAttribute('aria-hidden', 'true'); slotEl.append(tipEl);
+    let tipT = 0;
+    const tipOff = () => { clearTimeout(tipT); tipEl.classList.remove('on'); };
+    slotEl.addEventListener('pointerover', e => {
+      const b = e.target.closest?.('button');
+      if (!b || e.pointerType === 'touch') return;
+      if (b.title) { b.dataset.tip = b.title; b.removeAttribute('title'); }
+      const text = b.dataset.tip || b.getAttribute('aria-label');
+      if (!text || b.getAttribute('aria-expanded') === 'true') { tipOff(); return; }
+      const now = tipEl.classList.contains('on');
+      clearTimeout(tipT);
+      tipT = setTimeout(() => {
+        if (!b.matches(':hover') || b.getAttribute('aria-expanded') === 'true') return;
+        tipEl.textContent = text; tipEl.style.left = (b.offsetLeft + b.offsetWidth / 2) + 'px'; tipEl.classList.add('on');
+      }, now ? 0 : 600);
+    });
+    // Keyboard (pass 4): the capsule is drawn at the header's right end but lives last in the document (outside B 站's
+    // own tree), so Tab from the header ran through the endless feed and never reached it. Tab order follows where it
+    // is drawn: the header's last stop -> the capsule's buttons -> the first stop after the header, and back with Shift.
+    const TABBABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]';
+    const canTab = el => el.tabIndex >= 0 && !el.closest('[inert]') && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+    const headBarEl = () => document.querySelector('.bili-header__bar');
+    const pageStops = () => [...document.querySelectorAll(TABBABLE)].filter(el => el !== host && canTab(el));
+    const capStops = () => [...sh.querySelectorAll('button')].filter(canTab);
+    // The page's first stop after the header as drawn: the next one in the document on the homepage; on the video page,
+    // where the header comes last, the first stop of the page itself.
+    const afterHeader = (stops, bar) => {
+      const out = stops.filter(el => !bar.contains(el));
+      const first = out[0];
+      return first && (bar.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_PRECEDING) ? first : out.find(el => bar.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+    };
+    function tabBridge(e) {
+      if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
+      const bar = headBarEl(); if (!bar || host.hidden || getComputedStyle(host).visibility === 'hidden') return;
+      const caps = capStops(); if (!caps.length) return;
+      const act = document.activeElement, inCap = act === host, cur = inCap ? sh.activeElement : act;
+      let to = null;
+      if (inCap) {
+        const i = caps.indexOf(cur);
+        if (i < 0) return;
+        if (e.shiftKey && i === 0) to = pageStops().filter(el => bar.contains(el)).pop();
+        else if (!e.shiftKey && i === caps.length - 1) to = afterHeader(pageStops(), bar);
+        else return;
+      } else if (cur && cur !== document.body) {
+        const stops = pageStops(), inBar = stops.filter(el => bar.contains(el));
+        if (!e.shiftKey && inBar.length && cur === inBar[inBar.length - 1]) to = caps[0];
+        else if (e.shiftKey && cur === afterHeader(stops, bar)) to = caps[caps.length - 1];
+        else return;
+      } else if (!e.shiftKey && scrollY < 160) {
+        // From the top of the page (nothing focused yet) the header comes first, where it is drawn. On the video page
+        // B 站's header sits after the whole video app in the document, so 25 Tabs never reached it (pass 5).
+        to = pageStops().find(el => bar.contains(el)) || caps[0];
+      } else return;
+      if (!to) return;
+      e.preventDefault(); to.focus({focusVisible: true});
+    }
+    document.addEventListener('keydown', tabBridge, true);
+    slotEl.addEventListener('pointerleave', tipOff);
+    slotEl.addEventListener('pointerdown', tipOff);
     entry.hidden = !entryOn;
     const stopTheme = onTheme(dark => {
       const label = dark ? '切换到浅色' : '切换到深色';
       themeBtn.innerHTML = icon(dark ? 'sun' : 'moon', {size: 20});
-      themeBtn.setAttribute('aria-label', label); themeBtn.title = label;
+      themeBtn.setAttribute('aria-label', label);
     });
     themeBtn.addEventListener('click', switchTheme);
     let shown = null;
@@ -811,7 +893,7 @@ ${FLIP}
       addEventListener('load', () => { docMO?.disconnect(); docMO = null; }, {once: true});
     }
     slotCtl = {
-      host, entry, batch, theme: themeBtn,
+      host, entry, batch, theme: themeBtn, ai: aiBtn,
       /** Show or hide the quick panel's button (the theme button stays); the capsule keeps room for what shows. */
       entryOn(on) {
         entry.hidden = !on; if (!on) batch.hidden = true;
@@ -862,7 +944,7 @@ ${FLIP}
        * button alone, its nodes new, so the panel's listeners go with the old ones. */
       remove() {
         if (entry.hidden) return;
-        ro?.disconnect(); docMO?.disconnect(); headMO?.disconnect(); docMO = headMO = null;
+        ro?.disconnect(); docMO?.disconnect(); headMO?.disconnect(); docMO = headMO = null; document.removeEventListener('keydown', tabBridge, true);
         stopTheme(); host.remove(); slotCtl = null;
         const next = buildSlot(false);
         const w = host.style.getPropertyValue('--btr-q-w');

@@ -79,7 +79,7 @@ test('the body is valid as a module (need() imports it) and returns its API from
 test('场记 glass: the finished C6 recipes (tier filter, rim+lens edge, shadow, forced-colours border), no rebuilt blur', () => {
   const all = src + bodySrc + kitSrc + fs.readFileSync(path.join(__dirname, '../src/focus-guard.js'), 'utf8');
   assert.ok(!/blur\(var\(--btr-g\d-blur\)\)/.test(all), 'no blur rebuilt from a blur token');
-  assert.match(bodySrc, /\.root\.slate \.panel\{border:var\(--btr-g-border\);[^}]*backdrop-filter:var\(--btr-g3-filter\);box-shadow:var\(--btr-g-edge\),var\(--btr-g-shadow-3\)\}/);
+  assert.match(bodySrc, /\.root\.slate \.panel\{border:var\(--btr-g-border\);[^}]*backdrop-filter:var\(--btr-g3-filter\);box-shadow:var\(--btr-g-edge\),var\(--sl-g-glow,0 0 transparent\),var\(--btr-g-shadow-3\)\}/);
   assert.match(src, /\n\.fab\{[^}]*border:var\(--btr-g-border\)[^}]*backdrop-filter:var\(--btr-g1-filter\);box-shadow:var\(--btr-g-edge\),var\(--btr-g-shadow-1\)/);
   // The mapping points at slate.css's tokens, with slate.css's own values as the fallback where it is not loaded.
   for (const [name, token] of [['g3-filter', '--sl-g-filter-3'], ['g-edge', '--sl-g-edge'], ['g-shadow-3', '--sl-g-shadow-3'], ['g-border', '--sl-g-border'], ['g4-dark-filter', '--sl-g-filter-dark-4']])

@@ -248,9 +248,9 @@ html[data-btr-slate~=home] #btr-flow-feed .btr-skeletons{margin-top:40px!importa
 }
 @keyframes sl-sweep{to{transform:translateX(100%)}}
 
-/* ---------- AI 找视频: the masthead's field starts it; B 站-side progress and filters show only while it runs ---------- */
-html[data-btr-slate~=home]:not([data-btr-ai-feed]):not([data-btr-slate-asking]) #btr-ai-feed{display:none!important}
-html[data-btr-slate~=home] #btr-ai-feed{margin-bottom:24px}
+/* ---------- AI 找视频: the masthead's field (or AI 模式) starts it; ai-feed.js's strip shows only while it runs, a theme is
+ * on or there is a problem (#btr-ai-feed[data-show]) ---------- */
+html[data-btr-slate~=home] #btr-ai-feed:not([data-show]){display:none!important}
 
 /* ---------- nothing floats over the feed but the capsule ---------- */
 /* B 站's floating column (稍后再看小窗, 刷新内容, 新版反馈, 客服, 顶部) and its 换一换 side button: 换一批 / 往下刷 in the
