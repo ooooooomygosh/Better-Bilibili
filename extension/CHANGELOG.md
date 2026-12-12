@@ -1,5 +1,15 @@
 # 哔哩节流阀 BiliThrottle 更新日志
 
+## 3.3.2 · 分区识别 — 2026-12-12
+
+[下载手动安装包](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.2/BiliThrottle-3.3.2.zip) · [屏蔽说明](https://github.com/ooooooomygosh/Better-Bilibili/blob/v3.3.2/README.md#clean)
+
+- 修复标签可读、分区却显示「暂时无法读取」的问题。B 站只返回编号时，扩展在本地查询 31 个主分区、205 个子分区及旧版编号。两代编号冲突时优先使用新版。
+- 首页卡片「⋮」→「按分区屏蔽」可选择「仅子分区」或「整个分区」，例如只屏蔽「AI影视」或屏蔽整个「影视」。
+- 同时启用标签和分区规则时分别读取、缓存和重试，保留原有并发上限。手动屏蔽仍只对当前视频向 B 站反馈一次「不感兴趣」。
+
+升级后请在扩展管理页点击「重新加载」，再刷新已打开的 B 站首页。
+
 ## 3.3.1 · 首页屏蔽 — 2026-12-12
 
 [下载手动安装包](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.1/BiliThrottle-3.3.1.zip) · [屏蔽说明](https://github.com/ooooooomygosh/Better-Bilibili/blob/v3.3.1/README.md#clean)

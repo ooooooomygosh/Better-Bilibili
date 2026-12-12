@@ -21,6 +21,10 @@ function boot(store = {}, answer = url => ({code: 0, data: url.includes('pagelis
     async remove(keys) { for (const k of [].concat(keys)) { log.removes.push(k); delete store[k]; } }
   };
   const fetch = async url => {
+    if (url === 'chrome-extension://fixture/src/zones.json') {
+      log.tableReads = (log.tableReads || 0) + 1;
+      return {ok:true, json: async () => JSON.parse(read('zones.json'))};
+    }
     log.urls.push(url); log.running++; log.peak = Math.max(log.peak, log.running);
     try {
       await tick();
@@ -31,7 +35,7 @@ function boot(store = {}, answer = url => ({code: 0, data: url.includes('pagelis
     } finally { log.running--; }
   };
   const ctx = vm.createContext({
-    chrome: {storage: {local}}, fetch, AbortSignal, console,
+    chrome: {storage: {local}, runtime: {getURL: file => 'chrome-extension://fixture/'+file}}, fetch, AbortSignal, console,
     setTimeout: (fn, ms) => { log.timers.push({fn, ms}); return log.timers.length; },
     clearTimeout: id => { if (log.timers[id - 1]) log.timers[id - 1].fn = null; },
     addEventListener: (t, fn) => { log.page[t] = fn; },
@@ -48,6 +52,7 @@ test('tags are asked for once, trimmed, and written a few seconds later into one
   assert.deepEqual(plain(await api.get(bv(1))), ['游戏', '日常']);
   assert.deepEqual(plain(await api.get(bv(1))), ['游戏', '日常']);
   assert.equal(log.urls.length, 1); assert.match(log.urls[0], /\/x\/web-interface\/view\/detail\/tag\?bvid=BV1xxxxxxxx1$/);
+  assert.equal(log.tableReads, undefined);
   assert.equal(log.sets.length, 0); // nothing written yet
   assert.deepEqual(log.timers.map(t => t.ms), [4000]);
   await log.fire();
@@ -142,22 +147,23 @@ test('stored junk is ignored and a bad pointer falls back to page 0', async () =
   await log.fire(); assert.equal(store.flowFactsHead, 0); assert.deepEqual(store['flowFacts:0'][bv(1)], ['游戏', '日常']);
 });
 
-test('concurrent requests for one video share detail, storing only tags, category names and shape', async () => {
+test('concurrent filters share the small endpoints by type, storing only tags, categories and shape', async () => {
   const id = bv(5), answer = {code: 0, data: {
-    View: {aid: 130, bvid: id, tname_v2: ' 游戏 ', tname: '手机游戏', owner: {name: ' UP ', mid: 7},
+    View: {aid: 130, bvid: id, tid: 172, tname_v2: '', tname: '', owner: {name: ' UP ', mid: 7},
       dimension: {width: 1080, height: 1920}},
     Tags: [{tag_name: '赛车'}, {tag_name: '赛车 '}, {tag_name: '竞速'}, {}, {tag_name: 127}]
   }};
-  const {api, log, store} = boot({}, () => answer);
+  const {api, log, store} = boot({}, url => ({code:0, data: url.includes('/tag?') ? answer.data.Tags : answer.data.View}));
   const results = await Promise.all([api.zones(id), api.get(id), api.identity(id), api.get(id, {interactive:true})]);
-  assert.deepEqual(plain(results), [['游戏','手机游戏'],['赛车','竞速'],{aid:130, mid:7, author:'UP'},['赛车','竞速']]);
+  assert.deepEqual(plain(results), [['手机游戏','游戏'],['赛车','竞速'],{aid:130, mid:7, author:'UP'},['赛车','竞速']]);
   assert.equal(await api.vertical(id), true);
-  assert.equal(log.urls.length, 1);
-  assert.ok(log.urls[0].endsWith('/x/web-interface/view/detail?bvid='+id));
+  assert.equal(log.urls.length, 2);
+  assert.ok(log.urls.some(u => u.endsWith('/x/web-interface/view?bvid='+id)));
+  assert.ok(log.urls.some(u => u.endsWith('/x/web-interface/view/detail/tag?bvid='+id)));
   await log.fire();
-  assert.deepEqual(store['flowFacts:0'], {[id]: ['赛车','竞速'], [id+'/z']:['游戏','手机游戏'], [id+'/v']:1});
+  assert.deepEqual(store['flowFacts:0'], {[id]: ['赛车','竞速'], [id+'/z2']:['手机游戏','游戏'], [id+'/v']:1});
   const again = boot(store);
-  assert.deepEqual(plain(await again.api.zonesMany([id])), {[id]:['游戏','手机游戏']});
+  assert.deepEqual(plain(await again.api.zonesMany([id])), {[id]:['手机游戏','游戏']});
   assert.equal(again.log.urls.length, 0);
 });
 
@@ -206,4 +212,29 @@ test('a delayed response for another card cannot clear a 412 cooldown or start a
   assert.ok(api.retryAfter()>0);
   assert.equal(await api.get(bv(9),{interactive:true}),null);
   assert.equal(log.urls.length,3);
+});
+
+test('empty names use mainland channel IDs, modern before legacy, with a distinct cache revision', async () => {
+  const id = bv(7);
+  const store = {'flowFacts:0': {[id+'/z']: ['音乐']}};
+  const replies = [
+    {tid:28, tid_v2:2006, tname:'', tname_v2:''},
+    {tidv2:'1001'}, {tid:28}, {tid_v2:9999, tid:28, tname_v2:'新分区'},
+    {tid_v2:9999, tid:28}, {tid:999}, {tid_v2:2205}, {tid_v2:2189}
+  ];
+  const {api,log} = boot(store, () => ({code:0, data:replies.shift()}));
+  assert.deepEqual(plain(await api.zones(id)), ['AI影视','影视']);
+  await log.fire();
+  assert.deepEqual(plain(await boot(store).api.zones(id)), ['AI影视','影视']);
+  for (const expected of [['影视'], ['原创音乐','音乐'], ['新分区'], null, null, ['婚嫁','生活经验'], ['塔罗占卜','神秘学']])
+    assert.deepEqual(plain(await api.zones(id, {refresh:true})), expected);
+  assert.equal(log.tableReads, 1);
+});
+
+test('a missing tag response cannot discard a valid category from the same card', async () => {
+  const {api,log} = boot({}, url => url.includes('/tag?') ? {code:-400} : {code:0,data:{tid_v2:2006}});
+  const id = bv(8);
+  assert.deepEqual(plain(await Promise.all([api.get(id),api.zones(id)])), [null,['AI影视','影视']]);
+  assert.equal(log.urls.length, 2);
+  assert.ok(log.peak <= 3);
 });

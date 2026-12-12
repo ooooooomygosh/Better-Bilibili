@@ -585,7 +585,10 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     const store=factStores[field];
     store.set(bv,value);
     if(store.size>1200)store.delete(store.keys().next().value);
-    attempted.delete(bv);retryIds.delete(bv);
+    // A tag answer must not cancel the retry for a failed zone lookup (or vice versa).
+    if(!Object.values(factStores).some(cache=>cache.get(bv)===null)){
+      attempted.delete(bv);retryIds.delete(bv);
+    }
     factsArrived();
   }
   function want(bv,field) {

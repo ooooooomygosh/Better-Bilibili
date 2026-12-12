@@ -255,6 +255,8 @@ def check_card_actions(browser):
     """Only local responses, including the explicit feedback POST and its cancellation."""
     ctx, page, errors, _ = open_home(browser, infinite=False, viewport=(1400, 1040))
     ctx.add_cookies([{'name': 'bili_jct', 'value': 'fixture-only', 'domain': '.bilibili.com', 'path': '/'}])
+    ctx.route('https://www.bilibili.com/src/zones.json', lambda r: r.fulfill(path=ROOT/'src/zones.json', content_type='application/json'))
+    page.evaluate("chromeMock.runtime.getURL = file => new URL('/' + file, location.origin).href")
     page.evaluate("code => new Function('chrome', code)(chromeMock)", (ROOT/'src/tag-source.js').read_text())
     posts, reads = [], []
     def api(route):
@@ -267,7 +269,8 @@ def check_card_actions(browser):
             vid = parse_qs(url.query)['bvid'][0]
             reads.append(vid)
             tags = [{'tag_name': '游戏' if vid in FIRST[:2] else '旅行'}]
-            info = {'bvid': vid, 'aid': 1234567, 'tname': '单机游戏' if vid in FIRST[:2] else '户外',
+            info = {'bvid': vid, 'aid': 1234567, 'tname': '', 'tname_v2': '', 'tid': 28,
+                    'tid_v2': 2006 if vid in FIRST[:2] else 2001,
                     'owner': {'mid': 1000, 'name': 'UP'}}
             data = {'code': 0, 'data': tags if url.path.endswith('/tag') else
                     {'View': info, 'Tags': tags} if url.path.endswith('/detail') else info}
@@ -315,13 +318,14 @@ def check_card_actions(browser):
     assert not page.evaluate('fixtureStorage.all.sync.filterTags')
     dots.first.click()
     action('按分区屏蔽')
-    action('单机游戏')
-    expect(first).to_have_attribute('data-btr-filtered', '分区「单机游戏」')
+    expect(menu.get_by_role('menuitem', name='影视 整个分区', exact=True)).to_be_visible()
+    action('AI影视 仅子分区')
+    expect(first).to_have_attribute('data-btr-filtered', '分区「AI影视」')
     expect(page.locator('[data-btr-grid] > [data-btr-filtered]')).to_have_count(2)
     expect(toast).to_contain_text('B 站反馈未确认')
-    assert len(posts) == 3 and page.evaluate('fixtureStorage.all.sync.filterZones') == ['单机游戏']
+    assert len(posts) == 3 and page.evaluate('fixtureStorage.all.sync.filterZones') == ['AI影视']
     toast.get_by_role('button', name='撤销').click()
-    expect(first).not_to_have_attribute('data-btr-filtered', '分区「单机游戏」')
+    expect(first).not_to_have_attribute('data-btr-filtered', '分区「AI影视」')
     dots.first.focus()
     page.keyboard.press('Enter')
     action('屏蔽 UP 主')

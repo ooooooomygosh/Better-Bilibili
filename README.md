@@ -1,12 +1,12 @@
 <div align="center">
 
-<sub>3.3.1　 /　光 影　　·　　Chrome & Edge 114+</sub>
+<sub>3.3.2　 /　光 影　　·　　Chrome & Edge 114+</sub>
 
 <h1>哔哩节流阀</h1>
 
 <p>从一张封面进入影院，回来时，刚好还在那一张。</p>
 
-<p><strong><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.1/BiliThrottle-3.3.1.zip">下载 3.3.1</a>　·　<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4">19 秒演示 ↗</a>　·　<a href="#install">安装与升级</a>　·　<a href="README.en.md">English</a></strong></p>
+<p><strong><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.2/BiliThrottle-3.3.2.zip">下载 3.3.2</a>　·　<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4">19 秒演示 ↗</a>　·　<a href="#install">安装与升级</a>　·　<a href="README.en.md">English</a></strong></p>
 
 <a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4"><img src="docs/media/guangying-player.jpg" width="100%" alt="光影播放页，晚霞映在播放器和顶栏上。点击下载演示视频"></a>
 
@@ -145,7 +145,7 @@
 | 标题关键词 | 不分大小写和全半角；写成 `/抽奖\|开箱/` 就是正则 |
 | UP 主 | 卡片「⋮」→「屏蔽 UP 主」，优先按 UID 记录 |
 | B 站标签 | 卡片「⋮」→「按标签屏蔽」，选择一个完整标签 |
-| 视频分区 | 卡片「⋮」→「按分区屏蔽」，按 B 站返回的分区名称匹配 |
+| 视频分区 | 卡片「⋮」→「按分区屏蔽」，可只屏蔽「AI影视」这样的子分区，也可屏蔽整个「影视」分区。名称为空时按 B 站分区编号识别 |
 | 时长、播放量、发布时间 | 比如只看 1 分钟以上、1 万播放以上、最近 30 天的 |
 | 竖屏视频 | 一个开关 |
 | 白名单 | 这些 UP 主和关键词不受任何规则影响 |
@@ -283,7 +283,7 @@
 
 ## 安装
 
-1. [下载普通 ZIP](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.1/BiliThrottle-3.3.1.zip) 并解压。`-store.zip` 用于提交商店。
+1. [下载普通 ZIP](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.2/BiliThrottle-3.3.2.zip) 并解压。`-store.zip` 用于提交商店。
 2. 打开 `edge://extensions/` 或 `chrome://extensions/`，开启「开发者模式」。
 3. 选择「加载已解压的扩展程序」，选中直接包含 `manifest.json` 的文件夹。
 

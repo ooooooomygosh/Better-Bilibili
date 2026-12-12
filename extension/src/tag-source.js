@@ -9,7 +9,7 @@
   'use strict';
   if (globalThis.__BTR_TAGS__) return;
   const VIEW = 'https://api.bilibili.com/x/web-interface/view';
-  const TAGS = VIEW + '/detail/tag', DETAIL = VIEW + '/detail', PAGELIST = 'https://api.bilibili.com/x/player/pagelist';
+  const TAGS = VIEW + '/detail/tag', PAGELIST = 'https://api.bilibili.com/x/player/pagelist';
   const LEGACY = 'flowTagCache', HEAD = 'flowFactsHead', RING = 16, PER_PAGE = 250, MAX = RING * PER_PAGE;
   const LANES = 3, TIMEOUT_MS = 8000, FLUSH_MS = 4000, FLUSH_AT = 80;
   const BV = /^BV[0-9A-Za-z]{10}$/;
@@ -19,7 +19,7 @@
   // UP identity (/i) is for local feedback only, never part of the on-disk ring.
   const valid = (k, v) => {
     if (k.endsWith('/v')) return (v === 0 || v === 1) && BV.test(k.slice(0, -2));
-    return BV.test(k.endsWith('/z') ? k.slice(0, -2) : k) && Array.isArray(v) &&
+    return BV.test(k.endsWith('/z2') ? k.slice(0, -3) : k) && Array.isArray(v) &&
       v.length > 0 && v.length <= 30 && v.every(t => typeof t === 'string' && t.trim() && t.length <= 128);
   };
   const mem = new Map(), fresh = new Map(), waiting = [], pending = new Map();
@@ -109,19 +109,37 @@
     if (!(w > 0 && h > 0)) return null;
     return (Number(d.rotate) ? w > h : h > w) ? 1 : 0;
   }
-  function viewFacts(view, bvid) {
+  // B 站 mainland channelConfigMap (/c/game/ and /c/music/), cross-checked with video channelKv.
+  // Older uploads: app.bilibili.com/x/v2/region/index children. Snapshot 2026-12-12.
+  // Load the packaged [specific, parent] table just once and only for numbered responses.
+  let zoneIndex;
+  async function zoneNames(view) {
+    const modern = Number(view.tid_v2 || view.tidv2);
+    const named = names([view.tname_v2, view.tnamev2])[0];
+    if (!modern && named) return [named];
+    const id = modern || Number(view.tid);
+    if (Number.isInteger(id) && id > 0 && (!modern || id >= 1000)) {
+      try {
+        zoneIndex ||= fetch(chrome.runtime.getURL('src/zones.json')).then(r => r.json());
+        const pair = (await zoneIndex)[id];
+        if (pair) return pair;
+      } catch (_) { zoneIndex = null; }
+    }
+    // Never substitute an unrelated old category for an unknown modern ID.
+    return names([modern ? named : view.tname]);
+  }
+  async function viewFacts(view, bvid) {
     if (!view || (view.bvid && view.bvid !== bvid)) return {};
-    // The new and old taxonomies are separate. Use the names B 站 supplies, not a guessed parent.
-    const zones = names([view.tname_v2, view.tnamev2, view.tname]);
+    const zones = await zoneNames(view);
     const aid = Number(view.aid), mid = Number(view.owner?.mid), author = String(view.owner?.name || '').trim();
     const identity = Number.isSafeInteger(aid) && aid > 0 && Number.isSafeInteger(mid) && mid > 0
       ? {aid, mid, author} : null;
     return {zones: zones.length ? zones : null, identity, vertical: shape(view.pages?.[0]?.dimension || view.dimension)};
   }
 
-  // Calls made in the same turn share one request for View and Tags. Standalone tag
-  // rules use the much smaller detail/tag endpoint, without fetching a whole video page.
-  const suffix = {tags: '', zones: '/z', identity: '/i', vertical: '/v'};
+  // The full detail response can be unavailable even when both small endpoints work.
+  // Share View across identity and zone reads. Keep tags independent under the same limit.
+  const suffix = {tags: '', zones: '/z2', identity: '/i', vertical: '/v'};
   const group = type => type === 'identity' ? 'zones' : type;
   function complete(job, data) {
     for (const [type, value] of Object.entries(data)) {
@@ -131,24 +149,17 @@
         if (type !== 'identity') remember(key, value);
       }
     }
-    for (const type of job.types) pending.delete(job.bvid + suffix[type]);
+    pending.delete(job.bvid + suffix[job.type]);
     job.resolve(data);
   }
   async function run(job) {
-    const {types, bvid} = job;
-    if (types.has('vertical')) {
+    const {type, bvid} = job;
+    if (type === 'vertical') {
       const pages = await ask(PAGELIST, bvid);
       return {vertical: shape(pages?.[0]?.dimension)};
     }
-    if (!types.has('zones')) return {tags: parseTags(await ask(TAGS, bvid))};
-    if (!types.has('tags')) return viewFacts(await ask(VIEW, bvid), bvid);
-    const detail = await ask(DETAIL, bvid);
-    if (!detail || (detail.View?.bvid && detail.View.bvid !== bvid)) return {};
-    const data = viewFacts(detail.View, bvid);
-    data.tags = parseTags(detail.Tags);
-    // A successful detail payload may omit one section. Keep the useful half even
-    // when the other is unavailable. A later lookup only needs the missing half.
-    return data;
+    if (type === 'tags') return {tags: parseTags(await ask(TAGS, bvid))};
+    return viewFacts(await ask(VIEW, bvid), bvid);
   }
   function pump() {
     const c = control();
@@ -173,17 +184,11 @@
     if (!options.refresh && mem.has(key)) { const value = mem.get(key); cache(key, value); return value; }
     let job = pending.get(shared);
     if (!job) {
-      if (slot !== 'vertical') {
-        const sibling = pending.get(slot === 'tags' ? bvid + '/z' : bvid);
-        if (sibling && waiting.includes(sibling)) job = sibling;
-      }
-      if (!job) {
-        job = {bvid, types: new Set()};
-        job.promise = new Promise(resolve => { job.resolve = resolve; });
-        if (!waiting.length) Promise.resolve().then(pump);
-        waiting.push(job);
-      }
-      job.types.add(slot); pending.set(shared, job);
+      job = {bvid, type: slot};
+      job.promise = new Promise(resolve => { job.resolve = resolve; });
+      pending.set(shared, job);
+      if (!waiting.length) Promise.resolve().then(pump);
+      waiting.push(job);
     }
     if (options.interactive) {
       const i = waiting.indexOf(job);

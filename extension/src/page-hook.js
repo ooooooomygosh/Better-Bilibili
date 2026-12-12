@@ -206,7 +206,7 @@
 
   const FULL_ARCHITECTURE = "bilibili-native-ui-progressive-mse-0.8-core";
   const stats = {
-    version: "3.3.1",
+    version: "3.3.2",
     architecture: FULL_ARCHITECTURE,
     mode: settings.mode,
     playerState: "waiting",
@@ -2775,7 +2775,7 @@
           bans: bans.map((ban) => ({ ...ban }))
         }, null, 1);
       },
-      version: "3.3.1"
+      version: "3.3.2"
     })
   });
   publish();

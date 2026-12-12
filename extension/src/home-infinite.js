@@ -1061,7 +1061,8 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
         if (values?.length) {
           status.remove(); c[field] = values;
           host.remember?.(c.bvid, field, values);
-          for (const value of values) item((zone ? '' : '#') + value, null, e => {
+          const scopes = zone && values.length === 2 ? ['仅子分区', '整个分区'] : [];
+          for (const [index, value] of values.entries()) item((zone ? '' : '#') + value, scopes[index], e => {
             if (zone) c.blockedZone = value; else c.blockedTag = value;
             hide(kind, e);
           });

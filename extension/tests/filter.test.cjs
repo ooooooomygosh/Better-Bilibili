@@ -230,6 +230,9 @@ test('zones are independent of tags, use exact names, honour the allowlist and s
   const stored = {filterZones: ['游戏', '游戏', '数码'], filterAllowUps: ['uid:12']};
   const rules = f.compile(f.importData({}, f.exportData(stored)).changes);
   assert.equal(rules.needsZones, true);
+  assert.equal(f.compile({filterZones:['户外']}).match({zones:['露营','户外潮流']}).type, 'zone');
+  assert.equal(f.compile({filterZones:['AI影视']}).match({zones:['影视解读','影视']}), null);
+  assert.equal(f.compile({filterZones:['影视']}).match({zones:['影视解读','影视']}).type, 'zone');
   assert.equal(rules.needsTags, false);
   assert.equal(rules.size, 2);
   assert.equal(rules.match({tags: ['游戏'], zones: ['游戏杂谈']}), null);

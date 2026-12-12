@@ -161,10 +161,15 @@ test('lazily loaded bundles: web-accessible with dynamic URLs only, where they a
     assert.match(read(f), /data-btr-surface/);
     files.add(f);
   }
-  assert.deepEqual([...new Set(war.flatMap(w => w.resources))].sort(), [...files].sort(), 'exactly the scripts and scoped styles loaded on demand');
+  assert.deepEqual(where('src/zones.json'), ['https://www.bilibili.com/*']);
+  const zones = JSON.parse(read('src/zones.json'));
+  for (let i = 1001; i <= 1031; i++) assert.equal(zones[i].length, 1);
+  for (let i = 2001; i <= 2205; i++) assert.equal(zones[i].length, 2);
+  files.add('src/zones.json');
+  assert.deepEqual([...new Set(war.flatMap(w => w.resources))].sort(), [...files].sort(), 'exactly the scripts, styles and zone data loaded on demand');
   for (const f of files) {
     assert.ok(fs.existsSync(path.join(EXT, f)), f);
-    if (f.endsWith('.css')) continue;
+    if (f.endsWith('.css') || f.endsWith('.json')) continue;
     // need() imports them as modules, which are strict: code only sloppy mode accepts fails here.
     assert.doesNotThrow(() => new Function('"use strict";' + read(f)), f);
   }

@@ -123,7 +123,9 @@
     const s = parse(raw, {filterKeywords: kws, filterAllowKeywords: allowKws});
     const {mids, names} = upMaps(s.filterUps);
     const tags = new Map(s.filterTags.map(t => [norm(t), t]));
-    const zones = new Map(s.filterZones.map(z => [norm(z), z]));
+    // The home navigation shortens the name of channel 1016.
+    const zoneKey = z => { const key = norm(z); return key === '户外' ? '户外潮流' : key; };
+    const zones = new Map(s.filterZones.map(z => [zoneKey(z), z]));
     const allow = upMaps(s.filterAllowUps);
     const min = s.filterDurationMin, max = s.filterDurationMax, views = s.filterViewsMin, days = s.filterMaxAgeDays, vertical = s.filterHideVertical;
     const size = kws.length + mids.size + names.size + tags.size + zones.size + (min > 0) + (max > 0) + (views > 0) + (days > 0) + (vertical ? 1 : 0);
@@ -153,7 +155,7 @@
         if (k) return {type: 'keyword', value: k.label, label: `关键词「${k.label}」`};
         if (tags.size && Array.isArray(card.tags)) for (const t of card.tags) { const n = norm(t); if (tags.has(n)) return {type: 'tag', value: tags.get(n), label: `标签「${t}」`}; }
         if (zones.size && Array.isArray(card.zones)) for (const z of card.zones) {
-          const name = norm(z);
+          const name = zoneKey(z);
           if (zones.has(name)) return {type: 'zone', value: zones.get(name), label: `分区「${z}」`};
         }
         const sec = (min || max) && Number(card.seconds);
