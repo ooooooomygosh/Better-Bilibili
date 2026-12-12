@@ -9,7 +9,7 @@
  *   Four starting points and the recent themes; on the homepage, the theme now on and 回到推荐.
  * - 这个视频 (video pages): 速览, 分段大纲, 评论在聊什么, 问这个视频, which open the AI panel (ai-panel.js) on that tab.
  * - With AI off, not set up or not allowed to reach its endpoint: one line saying so and 去设置; nothing else is shown.
- * It arrives in place (opacity only, none with less motion); Esc or a click outside closes it and focus goes back to the
+ * Its motion shares the quick panel's spring; Esc or a click outside closes it and focus goes back to the
  * button. Light and dark come from the 场记 tokens.
  */
 (function () {
@@ -28,22 +28,24 @@
     ['ask', '问这个视频', '照着字幕回答你的问题']
   ];
   const WIDTH = 360;
+  const effects = globalThis.__BTR_UI__?.effects;
   const LANG = /^\/[a-z]{2,3}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|\d{3}))?(?=\/|$)/i;
   const path = () => location.pathname.replace(LANG, '') || '/';
   const isHome = () => location.hostname === 'www.bilibili.com' && /^\/(?:index\.html)?$/.test(path());
-  const isVideo = () => location.hostname === 'www.bilibili.com' && /^\/(?:video|list|medialist)\//.test(path());
+  const isVideo = () => location.hostname === 'www.bilibili.com' && /^\/(?:video|list|medialist)\//.test(path()) &&
+    (!globalThis.__BTR_AI_CORE__?.parseVideoUrl || !!globalThis.__BTR_AI_CORE__.parseVideoUrl(location.href));
   const reduced = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : {matches: false};
 
   const CSS = [
     ':host{all:initial;position:fixed;z-index:1001;top:0;right:0;width:' + WIDTH + 'px;max-width:calc(100vw - 16px);display:block}',
-    ':host([hidden]){display:none}',
+    ':host([hidden]){display:none}:host([data-leaving]){pointer-events:none}.wrap{max-height:inherit}',
     '*{box-sizing:border-box;margin:0}[hidden]{display:none!important}',
     '.pop{max-height:inherit;overflow:auto;overscroll-behavior:contain;padding:12px;border-radius:var(--sl-r-panel,24px);',
     '  font:400 13px/20px var(--sl-sans,system-ui,sans-serif);color:var(--sl-ink-2,#46484f);-webkit-font-smoothing:antialiased;',
     '  background:var(--sl-g-tint-3,rgba(250,248,244,.72));-webkit-backdrop-filter:var(--sl-g-filter-3,blur(28px));backdrop-filter:var(--sl-g-filter-3,blur(28px));',
     '  border:var(--sl-g-border,0 solid transparent);box-shadow:var(--sl-g-edge,none),var(--sl-g-glow,0 0 transparent),var(--sl-g-shadow-3,0 24px 48px -20px rgba(20,20,22,.3));',
     '  isolation:isolate;contain:layout style;transform-origin:top right;animation:in var(--sl-dur-pop,340ms) var(--sl-ease-glass,ease-out) both}',
-    '.pop.again{animation:none}',
+    '.pop.again,.pop.btr-sheet{animation:none}',
     ':host([data-leaving]) .pop{animation:out var(--sl-dur-dismiss,150ms) var(--sl-ease-in,ease-in) both}',
     '@keyframes in{from{opacity:0;transform:scale(var(--sl-pop-scale,.96))}}@keyframes out{to{opacity:0;transform:scale(var(--sl-pop-out-scale,.98))}}',
     'header{display:flex;align-items:center;gap:8px;padding-left:8px;margin-bottom:8px}',
@@ -87,7 +89,52 @@
     'footer{display:flex;align-items:center;gap:8px;margin:12px 0 0;padding:8px 0 0 8px;border-top:.5px solid var(--sl-rule,rgba(20,20,22,.12));font-size:12px;line-height:16px;color:var(--sl-ink-3,#5f6168)}',
     'footer span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}',
     'footer button{height:28px;padding:0 8px;display:inline-flex;align-items:center;font:500 12px/16px var(--sl-sans,system-ui,sans-serif)}',
-    '@media (prefers-reduced-motion:reduce){.pop,:host([data-leaving]) .pop{animation:none}button{transition:none}}',
+    `.pop{padding:14px;scrollbar-width:thin;scrollbar-color:var(--sl-rule-2) transparent;letter-spacing:-.008em;
+      background-image:radial-gradient(ellipse 164px 112px at var(--btr-ray,-370px -180px),rgb(255 255 255 / .16),transparent);
+      --accent:var(--sl-amb-ink,var(--sl-pink-ink,#ab2958));font-optical-sizing:auto}
+    header,.line{user-select:none;touch-action:none;cursor:grab}
+    header:active,.line:active{cursor:grabbing}
+    header{padding:0 2px;margin-bottom:12px;gap:9px}
+    h2{font-size:16px;line-height:24px;font-weight:610;letter-spacing:-.015em}
+    h3{font-weight:520;letter-spacing:.02em;margin-bottom:6px}
+    .sign{width:32px;height:32px;border-radius:11px;display:grid;place-items:center;color:var(--accent);background:color-mix(in srgb,currentColor 10%,transparent);flex:none}
+    .sign svg{width:20px;height:20px}
+    .icon-btn{width:29px;height:29px;border-radius:50%;background:var(--sl-state-hover);color:var(--sl-ink-2)}
+    .icon-btn:hover{background:var(--sl-state-press)}
+    .video .list{gap:0;border-radius:16px;background:color-mix(in srgb,var(--sl-card,#fff) 55%,transparent);padding:3px}
+    .video .row{grid-template-columns:32px minmax(0,1fr) 18px;padding:9px 10px;column-gap:10px}
+    .video .row .badge{display:grid;place-items:center;grid-column:1;grid-row:1/span 2;background:var(--sl-state-hover);width:31px;height:31px;border-radius:10px;color:var(--sl-ink-2)}
+    .video .badge svg{grid-area:auto;width:18px;height:18px;color:inherit}
+    .video .row:hover .badge{color:var(--accent);background:color-mix(in srgb,currentColor 11%,transparent)}
+    .video .row b,.video .row small{grid-column:2}
+    .video .row small,input::placeholder{color:var(--sl-ink-2,#535968)}
+    .pop:focus{outline:none}
+    .row:focus-visible{box-shadow:inset 0 0 0 1.5px var(--accent)}
+    .video .row>svg{grid-column:3}
+    .row>svg{transition:translate 200ms ease}
+    .row:hover>svg{translate:2px 0}
+    .row b{font-weight:555}
+    .find .row{min-height:36px}
+    .find .row b{font-size:13px}
+    form{border-radius:15px;height:46px;gap:9px;padding:6px 6px 6px 13px;box-shadow:inset 0 0 0 .5px var(--sl-rule)}
+    form:focus-within{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--accent) 48%,transparent),0 2px 12px #12122008}
+    .go{width:32px;height:32px;border-radius:100%}
+    .chips{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:10px}
+    .chip{padding:0 3px;justify-content:center;box-shadow:none;background:var(--sl-state-hover);min-height:30px}
+    .chip:hover{background:var(--sl-state-press)}
+    .line{padding:0 2px;gap:10px}
+    .line p{white-space:normal}
+    .line p span{display:block;margin:2px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:18px}
+    .line .primary{height:32px;padding:0 12px}
+    footer{padding:10px 8px 0}
+    button{transition:background-color 150ms ease,color 140ms ease,scale 170ms var(--sl-ease-out,ease-out)}
+    button:not(:disabled):active{scale:.972;transition-duration:60ms}
+    .pop.fresh section{animation:arrive 275ms var(--sl-ease-out,ease-out) both}
+    .pop.fresh section+section{animation-delay:44ms}
+    @keyframes arrive{from{opacity:.22;translate:0 5px}}
+    @media(max-width:350px){.chips{grid-template-columns:repeat(2,1fr)}.line{gap:6px}.line .sign{display:none}}
+    @media(prefers-reduced-transparency:reduce),(prefers-contrast:more){.pop{background-image:none}}
+    @media(prefers-reduced-motion:reduce){.pop,:host([data-leaving]) .pop,.pop.fresh section{animation:none}button,.row>svg{transition:none}.row:hover>svg{translate:none}}`,
     '@media (forced-colors:active){.pop{border:1px solid CanvasText}}'
   ].join('\n');
 
@@ -99,6 +146,12 @@
     return svg;
   }
   const G = {
+    spark: ['M10 4c.6 5.6 2.4 7.4 8 8-5.6.6-7.4 2.4-8 8-.6-5.6-2.4-7.4-8-8 5.6-.6 7.4-2.4 8-8Z','M19 2v5m-2.5-2.5h5M19 17v4m-2-2h4'],
+    brief: ['M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z','m10 9 5 3-5 3Z'],
+    outline: ['M8 5h13M8 12h13M8 19h9','M3 5h.5M3 12h.5M3 19h.5'],
+    comments: ['M7 17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-5 4Z','M7 9h10M7 13h6'],
+    ask: ['M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z','M9.25 9a2.75 2.75 0 1 1 4.2 2.35A2.8 2.8 0 0 0 12 14M12 17h.01'],
+    search: ['M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z','m15 15 5.5 5.5'],
     arrow: 'M5 12h14M13 6l6 6-6 6',
     chevron: 'm9 6 6 6-6 6',
     gear: ['M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z', 'M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.6 7.6 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 2.6-1.5l2.4 1 2-3.4Z']
@@ -110,12 +163,18 @@
     b.addEventListener('click', onClick);
     return b;
   }
+  const mark = () => {
+    const sign = el('span', 'sign');
+    sign.append(glyph(G.spark));
+    sign.setAttribute('aria-hidden', 'true');
+    return sign;
+  };
   const send = msg => { try { return chrome.runtime.sendMessage(msg); } catch (_) { return Promise.reject(new Error('gone')); } };
 
   let host = null, root = null, opener = null, open = false, leaveTimer = 0, quickWatch = null, status = null;
   // Read ahead: this file loads when the pointer reaches the button, so the state is usually in hand by the click and
   // the sheet is drawn in the same frame; it is read again on every open and redrawn only if it changed.
-  let last = null, reading = null;
+  let last = null, reading = null, visibleKey = '', generation = 0, pending = 0;
   const prime = () => (reading ||= readState().then(s => { last = s; reading = null; return s; }));
   const sig = s => JSON.stringify([verdict(s?.st), s?.st?.settings?.aiFeed !== false, s?.st?.providerName, s?.st?.model, s?.recent]);
 
@@ -132,7 +191,7 @@
   /** {ready} or {problem, action} from ai-status. */
   function verdict(st) {
     if (!st || !st.ok) return {problem: '读不到 AI 设置', hint: '刷新页面后再试', action: false};
-    if (!st.enabled) return {problem: 'AI 还没打开', hint: '用你自己的模型，不收费'};
+    if (!st.enabled) return {problem: '开启 AI 助手', hint: '在设置中连接你的模型'};
     if (!st.configured) return {problem: '还没选对话模型'};
     if (!st.granted) return {problem: '还没允许访问模型接口', hint: st.host || ''};
     return {ready: true};
@@ -145,7 +204,6 @@
     if (isHome()) {
       const run = () => globalThis.__BTR_AI_FEED__?.start(q);
       if (globalThis.__BTR_AI_FEED__) run(); else globalThis.__BTR_NEED__?.('ai-feed').then(run, () => {});
-      if (scrollY > 0) scrollTo({top: 0, behavior: reduced.matches ? 'auto' : 'smooth'});
       return;
     }
     try { sessionStorage.setItem(PENDING_KEY, JSON.stringify({q, at: Date.now()})); } catch (_) { return; }
@@ -162,10 +220,10 @@
     const paintGo = () => go.setAttribute('aria-disabled', String(!input.value.trim()));
     input.addEventListener('input', paintGo); paintGo();
     form.addEventListener('submit', e => { e.preventDefault(); if (input.value.trim()) startTheme(input.value); else input.focus(); });
-    form.append(input, go);
+    form.append(glyph(G.search), input, go);
     sec.append(form);
     if (!feedOn) {
-      input.disabled = true; go.setAttribute('aria-disabled', 'true');
+      input.disabled = true; go.disabled = true; go.setAttribute('aria-disabled', 'true');
       input.placeholder = '「AI 换推荐」在 AI 设置里关着';
       return sec;
     }
@@ -194,7 +252,9 @@
     sec.append(el('h3', '', '这个视频'));
     for (const [tab, title, sub] of VIDEO_ACTS) {
       const r = btn('row', '', () => { close(false); globalThis.__BTR_AI__?.open(tab); });
-      r.append(el('b', '', title), el('small', '', sub), glyph(G.chevron));
+      const badge = el('span', 'badge');
+      badge.append(glyph(G[tab]));
+      r.append(badge, el('b', '', title), el('small', '', sub), glyph(G.chevron));
       list.append(r);
     }
     sec.append(list);
@@ -204,21 +264,27 @@
   function draw(state, again) {
     const {st, recent} = state;
     status = st;
-    const pop = el('div', again ? 'pop again' : 'pop');
+    const key = JSON.stringify([sig(state), isVideo(), !!globalThis.__BTR_AI__, globalThis.__BTR_AI_FEED__?.label || '', !!state.pending]);
+    const pop = root.firstElementChild || el('div', 'pop');
+    if (key === visibleKey && root.firstElementChild) return pop;
+    visibleKey = key;
+    pop.replaceChildren();
+    pop.classList.toggle('again', !!again);
+    pop.classList.toggle('btr-sheet', !!effects?.sheet);
     pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'AI 模式');
-    const v = verdict(st);
+    const v = state.pending ? {problem: '正在读取 AI 设置…', action: false} : verdict(st);
     host.toggleAttribute('data-compact', !v.ready);
     if (!v.ready) {
       // AI off, not set up or not allowed: one line and 去设置, nothing else.
       const line = el('div', 'line'), p = el('p', '', v.problem);
       if (v.hint) p.append(el('span', '', v.hint));
       p.title = v.problem + (v.hint ? '，' + v.hint : '');
-      line.append(p);
+      line.append(mark(), p);
       if (v.action !== false) line.append(btn('primary', '去设置', () => { send({type: 'ai-open-settings'}).catch(() => {}); close(false); }));
       pop.append(line);
     } else {
       const head = el('header');
-      head.append(el('h2', '', 'AI 模式'), btn('icon-btn', '', () => { send({type: 'ai-open-settings'}).catch(() => {}); close(false); }, 'AI 设置'));
+      head.append(mark(), el('h2', '', 'AI 模式'), btn('icon-btn', '', () => { send({type: 'ai-open-settings'}).catch(() => {}); close(false); }, 'AI 设置'));
       head.lastChild.append(glyph(G.gear)); head.lastChild.title = 'AI 设置';
       pop.append(head);
       const video = videoSection();
@@ -229,12 +295,14 @@
       foot.append(model);
       pop.append(foot);
     }
-    root.replaceChildren(pop);
+    if (!pop.isConnected) root.replaceChildren(pop);
+    pop.tabIndex = -1;
+    return pop;
   }
 
   function focusFirst() {
-    const first = root.querySelector('input:not([disabled])') || root.querySelector('.primary') || root.querySelector('.row') || root.querySelector('button');
-    first?.focus({preventScroll: true});
+    const first = root.querySelector('.video .row') || root.querySelector('input:not([disabled])') || root.querySelector('.primary') || root.querySelector('.row') || root.querySelector('button') || root.firstElementChild;
+    first?.focus({preventScroll: true, focusVisible: opener?.dataset.via === 'key'});
   }
 
   function place() {
@@ -246,18 +314,32 @@
     let right = Math.round(vw - s.right);
     if (vw - right - WIDTH < 8) right = Math.max(8, Math.round(vw - WIDTH - 8));
     host.style.top = top + 'px'; host.style.right = Math.max(8, right) + 'px';
-    host.style.maxHeight = Math.max(200, Math.min(640, innerHeight - top - 16)) + 'px';
+    host.style.maxHeight = Math.max(96, Math.min(676, innerHeight - top - 16)) + 'px';
   }
 
   function ensureHost() {
     if (host?.isConnected) return;
     host = document.createElement('btr-ai-mode'); host.id = 'btr-ai-mode'; host.dataset.btrFlowOwned = ''; host.hidden = true;
     const sh = host.attachShadow({mode: 'open'}), st = document.createElement('style');
-    st.textContent = CSS; root = el('div'); sh.append(st, root);
+    st.textContent = CSS; root = el('div', 'wrap'); sh.append(st, root);
     sh.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); close(true); }
+      if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); close(true); }
+      if (e.key === 'Tab' && !e.isComposing) {
+        const nodes = [...root.querySelectorAll('input:enabled,button:enabled')];
+        const i = nodes.indexOf(sh.activeElement);
+        if (nodes.length && ((i <= 0 && e.shiftKey) || (i === nodes.length - 1 && !e.shiftKey))) {
+          e.preventDefault();
+          (e.shiftKey ? nodes.at(-1) : nodes[0]).focus();
+        }
+      }
+      if (e.target.matches('.row') && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+        e.preventDefault();
+        const rows = [...root.querySelectorAll('.row')];
+        rows[(rows.indexOf(e.target) + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length]?.focus();
+      }
       e.stopPropagation(); // B 站's player and our palette keep their keys off while typing here.
     });
+    for (const key of ['keyup', 'keypress']) sh.addEventListener(key, e => e.stopPropagation());
     document.documentElement.append(host);
   }
 
@@ -269,27 +351,44 @@
   }
   function onResize() { if (open) place(); }
 
-  async function show(button) {
+  function show(button) {
+    const token = ++generation;
     opener = button;
     ensureHost();
-    clearTimeout(leaveTimer); host.removeAttribute('data-leaving');
-    // Two glass surfaces at most: the capsule and one sheet.
+    const reverse = !host.hidden;
+    clearTimeout(leaveTimer); clearTimeout(pending); host.removeAttribute('data-leaving');
     try { globalThis.__BTR_QUICK__?.close?.(); } catch (_) {}
     open = true;
     opener.setAttribute('aria-expanded', 'true');
-    const had = last;
-    const state = had || await prime();
-    if (!open || opener !== button) return;
-    draw(state);
-    if (had) prime().then(s => {
-      const typing = root.querySelector('input')?.value;
-      if (open && opener === button && !typing && sig(s) !== sig(had)) { const inside = root.contains(root.getRootNode().activeElement); draw(s, true); place(); if (inside) focusFirst(); }
-    });
-    place();
-    host.hidden = false;
-    focusFirst();
     document.addEventListener('pointerdown', onOutside, true);
     addEventListener('resize', onResize);
+    const reveal = state => {
+      if (!open || token !== generation || !button.isConnected) return;
+      const entering = host.hidden || reverse;
+      const pop = draw(state, !entering);
+      pop.classList.toggle('btr-sheet', !!effects?.sheet);
+      effects?.gesture?.(pop.querySelector('header,.line'), pop, start => close(true, start));
+      place();
+      host.hidden = false;
+      pop.inert = false;
+      pop.classList.toggle('fresh', entering && !reverse && document.documentElement.matches('[data-btr-slate~=motion]'));
+      if (effects) effects.popover = pop;
+      if (entering) effects?.sheet?.(pop, true);
+      if (entering && !reverse) {
+        pop.scrollTop = 0;
+        const input = pop.querySelector('input');
+        if (input) { input.value = ''; input.dispatchEvent(new Event('input')); }
+      }
+      focusFirst();
+    };
+    const had = last;
+    if (had) reveal(had);
+    else pending = setTimeout(() => reveal({pending: true, recent: [], st: null}), 120);
+    prime().then(s => {
+      if (generation !== token || !open) return;
+      clearTimeout(pending);
+      if (!had || (!root.querySelector('input')?.value && sig(s) !== sig(had))) reveal(s);
+    });
     // The quick panel opening takes this one away (its entry says so with aria-expanded).
     const slotRoot = opener.getRootNode();
     const quick = slotRoot?.querySelector?.('.entry');
@@ -299,16 +398,38 @@
     }
   }
 
-  function close(refocus) {
+  function close(refocus, start) {
     if (!open) return;
     open = false;
+    clearTimeout(pending);
+    const token = ++generation;
     opener?.setAttribute('aria-expanded', 'false');
     document.removeEventListener('pointerdown', onOutside, true);
     removeEventListener('resize', onResize);
     quickWatch?.disconnect(); quickWatch = null;
     if (host && !host.hidden) {
-      if (reduced.matches || !document.documentElement.matches('[data-btr-slate~=motion]')) host.hidden = true;
-      else { host.setAttribute('data-leaving', ''); leaveTimer = setTimeout(() => { host.hidden = true; host.removeAttribute('data-leaving'); }, 170); }
+      const pop = root.firstElementChild;
+      if (effects?.popover === pop) effects.popover = null;
+      pop.inert = true;
+      const finish = () => {
+        if (open || token !== generation) return;
+        clearTimeout(leaveTimer);
+        host.hidden = true; host.removeAttribute('data-leaving');
+        pop.classList.remove('fresh');
+        const input = pop.querySelector('input');
+        if (input) input.value = '';
+      };
+      if (effects?.sheet) effects.sheet(pop, false, start).then(done => { if (done) finish(); });
+      else if (reduced.matches || !document.documentElement.matches('[data-btr-slate~=motion]')) finish();
+      else {
+        host.setAttribute('data-leaving', '');
+        const closing = pop.getAnimations().find(a => a.animationName === 'out');
+        if (!closing) finish();
+        else {
+          closing.finished.then(finish, finish);
+          leaveTimer = setTimeout(() => { if (document.hidden) finish(); }, 300);
+        }
+      }
     }
     // Back on the button: its ring only when the sheet was opened from the keyboard.
     if (refocus) opener?.focus({preventScroll: true, focusVisible: opener.dataset.via === 'key'});

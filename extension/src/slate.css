@@ -17,17 +17,17 @@
  * "alias" are the earlier ones; they point at the canonical token and keep working. */
 html[data-btr-slate][data-btr-slate]{
   /* Paper in three layers: the card is one step lighter (raised), the well one step darker (sunk). Same in dark. */
-  --sl-paper-0:#efeeeb;--sl-paper-2-0:#e7e5e1;--sl-card-0:#f8f7f5;--sl-sunk-0:#e2e0db;--sl-scheme:light;
+  --sl-paper-0:#f5f6f9;--sl-paper-2-0:#e9ebf1;--sl-card-0:#fff;--sl-sunk-0:#e4e7ed;--sl-scheme:light;
   /* Round 11b: the canvas and every elevation take a faint tint of the colour in play (the video's, or the reader's own
      from the theme picker): --sl-amb-accent mixed in at --sl-tint-amt. With no colour the mix is the base with itself. */
-  --sl-tint-amt:5%;--sl-amb-tint:var(--sl-amb-accent,var(--sl-paper-0));
+  --sl-tint-amt:3%;--sl-amb-tint:var(--sl-amb-accent,var(--sl-paper-0));
   --sl-paper:color-mix(in oklab,var(--sl-paper-0),var(--sl-amb-tint) var(--sl-tint-amt));
   --sl-paper-2:color-mix(in oklab,var(--sl-paper-2-0),var(--sl-amb-tint) var(--sl-tint-amt));
   --sl-card:color-mix(in oklab,var(--sl-card-0),var(--sl-amb-tint) calc(var(--sl-tint-amt) * .6));
   --sl-sunk:color-mix(in oklab,var(--sl-sunk-0),var(--sl-amb-tint) var(--sl-tint-amt));
   /* The bloom: up to three colours spread over the top of the page (html::before), at this strength. */
   --sl-bloom-a:30%;
-  /* Round 11 elevation scale: the canvas is a warm neutral grey (never white); each step up is lighter and casts a
+  /* The canvas is cool grey; each step up is lighter and casts a
      softer, wider shadow. e0 canvas, e1 cards and panels (white at .78 over the canvas), e2 floating sheets, e3 the slab. */
   --sl-e1:rgba(255,255,255,.78);--sl-e2:rgba(255,255,255,.86);
   --sl-e1-shadow:0 0 0 .5px rgba(40,36,30,.06),0 1px 2px rgba(40,36,30,.06),0 8px 24px -12px rgba(40,36,30,.14);
@@ -37,7 +37,7 @@ html[data-btr-slate][data-btr-slate]{
   --sl-grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E");
   /* Ink on paper 16.2 / 8.1 / 5.4:1 (on card 17.6 / 8.8 / 5.9). ink-3 is the lightest ink text may use;
      ink-4 is for icons, disabled and decoration only (3:1, WCAG 1.4.11). */
-  --sl-ink:#141416;--sl-ink-2:#46484f;--sl-ink-3:#5f6168;--sl-ink-4:#7f8085;
+  --sl-ink:#141620;--sl-ink-2:#464b5b;--sl-ink-3:#5b6071;--sl-ink-4:#7f8085;
   /* Two hairline weights: rule separates content, rule-2 outlines controls. */
   --sl-rule:rgba(20,20,22,.10);--sl-rule-2:rgba(20,20,22,.18);
   /* pink marks things (dots, bars, the caret) and is never text; pink-ink carries text and white-on-pink, 5.3:1 on paper. */
@@ -53,19 +53,20 @@ html[data-btr-slate][data-btr-slate]{
   /* Focus: 2px pink-ink ring, 2px off the element, keyboard only (:focus-visible). */
   --sl-focus:var(--sl-pink-ink);--sl-focus-ring:2px solid var(--sl-focus);--sl-focus-offset:2px;
 
-  --sl-sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","HarmonyOS Sans SC","MiSans","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
-  --sl-display:-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","HarmonyOS Sans SC","MiSans","Microsoft YaHei UI",sans-serif;
+  font-optical-sizing:auto;
+  --sl-sans:system-ui,-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","HarmonyOS Sans SC","MiSans","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  --sl-display:system-ui,-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","HarmonyOS Sans SC","MiSans","Microsoft YaHei UI",sans-serif;
   --sl-mono:"SF Mono","JetBrains Mono","Cascadia Mono",ui-monospace,Menlo,Consolas,monospace;
-  /* Type scale: whole pixels, line heights on 4. Text with Chinese uses 400/500/600 only; 700 is for numerals. */
-  --sl-t-display:600 48px/48px var(--sl-display);
+  /* The variable system face interpolates between weights. PingFang maps to its nearest cut. */
+  --sl-t-display:650 34px/44px var(--sl-display);
   --sl-t-headline:600 32px/40px var(--sl-display);
   --sl-t-title-l:600 24px/32px var(--sl-display);
-  --sl-t-title:500 15px/22px var(--sl-sans);
+  --sl-t-title:540 15px/22px var(--sl-sans);
   --sl-t-body:400 14px/22px var(--sl-sans);
   --sl-t-control:500 14px/20px var(--sl-sans);
   --sl-t-meta:400 13px/20px var(--sl-sans);
   --sl-t-label:500 12px/16px var(--sl-sans);
-  --sl-t-code:500 11px/16px var(--sl-mono);
+  --sl-t-code:580 12px/16px var(--sl-sans);
   --sl-t-numeral-l:700 48px/40px var(--sl-mono);
   --sl-t-numeral:600 20px/24px var(--sl-mono);
   --sl-track-display:-.03em;--sl-track-title:-.015em;
@@ -79,7 +80,7 @@ html[data-btr-slate][data-btr-slate]{
 
   /* Radii: nested inner = outer − gap, never below 4. */
   --sl-r-xs:4px;--sl-r-s:6px;--sl-r-m:8px;--sl-r-l:12px;--sl-r-xl:16px;--sl-r-panel:24px;--sl-r-full:999px;
-  --sl-r-cover:var(--sl-r-l);
+  --sl-r-cover:16px;
   --sl-r-hero:var(--sl-r-xl);   /* alias */
   --sl-r-control:var(--sl-r-l); /* alias */
   --sl-hair:1px;
@@ -100,9 +101,9 @@ html[data-btr-slate][data-btr-slate]{
   --sl-g-filter-4:blur(var(--sl-g-blur-4)) saturate(var(--sl-g-sat)) brightness(var(--sl-g-bright));
   /* Paper tints: the capsule at rest and settled (scrolled), sheets, toasts. --sl-g-settle is what the settled capsule
      lays over its rest tint: (1 - .56)(1 - .5) = 1 - .78, so rest plus settle is the settled tint exactly. */
-  --sl-g-tint-1:rgba(252,251,249,.5);--sl-g-tint-1-settled:rgba(252,251,249,.74);--sl-g-settle:rgba(252,251,249,.48);
-  --sl-g-tint-3:rgba(250,248,244,.72);--sl-g-tint-4:rgba(250,248,244,.8);
-  --sl-glass-solid:#f6f4ef;
+  --sl-g-tint-1:rgba(255,255,255,.5);--sl-g-tint-1-settled:rgba(255,255,255,.74);--sl-g-settle:rgba(255,255,255,.48);
+  --sl-g-tint-3:rgba(251,252,255,.72);--sl-g-tint-4:rgba(251,252,255,.8);
+  --sl-glass-solid:#f8f9fc;
   /* Rim and lens on the glass box itself: a bright 1px top edge, a quieter bottom one, a hairline all round, the soft
      inner light. As inset shadows they follow any radius and cost no mask. */
   --sl-g-edge:inset 0 1px 0 rgba(255,255,255,.8),inset 0 -1px 0 rgba(255,255,255,.28),inset 0 0 0 .5px rgba(255,255,255,.45),
@@ -113,7 +114,7 @@ html[data-btr-slate][data-btr-slate]{
   --sl-g-shadow-1:var(--sl-g-outline),0 1px 2px rgba(30,26,20,.08),0 6px 16px -6px rgba(30,26,20,.14),0 24px 48px -20px rgba(30,26,20,.24);
   /* The refraction-like sheen across the glass: light gathers at the top edge and at the far end. */
   --sl-g-sheen:linear-gradient(172deg,rgba(255,255,255,.34),rgba(255,255,255,0) 46%),radial-gradient(120% 140% at 100% 0,rgba(255,255,255,.18),transparent 60%);
-  --sl-g-shadow-3:var(--sl-g-outline),0 24px 48px -20px rgba(20,20,22,.3),0 4px 12px -4px rgba(20,20,22,.08);
+  --sl-g-shadow-3:var(--sl-g-outline),0 36px 86px -22px rgb(8 16 40 / .27),0 8px 24px -10px rgb(8 16 40 / .16);
   --sl-g-shadow-4:var(--sl-g-outline),var(--sl-shadow-float);
   /* Pressed glass catches a little light (a state layer, opacity only). */
   --sl-g-press-light:rgba(255,255,255,.22);
@@ -126,7 +127,7 @@ html[data-btr-slate][data-btr-slate]{
   --sl-g-ink-on-dark:#fff;--sl-g-ink-on-dark-2:rgba(255,255,255,.78);
   --sl-glass-dark-tint:var(--sl-g-media-tint);--sl-glass-dark-filter:var(--sl-g-filter-2);--sl-glass-dark-edge:var(--sl-g-edge-dark);--sl-glass-dark-shadow:var(--sl-g-shadow-2);
   /* A modal's scrim: 40% paper, no blur (the sheet over it is the one surface that filters). */
-  --sl-g-scrim:color-mix(in oklab,var(--sl-paper) 40%,transparent);
+  --sl-g-scrim:rgb(12 16 28 / .28);
   /* Glass grows into place from .96 of its size. */
   --sl-glass-from:.96;
   --sl-chip-on-image:rgba(12,12,14,.62);
@@ -155,7 +156,7 @@ html[data-btr-slate][data-btr-slate]{
   --sl-ease-glass:linear(0,0.05,0.166,0.31,0.457,0.593,0.709,0.804,0.877,0.931,0.968,0.993,1.008,1.016,1.02,1.02,1.018,1.015,1.012,1.009,1.007,1.005,1.003,1.002,1);
   --sl-stagger:24ms;
   --sl-move-lift:-6px;--sl-move-enter:8px;--sl-scale-press:.97;--sl-scale-press-card:.985;--sl-scale-zoom:1.04;--sl-scale-grow:1.025;--sl-hover-bright:1.05;--sl-hover-sat:1.06;
-  --sl-shadow-lift-card:0 24px 40px -16px color-mix(in oklab,var(--sl-amb-accent,#141416) 42%,rgba(20,20,22,.5)),0 8px 16px -8px rgba(20,20,22,.2),0 0 0 .5px rgba(20,20,22,.08);
+  --sl-shadow-lift-card:0 24px 40px -16px color-mix(in oklab,var(--sl-amb-accent,#141620) 42%,rgba(20,20,22,.5)),0 8px 16px -8px rgba(20,20,22,.2),0 0 0 .5px rgba(20,20,22,.08);
   --sl-ease:var(--sl-ease-out);      /* alias */
   --sl-spring:var(--sl-ease-spring); /* alias */
   --sl-bloom:var(--sl-ease-out);
@@ -164,7 +165,7 @@ html[data-btr-slate][data-btr-slate]{
   /* Small glass (the capsule's tooltip), same family as the sheets (pass 5 read the dark pill as flat paint on the white
      header): light glass in the light theme, dark in the dark one. A thin tint over a strongly saturated blur, a bright
      specular line on top, a half-pixel rim, a soft inner glow, then a hairline and a lift so it parts from a white page. */
-  --sl-g-tip-tint:linear-gradient(180deg,rgba(255,255,255,.74),rgba(238,244,255,.16) 62%,rgba(226,236,252,.1)),rgba(216,226,244,.34);--sl-g-tip-filter:blur(20px) saturate(220%) brightness(1.04);--sl-g-tip-ink:var(--sl-ink,#141416);
+  --sl-g-tip-tint:linear-gradient(180deg,rgba(255,255,255,.74),rgba(238,244,255,.16) 62%,rgba(226,236,252,.1)),rgba(216,226,244,.34);--sl-g-tip-filter:blur(20px) saturate(220%) brightness(1.04);--sl-g-tip-ink:var(--sl-ink,#141620);
   --sl-g-rim:inset 0 .5px 0 rgba(255,255,255,1),inset 0 -.5px 0 rgba(30,44,80,.2),inset 0 0 0 .5px rgba(255,255,255,.5);
   --sl-g-glow:inset 0 0 12px rgba(255,255,255,.42);
   --sl-g-tip-lift:0 0 0 .5px rgba(30,44,80,.16),0 1px 2px rgba(30,44,80,.14),0 12px 26px -8px rgba(30,44,80,.42);
@@ -175,13 +176,13 @@ html[data-btr-slate][data-btr-slate][data-btr-slate-dark]{
   --sl-g-rim:inset 0 .5px 0 rgba(255,255,255,.42),inset 0 -.5px 0 rgba(0,0,0,.4),inset 0 0 0 .5px rgba(255,255,255,.12);--sl-g-glow:inset 0 0 12px rgba(255,255,255,.05);
   --sl-g-tip-lift:0 0 0 .5px rgba(0,0,0,.5),0 8px 22px -8px rgba(0,0,0,.6);
   /* Dark: the card still rises (#1b1b1f) and the well still sinks (#08080a). Ink on paper 16.1 / 8.9 / 6.3:1. */
-  --sl-paper-0:#151518;--sl-paper-2-0:#1c1c20;--sl-card-0:#222227;--sl-sunk-0:#0e0e10;--sl-scheme:dark;--sl-tint-amt:7%;--sl-bloom-a:58%;
+  --sl-paper-0:#101115;--sl-paper-2-0:#181a20;--sl-card-0:#20232a;--sl-sunk-0:#090b0f;--sl-scheme:dark;--sl-tint-amt:7%;--sl-bloom-a:58%;
   /* Layered charcoal, never black: each elevation one step lighter with a faint top highlight. */
   --sl-e1:rgba(36,36,41,.82);--sl-e2:rgba(44,44,50,.86);
   --sl-e1-shadow:inset 0 .5px 0 rgba(255,255,255,.07),0 0 0 .5px rgba(0,0,0,.5),0 10px 28px -12px rgba(0,0,0,.6);
   --sl-slab-shadow:inset 0 0 0 .5px rgba(255,255,255,.06),0 0 0 .5px rgba(0,0,0,.7),0 2px 6px rgba(0,0,0,.45),0 16px 36px -12px rgba(0,0,0,.6),0 56px 120px -36px rgba(0,0,0,.75);
 
-  --sl-ink:#eeebe5;--sl-ink-2:#b0afaa;--sl-ink-3:#939398;--sl-ink-4:#6c6c71;
+  --sl-ink:#f6f7fb;--sl-ink-2:#cbced9;--sl-ink-3:#a0a6ba;--sl-ink-4:#6c6c71;
   --sl-rule:rgba(238,235,229,.10);--sl-rule-2:rgba(238,235,229,.18);
   --sl-pink-ink:#ff8cae;--sl-pink-soft:rgba(251,114,153,.16);
   --sl-cover-edge:rgba(255,255,255,.06);
@@ -191,8 +192,8 @@ html[data-btr-slate][data-btr-slate][data-btr-slate-dark]{
   --sl-shadow-float:0 16px 40px -12px rgba(0,0,0,.72),0 2px 8px rgba(0,0,0,.3);
   /* Dark glass: (1 - .5)(1 - .52) = 1 - .76, the settled tint again. */
   --sl-g-sat:160%;--sl-g-bright:.88;
-  --sl-g-tint-1:rgba(36,36,40,.5);--sl-g-tint-1-settled:rgba(30,30,34,.76);--sl-g-settle:rgba(26,26,30,.52);
-  --sl-g-tint-3:rgba(30,30,34,.72);--sl-g-tint-4:rgba(30,30,34,.8);
+  --sl-g-tint-1:rgba(26,29,37,.5);--sl-g-tint-1-settled:rgba(29,31,39,.76);--sl-g-settle:rgba(18,20,26,.52);
+  --sl-g-tint-3:rgba(29,31,39,.72);--sl-g-tint-4:rgba(29,31,39,.8);
   --sl-glass-solid:#1d1d21;
   --sl-g-edge:inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(255,255,255,.05),inset 0 0 0 .5px rgba(255,255,255,.1),
     inset 0 10px 16px -12px rgba(255,255,255,.1),inset 0 -10px 16px -14px rgba(0,0,0,.55);
@@ -291,7 +292,7 @@ html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar:not(#btr-non
   box-shadow:var(--sl-g-shadow-1)!important;anchor-name:--btr-capsule;
   color:var(--sl-ink)!important;font-family:var(--sl-sans)!important;animation:none!important;transition:none!important
 }
-html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar::before{content:""!important;display:block!important;position:absolute!important;inset:0!important;border-radius:inherit!important;pointer-events:none!important;z-index:-1!important;background:var(--sl-grain) 0 0/64px 64px,var(--sl-g-sheen),var(--sl-g-tint-1);-webkit-backdrop-filter:var(--sl-g-filter-1);backdrop-filter:var(--sl-g-filter-1);box-shadow:var(--sl-g-edge)}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar::before{content:""!important;display:block!important;position:absolute!important;inset:0!important;border-radius:inherit!important;pointer-events:none!important;z-index:-1!important;background:radial-gradient(ellipse 124px 60px at var(--btr-ray,-450px -100px),rgb(255 255 255 / .29),transparent),var(--sl-grain) 0 0/64px 64px,var(--sl-g-sheen),var(--sl-g-tint-1);-webkit-backdrop-filter:var(--sl-g-filter-1);backdrop-filter:var(--btr-optics,var(--sl-g-filter-1));box-shadow:var(--sl-g-edge)}
 html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar::after{content:""!important;display:block!important;position:absolute!important;inset:0!important;border-radius:inherit!important;pointer-events:none!important;z-index:-2!important;background:var(--sl-g-settle);opacity:0}
 /* On the video page the capsule starts at the page's left edge, in line with the player: B 站's server-rendered
  * mini header and the hydrated one alike, so the swap between them does not move it. The selector must outrank the
@@ -316,7 +317,7 @@ html[data-btr-slate~=watch][data-btr-slate]:not([data-btr-slate~=other]) .bili-h
 html[data-btr-slate~=home][data-btr-slate-face] .bili-header__bar:not(#btr-none)>*{opacity:0!important}
 /* The back button (slate-boot.js) is laid over the capsule's first 44px; the capsule keeps them free. */
 html[data-btr-slate~=watch][data-btr-slate-back]:not([data-btr-slate~=other]) .bili-header__bar:not(#btr-none){padding-left:calc(var(--sl-dock-pad) + var(--sl-dock-item) + var(--sl-s-1))!important}
-html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar :is(.left-entry,.right-entry,.menu-left,.menu-right,.left-entry-main,.right-entry__main){flex:none!important;margin:0!important;padding:0!important;height:var(--sl-dock-item)!important;display:flex!important;align-items:center!important;gap:var(--sl-s-1)!important;background:none!important;box-shadow:none!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar :is(.left-entry,.right-entry,.menu-left,.menu-right,.left-entry-main,.right-entry__main){list-style:none!important;flex:none!important;margin:0!important;padding:0!important;height:var(--sl-dock-item)!important;display:flex!important;align-items:center!important;gap:var(--sl-s-1)!important;background:none!important;box-shadow:none!important}
 html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar :is(.left-entry__item,.right-entry__item,.right-entry>li,.left-entry>li,.v-popover-wrap){margin:0!important;padding:0!important;width:auto!important;min-width:0!important;height:auto!important}
 /* The divider between the search and the entries (the prototype's .sep). */
 html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .right-entry::before{content:"";flex:none;width:var(--sl-hair);height:20px;margin:0 var(--sl-s-1);background:var(--sl-rule-2)}
@@ -349,21 +350,31 @@ html[data-btr-slate~=watch][data-btr-slate]:not([data-btr-slate~=other]) .bili-h
 html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .center-search__bar{width:100%!important;max-width:none!important;margin:0!important}
 html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar #nav-searchform{height:var(--sl-dock-item)!important;border-radius:var(--sl-r-full)!important;border:0!important;background:var(--sl-fill-well)!important;box-shadow:none!important;opacity:1!important;padding:0 var(--sl-s-4) 0 var(--sl-s-1)!important;display:flex!important;align-items:center!important;gap:var(--sl-s-1)!important;transition:background-color var(--sl-dur-2) var(--sl-ease-out),box-shadow var(--sl-dur-2) var(--sl-ease-out)!important}
 html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar #nav-searchform:hover{background:var(--sl-state-selected)!important}
-html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar #nav-searchform:focus-within{background:var(--sl-card)!important;box-shadow:inset 0 0 0 1px var(--sl-ink)!important}
+html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar #nav-searchform:focus-within:not(:has(>.btr-sl-kbd:focus)){background:var(--sl-card)!important;box-shadow:inset 0 0 0 1px var(--sl-ink)!important}
 html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .nav-search-content:not(#btr-none){background:transparent!important;border:0!important;height:var(--sl-dock-item)!important;padding:0!important;align-items:center!important}
 html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .nav-search-input:not(#btr-none){background:transparent!important;color:var(--sl-ink)!important;font:400 14px/20px var(--sl-sans)!important;height:var(--sl-dock-item)!important;padding:0!important}
 html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .nav-search-input::placeholder{color:var(--sl-ink-3)!important}
 html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .nav-search-btn{order:-1!important;position:static!important;inset:auto!important;transform:none!important;flex:none!important;width:36px!important;height:36px!important;margin:0!important;padding:0!important;display:grid!important;place-items:center!important;background:transparent!important;border:0!important;color:var(--sl-ink-2)!important;border-radius:50%!important;transition:background-color var(--sl-dur-2) var(--sl-ease-out),color var(--sl-dur-2) var(--sl-ease-out)!important}
 html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar .nav-search-btn svg{width:16px!important;height:16px!important}
 
-/* The palette's key in the search well (our node, slate-palette.js): a 20px keycap at the right end, gone while
- * the field is being typed in. A click opens the palette. */
-.btr-sl-kbd{display:none;place-items:center;flex:none;min-width:20px;height:20px;margin:0 0 0 auto;padding:0 5px;box-sizing:border-box;
-  border:0;border-radius:var(--sl-r-xs);background:transparent;box-shadow:inset 0 0 0 1px var(--sl-rule-2);font:500 12px/16px var(--sl-sans);color:var(--sl-ink-3);cursor:pointer;
-  transition:color var(--sl-dur-2) var(--sl-ease-out),box-shadow var(--sl-dur-2) var(--sl-ease-out)}
+/* Same 20px slot and native input geometry at rest. The label uses the
+ * form's existing 4px gap and 10px of the end inset on wider screens. */
+.btr-sl-kbd{display:none;place-items:center;flex:none;grid-auto-flow:column;justify-content:center;gap:2px;width:20px;height:24px;margin:0 0 0 auto;padding:0;box-sizing:border-box;
+  appearance:none;border:0;border-radius:7px;background:transparent;box-shadow:inset 0 0 0 1px var(--sl-rule-2);font:500 12px/16px var(--sl-sans);color:var(--sl-ink-2);cursor:pointer;white-space:nowrap;
+  transition:color var(--sl-dur-2) var(--sl-ease-out),background-color var(--sl-dur-2) var(--sl-ease-out),box-shadow var(--sl-dur-2) var(--sl-ease-out)}
 html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar #nav-searchform .btr-sl-kbd{display:inline-grid}
-.btr-sl-kbd:hover{color:var(--sl-ink);box-shadow:inset 0 0 0 1px var(--sl-ink-3)}
-.btr-sl-kbd:is(#nav-searchform:focus-within *){display:none!important}
+.btr-sl-kbd:hover{color:var(--sl-ink);background:var(--sl-state-hover);box-shadow:inset 0 0 0 1px var(--sl-ink-3)}
+.btr-sl-kbd:active{background:var(--sl-state-press)}
+.btr-sl-kbd:focus-visible{outline:var(--sl-focus-ring,2px solid currentColor);outline-offset:2px}
+@media (min-width:960px){
+  .btr-sl-kbd{width:34px;margin-inline:-4px -10px}
+  .btr-sl-kbd::before,#btr-slate-face>.btr-sl-face-key::before{content:"指令";font-size:11px}
+}
+/* The field expands while typing. Keep its clear button in place even
+ * when focus moves to it. Tab still reaches the command button and
+ * restores its visible ring before the user activates it. */
+.btr-sl-kbd[data-editing]:not(:focus){
+  position:absolute;width:0;height:0;margin:0;overflow:hidden;clip-path:inset(50%);pointer-events:none}
 
 /* Entries: 44px round icon buttons in ink-2; hover is the 6% ink layer, press 12% and a .97 squeeze.
    Words stay in the accessible name (title / aria from B 站's own markup). */
@@ -565,7 +576,7 @@ html[data-btr-slate~=watch][data-btr-slate-back]:not([data-btr-slate~=other]) #b
 /* The homepage's well (the video page's is the ghost above), the palette's keycap (.btr-sl-kbd) and the divider before
  * the entries (.right-entry::before), as the capsule draws them. */
 #btr-slate-face>.btr-sl-face-search{border-radius:var(--sl-r-full);background:var(--sl-fill-well)}
-#btr-slate-face>.btr-sl-face-key{display:grid;place-items:center;padding:0 5px;border-radius:var(--sl-r-xs);box-shadow:inset 0 0 0 1px var(--sl-rule-2);font:500 12px/16px var(--sl-sans);color:var(--sl-ink-3)}
+#btr-slate-face>.btr-sl-face-key{display:grid;place-items:center;grid-auto-flow:column;justify-content:center;gap:2px;white-space:nowrap;border-radius:7px;box-shadow:inset 0 0 0 1px var(--sl-rule-2);font:500 12px/16px var(--sl-sans);color:var(--sl-ink-2)}
 #btr-slate-face>.btr-sl-face-rule{background:var(--sl-rule-2)}
 #btr-slate-face>.btr-sl-face-login{display:grid;place-items:center;border-radius:var(--sl-r-full);box-shadow:inset 0 0 0 1px var(--sl-rule-2);font:var(--sl-t-control);color:var(--sl-ink)}
 #btr-slate-face[data-btr-gone]{opacity:0}
@@ -585,7 +596,7 @@ html[data-btr-slate~=watch][data-btr-vt]:not([data-btr-vt-dock]) :is(#btr-slate-
 html[data-btr-slate][data-btr-vt-dock] #btr-slate-back{view-transition-name:btr-dock-back}
 html[data-btr-slate][data-btr-vt-dock] #btr-slate-ghost{view-transition-name:btr-dock-ghost}
 html[data-btr-slate][data-btr-vt-dock] #btr-slate-face{view-transition-name:btr-dock-face}
-html[data-btr-slate][data-btr-vt-dock] .bili-header__bar[data-btr-slate-vt]>*{view-transition-name:match-element;view-transition-class:btr-dock-part}
+html[data-btr-slate] .bili-header__bar[data-btr-slate-vt=ride]>*{view-transition-name:match-element;view-transition-class:btr-dock-part}
 #btr-slate-back,#btr-slate-ghost,#btr-slate-face{view-transition-class:btr-dock-part} /* a class counts only with a name, given above */
 html[data-btr-slate][data-btr-vt=open][data-btr-vt-dock]::view-transition-group(*.btr-dock-part){animation:sl-vt-follow var(--sl-m-d-fly) var(--sl-m-ease-fly) both}
 html[data-btr-slate][data-btr-vt=back][data-btr-vt-dock]::view-transition-group(*.btr-dock-part){animation:sl-vt-follow var(--sl-m-d-fly-back) var(--sl-m-ease-fly) both}
@@ -658,6 +669,13 @@ html[data-btr-slate][data-btr-slate]{
 #btr-sl-blank .w{background:var(--sl-ld-well);border-radius:var(--sl-r-l)}
 #btr-sl-blank .w.w2{background:var(--sl-sk-hi);border-radius:10px}
 #btr-sl-blank .w.o{border-radius:50%}
+/* Reuse the player's compact field dimensions on both sides of navigation.
+   Translate the clipped 46px placeholder as a unit to keep its lower rim. */
+@scope (html:is([data-btr-slate~=home],[data-btr-slate~=watch],[data-btr-surface=playlist],[data-btr-surface=episode])) {
+  #btr-sl-blank>.bk-send,.bpx-player-sending-area {--sl-dm-limit:clamp(416px,36vw,640px);--sl-dm-offset:12px}
+}
+#btr-sl-blank>.bk-send{--sl-dm-span:min(calc(100% - 179px),var(--sl-dm-limit));translate:0 var(--sl-dm-offset)}
+#btr-sl-blank>.bk-send>.w:not(.o){border-radius:20px}
 #btr-sl-blank .c{background:var(--sl-ld-cover);border-radius:var(--sl-r-m)}
 #btr-sl-blank .r{height:1px;background:var(--sl-rule)}
 /* the rail's blank: 脉络 at the decided height, the strip and its hairline, then the rows of the tab that will show */
@@ -701,9 +719,9 @@ html[data-btr-slate][data-btr-sl-outline] #btr-sl-blank .bk-meter{--btr-ld-d:1}
     animation:sl-sk-sheen 2.8s var(--sl-ease-out) 700ms infinite}
 }
 /* ---- homepage → video: lay the sheet, then cut ----
- * The homepage is never seen through a fog or a blur on its way out. On the click #btr-slate-scrim becomes the video
- * page's paper, opaque, in 180ms; 120ms in, the sheet's blank fades in on it (a page that is ready at once never shows
- * a blank): the clicked card's title set where the title will be, the danmaku bar's blank, the rail's blank with the
+ * The cover responds immediately. Give a fast navigation 70ms before fading in the sheet over 180ms.
+ * At 120ms the sheet's blank begins to appear with it (a page that is ready at once never shows
+ * a blank): the title in its new position, the danmaku bar's blank and the rail's blank with the
  * meter at 1. The cover flies over it as today; the capsule stays on top as today.
  * At pageswap slate-boot.js marks the scrim data-btr-swapped: the meter steps to 2 without a transition and stops
  * breathing, so the still Chrome holds until the video page can paint is a complete, quiet sheet. */
@@ -720,12 +738,11 @@ html[data-btr-slate~=home][data-btr-leaving=still] #btr-slate-scrim{animation:sl
 
 /* The swap. Sheet fully laid when the page was captured (data-btr-vt-set, from HANDOFF.set): the old picture is the
  * video page already, so it stays put and the new page is laid over it in 120ms. Both images normal-blended: the
- * default plus-lighter would add the two opaque papers and flash white. Not laid (a prerendered page activated within
- * 180ms of the click, or no flight): a plain crossfade, no scale, no blur, no dim. Back is untouched here. */
-html[data-btr-slate][data-btr-vt=open][data-btr-vt-set]::view-transition-old(root){animation:none;mix-blend-mode:normal}
+ * default plus-lighter would add the two opaque papers and flash white. With a partial sheet, hold the departing
+ * layer and bring the incoming paper up gently. A fast spring here made the first painted frame visibly brighter. */
+html[data-btr-slate][data-btr-vt=open]::view-transition-old(root){animation:none;mix-blend-mode:normal}
 html[data-btr-slate][data-btr-vt=open][data-btr-vt-set]::view-transition-new(root){animation:sl-vt-in var(--sl-m-d-swap) linear both;mix-blend-mode:normal}
-html[data-btr-slate][data-btr-vt=open]:not([data-btr-vt-set])::view-transition-old(root){animation:sl-vt-out var(--sl-dur-2) var(--sl-ease-out) both}
-html[data-btr-slate][data-btr-vt=open]:not([data-btr-vt-set])::view-transition-new(root){animation:sl-vt-in var(--sl-dur-2) var(--sl-ease-out) both}
+html[data-btr-slate][data-btr-vt=open]:not([data-btr-vt-set])::view-transition-new(root){animation:sl-vt-in var(--sl-dur-3) cubic-bezier(.36,0,.52,1) both;mix-blend-mode:normal}
 
 @media (forced-colors:active){
   html[data-btr-slate~=home][data-btr-leaving] #btr-slate-scrim{background:Canvas}
@@ -741,19 +758,18 @@ html[data-btr-slate][data-btr-vt=open]:not([data-btr-vt-set])::view-transition-n
  * and --sl-m-d-handover. <html data-btr-vt> says which way the current cross-document transition goes. */
 html[data-btr-slate]{
   --sl-m-d-press:100ms;--sl-m-d-reveal:340ms;--sl-m-d-fly:520ms;--sl-m-d-fly-back:440ms;--sl-m-d-swap:120ms;
-  --sl-m-d-leave:160ms;--sl-m-d-develop:1400ms;--sl-m-d-settle:420ms;--sl-m-d-handover:320ms;--sl-m-d-flight:var(--sl-m-d-fly);
-  --sl-m-t-reveal:60ms;--sl-m-t-land:480ms;--sl-m-t-handover:420ms;
-  --sl-m-ease-fly:cubic-bezier(.3,.1,.1,1);--sl-m-spring-settle:var(--sl-ease-glass);
-  --sl-m-press:.985;--sl-m-recede-blur:3px;--sl-m-return-scale:.97;--sl-m-return-blur:3px;
-  --sl-m-leave-scale:1.02;--sl-m-settle-from:.97;--sl-m-sat-fly:.6;--sl-m-dim-fly:.92;--sl-m-r-player:18px;
+  --sl-m-d-leave:160ms;--sl-m-d-develop:600ms;--sl-m-d-settle:420ms;--sl-m-d-handover:280ms;--sl-m-d-flight:var(--sl-m-d-fly);
+  --sl-m-t-reveal:60ms;--sl-m-t-land:480ms;--sl-m-t-handover:160ms;
+  --sl-m-ease-fly:cubic-bezier(.26,.22,.34,1);--sl-m-spring-settle:var(--sl-ease-glass);
+  --sl-m-press:.985;--sl-m-return-scale:.97;--sl-m-frame-blur:clamp(9px,1.43vw,24px);
+  --sl-m-leave-scale:1.02;--sl-m-settle-from:.97;--sl-m-sat-fly:.82;--sl-m-dim-fly:.965;--sl-m-r-player:18px;
   --sl-m-shadow-press:0 6px 14px -10px rgba(20,20,22,.4);--sl-m-shadow-rest:0 0 0 0 rgba(20,20,22,0);--sl-m-shadow-player:0 40px 90px -30px rgba(0,0,0,.7);
   --sl-m-ox:50vw;--sl-m-oy:40vh}
 /* This flight's duration (--sl-m-d-flight): out and late, --sl-m-d-fly; home, --sl-m-d-fly-back. */
-html[data-btr-slate][data-btr-vt=back]{--sl-m-d-flight:var(--sl-m-d-fly-back)}
-/* A whole-page blur in a view transition is the most expensive frame of the journey: below 8 GB of memory
- * (navigator.deviceMemory, slate-boot.js sets <html data-btr-vt-lite>) the video page leaves and the homepage returns
- * without it. (Going forward nothing blurs any more: the sheet below.) */
-html[data-btr-slate][data-btr-vt-lite]{--sl-m-recede-blur:0px;--sl-m-return-blur:0px}
+html[data-btr-slate][data-btr-vt=back]::view-transition{--sl-m-d-flight:var(--sl-m-d-fly-back)}
+/* The root never blurs. Drop the short focus change on the outgoing
+ * video as well on low memory devices. */
+html[data-btr-slate][data-btr-vt-lite]{--sl-m-frame-blur:0px}
 
 /* Press: the card sinks, the hover zoom lets go. Held until the page changes (slate-boot.js). Less motion asked for by
  * the OS: nothing scales (the rule at the end of this sheet). */
@@ -768,23 +784,36 @@ html[data-btr-slate~=home][data-btr-slate~=motion] .bili-video-card[data-btr-pre
  * (data-btr-leaving=still) the cover stays put. */
 #btr-slate-scrim,#btr-slate-held{display:none}
 html[data-btr-slate~=home][data-btr-leaving] #btr-slate-scrim{display:block;position:fixed;inset:0;z-index:1001;pointer-events:none;
-  background:var(--sl-paper);animation:sl-vt-in var(--sl-dur-2) var(--sl-ease-out) both}
+  background:var(--sl-paper);animation:sl-vt-in 250ms cubic-bezier(.24,.01,.4,1) both}
 html[data-btr-slate~=home][data-btr-leaving] #btr-slate-held{display:block;visibility:hidden;position:fixed;z-index:1001;margin:0;overflow:hidden;pointer-events:none;
   border-radius:var(--sl-r-cover);background:transparent;box-shadow:var(--sl-shadow-lift);animation:sl-held-lift var(--sl-dur-3) var(--sl-ease-out) both}
 html[data-btr-slate~=home][data-btr-leaving] #btr-slate-held[data-btr-ready]{visibility:visible}
 #btr-slate-held img{display:block;width:100%;height:100%;object-fit:cover}
-html[data-btr-slate~=home][data-btr-leaving] .bili-video-card[data-btr-lifted] .bili-video-card__image{background:var(--sl-sunk)!important;box-shadow:none!important}
-html[data-btr-slate~=home][data-btr-leaving] .bili-video-card[data-btr-lifted] .bili-video-card__image>*{visibility:hidden!important}
+@scope (html[data-btr-slate~=home]) {
+  :scope .bili-video-card[data-btr-lifted] .bili-video-card__image {
+    background:var(--sl-sunk)!important;box-shadow:none!important;
+    &>* {visibility:hidden!important}
+  }
+}
 html[data-btr-slate~=home][data-btr-leaving=still] #btr-slate-held{animation:none}
 @keyframes sl-held-lift{from{transform:scale(var(--sl-m-held-from,.985));box-shadow:var(--sl-m-shadow-press)}}
 
+/* Only the active lead gets this private name, on one side of the swap.
+ * Keep the image above the backing. Reveal the title near the landing. */
+::view-transition-group(btr-caption){animation:none}
+::view-transition-old(btr-caption){animation:sl-vt-out 96ms ease-out both;mix-blend-mode:normal}
+::view-transition-new(btr-caption){animation:sl-vt-in 156ms 246ms ease-in-out both;mix-blend-mode:normal}
+
 /* Both ways the picture's group takes this way's flight (--sl-m-d-flight) on the fly curve. */
-html[data-btr-slate][data-btr-vt]::view-transition-group(btr-hero){animation-duration:var(--sl-m-d-flight);animation-timing-function:var(--sl-m-ease-fly)}
+html[data-btr-slate][data-btr-vt]::view-transition-group(btr-hero){animation-duration:var(--sl-m-d-flight);animation-timing-function:var(--sl-m-ease-fly);z-index:1}
 /* Forward: the root swap is below (the sheet); the cover flies, corners 12 → 18, the shadow grows. */
 html[data-btr-slate][data-btr-vt=open]::view-transition-image-pair(btr-hero){animation:sl-vt-morph var(--sl-m-d-fly) var(--sl-m-ease-fly) both}
-/* Back: the video page lets go, the homepage comes forward around the card, the picture shrinks into it. */
-html[data-btr-slate][data-btr-vt=back]::view-transition-old(root){animation:sl-vt-leave var(--sl-m-d-leave) var(--sl-ease-in) both;transform-origin:50% 30%}
-html[data-btr-slate][data-btr-vt=back]::view-transition-new(root){animation:sl-vt-return var(--sl-m-d-fly-back) var(--sl-ease) both;transform-origin:var(--sl-m-ox) var(--sl-m-oy)}
+/* Let the rail recede into a neutral field before the adjacent cards
+ * become legible. A white field flashes in daylight. A clear one would
+ * expose the destination twice. Only scale and opacity change here. */
+html[data-btr-slate][data-btr-vt=back]::view-transition-image-pair(root){background:color-mix(in oklab,var(--sl-paper) 86%,var(--sl-ink))}
+html[data-btr-slate][data-btr-vt=back]::view-transition-old(root){animation:sl-vt-leave 215ms ease-in both,sl-vt-out 148ms cubic-bezier(.28,0,.55,1) both;mix-blend-mode:normal;transform-origin:50% 30%}
+html[data-btr-slate][data-btr-vt=back]::view-transition-new(root){animation:sl-vt-return var(--sl-m-d-fly-back) var(--sl-ease) both,sl-vt-in 212ms 50ms cubic-bezier(.3,0,.46,1) both;mix-blend-mode:normal;transform-origin:var(--sl-m-ox) var(--sl-m-oy)}
 html[data-btr-slate][data-btr-vt=back]::view-transition-image-pair(btr-hero){animation:sl-vt-morph-back var(--sl-m-d-fly-back) var(--sl-m-ease-fly) both}
 /* Forward, the cover already in place (it travelled on the homepage while the video page loaded): it hands over to
  * the poster where it is, at the player's corners, with nothing left to morph. */
@@ -794,10 +823,12 @@ html[data-btr-slate][data-btr-vt]::view-transition-image-pair(btr-hero){isolatio
 /* The old picture stays underneath for the whole flight (no animation): the new one covers it as soon as it has
  * decoded, and if it has not yet, the flight still carries a picture instead of a black box. */
 html[data-btr-slate][data-btr-vt]::view-transition-old(btr-hero),html[data-btr-slate][data-btr-vt]::view-transition-new(btr-hero){width:100%;height:100%;object-fit:cover;mix-blend-mode:normal;animation:none}
-/* Back: the frame that was playing turns into the cover in the first fifth of the way home (88ms). Both pictures are
- * opaque and the same size, so while the fade runs both are seen, burned-in subtitles twice: a third of the way
- * (150ms) read as a double exposure (JY-3). */
-html[data-btr-slate][data-btr-vt=back]::view-transition-new(btr-hero){animation:sl-vt-in calc(var(--sl-m-d-fly-back) * .2) linear both}
+/* Back: gradually soften the outgoing video while the cover appears.
+ * Keep a distinct contour in view. The underlying still stays opaque.
+ * Reversing a flight that is already showing the cover skips the blur. */
+html[data-btr-slate][data-btr-vt=back]::view-transition-old(btr-hero){animation:sl-old-focus 91ms cubic-bezier(.2,.4,.34,1) both}
+@keyframes sl-old-focus{to{filter:blur(var(--sl-m-frame-blur))}}
+html[data-btr-slate][data-btr-vt=back]::view-transition-new(btr-hero){animation:sl-vt-in calc(var(--sl-m-d-fly-back) * .24) 19ms cubic-bezier(.4,0,.56,1) both}
 /* Late (a homepage that had to load afresh on Back): the pages crossfade, the picture fades where it was. */
 html[data-btr-slate][data-btr-vt=late]::view-transition-old(root),html[data-btr-slate][data-btr-vt=late]::view-transition-old(btr-hero){animation:sl-vt-out var(--sl-m-d-leave) var(--sl-ease-in) both}
 html[data-btr-slate][data-btr-vt=late]::view-transition-new(root){animation:sl-vt-in var(--sl-m-d-reveal) var(--sl-ease) both}
@@ -808,8 +839,8 @@ html[data-btr-slate][data-btr-vt]::view-transition-old(btr-dock){width:auto;heig
 html[data-btr-slate][data-btr-vt]::view-transition-new(btr-dock){height:100%;animation:sl-vt-in var(--sl-m-d-swap) linear both}
 @keyframes sl-vt-out{to{opacity:0}}
 @keyframes sl-vt-in{from{opacity:0}}
-@keyframes sl-vt-leave{to{opacity:0;transform:scale(var(--sl-m-leave-scale));filter:blur(var(--sl-m-recede-blur))}}
-@keyframes sl-vt-return{from{opacity:0;transform:scale(var(--sl-m-return-scale));filter:blur(var(--sl-m-return-blur))}}
+@keyframes sl-vt-leave{to{transform:scale(var(--sl-m-leave-scale))}}
+@keyframes sl-vt-return{from{transform:scale(var(--sl-m-return-scale))}}
 @keyframes sl-vt-morph{from{border-radius:var(--sl-r-cover);box-shadow:var(--sl-m-shadow-press)}to{border-radius:var(--sl-m-r-player);box-shadow:var(--sl-m-shadow-player)}}
 @keyframes sl-vt-morph-back{from{border-radius:var(--sl-m-r-player);box-shadow:var(--sl-m-shadow-player)}to{border-radius:var(--sl-r-cover);box-shadow:var(--sl-m-shadow-rest)}}
 
@@ -840,27 +871,34 @@ html[data-btr-slate][data-btr-vt][data-btr-vt-wait]::view-transition-new(*){anim
  * --btr-restore-h from the saved scrollHeight): the scroll position lands on the first frame, not after the cards. */
 html[data-btr-slate~=home][data-btr-feed-restore]{min-height:var(--btr-restore-h,0px)}
 
-/* Landing: the colour drains in the second half of the flight and blooms back; no black player box waits at the
- * destination (it appears under the cover as it lands). 0 → 37% of the develop is the flight (520 of 1400ms). The
- * keyframes animate the filter itself, which the compositor runs: the landing is when B 站's page is busiest, and a
- * custom-property animation would need its main thread every frame. */
-#btr-slate-poster{position:fixed;z-index:2147480000;object-fit:cover;border-radius:var(--sl-m-r-player);pointer-events:none;
+/* Colour dips during the flight and returns by 600ms. Release the filter
+ * before fading through to decoded video. Keeping a live filter on this large
+ * layer during the opacity animation can leave a frozen poster in Edge. */
+#btr-slate-poster{position:fixed;z-index:2147480000;overflow:clip;border-radius:var(--sl-m-r-player);pointer-events:none;
   box-shadow:0 0 0 1px rgba(255,255,255,.07),var(--sl-slab-shadow),0 36px 90px -28px color-mix(in oklab,var(--sl-amb-accent,transparent) 70%,transparent);
-  animation:sl-develop var(--sl-m-d-develop) linear both}
+  animation:sl-develop var(--sl-m-d-develop) linear backwards;will-change:opacity}
+#btr-slate-poster>:is(img,canvas){display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
 @keyframes sl-develop{
   0%{filter:saturate(1) brightness(1);animation-timing-function:ease-in-out}
-  15%{filter:saturate(1) brightness(1);animation-timing-function:cubic-bezier(.4,0,.6,1)}
-  37%{filter:saturate(var(--sl-m-sat-fly)) brightness(var(--sl-m-dim-fly));animation-timing-function:var(--sl-bloom)}
+  25%{filter:saturate(1) brightness(1);animation-timing-function:cubic-bezier(.4,0,.6,1)}
+  62%{filter:saturate(var(--sl-m-sat-fly)) brightness(var(--sl-m-dim-fly));animation-timing-function:var(--sl-bloom)}
   100%{filter:saturate(1) brightness(1)}}
 @media (prefers-reduced-motion:no-preference){html[data-btr-slate][data-btr-vt=open] #playerWrap{animation:sl-pad var(--sl-m-t-land) step-end both}}
-@keyframes sl-pad{from{opacity:0}}
+/* Edge stops submitting frames when the player becomes fully transparent.
+   Keep it composited under the travelling cover at about one alpha step. */
+@keyframes sl-pad{from{opacity:.005}}
 
 /* Back to a homepage that loaded afresh while its feed is put back (slate-boot.js returnTo): a copy of the cover
  * where the card was, until the card is under it. */
 #btr-slate-return{display:none}
 html[data-btr-slate~=home] #btr-slate-return{display:block;position:fixed;z-index:1001;margin:0;object-fit:cover;border-radius:var(--sl-r-cover);pointer-events:none}
-/* Back on the homepage: the card lands 3% small and springs to size. */
-html[data-btr-slate~=home] .bili-video-card[data-btr-landing] .bili-video-card__image{animation:sl-card-settle var(--sl-m-d-settle) var(--sl-m-d-fly-back) var(--sl-m-spring-settle) both}
+/* Back: the card lands 3% small and springs to size. Cancel the cached
+ * hover transition inside it to keep the live crop aligned with the
+ * snapshot. Zeroing the duration leaves a running transition alive. */
+html[data-btr-slate~=home] .bili-video-card[data-btr-landing] .bili-video-card__image{--sl-cover-zoom-motion:none;--sl-scale-zoom:1;animation:sl-card-settle var(--sl-m-d-settle) var(--sl-m-spring-settle) both}
+/* Hold the exact end pose until Edge hands the image back. A quick reverse
+ * or a paused cold restore can end earlier or later than the normal flight. */
+html[data-btr-slate~=home][data-btr-vt=back] .bili-video-card[data-btr-landing] .bili-video-card__image{animation-play-state:paused}
 @keyframes sl-card-settle{from{transform:scale(var(--sl-m-settle-from))}}
 
 /* Less motion asked for by the OS: no develop, no spring, nothing scaled on a pressed or landing card. The player's

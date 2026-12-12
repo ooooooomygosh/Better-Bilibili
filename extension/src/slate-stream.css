@@ -1,0 +1,175 @@
+/* The batch header, its in-flight counterpart and the older-batches note share the
+ * homepage's grid edges. Keep the rows stable as the placeholder gives way to cards. */
+@scope (html[data-btr-slate~=home]) {
+  :scope #btr-flow-feed {
+    --btr-section-space: clamp(32px, 2.8vw, 48px);
+    --btr-section-gap: clamp(14px, 1.2vw, 20px);
+    --btr-step-size: 38px;
+  }
+
+  :scope #btr-flow-feed .btr-batch {
+    scroll-margin-top: max(0px, calc(var(--sl-dock-top) + var(--sl-dock-h) + 16px - var(--btr-section-space)));
+  }
+  :scope #btr-flow-feed .btr-divider { display: block; margin: 0; padding: 0; }
+  :scope #btr-flow-feed .btr-feed-list > .btr-batch:first-child .btr-divider { margin-top: 0; }
+  :scope #btr-flow-feed .btr-divider::before,
+  :scope #btr-flow-feed .btr-divider::after,
+  :scope #btr-flow-feed .btr-divider .btr-chip { display: none; }
+  :scope #btr-flow-feed .btr-take {
+    display: flex;
+    align-items: center;
+    gap: clamp(12px, 1.2vw, 20px);
+    min-height: var(--btr-step-size);
+    margin: var(--btr-section-space) 0 var(--btr-section-gap);
+    color: var(--sl-ink);
+    font: var(--sl-t-meta);
+    font-variant-numeric: tabular-nums;
+    text-autospace: no-autospace;
+  }
+  :scope #btr-flow-feed .btr-take::after {
+    content: "";
+    height: 1px;
+    background: var(--sl-rule);
+    flex: 1 1 24px;
+  }
+  :scope #btr-flow-feed .btr-take-no {
+    flex: none;
+    display: inline-flex;
+    align-items: baseline;
+    gap: .21em;
+    font: 600 20px/1.25 var(--sl-display);
+    font-optical-sizing: auto;
+    white-space: nowrap;
+    border-radius: var(--sl-r-xs);
+  }
+  :scope #btr-flow-feed .btr-take-no small { color: inherit; font: inherit; }
+  :scope #btr-flow-feed .btr-take-no b {
+    display: inline-flex;
+    font: 650 1.12em/1.15 var(--sl-display);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.035em;
+  }
+  :scope #btr-flow-feed .btr-flip { overflow: clip; }
+  :scope #btr-flow-feed .btr-flip i { display: block; font-style: normal; }
+  :scope #btr-flow-feed :is(.btr-take-theme, .btr-take-info) {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  :scope #btr-flow-feed .btr-take-theme {
+    font: 560 18px/1.4 var(--sl-sans);
+    max-width: min(45%, 22em);
+  }
+  :scope #btr-flow-feed .btr-take-info { color: var(--sl-ink-3); }
+  :scope #btr-flow-feed .btr-batch-nav {
+    order: 1;
+    display: inline-flex;
+    gap: 8px;
+    flex: none;
+  }
+  :scope #btr-flow-feed .btr-batch-nav button {
+    appearance: none;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: var(--btr-step-size);
+    height: var(--btr-step-size);
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--sl-rule);
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--sl-card) 70%, transparent);
+    color: var(--sl-ink-2);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  :scope #btr-flow-feed .btr-batch-nav svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.1;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    pointer-events: none;
+  }
+  :scope #btr-flow-feed .btr-batch:last-child .btr-next,
+  :scope[data-btr-ai-feed] #btr-flow-feed .btr-older + .btr-batch .btr-prev { display: none; }
+  :scope #btr-flow-feed :is(.btr-take-no, .btr-batch-nav button):focus-visible {
+    outline: var(--sl-focus-ring);
+    outline-offset: 3px;
+  }
+  @media (hover: hover) {
+    :scope #btr-flow-feed .btr-batch-nav button:hover {
+      background: var(--sl-card);
+      border-color: var(--sl-rule-2);
+      color: var(--sl-ink);
+      box-shadow: 0 3px 9px rgb(12 18 35 / .075);
+    }
+  }
+  :scope #btr-flow-feed .btr-batch-nav button:active { background: var(--sl-state-press); }
+  :scope #btr-flow-feed .btr-older {
+    margin-top: var(--btr-section-space);
+    padding: 20px 0;
+    border: 0;
+    border-block: 1px solid var(--sl-rule);
+    border-radius: 0;
+    font: var(--sl-t-meta);
+    color: var(--sl-ink-3);
+  }
+  :scope #btr-flow-feed .btr-older b { color: var(--sl-ink); font: var(--sl-t-control); }
+
+  /* Reserve two title lines in every row even when every title happens to be short.
+   * 11px above the title, two 22px lines, 4px and a 20px metadata line. */
+  /* A restored batch moves from the staging grid into the native grid.
+   * Both locations must reserve exactly the same space, including SSR. */
+  :scope #btr-flow-feed .btr-grid > .feed-card:not([data-btr-hero]) .bili-video-card__info,
+  :scope [data-btr-grid] > [data-btr-own-card]:not([data-btr-hero]) .bili-video-card__info {
+    box-sizing: border-box;
+    min-height: 79px;
+  }
+  /* The first placeholder spans exactly the same four cells as the next poster. */
+  :scope #btr-flow-feed .btr-pending .btr-skeletons { margin-top: 0 !important; }
+  :scope #btr-flow-feed .btr-skeletons .bili-video-card__skeleton--info { padding-top: 11px !important; }
+  :scope #btr-flow-feed .btr-pending[data-lead] .btr-skel:first-child {
+    grid-area: 1 / 1 / span 2 / span 2;
+    align-self: stretch !important;
+    position: relative;
+  }
+  :scope #btr-flow-feed .btr-pending[data-lead] .btr-skel:first-child .bili-video-card__skeleton {
+    position: absolute;
+    inset: 0;
+  }
+  :scope #btr-flow-feed .btr-pending[data-lead] .btr-skel:first-child .bili-video-card__skeleton--cover {
+    width: 100%;
+    aspect-ratio: auto;
+    height: 100% !important;
+    border-radius: 24px !important;
+  }
+  :scope #btr-flow-feed .btr-pending[data-lead] .btr-skel:first-child .bili-video-card__skeleton--info { display: none !important; }
+
+  @media (pointer: coarse) {
+    :scope #btr-flow-feed { --btr-step-size: 44px; }
+  }
+  @media (max-width: 760px) {
+    :scope #btr-flow-feed .btr-take { gap: 10px; }
+    :scope #btr-flow-feed .btr-take-no { font-size: 18px; }
+    :scope #btr-flow-feed .btr-take-theme { font-size: 16px; }
+    :scope #btr-flow-feed .btr-take-theme + .btr-take-info { display: none; }
+    :scope #btr-flow-feed .btr-take::after { flex-basis: 0; }
+  }
+  @media (prefers-contrast: more), (forced-colors: active) {
+    :scope #btr-flow-feed .btr-batch-nav button { background: var(--sl-card); border-color: currentColor; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :scope[data-btr-slate~=motion] #btr-flow-feed .btr-batch-nav button {
+      transition: transform .28s var(--sl-spring-smooth), color .14s ease, background-color .14s ease, border-color .14s ease;
+    }
+    :scope[data-btr-slate~=motion] #btr-flow-feed .btr-batch-nav button:active { transform: translateY(1px) scale(.93); }
+    :scope[data-btr-slate~=motion] #btr-flow-feed .btr-pending .btr-take-info {
+      animation: btr-pending-in .22s ease-out .25s backwards;
+    }
+  }
+}
+@keyframes btr-pending-in { from { opacity: 0; } }

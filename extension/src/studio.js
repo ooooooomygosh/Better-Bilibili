@@ -193,7 +193,9 @@ html[data-btr-studio-edit]:not([data-btr-scene-video]) ${RIGHT} ${core.BY_ID.rel
     // switches in (screenWatch), with these sizes already on <html>.
     const wide = isWide();
     const left = box.querySelector(`:scope > ${LEFT}`), wrap = document.getElementById('playerWrap');
-    const lead = Math.max(0, Math.round(wrap.getBoundingClientRect().top - left.getBoundingClientRect().top));
+    // Slate puts the player first. Its idle transform is visual only and
+    // must never feed back into the next layout as a taller title.
+    const lead = slateWatch() ? 0 : Math.max(0, Math.round(wrap.getBoundingClientRect().top - left.getBoundingClientRect().top));
     if (lead) g.fullHeight = core.geometry({...input, top: input.top + lead, title: Math.max(0, input.title - lead)})?.fullHeight ?? g.fullHeight;
     // Until B 站's header bar has rendered (it becomes fixed later), stick under the space it reserves.
     return {g, stick: headerBottom() || (document.getElementById('biliMainHeader') ? g.top : 0), wide, lead};

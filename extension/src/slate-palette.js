@@ -9,7 +9,7 @@
  */
 (function () {
   'use strict';
-  const core = globalThis.__BTR_SLATE_PALETTE_CORE__, ui = globalThis.__BTR_UI__, slate = globalThis.__BTR_SLATE__;
+  const core = globalThis.__BTR_SLATE_PALETTE_CORE__, ui = globalThis.__BTR_UI__, slate = globalThis.__BTR_SLATE__ || ui?.effects?.secondary;
   if (!core || !ui || !slate || window.top !== window || globalThis.__BTR_SLATE_PALETTE__) return;
 
   const RECENT = 'slateRecent', QUERIES = 'slateQueries';
@@ -25,6 +25,10 @@
 
   const P = (d, extra = '') => `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="${d}"/>${extra}</svg>`;
   const ICONS = {
+    enter: P('M20 5v10H4m5-5-5 5 5 5'),
+    cinema: P('M3 8V6a2 2 0 0 1 2-2h4m6 0h4a2 2 0 0 1 2 2v2m0 8v2a2 2 0 0 1-2 2h-4m-6 0H5a2 2 0 0 1-2-2v-2M10 9l5 3-5 3Z'),
+    glow: P('M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5'),
+    immersion: P('M4 5h16c1 0 2 1 2 2v10c0 1-1 2-2 2H4c-1 0-2-1-2-2V7c0-1 1-2 2-2Zm6 4 5 3-5 3Z'),
     search: P('m20 20-4.2-4.2M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z'),
     ask: P('M4 19.5 5.2 15A8 8 0 1 1 9 18.8ZM9 11h6'),
     moon: P('M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z'),
@@ -42,21 +46,46 @@
 
   // Every value from the token table (slate.css, inherited from <html> into this shadow root): 720 wide, radius 24,
   // a T3 glass sheet (tint .72, blur 28, rim and lens as inset shadows) over a 40% paper scrim with no blur of its own;
-  // the input 20px in a 56px well with radius 16; rows 52 high with radius 12, the selected one ink 8%; keycaps 20
+  // the input 20px above a hairline, rows 50 high with radius 14 and quiet selection, keycaps 20
   // high in SF Pro 12px; focus ring 2px pink-ink, 2px off. More contrast and less transparency arrive as solid
   // tokens; forced colours get a real border (shadows are dropped there). Light or dark is the page's one answer
   // (<html data-btr-slate-dark>, from ui-kit's resolver): the tokens and --sl-scheme arrive with it, so the sheet has
   // no theme logic of its own.
+  const CONTENT_DELAY = 50;
   const CSS = `
 :host{all:initial}
+:host(.dark){--sl-ink:#f6f7fc;--sl-ink-2:#d6d9e1;--sl-ink-3:#b3b5c3;--sl-rule:#ffffff1f;--sl-state-selected:#ffffff21;--sl-fill-tag:#ffffff12;--sl-g-tint-3:rgb(28 30 38 / .88);--sl-scheme:dark}
+:host(:not(.dark)){color-scheme:inherit}
 *{box-sizing:border-box;margin:0}
-dialog{position:fixed;inset:0;margin:14vh auto auto;width:min(720px,calc(100vw - 32px));height:fit-content;max-height:min(76vh,720px);padding:var(--sl-s-2,8px);
+dialog{position:fixed;inset:0;margin:clamp(16px,12vh,158px) auto auto;width:min(692px,calc(100vw - 32px));height:fit-content;max-height:min(80dvh,706px);padding:0 10px 4px;
   display:none;flex-direction:column;overflow:hidden;border:0;border-radius:var(--sl-r-panel,24px);outline:none;
   background:var(--sl-g-tint-3,rgba(250,248,244,.72));-webkit-backdrop-filter:var(--sl-g-filter-3,blur(28px) saturate(180%));backdrop-filter:var(--sl-g-filter-3,blur(28px) saturate(180%));
   box-shadow:var(--sl-g-edge,inset 0 1px 0 rgba(255,255,255,.8)),var(--sl-g-shadow-3,0 24px 48px -20px rgba(20,20,22,.3));color:var(--sl-ink,#141416);color-scheme:var(--sl-scheme,light);
   font:var(--sl-t-body,400 14px/22px system-ui,sans-serif);-webkit-font-smoothing:antialiased}
-dialog[open]{display:flex}
+dialog[open]{display:flex;transform-origin:50% 43px}
+/* Anchor the field while recent rows arrive. The scrim and input respond
+   immediately. Rows and shortcuts rise together on the next beat. */
+dialog[open][data-motion] :is(.list,.foot){animation:pal-content 145ms ${CONTENT_DELAY}ms ease-out backwards}
+@keyframes pal-content{from{opacity:0;translate:0 3px}}
+@media (prefers-reduced-motion:reduce){dialog[open][data-motion] :is(.list,.foot){animation:none}}
+/* Only the empty home shell is ever measured during idle time. */
+dialog[data-park]{display:flex;visibility:hidden;pointer-events:none;contain:layout style paint;backdrop-filter:none;box-shadow:none;outline:0}
+dialog{font-optical-sizing:auto;outline:1px solid rgb(255 255 255 / .19);outline-offset:-1px}
+dialog::before{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 290px 148px at var(--btr-ray,-700px -400px),rgb(255 255 255 / .12),transparent)}
+.grip{height:16px;display:grid;place-items:center;touch-action:none;cursor:grab;user-select:none;flex:none}
+.grip::before{content:'';width:34px;height:4px;background:currentColor;opacity:.18;border-radius:8px}
+.grip:active{cursor:grabbing}
+dialog[data-motion]::backdrop{opacity:0;transition:opacity 220ms ease}
+dialog[data-motion][data-shown]::backdrop{opacity:1}
+@starting-style{dialog[data-motion][data-shown]::backdrop{opacity:0}}
 dialog::backdrop{background:var(--sl-g-scrim,rgba(243,240,234,.4))}
+.plane:not([popover]){display:contents}
+.plane[popover]{position:fixed;inset:0;width:auto;height:auto;margin:0;padding:0;overflow:hidden;border:0;background:transparent;color:inherit;overscroll-behavior:contain}
+.plane::backdrop{background:transparent;pointer-events:none}
+.plane[popover]::before{content:'';position:absolute;inset:0;background:var(--sl-g-scrim,rgb(24 30 46 / .26));pointer-events:none}
+.plane[data-motion]::before{transition:opacity 195ms ease-out;opacity:0}
+.plane[data-motion][data-shown]::before{opacity:1}
+@starting-style{.plane[data-motion][data-shown]::before{opacity:0}}
 .in{display:flex;align-items:center;gap:var(--sl-s-3,12px);height:56px;flex:none;padding:0 var(--sl-s-2,8px) 0 var(--sl-s-4,16px);border-radius:var(--sl-r-xl,16px);background:var(--sl-fill-well,rgba(20,20,22,.05))}
 .in>svg{width:20px;height:20px;flex:none;color:var(--sl-ink-3,#5f6168)}
 input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;background:none;color:inherit;font:500 20px/28px var(--sl-display,system-ui,sans-serif);letter-spacing:-.01em;caret-color:var(--sl-pink,#fb7299)}
@@ -70,7 +99,6 @@ input::placeholder{color:var(--sl-ink-3,#5f6168);font-weight:400}
 .grp{padding:var(--sl-s-3,12px) var(--sl-s-1,4px) 0}
 .label{display:flex;align-items:center;height:24px;padding:0 var(--sl-s-3,12px) var(--sl-s-1,4px);font:var(--sl-t-label,500 12px/16px system-ui,sans-serif);color:var(--sl-ink-3,#5f6168)}
 .row{display:flex;align-items:center;gap:var(--sl-s-3,12px);min-height:52px;padding:var(--sl-s-2,8px) var(--sl-s-3,12px);border-radius:var(--sl-r-l,12px);cursor:pointer;user-select:none}
-.row:not([aria-selected=true]):hover{background:var(--sl-state-hover,rgba(20,20,22,.06))}
 .row[aria-selected=true]{background:var(--sl-state-selected,rgba(20,20,22,.08))}
 .thumb{width:80px;aspect-ratio:16/9;flex:none;overflow:hidden;border-radius:var(--sl-r-s,6px);background:var(--sl-sunk,#e2e0db);box-shadow:inset 0 0 0 1px var(--sl-cover-edge,rgba(20,20,22,.07))}
 .thumb img{display:block;width:100%;height:100%;object-fit:cover}
@@ -83,20 +111,59 @@ input::placeholder{color:var(--sl-ink-3,#5f6168);font-weight:400}
 .t b{font-weight:500}
 .t span{font:var(--sl-t-label,500 12px/16px system-ui,sans-serif);font-weight:400;color:var(--sl-ink-3,#5f6168);font-variant-numeric:tabular-nums}
 .hint{flex:none;display:flex;gap:4px;font:var(--sl-t-label,500 12px/16px system-ui,sans-serif);color:var(--sl-ink-3,#5f6168)}
-.row[aria-selected=true] .hint:empty::after{content:"↵";display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:var(--sl-r-xs,4px);box-shadow:inset 0 0 0 1px var(--sl-rule-2,rgba(20,20,22,.18));font:500 12px/16px var(--sl-sans,system-ui,sans-serif)}
 .empty{padding:var(--sl-s-5,20px) var(--sl-s-4,16px) var(--sl-s-3,12px);font:var(--sl-t-meta,400 13px/20px system-ui,sans-serif);color:var(--sl-ink-3,#5f6168)}
 .foot{display:flex;align-items:center;gap:var(--sl-s-5,20px);height:40px;flex:none;margin-top:var(--sl-s-2,8px);padding:0 var(--sl-s-4,16px);border-top:var(--sl-hair,1px) solid var(--sl-rule,rgba(20,20,22,.1));
   font:var(--sl-t-label,500 12px/16px system-ui,sans-serif);font-weight:400;color:var(--sl-ink-3,#5f6168)}
 .foot span{display:flex;gap:6px;align-items:center}
 .foot .end{margin-left:auto}
-/* Keycaps in the sans face: ⇧ ⌘ ↵ are too small in SF Mono. */
+/* Use vector Return keys. Falling back through installed fonts for U+21B5
+   can stall the first text layout, even when the rest of the panel is ready. */
+.hint .return{display:none}
+.row[aria-selected=true] .hint .return{display:inline-flex}
+kbd svg{width:14px;height:14px}
+.foot kbd{display:inline-flex;align-items:center;gap:3px}
 kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:var(--sl-r-xs,4px);box-shadow:inset 0 0 0 1px var(--sl-rule-2,rgba(20,20,22,.18));
   font:500 12px/16px var(--sl-sans,system-ui,sans-serif);color:var(--sl-ink-3,#5f6168);background:transparent}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-@media (max-width:640px){.scope,.foot{display:none}}
+dialog{background-color:color-mix(in srgb,var(--sl-g-tint-3,rgba(251,252,255,.76)) 72%,var(--sl-card,#fcfcfe))}
+:host(.dark) dialog{background-color:rgb(29 31 39 / .84)}
+.plane[popover]::before{background:rgb(10 14 26 / .34)}
+.t span,.hint,.foot{color:color-mix(in srgb,var(--sl-ink-3,#5b6071) 83%,var(--sl-ink,#141620))}
+.in{height:54px;background:none;padding:0 8px 8px 12px;border-radius:0;border-bottom:1px solid var(--sl-rule,#181a2014)}
+.in>svg{width:23px;height:23px;color:var(--sl-ink-2,#3d404b)}
+input{font-size:20px;letter-spacing:-.018em}
+input::placeholder{font-size:18px}
+.scope{position:relative;isolation:isolate;background:var(--sl-fill-well,#7b7d8c12);border-radius:999px;padding:3px;gap:0}
+.scope::before{content:'';position:absolute;z-index:-1;top:3px;bottom:3px;left:3px;width:calc(25% - 1.5px);border-radius:999px;background:var(--sl-ink,#1c202a);transform:translateX(calc(var(--i,0)*100%))}
+.scope button{width:51px;font-size:12px;height:29px;padding:0;font-weight:500;border-radius:999px;color:var(--sl-ink-2,#46484f)}
+.scope button[aria-checked=true]{background:none;color:var(--sl-paper-0,#fff);font-weight:600}
+:host(.dark) .scope button[aria-checked=true]{color:#15161d}
+.label{height:26px;letter-spacing:.04em;font-weight:550}
+.row{min-height:50px;padding:7px 12px;border-radius:14px;position:relative}
+.row[aria-selected=true]{background:var(--sl-state-selected,#888b9c24);box-shadow:inset 0 .5px 0 #ffffff33}
+.row[aria-selected=true] .ic{color:var(--sl-ink,#141416);background:color-mix(in srgb,currentColor 9%,transparent)}
+.t b{font-size:15px;font-weight:555;line-height:22px;letter-spacing:-.012em}
+.ic{background:transparent;border-radius:11px}
+.ic svg{width:21px;height:21px}
+.foot{height:44px;gap:18px}
+kbd{background:var(--sl-fill-well,#8b919b0e);border-radius:5px}
+dialog[data-motion] :is(.scope button,.row){transition:scale 150ms ease,background-color 130ms ease}
+dialog[data-motion] :is(.scope button,.row):active{scale:.982;transition-duration:65ms}
+dialog[data-motion] .scope::before{transition:transform 340ms var(--sl-ease-glass,ease-out)}
+/* The home capsule can have two rows. Leave a visible gutter above the
+   sheet, and let the results scroll instead of clipping the bottom edge. */
+@media (min-height:380px){
+  :host-context(html[data-btr-slate~=home]) dialog{
+    --dock-clear:calc(var(--sl-dock-top,16px) + var(--sl-dock-h,56px) + 20px);
+    margin-top:clamp(var(--dock-clear),12dvh,158px);max-height:min(80dvh,706px,calc(100dvh - var(--dock-clear) - 16px))
+  }
+}
+@media (max-width:640px){.foot{display:none}.in{flex-wrap:wrap;height:98px;gap:4px 10px}.in input{height:44px}.scope{width:100%}.scope button{width:25%}}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){dialog{background:var(--sl-paper-0,Canvas);backdrop-filter:none}dialog::before{display:none}}
 @media (forced-colors:active){dialog{border:1px solid CanvasText;-webkit-backdrop-filter:none;backdrop-filter:none}}`;
 
-  let host = null, dlg = null, input = null, list = null, live = null, scopeBox = null;
+  let host = null, dlg = null, plane = null, input = null, list = null, live = null, scopeBox = null;
+  let inPlane = false, selectedEl = null, sizing = null, session = 0;
   let open = false, closing = null, scope = 'all', asking = false, returnTo = null, liveTimer = 0;
   let model = {groups: [], rows: [], active: -1, empty: ''}, active = -1;
   let recent = [], queries = [], aiOn = false, quickKey = null;
@@ -105,7 +172,8 @@ kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 
   const enabled = () => { try { return slate.active() && slate.settings.slatePalette !== false; } catch (_) { return false; } };
   const moving = () => !ui.reduced.matches && (typeof slate.moving === 'function' ? slate.moving() : true);
   // The theme as the page shows it: slate-boot.js writes ui-kit's resolved answer there and nowhere else.
-  const isDark = () => html.hasAttribute('data-btr-slate-dark');
+  const secondary = slate === ui.effects?.secondary;
+  const isDark = () => secondary ? ui.isDark() : html.hasAttribute('data-btr-slate-dark');
   // The 深浅色 setting as ui-kit's resolver goes by it (its synchronous mirror, kept current across tabs).
   const ownTheme = () => OWN_THEME.includes(ui.themeMode?.());
   const alive = () => { try { return !!chrome.runtime?.id; } catch (_) { return false; } };
@@ -115,7 +183,10 @@ kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 
     return a;
   }
   const typing = e => core.isTypingTarget(e.composedPath()) || core.isTypingTarget([deepActive()]);
-  const emit = () => document.dispatchEvent(new CustomEvent('btr-slate-palette', {detail: {open}}));
+  const emit = () => {
+    keycap?.setAttribute('aria-expanded', String(open));
+    document.dispatchEvent(new CustomEvent('btr-slate-palette', {detail: {open}}));
+  };
   const LC = globalThis.__BTR_LIFECYCLE__;
   let activeWait = false;
   function whenActive(fn) {
@@ -127,10 +198,11 @@ kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 
 
   /* ---------- the panel ---------- */
   function mount() {
-    if (host?.isConnected) return;
+    if (host) return;
     host = el('div'); host.id = 'btr-slate-palette'; host.dataset.btrFlowOwned = '';
     const sh = host.attachShadow({mode: 'open'});
-    dlg = el('dialog'); dlg.setAttribute('aria-label', '命令面板'); dlg.setAttribute('aria-modal', 'true');
+    if (secondary) ui.skin(host);
+    dlg = el('dialog', 'btr-sheet'); dlg.setAttribute('aria-label', '命令面板'); dlg.setAttribute('aria-modal', 'true');
     const bar = el('div', 'in');
     bar.insertAdjacentHTML('afterbegin', ICONS.search);
     input = el('input');
@@ -147,16 +219,34 @@ kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 
     list = el('div', 'list'); list.id = 'btr-pal-list'; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', '结果');
     live = el('div', 'sr'); live.setAttribute('role', 'status'); live.setAttribute('aria-live', 'polite');
     const foot = el('div', 'foot');
-    foot.innerHTML = `<span><kbd>↑</kbd><kbd>↓</kbd>选择</span><span><kbd>↵</kbd>打开</span><span><kbd>${MOD} ↵</kbd>新标签打开</span><span class="end"><kbd>esc</kbd>关闭</span>`;
+    foot.innerHTML = `<span><kbd>↑</kbd><kbd>↓</kbd>选择</span><span><kbd>${ICONS.enter}</kbd>打开</span><span><kbd>${MOD}${ICONS.enter}</kbd>新标签打开</span><span class="end"><kbd>esc</kbd>关闭</span>`;
     foot.setAttribute('aria-hidden', 'true');
-    dlg.append(bar, list, foot, live);
+    const grip = el('div', 'grip');
+    grip.setAttribute('aria-hidden', 'true');
+    dlg.append(grip, bar, list, foot, live);
+    ui.effects?.gesture?.(grip, dlg, start => close(start), () => !closing);
     const style = el('style', '', CSS);
-    sh.append(style, dlg);
+    // A native modal forces an inert-state walk of the entire feed at open
+    // and close. A top-layer popover isolates the same scrim, with a local
+    // focus loop. Keep native modal behaviour over a pre-existing modal.
+    plane = el('div', 'plane');
+    plane.append(dlg);
+    sh.append(style, plane);
+    plane.addEventListener('pointerdown', e => { if (e.target === plane) e.preventDefault(); });
+    plane.addEventListener('click', e => { if (e.target === plane) close(); });
+    plane.addEventListener('wheel', e => { if (!list.contains(e.target)) e.preventDefault(); }, {passive: false});
+    plane.addEventListener('touchmove', e => { if (!list.contains(e.target)) e.preventDefault(); }, {passive: false});
+    plane.addEventListener('keydown', e => {
+      if (!inPlane || e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Escape') { e.preventDefault(); close(); }
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        (e.target === input ? scopeBox.querySelector('[aria-checked=true]') : input)?.focus({preventScroll: true});
+      }
+    });
     // Keys typed here must not reach B 站's player shortcuts (f, d, space, arrows) on the document.
     for (const type of ['keydown', 'keyup', 'keypress']) sh.addEventListener(type, e => e.stopPropagation());
-    html.append(host);
-
-    input.addEventListener('input', update);
+    input.addEventListener('input', () => update());
     input.addEventListener('keydown', onInputKey);
     scopeBox.addEventListener('keydown', e => {
       const ids = Object.keys(core.SCOPES), step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
@@ -190,10 +280,23 @@ kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 
     });
     dlg.addEventListener('wheel', e => { if (e.target === dlg) e.preventDefault(); }, {passive: false});
     dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
-    dlg.addEventListener('close', finish);
+    dlg.addEventListener('close', () => { if (!dlg.open) finish(); });
+    plane.addEventListener('toggle', () => {
+      if (inPlane && open && !plane.matches(':popover-open')) {
+        if (dlg.open) dlg.close();
+        finish();
+      }
+    });
+  }
+
+  function holdFocus(e) {
+    if (!open || !inPlane || e.composedPath().includes(dlg)) return;
+    if (document.querySelector(':modal')) { close(); return; }
+    input.focus({preventScroll: true});
   }
 
   function paintScope() {
+    scopeBox.style.setProperty('--i', Object.keys(core.SCOPES).indexOf(scope));
     for (const b of scopeBox.children) {
       const on = b.dataset.scope === scope;
       b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1;
@@ -211,18 +314,58 @@ kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 
   function context() {
     const mid = /space\.bilibili\.com\/(\d{1,20})/.exec(document.querySelector(
       '.header-avatar-wrap a[href*="space.bilibili.com/"],.bili-header .header-entry-avatar[href*="space.bilibili.com/"],.bili-header__bar .right-entry a[href*="space.bilibili.com/"]')?.getAttribute('href') || '')?.[1] || '';
+    const player = (slate.kind === 'watch' || ['episode', 'playlist'].includes(html.dataset.btrSurface)) &&
+      document.querySelector('.bpx-player-container:is([data-screen=normal],[data-screen=wide])');
+    const prefs = slate.settings;
     return {query: input.value, scope, kind: slate.kind, recent, queries, asking, now: Date.now(),
       has: {aiFeed: canAsk(), quick: !!globalThis.__BTR_QUICK__, studio: !!globalThis.__BTR_STUDIO__?.active?.(), ai: !!globalThis.__BTR_AI__,
-        dark: isDark(), ownTheme: ownTheme(), mid, quickKey: quickKey || ''}};
+        cinema: !!player?.querySelector?.('.bpx-player-ctrl-wide'), wide: player?.dataset?.screen === 'wide',
+        lighting: slate.kind === 'watch' && !!player && !!globalThis.__BTR_SLATE_WATCH__, immersive: prefs.slateImmersive, glow: prefs.slateLight,
+        dark: isDark(), ownTheme: ownTheme(), mid, quickKey: globalThis.__BTR_QUICK__?.shortcut ?? quickKey ?? ''}};
   }
 
-  function update() {
+  function update(resize = true) {
     if (!dlg) return;
-    model = core.build(context());
-    render();
-    select(model.active, true);
+    const next = core.build(context());
+    let hintChanged = false;
+    const redraw = model.empty !== next.empty || model.rows.length !== next.rows.length || next.rows.some((row, i) => {
+      const before = model.rows[i];
+      if (row.hint !== before.hint) hintChanged = true;
+      return row.key !== before.key || row.title !== before.title || row.sub !== before.sub ||
+        row.thumb !== before.thumb || row.icon !== before.icon;
+    });
+    // A shortcut arriving during the opening spring only changes its hint.
+    // Keep row identity, list position and the active descendant intact.
+    if (!redraw && hintChanged) next.rows.forEach((row, i) => {
+      if (row.hint !== model.rows[i].hint) list.querySelector('#btr-pal-' + i + ' .hint')?.replaceWith(keyHint(row.hint));
+    });
+    model = next;
+    const before = resize && redraw && dlg.open && !closing && moving() ? dlg.offsetHeight : 0;
+    if (redraw) {
+      sizing?.cancel(); sizing = null;
+      render();
+    }
+    select(model.active, redraw || active !== model.active);
+    if (before) {
+      const after = dlg.offsetHeight, delta = Math.abs(after - before);
+      // A shorter query or a change of scope can remove a whole section.
+      // The field stays anchored; another keystroke takes over at the current size.
+      if (delta > 1) sizing = dlg.animate([{height: before + 'px'}, {height: after + 'px'}],
+        {duration: Math.min(270, 142 + .31 * delta), easing: 'cubic-bezier(.25,.76,.22,1)'});
+    }
     clearTimeout(liveTimer);
+    if (!open) return;
     liveTimer = setTimeout(() => { live.textContent = model.rows.length ? `${model.rows.length} 个结果` : model.empty || '没有结果'; }, 350);
+  }
+
+  function keyHint(label) {
+    const hint = el('span', 'hint', label || '');
+    if (!label) {
+      const enter = el('kbd', 'return');
+      enter.innerHTML = ICONS.enter;
+      hint.append(enter);
+    }
+    return hint;
   }
 
   function render() {
@@ -248,7 +391,7 @@ kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 
         }
         const t = el('div', 't'); t.append(el('b', '', row.title));
         if (row.sub) t.append(el('span', '', row.sub));
-        r.append(t, el('span', 'hint', row.hint || ''));
+        r.append(t, keyHint(row.hint));
         box.append(r);
       }
       list.append(box);
@@ -259,12 +402,16 @@ kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 
   function select(i, scroll) {
     const n = model.rows.length;
     active = n ? ((i % n) + n) % n : -1;
-    for (const r of list.querySelectorAll('.row')) r.setAttribute('aria-selected', String(+r.dataset.i === active));
     const cur = active >= 0 ? list.querySelector(`#btr-pal-${active}`) : null;
+    if (selectedEl !== cur) {
+      selectedEl?.setAttribute('aria-selected', 'false');
+      cur?.setAttribute('aria-selected', 'true');
+      selectedEl = cur;
+    }
     if (cur) {
       input.setAttribute('aria-activedescendant', cur.id);
-      if (scroll) {
-        if (active === 0) list.scrollTop = 0; else cur.scrollIntoView({block: 'nearest'});
+      if (scroll && dlg.open) {
+        if (active === 0) list.scrollTop = 0; else cur.scrollIntoView({block: 'nearest', container: 'nearest'});
       }
     } else input.removeAttribute('aria-activedescendant');
   }
@@ -276,69 +423,143 @@ kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 
       select(active + (e.key === 'ArrowDown' ? 1 : -1), true);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (active >= 0) run(model.rows[active], e.metaKey || e.ctrlKey);
+      if (!e.repeat && !closing && active >= 0) run(model.rows[active], e.metaKey || e.ctrlKey);
     } else if (e.key === 'Backspace' && !input.value && asking) {
       asking = false; paintScope(); update();
     }
   }
 
   /* ---------- open / close ---------- */
-  async function load() {
+  async function load(ticket) {
     if (!alive()) return;
     try {
       const [loc, sync] = await Promise.all([chrome.storage.local.get({[RECENT]: [], [QUERIES]: []}), chrome.storage.sync.get({aiEnabled: false, aiFeed: true})]);
+      if (ticket !== session) return;
       recent = core.visit(loc[RECENT], null); queries = core.remember(loc[QUERIES], '');
       aiOn = sync.aiEnabled === true && sync.aiFeed !== false;
     } catch (_) {}
-    if (quickKey == null) {
+    // The quick panel already syncs this on startup and on return to the tab.
+    if (quickKey == null && globalThis.__BTR_QUICK__?.shortcut == null) {
       quickKey = '';
       try { quickKey = (await chrome.runtime.sendMessage({type: 'flow-shortcut'}))?.shortcut || ''; } catch (_) {}
     }
   }
 
   function openPalette(opts = {}) {
-    if (open) { input.focus(); return true; }
+    if (open) {
+      if (closing) {
+        closing = null;
+        dlg.toggleAttribute('data-shown', true);
+        plane.toggleAttribute('data-shown', true);
+        ui.effects?.sheet?.(dlg, true);
+        ui.effects?.recede?.(true);
+      }
+      input.focus(); return true;
+    }
     if (!enabled()) return false;
+    // Load only on explicit open, in parallel with the sheet and its focus.
+    // A slow reply from a previous opening must never reorder this one.
+    const ticket = ++session, data = load(ticket);
     mount();
+    dlg.removeAttribute('data-park');
+    if (!host.isConnected) html.append(host);
     returnTo = deepActive();
     open = true; closing = null; asking = false;
     scope = core.SCOPES[opts.scope] ? opts.scope : 'all';
     input.value = typeof opts.text === 'string' ? opts.text : '';
     paintScope();
-    try { dlg.showModal(); } catch (_) { open = false; return false; }
-    input.focus({preventScroll: true});
+    dlg.toggleAttribute('data-motion', moving());
+    dlg.toggleAttribute('data-shown', true);
     update();
-    if (moving()) {
+    inPlane = !!plane.showPopover && !document.querySelector(':modal') && !document.fullscreenElement;
+    if (inPlane) {
+      dlg.open = true;
+      plane.popover = 'manual';
+      plane.toggleAttribute('data-motion', moving());
+      plane.toggleAttribute('data-shown', true);
+      try { plane.showPopover(); }
+      catch (_) { inPlane = false; dlg.open = false; }
+    }
+    if (inPlane) {
+      document.addEventListener('focusin', holdFocus, true);
+    } else {
+      plane.removeAttribute('popover');
+      try { dlg.showModal(); } catch (_) { open = false; ++session; return false; }
+    }
+    input.focus({preventScroll: true});
+    if (active > 0) selectedEl?.scrollIntoView({block: 'nearest', container: 'nearest'});
+    else list.scrollTop = 0;
+    if (moving() && ui.effects?.sheet) {
+      ui.effects.sheet(dlg, true);
+      ui.effects.recede?.(true);
+    } else if (moving()) {
       // The sheet grows into place on the glass spring; its fade and the scrim's are plain eases (a spring past 1 means
       // nothing for opacity).
       dlg.animate([{transform: `translateY(8px) scale(${GLASS_FROM})`}, {transform: 'none'}], {duration: 360, easing: SPRING});
       dlg.animate([{opacity: 0}, {opacity: 1}], {duration: 180, easing: ui.EASE});
-      try { dlg.animate([{opacity: 0}, {opacity: 1}], {duration: 240, easing: ui.EASE, pseudoElement: '::backdrop'}); } catch (_) {}
     }
-    load().then(() => { if (open && !closing) { paintScope(); update(); } });
+    const initial = input.value, initialScope = scope, started = performance.now();
+    data.then(() => {
+      if (ticket !== session || !open || closing || initial !== input.value || scope !== initialScope) return;
+      const selected = active === model.active ? null : model.rows[active]?.key;
+      // No height tween or layout reads while the list is still transparent.
+      // Once visible, a late change takes the regular interruptible path.
+      paintScope(); update(performance.now() - started >= CONTENT_DELAY);
+      const at = selected && model.rows.findIndex(row => row.key === selected);
+      if (selected && at >= 0) select(at, true);
+    });
     emit();
     return true;
   }
 
   /** Animate out, then close the dialog. Resolves once focus is back where it was. */
-  function close() {
-    if (!open) return Promise.resolve();
+  function close(start) {
+    if (!open) return Promise.resolve(true);
     if (closing) return closing;
-    const anims = [];
-    if (moving()) {
-      anims.push(dlg.animate([{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'translateY(4px) scale(.98)'}], {duration: 140, easing: ui.EASE_IN, fill: 'forwards'}));
-      try { anims.push(dlg.animate([{opacity: 1}, {opacity: 0}], {duration: 140, easing: ui.EASE_IN, fill: 'forwards', pseudoElement: '::backdrop'})); } catch (_) {}
-    }
-    // Background tabs may never tick an animation: a timer finishes the close as well.
-    const done = anims.length ? Promise.race([Promise.all(anims.map(a => a.finished)).catch(() => {}), new Promise(r => setTimeout(r, 260))]) : Promise.resolve();
-    closing = done.then(() => { if (dlg.open) dlg.close(); finish(); anims.forEach(a => a.cancel()); });
-    return closing;
+    dlg.toggleAttribute('data-shown', false);
+    plane.toggleAttribute('data-shown', false);
+    ui.effects?.recede?.(false);
+    let done;
+    if (moving() && ui.effects?.sheet) done = ui.effects.sheet(dlg, false, start);
+    else if (moving()) {
+      const fade = dlg.animate([{opacity: 1}, {opacity: 0, transform: 'translateY(4px) scale(.98)'}],
+        {duration: 160, easing: ui.EASE_IN, fill: 'both'});
+      done = (ui.effects?.finishOnHide?.(fade) || fade.finished.catch(() => {})).then(() => { fade.cancel(); return true; });
+    } else done = Promise.resolve(true);
+    const pending = done.then(completed => {
+      if (closing !== pending || !completed) return false;
+      if (inPlane) dlg.open = false;
+      else if (dlg.open) dlg.close();
+      finish();
+      return true;
+    });
+    closing = pending;
+    return pending;
   }
 
   function finish() {
     if (!open) return;
     open = false; closing = null; asking = false;
+    ++session;
+    ui.effects?.recede?.(false);
+    if (inPlane) {
+      inPlane = false;
+      document.removeEventListener('focusin', holdFocus, true);
+      if (plane.matches(':popover-open')) plane.hidePopover();
+    }
     clearTimeout(liveTimer);
+    sizing?.cancel(); sizing = null;
+    // Clear private rows when the actual close finishes. An interrupted close
+    // keeps the input, selection and focus.
+    if (input.value || recent.length || queries.length || model.groups.some(g => g.id === 'recent' || g.id === 'queries')) {
+      input.value = live.textContent = '';
+      selectedEl = null;
+      list.replaceChildren();
+      recent = []; queries = [];
+      model = {groups: [], rows: [], active: -1, empty: ''};
+      active = -1;
+      input.removeAttribute('aria-activedescendant');
+    }
     const back = returnTo; returnTo = null;
     if (back?.isConnected && back !== document.body && typeof back.focus === 'function') { try { back.focus({preventScroll: true}); } catch (_) {} }
     emit();
@@ -356,11 +577,11 @@ kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 
   }
 
   function run(row, newTab) {
-    if (!row) return;
+    if (!row || closing) return;
     if (row.type === 'ask') {
       const text = row.text;
       rememberQuery(text);
-      close().then(() => globalThis.__BTR_AI_FEED__?.start(text));
+      afterClose(() => globalThis.__BTR_AI_FEED__?.start(text));
     } else if (row.type === 'link') {
       if (row.remember) rememberQuery(row.remember);
       go(row.url, newTab);
@@ -369,15 +590,32 @@ kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 
     } else if (row.type === 'cmd') command(row, newTab);
   }
 
+  function afterClose(fn) { close().then(didClose => { if (didClose) fn(); }); }
+  async function preference(name, label) {
+    const next = !slate.settings[name];
+    try {
+      await chrome.storage.sync.set({[name]: next});
+      ui.toast({title: label + (next ? '已开启' : '已关闭'), kind: 'ok', key: name, timeout: 1800});
+    } catch (_) { ui.toast({title: label + '设置失败', kind: 'error', timeout: 4000}); }
+  }
   function command(row, newTab) {
     switch (row.cmd) {
       case 'ask':
         asking = true; input.value = ''; paintScope(); update(); input.focus(); return;
-      case 'dark': close().then(toggleTheme); return;
-      case 'quick': close().then(() => globalThis.__BTR_QUICK__?.open()); return;
-      case 'layout': close().then(() => globalThis.__BTR_STUDIO__?.edit(true, true)); return;
-      case 'brief': close().then(() => globalThis.__BTR_AI__?.open()); return;
-      case 'classic': close().then(classic); return;
+      case 'cinema': afterClose(() => {
+        if (slate.kind === 'watch' && globalThis.__BTR_SLATE_WATCH__?.cinema()) return;
+        const wide = document.querySelector('.bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-ctrl-wide');
+        if (wide) wide.click();
+        else ui.toast({title: '播放器还没准备好', kind: 'error', timeout: 4000});
+      }); return;
+      case 'cinemaSize': afterClose(() => globalThis.__BTR_QUICK__?.open('cinema')); return;
+      case 'glow': afterClose(() => preference('slateLight', '环境光')); return;
+      case 'immersion': afterClose(() => preference('slateImmersive', '自动沉浸')); return;
+      case 'dark': afterClose(toggleTheme); return;
+      case 'quick': afterClose(() => globalThis.__BTR_QUICK__?.open()); return;
+      case 'layout': afterClose(() => globalThis.__BTR_STUDIO__?.edit(true, true)); return;
+      case 'brief': afterClose(() => globalThis.__BTR_AI__?.open()); return;
+      case 'classic': afterClose(classic); return;
       default: if (row.url) go(row.url, newTab);
     }
   }
@@ -401,12 +639,13 @@ kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 
   function toggleTheme() {
     const before = isDark();
     if (ownTheme()) {
+      if (ui.effects?.switchTheme) return ui.effects.switchTheme();
       if (alive()) Promise.resolve(ui.setThemeMode(before ? 'light' : 'dark')).catch(() => {});
       return;
     }
     const sw = themeSwitch();
     const miss = () => ui.toast({title: '没找到 B 站的深色开关', text: '这一页上没认出主题开关，B 站的头像菜单或设置里可以切换', timeout: 6000, key: 'slate-palette'});
-    if (!sw) return miss();
+    if (!sw) return ui.effects?.switchTheme ? ui.effects.switchTheme() : miss();
     sw.click();
     setTimeout(() => { if (isDark() === before) miss(); }, 1200);
   }
@@ -455,26 +694,54 @@ kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 
     } catch (_) {}
   }
 
-  /* ---------- the way in: a "/" keycap at the end of B 站's search well ---------- */
-  // Our own node, added as the last child of the search form once Vue has hydrated the header (hydration-signal.js),
-  // and put back if B 站 re-renders the form. Shown by slate.css on the homepage and the video page; hidden while
-  // the field is being typed in. A click opens the palette.
+  /* ---------- the way in: a command button in B 站's search well ---------- */
+  // Keep the native field and submit button first in the tab order. Mount after
+  // hydration and reuse the same node if B 站 replaces its search form.
   let keycap = null, formWatch = null, keyForm = null;
   const hydrated = () => html.hasAttribute('data-btr-hydrated');
+  // The clear control takes focus between pointerdown and click. Keep its
+  // position until the user explicitly returns to the field or the command.
+  function searchFocus(e) {
+    if (e.target === keycap) keycap.removeAttribute('data-editing');
+    else if (e.target.localName === 'input' && (e.type === 'focusin' || !e.target.value)) {
+      keycap.toggleAttribute('data-editing', e.type === 'focusin');
+    }
+  }
   function placeKey() {
     const form = enabled() && hydrated() ? document.querySelector('.bili-header__bar #nav-searchform') : null;
+    if (keyForm !== form) {
+      keyForm?.removeEventListener('focusin', searchFocus);
+      keyForm?.removeEventListener('focusout', searchFocus);
+    }
     if (!form) { keycap?.remove(); formWatch?.disconnect(); keyForm = null; return; }
     if (!keycap) {
-      keycap = el('kbd', 'btr-sl-kbd', '/');
+      keycap = el('button', 'btr-sl-kbd', '/');
+      keycap.type = 'button';
       keycap.dataset.btrFlowOwned = '';
       keycap.title = `命令面板（/ 或 ${MOD}K）`;
-      keycap.setAttribute('aria-hidden', 'true');
+      keycap.setAttribute('aria-label', '指令面板');
+      keycap.setAttribute('aria-haspopup', 'dialog');
+      keycap.setAttribute('aria-expanded', String(open));
+      keycap.setAttribute('aria-keyshortcuts', MAC ? '/ Meta+K' : '/ Control+K');
+      // Native activation supplies the click for Enter and Space. Only those
+      // keystrokes on our button are kept out of B 站's search handlers.
+      const activation = e => {
+        if (!e.isComposing && e.keyCode !== 229 && (e.key === 'Enter' || e.key === ' ')) e.stopPropagation();
+      };
+      for (const type of ['keydown', 'keypress', 'keyup']) keycap.addEventListener(type, activation);
       keycap.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); });
-      keycap.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); openPalette(); });
+      keycap.addEventListener('click', e => {
+        e.preventDefault(); e.stopPropagation();
+        keycap.focus({preventScroll: true});
+        openPalette();
+      });
     }
     if (keycap.parentNode !== form || form.lastElementChild !== keycap) form.append(keycap);
     if (keyForm !== form) {
       formWatch?.disconnect(); keyForm = form;
+      form.addEventListener('focusin', searchFocus);
+      form.addEventListener('focusout', searchFocus);
+      keycap.toggleAttribute('data-editing', form.querySelector('input') === document.activeElement);
       formWatch = new MutationObserver(() => { if (keycap.parentNode !== form || !form.isConnected) queueMicrotask(placeKey); });
       formWatch.observe(form, {childList: true});
       if (form.parentNode) formWatch.observe(form.parentNode, {childList: true});
@@ -486,22 +753,43 @@ kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 
   }
 
   /* ---------- wiring ---------- */
+  // Let the browser shape the home command labels during an idle frame.
+  // It never reads personal history, decodes a thumbnail, or calls focus.
+  // On other pages the shell stays detached, clear of first video paint.
+  if (!secondary && !document.prerendering && typeof requestIdleCallback === 'function') {
+    function prepare(budget) {
+      if (host || document.hidden || !enabled()) return;
+      if (budget.timeRemaining() < 6) {
+        if (!deferred) { deferred = true; setTimeout(() => requestIdleCallback(prepare), 580); }
+        return;
+      }
+      mount();
+      paintScope();
+      update();
+      if (slate.kind === 'home' && !html.hasAttribute('data-btr-vt')) {
+        dlg.setAttribute('data-park', '');
+        html.append(host);
+      }
+    }
+    let deferred = false;
+    requestIdleCallback(prepare);
+  }
   addEventListener('keydown', e => {
-    if (e.isComposing || e.keyCode === 229) return;
+    if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
     const k = e.key;
     const own = MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
     const other = MAC ? e.ctrlKey && !e.metaKey : e.metaKey && !e.ctrlKey;
     const combo = (k === 'k' || k === 'K') && !e.altKey && !e.shiftKey && (own || other);
-    const slash = k === '/' && !e.metaKey && !e.ctrlKey && !e.altKey;
+    const slash = k === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
     if (!combo && !slash) return;
     if (open) {
-      if (combo) { e.preventDefault(); e.stopPropagation(); close(); }
+      if (combo) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) { if (closing) openPalette(); else close(); } }
       return;
     }
     if (!enabled()) return;
     // Ctrl+K on a Mac deletes to the end of the line in a text field: only ⌘K opens from there.
     if ((slash || other) && typing(e)) return;
-    if (slash && e.repeat) return;
+    if (e.repeat) return;
     e.preventDefault(); e.stopPropagation();
     openPalette();
   }, true);
@@ -509,7 +797,10 @@ kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 
   slate.on(() => {
     scheduleRecord();
     placeKey();
-    if (open && !enabled()) close();
+    if (!enabled()) {
+      if (open) close();
+      else if (dlg?.hasAttribute('data-park')) host.remove();
+    }
   });
   scheduleRecord();
   placeKey();
@@ -518,6 +809,7 @@ kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 
   const keyPoll = setInterval(() => { placeKey(); if (keyForm?.isConnected || ++keyTries > 20) clearInterval(keyPoll); }, 500);
 
   globalThis.__BTR_SLATE_PALETTE__ = Object.freeze({
-    open: (opts = {}) => openPalette(opts), close, toggle: () => (open ? (close(), false) : openPalette()), isOpen: () => open
+    open: (opts = {}) => openPalette(opts), close, toggle: () => (open && !closing ? (close(), false) : openPalette()), isOpen: () => open
   });
+  if (ui.effects) ui.effects.palette = globalThis.__BTR_SLATE_PALETTE__;
 })();

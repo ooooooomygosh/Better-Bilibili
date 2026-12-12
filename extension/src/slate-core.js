@@ -11,18 +11,23 @@
     slateSameTab: true,     // open videos from the homepage in this tab, so the cover can fly into the player
     slateMotion: true,      // entrances, the transition, colour coming in; the OS "reduce motion" setting always wins
     slateGlassPlayer: true, // the player's control bar as a floating glass strip (normal and wide screen only)
+    slateLight: true,       // static wash from the 64 × 36 cover, never the decoded film
+    slateLiveLight: false,  // opt in to bounded frame samples on lower-resolution streams
+    slateImmersive: true,   // quiet surroundings after a pause in input, never over a focused control
+    slateCinemaSize: 'auto', // proportion of the largest uncropped frame that fits the current viewport
     slatePalette: true      // "/" and Ctrl/⌘+K open the command palette
   });
-  const BOOL = Object.keys(defaults);
+  const BOOL = Object.keys(defaults).filter(key => typeof defaults[key] === 'boolean');
 
   function settings(raw) {
     const s = {...defaults};
     for (const k of BOOL) if (typeof raw?.[k] === 'boolean') s[k] = raw[k];
+    if (['80', '90'].includes(raw?.slateCinemaSize)) s.slateCinemaSize = raw.slateCinemaSize;
     return s;
   }
 
   /** "home" | "watch" | "other" for a www.bilibili.com path (language prefix already removed). Only /video/ pages
-   * are redrawn: the playlist player (/list/: 稍后再看, 收藏夹) is built differently and keeps B 站's own look. */
+   * use the studio controller. Playlist and episode players use the separate theatre stylesheet. */
   function page(path) {
     const p = String(path || '/');
     if (/^\/(?:index\.html)?$/.test(p)) return 'home';
@@ -208,14 +213,17 @@
   function travel(at, to, {from = 1, rc = 12, rp = 18} = {}) {
     if (!(at?.w > 0 && at?.h > 0 && to?.width > 0 && to?.height > 0)) return null;
     const f = Math.min(1, Math.max(.9, Number(from) || 1)), n = v => Math.round(v * 1e3) / 1e3;
+    // A scale error is magnified by the player's full width. Retain subpixel
+    // precision at 4K while lengths in CSS pixels still use three decimals.
+    const ratio = v => Math.round(v * 1e6) / 1e6;
     const sx = at.w * f / to.width, sy = at.h * f / to.height;
     const x = at.l + at.w * (1 - f) / 2 - to.left, y = at.t + at.h * (1 - f) / 2 - to.top;
     return {
       frames: [
-        {transformOrigin: '0 0', transform: `translate(${n(x)}px,${n(y)}px) scale(${n(sx)},${n(sy)})`, borderRadius: `${n(rc / sx)}px / ${n(rc / sy)}px`},
+        {transformOrigin: '0 0', transform: `translate(${n(x)}px,${n(y)}px) scale(${ratio(sx)},${ratio(sy)})`, borderRadius: `${n(rc / sx)}px / ${n(rc / sy)}px`},
         {transformOrigin: '0 0', transform: 'none', borderRadius: `${n(rp)}px`, boxShadow: '0 24px 64px -24px rgba(0,0,0,.5)'}
       ],
-      strip: [{transform: `scaleY(${n(1 / sy)})`}, {transform: 'none'}]
+      strip: [{transform: `scaleY(${ratio(1 / sy)})`}, {transform: 'none'}]
     };
   }
 
@@ -588,15 +596,31 @@
    * ambPalette turns them into the five --sl-amb-* values for a theme, with the same lightness clamps as the cover path. */
   const AMB = 'btr-amb', AMB_MAX = 80, bvOf = s => (/\/video\/(BV\w{10})/.exec(s || '') || [])[1] || '';
   const ch = a => a ? [Math.round(a.c * 1000) / 1000, Math.round(a.h)] : 0;
+  // Thumbnail encoders can tint the same cover slightly differently.
+  // Compare the chroma vectors at fixed lightness, including hue wrap.
+  function closeTint(a, b) {
+    if (!a || !b) return a === b;
+    if (!Array.isArray(b) || b.length !== 2 || !b.every(Number.isFinite) || b[0] < 0) return false;
+    const angle = (a[1] - b[1]) * Math.PI / 180;
+    return (a[0] - b[0]) ** 2 + 2 * a[0] * b[0] * (1 - Math.cos(angle)) < .008 ** 2;
+  }
   function ambRemember(where, a, r, l) {
     const id = bvOf(where);
-    if (!id || !a) return;
+    const colours = a && [ch(a), ch(r), ch(l)];
+    if (!id) return colours;
     try {
       const m = JSON.parse(localStorage.getItem(AMB) || '{}');
-      delete m[id]; m[id] = [ch(a), ch(r), ch(l)];
+      const old = m[id];
+      if (!colours) {
+        if (old) { delete m[id]; localStorage.setItem(AMB, JSON.stringify(m)); }
+        return null;
+      }
+      if (Array.isArray(old) && colours.every((tone, i) => closeTint(tone, old[i]))) return old;
+      delete m[id]; m[id] = colours;
       const keys = Object.keys(m); for (let k = 0; k < keys.length - AMB_MAX; k++) delete m[keys[k]];
       localStorage.setItem(AMB, JSON.stringify(m));
     } catch (_) {}
+    return colours;
   }
   function ambRecall(where) { try { return JSON.parse(localStorage.getItem(AMB) || '{}')[bvOf(where)] || null; } catch (_) { return null; } }
   function ambPalette(e, dark) {

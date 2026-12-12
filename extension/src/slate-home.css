@@ -24,15 +24,94 @@ html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) :i
 @media (max-width:1599px){html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed .btr-grid,[data-btr-fill] .btr-grid){column-gap:20px!important;row-gap:32px!important;--btr-gap:20px;--btr-row-gap:32px}}
 @media (max-width:1399px){html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed .btr-grid){grid-template-columns:repeat(4,minmax(0,1fr))!important;--btr-columns:4}}
 @media (max-width:1099px){html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed .btr-grid){grid-template-columns:repeat(3,minmax(0,1fr))!important;--btr-columns:3}}
+@media (max-width:679px){html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed .btr-grid){grid-template-columns:repeat(2,minmax(0,1fr))!important;--btr-columns:2}}
 html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed .btr-grid)>*{margin-top:0!important;grid-area:auto;align-self:start;min-width:0}
 
 /* ---------- the masthead's place, from the first paint ---------- */
 /* home-enhancer.js mounts the masthead (#btr-flow-toolbar, before the grid) after hydration. Until then the same box is
- * drawn here: its exact height, the 「推荐」 headline where the masthead puts it, and the hairline under it, so nothing
+ * drawn here: its exact height, the 「推荐」 headline where the masthead puts it, and the same line height, so nothing
  * below moves when the real one arrives. --btr-mast-h is the masthead's fixed height (home-enhancer.js .mast). */
-html[data-btr-slate~=home]{--btr-mast-h:93px}
+html[data-btr-slate~=home]{--btr-mast-h:62px}
+@media(max-width:759px){
+  html[data-btr-slate~=home][data-btr-slate]{--sl-page-pad:clamp(16px,4vw,28px);--btr-mast-h:108px}
+}
+/* Preserve B 站's own search, personal links, avatar and menus in a split
+   window. Only the native search well flexes. At phone sizes the personal
+   links move to their own row within the same glass, clear of the quick slot. */
+@scope (html[data-btr-slate~=home]) {
+  @media(max-width:1099px){
+    :scope :is(body,#i_cecream,#biliMainHeader,.bili-feed4-layout,.bili-header,.bili-header__banner){min-width:0!important}
+    :scope :is(#biliMainHeader,.bili-header) .bili-header__bar:not(#btr-none) {
+      min-width:0!important;max-width:calc(100vw - 48px)!important;
+      & :is(.center-search-container,.menu-center){flex:1 1 auto!important}
+      & :is(.center-search__bar,.nav-search-content){min-width:0!important}
+      & .nav-search-input{min-width:0!important;border:0!important}
+      & .right-entry{--sl-dock-item:clamp(34px,4vw,44px)}
+    }
+    :scope #btr-slate-dock,:scope #btr-slate-face,:scope #btr-quick-slot{max-width:calc(100vw - 48px)}
+  }
+  @media(min-width:760px) and (max-width:839px){
+    :scope[data-btr-slate][data-btr-slate]{--sl-dock-item:36px}
+    :scope :is(#biliMainHeader,.bili-header) .bili-header__bar #nav-searchform{gap:4px!important;padding-inline:8px!important}
+  }
+  @media(max-width:759px){
+    :scope[data-btr-slate][data-btr-slate]{--sl-dock-top:12px;--sl-dock-h:88px;--sl-dock-item:36px}
+    :scope #biliMainHeader:not(:has(.center-search-container)){--sl-dock-h:48px}
+    :scope :is(#biliMainHeader,.bili-header) .bili-header__bar:not(#btr-none):has(.center-search-container){
+      align-items:flex-start!important;border-radius:24px!important;
+      width:calc(100vw - 2 * var(--sl-page-pad))!important;min-width:0!important;max-width:calc(100vw - 2 * var(--sl-page-pad))!important;
+      & .right-entry{position:absolute!important;inset:auto 6px 6px!important;width:auto!important;justify-content:space-around!important}
+      & .right-entry::before{display:none}
+      & .right-entry__main{width:100%!important;justify-content:space-around!important}
+      & .left-entry :is(.left-entry__item-trigger,.left-entry__title){white-space:nowrap}
+      & .center-search-container{width:auto!important}
+    }
+    :scope #btr-slate-dock,:scope #btr-slate-face,:scope #btr-quick-slot{max-width:calc(100vw - 2 * var(--sl-page-pad))}
+  }
+  @media(max-width:429px){
+    /* Keep the home link’s accessible name while using just its glyph. */
+    :scope :is(#biliMainHeader,.bili-header) .bili-header__bar .left-entry :is(.left-entry__item-trigger,.left-entry__title):has(svg){
+      padding:0 6px!important;
+      & :is(.trigger-text,span){position:absolute!important;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+    }
+  }
+  @media(max-width:369px){
+    :scope :is(#biliMainHeader,.bili-header) .bili-header__bar:not(#btr-none):has(.center-search-container){
+      & .left-entry{position:absolute!important;bottom:6px;left:6px}
+      & .right-entry{left:44px!important;--sl-dock-item:32px;--sl-s-1:2px}
+    }
+  }
+  @media(max-width:519px){
+    :scope :is(#biliMainHeader,.bili-header) .bili-header__bar #nav-searchform{gap:3px!important;padding:0 5px!important}
+    :scope :is(#biliMainHeader,.bili-header) .bili-header__bar .nav-search-btn{width:26px!important}
+    :scope :is(#biliMainHeader,.bili-header) .bili-header__bar .nav-search-input{text-overflow:ellipsis}
+    :scope[data-btr-quick-slot~=batch] :is(.bili-header__bar,#btr-quick-slot){--btr-q-batch-w:68px;--sl-s-3:4px;--sl-s-1:2px;--sl-dock-item:32px;--sl-t-control:500 12px/20px var(--sl-sans)}
+  }
+}
+@media(max-width:679px){
+  /* The lead now spans the whole viewport. Its blurred art gets a
+     stationary edge instead of extending 7.5% beyond the side inset. */
+  @scope (html[data-btr-slate~=home]) {
+    :scope [data-btr-hero] .bili-video-card__info::before{transform:none!important;clip-path:inset(0 round 0 0 24px 24px)!important}
+  }
+}
+@media(max-width:389px){
+  @scope (html[data-btr-slate~=home]) {
+    :scope :is([data-btr-grid],#btr-flow-feed,[data-btr-fill],.recommended-container_floor-aside) .bili-video-card :is(.bili-video-card__stats--left,.bili-video-card__stats__duration){padding-inline:4px!important;font-size:11px!important}
+    :scope :is([data-btr-grid],#btr-flow-feed,[data-btr-fill],.recommended-container_floor-aside) .bili-video-card .bili-video-card__stats--text::after{content:none!important}
+  }
+}
+@media(max-width:539px),(min-width:680px) and (max-width:799px){
+  @scope (html[data-btr-slate~=home]) {
+    :scope :is([data-btr-grid],#btr-flow-feed,[data-btr-fill],.recommended-container_floor-aside) .bili-video-card .bili-video-card__stats--left .bili-video-card__stats--item:nth-child(n+2){
+      position:absolute;clip-path:inset(50%);width:1px!important;height:1px!important;overflow:hidden;
+    }
+    :scope :is([data-btr-grid],#btr-flow-feed,[data-btr-fill],.recommended-container_floor-aside) .bili-video-card .bili-video-card__stats--left{max-width:calc(100% - 55px)}
+    :scope #btr-flow-feed .feed-card:not([data-btr-hero]) .bili-video-card__info--right>.btr-why{max-width:6em}
+  }
+}
 html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]):not([data-btr-home-ui]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)::before{
-  content:"推荐";display:block;box-sizing:border-box;height:var(--btr-mast-h);margin:0 0 var(--sl-s-6);padding:var(--sl-s-6) 0 0;border-bottom:var(--sl-hair) solid var(--sl-rule);
+  content:"推荐";display:block;box-sizing:border-box;height:var(--btr-mast-h);margin:0 0 20px;padding:18px 0 0;
   font:var(--sl-t-display);letter-spacing:var(--sl-track-display);color:var(--sl-ink);white-space:nowrap;overflow:hidden}
 
 /* ---------- cards ---------- */
@@ -47,9 +126,9 @@ html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([da
 html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card__image--link{position:relative}
 html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card__image--link::before{content:"";position:absolute;inset:0;border-radius:var(--sl-r-cover);pointer-events:none;
   box-shadow:var(--sl-shadow-lift-card);opacity:0;transform:translateY(var(--sl-cover-lift)) scale(var(--sl-cover-grow,1));transition:opacity var(--sl-dur-3) var(--sl-ease-out),transform var(--sl-dur-3) var(--sl-ease-glass)}
-html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card__image::after{content:""!important;position:absolute;inset:0;z-index:5;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 1px var(--sl-cover-edge)}
+html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card__image::after{content:""!important;position:absolute;inset:0;z-index:5;border-radius:inherit;pointer-events:none;background:radial-gradient(ellipse 125px 88px at var(--btr-ray,-320px -320px),rgb(255 255 255 / .12),transparent);box-shadow:inset 0 0 0 .75px var(--sl-cover-edge)}
 html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) :is(.bili-video-card__image--wrap,.bili-video-card__cover){border-radius:inherit!important}
-html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card__cover img{transition:transform var(--sl-dur-4) var(--sl-ease-out),filter var(--sl-dur-3) var(--sl-ease-out)!important}
+html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card__cover img{transition:var(--sl-cover-zoom-motion,transform var(--sl-dur-4) var(--sl-ease-out),filter var(--sl-dur-3) var(--sl-ease-out))!important}
 html[data-btr-slate~=home]:not([data-btr-hover-hold]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card:hover{--sl-cover-lift:var(--sl-move-lift);--sl-cover-grow:var(--sl-scale-grow)}
 html[data-btr-slate~=home]:not([data-btr-hover-hold]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card:hover .bili-video-card__image--link::before{opacity:1}
 html[data-btr-slate~=home]:not([data-btr-hover-hold]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card:hover .bili-video-card__cover img{transform:scale(var(--sl-scale-zoom));filter:brightness(var(--sl-hover-bright)) saturate(var(--sl-hover-sat))}
@@ -83,10 +162,10 @@ html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([da
 html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card__stats--item:nth-child(1 of .bili-video-card__stats--item) .bili-video-card__stats--text::after{content:"播放"}
 html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card__stats--item:nth-child(2 of .bili-video-card__stats--item) .bili-video-card__stats--text::after{content:"弹幕"}
 html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card__stats__duration{height:20px!important;padding:0 6px!important;display:inline-flex!important;align-items:center;border-radius:var(--sl-r-s)!important;
-  background:var(--sl-chip-on-image)!important;box-shadow:var(--sl-chip-on-image-edge);color:#fff!important;font:var(--sl-t-code)!important;letter-spacing:.01em;text-autospace:no-autospace}
+  background:var(--sl-chip-on-image)!important;box-shadow:var(--sl-chip-on-image-edge);color:#fff!important;font:var(--sl-t-code)!important;font-variant-numeric:tabular-nums;letter-spacing:.005em;text-autospace:no-autospace}
 html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-watch-later{width:32px!important;height:32px!important;border-radius:50%!important;background:var(--sl-chip-on-image)!important;box-shadow:var(--sl-chip-on-image-edge)}
 /* Title and the line under it. */
-html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card__info{padding-top:12px!important;margin:0!important;background:none!important}
+html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card__info{padding:11px 3px 0!important;margin:0!important;background:none!important}
 /* The link is the whole title block (both lines, the gap between them and the 24px kept clear for ⋮): the clamp sits
  * on the <a>, the heading is a plain box around it. */
 html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) :is(.bili-video-card__info--tit,.bili-video-card__info--tit a){font:var(--sl-t-title)!important;letter-spacing:-.005em!important;color:var(--sl-ink)!important;margin:0!important;padding:0!important;text-wrap:pretty;word-break:normal!important;line-break:strict!important;overflow-wrap:anywhere}
@@ -113,7 +192,7 @@ html[data-btr-slate~=home] #btr-flow-feed .btr-why{grid-row:2;grid-column:1;marg
   font:var(--sl-t-label)!important;color:var(--sl-ink-2)!important;background:var(--sl-fill-tag);max-width:12em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;-webkit-line-clamp:none}
 /* The lead keeps its own column layout (title as headline, UP line under it); the reason joins the UP line there too. */
 html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] #btr-flow-feed [data-btr-hero][data-btr-hero] .bili-video-card__info--right:has(>.btr-why){display:grid!important;grid-template-columns:auto minmax(0,1fr);column-gap:8px;align-items:center;align-content:start}
-html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] #btr-flow-feed [data-btr-hero][data-btr-hero] .bili-video-card__info--right>.btr-why{margin-top:14px!important;font-size:12px!important}
+html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] #btr-flow-feed [data-btr-hero][data-btr-hero] .bili-video-card__info--right>.btr-why{margin-top:10px!important;font-size:12px!important}
 /* Keyboard focus: the 2px pink-ink ring, 4px off a card's cover (following its 12px corner) and 2px off its text. */
 html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card :is(a,button,[tabindex]):focus-visible{outline:var(--sl-focus-ring)!important;outline-offset:var(--sl-focus-offset)!important;border-radius:var(--sl-r-xs)}
 html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) .bili-video-card a.bili-video-card__image--link:focus-visible{outline-offset:4px!important;border-radius:var(--sl-r-cover)}
@@ -135,28 +214,46 @@ html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-
  * the :not() keeps a card that turns out to be a repeat, an ad or filtered hidden until the lead is picked again. */
 html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,.btr-grid,#btr-flow-feed .btr-grid)>[data-btr-hero][data-btr-hero]:not([data-btr-dup],[data-btr-filtered],[data-btr-ad],[data-btr-empty],[data-btr-overflow],[hidden]){align-self:stretch!important;display:flex!important;flex-direction:column;container:btr-hero/inline-size;position:relative;z-index:1}
 html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] :is(.bili-feed-card,.bili-video-card,.bili-video-card__wrap){flex:1 1 auto;display:flex!important;flex-direction:column!important;height:auto!important}
-html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__info{flex:1 1 auto;display:flex!important;flex-direction:column!important;padding:0!important;height:auto!important}
+html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__info{flex:1 1 auto;display:flex!important;flex-direction:column!important;padding:18px 4.2cqi 21px!important;height:auto!important;justify-content:center;isolation:isolate;position:relative;--sl-ink:#fff;--sl-ink-2:#f9faff;--sl-ink-3:#e3e7f1}
 /* Slack (a one-line title, a narrower grid) is shared above and below the label, a little more below,
  * so the label never drifts away from its picture and nothing opens up between title and UP line. */
-html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__info::before{content:"";flex:1 1 0;min-height:22px;max-height:40px}
-html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__info::after{content:"";flex:1.5 1 0}
-html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__info--right{flex:none;display:flex!important;flex-direction:column!important;position:relative;height:auto!important;min-width:0}
+html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__info::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:0 0 24px 24px;
+  background:linear-gradient(to bottom,rgb(12 16 26 / .58),rgb(12 16 26 / .82)),var(--btr-lead-art,linear-gradient(#283042,#151924)) center 90% / cover;
+  filter:blur(23px) saturate(140%);transform:scale(1.15);clip-path:inset(6.5% round 0 0 21px 21px)}
+html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__info::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:0 0 24px 24px;pointer-events:none;background:linear-gradient(180deg,rgb(16 20 32 / .10),rgb(8 13 24 / .24))}
+html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__info--right{flex:none;display:flex!important;flex-direction:column!important;position:relative;height:auto!important;min-width:0;padding:0 0 0 clamp(56px,11cqi,74px)!important}
 
 /* -- title: the headline -- */
 /* Lines break anywhere CJK allows, but never before closing punctuation (line-break:strict): keep-all turned a long
  * clause such as 「…孩子了？！」 into one run wider than the measure, which then broke between ？ and ！. Balanced lines
  * keep the headline's shape. The clamp is on the link, which fills the heading (see the cards above). */
 html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] :is(.bili-video-card__info--tit,.bili-video-card__info--tit a){
-  font:600 clamp(24px,5cqi,32px)/1.25 var(--sl-display)!important;letter-spacing:-.022em!important;color:var(--sl-ink)!important;
+  font:610 clamp(22px,4.35cqi,30px)/1.28 var(--sl-display)!important;letter-spacing:-.016em!important;font-optical-sizing:auto;color:var(--sl-ink)!important;
   height:auto!important;max-height:none!important;margin:0!important;padding:0!important;white-space:normal!important;
   text-wrap:balance!important;word-break:normal!important;line-break:strict!important;overflow-wrap:anywhere!important}
-html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__info--tit{display:block!important;overflow:visible!important;margin-right:12px!important;max-width:16em}
+html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__info--tit{display:block!important;overflow:visible!important;margin-right:0!important;max-width:100%}
 html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__info--tit a{display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+
+/* The poster is one object. Both the cover and the play control remain the
+ * original link. No overlay on the preview, the author or Watch Later. */
+html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] [data-btr-hero] .bili-video-card__wrap{
+  --sl-r-cover:24px 24px 0 0;position:relative;isolation:isolate;border-radius:24px;
+  box-shadow:0 1px 2px rgb(12 18 35 / .08),0 16px 38px -20px rgb(10 16 37 / .30)}
+html[data-btr-slate~=home][data-btr-slate~=hero] [data-btr-hero] .bili-video-card__wrap::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:#151a27;z-index:-1}
+html[data-btr-slate~=home][data-btr-slate~=hero] [data-btr-hero] .bili-video-card__info--tit a::before{
+  content:"";position:absolute;left:0;top:50%;translate:0 -50%;border-radius:50%;width:clamp(42px,8.1cqi,54px);aspect-ratio:1;
+  background:rgb(255 255 255 / .94) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23121620' d='M6 5q0-3.2 2.9-1.65L21 10.3q2.9 1.7 0 3.4L8.9 20.65Q6 22.2 6 19Z'/%3E%3C/svg%3E") center / 48% no-repeat;
+  box-shadow:0 1px 2px rgb(0 0 0 / .08),0 5px 18px -4px rgb(0 0 0 / .25);transition:scale var(--sl-dur-3) var(--sl-ease-glass)}
+@media(prefers-reduced-motion:no-preference){
+html[data-btr-slate~=home][data-btr-slate~=motion]:not([data-btr-hover-hold]) [data-btr-hero] .bili-video-card:hover .bili-video-card__info--tit a::before{scale:1.07}
+html[data-btr-slate~=home][data-btr-slate~=motion] [data-btr-hero] .bili-video-card:active .bili-video-card__info--tit a::before{scale:.91;transition-duration:70ms}
+}
 /* At this size a pink title shouts; the picture answers the hover instead. */
 html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean]:not([data-btr-hover-hold]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card:hover .bili-video-card__info--tit{color:var(--sl-ink)!important}
 
 /* -- UP line -- */
-html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__info--bottom{margin-top:14px!important;height:20px!important;font:14px/20px var(--sl-sans)!important}
+html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__info--bottom{margin-top:10px!important;height:20px!important;font:14px/20px var(--sl-sans)!important}
 html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__info--owner{display:inline-flex!important;align-items:center;height:20px;line-height:20px!important;font-size:14px!important;font-weight:500;color:var(--sl-ink)!important;max-width:calc(100% - 28px);min-width:0}
 html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] :is(.bili-video-card__info--author,.bili-video-card__info--date){line-height:20px!important;height:20px}
 html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__info--date{font-size:13px;font-weight:400;color:var(--sl-ink-3)!important;margin-left:8px}
@@ -170,13 +267,13 @@ html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-
 html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__stats{padding:0 14px 14px!important}
 html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__stats__duration{font:500 12px/16px var(--sl-mono)!important;height:24px!important;padding:0 8px!important;border-radius:var(--sl-r-m)!important}
 /* A hairline inside the edge, so a pale cover still reads as a picture on the paper. */
-html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__image::after{content:""!important;position:absolute;inset:0;z-index:5;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--sl-ink) 7%,transparent)}
+html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__image::after{content:""!important;position:absolute;inset:0;z-index:5;border-radius:inherit;pointer-events:none;background:radial-gradient(ellipse 170px 104px at var(--btr-ray,-360px -360px),rgb(255 255 255 / .11),transparent),linear-gradient(0deg,rgb(9 14 24 / .25),transparent 20%);box-shadow:inset 0 0 0 1px rgb(0 0 0 / .09)}
 /* Hover: no lift, no sheen, no shadow. The picture leans in by two thirds of a card's zoom, slowly; nothing moves
  * under reduced motion or with motion switched off (the scale tokens are 1 there). */
 html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card{--sl-cover-lift:0px!important}
 html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__image--link::before{content:none}
 html[data-btr-slate~=home][data-btr-slate~=hero] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__image::before{content:none!important;animation:none!important}
-html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__cover img{transition:transform calc(var(--sl-dur-4) * 2.5) var(--sl-bloom)!important}
+html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__cover img{transition:var(--sl-cover-zoom-motion,transform calc(var(--sl-dur-4) * 2.5) var(--sl-bloom))!important}
 html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean]:not([data-btr-hover-hold]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card:hover .bili-video-card__cover img{transform:scale(calc(1 + (var(--sl-scale-zoom) - 1) * .67))!important}
 html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card:active .bili-video-card__image{transform:scale(var(--sl-scale-press-card))!important;transition-duration:var(--sl-dur-1)!important}
 /* Once B 站's inline preview is actually playing, the timecode gets out of its way. */
@@ -190,41 +287,6 @@ html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-
 html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__info--date{flex:none}
 html[data-btr-slate~=home][data-btr-slate~=hero][data-btr-home-clean] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) [data-btr-hero][data-btr-hero] .bili-video-card__info--owner[data-btr-tally]::after{content:attr(data-btr-tally) / "";flex:none;margin-left:6px;
   font:var(--sl-t-meta);color:var(--sl-ink-3);font-variant-numeric:tabular-nums;text-autospace:no-autospace;white-space:nowrap;word-spacing:2px}
-
-/* ---------- batches as takes (无限下滑 and AI batches) ---------- */
-/* A clapper strip between batches: 80 above, 32 below. B 站's batches get diagonal stripes, a found batch gets dots;
- * that is the only difference between the two. Batch number 48 mono, theme 32/40, note 14, on one baseline. */
-html[data-btr-slate~=home] #btr-flow-feed .btr-divider{position:relative;display:block!important;margin:80px 0 32px!important;padding:0 0 16px!important;color:var(--sl-ink-2)!important;font-size:inherit!important;gap:0!important}
-html[data-btr-slate~=home] #btr-flow-feed .btr-divider::before{content:none!important}
-html[data-btr-slate~=home] #btr-flow-feed .btr-divider::after{content:""!important;position:absolute;left:0;right:0;bottom:0;height:4px!important;flex:none;
-  background:repeating-linear-gradient(-45deg,var(--sl-ink) 0 8px,transparent 8px 16px)!important;transform-origin:0 100%}
-html[data-btr-slate~=home] #btr-flow-feed .btr-divider[data-theme]::after{background:radial-gradient(circle,var(--sl-ink-2) 1.5px,transparent 2px) 0 50%/12px 4px repeat-x!important}
-html[data-btr-slate~=home] #btr-flow-feed .btr-divider .btr-chip{display:none!important}
-html[data-btr-slate~=home] #btr-flow-feed .btr-take{display:grid!important;grid-template-columns:auto auto minmax(0,1fr);align-items:last baseline;column-gap:24px;font-family:var(--sl-sans)}
-html[data-btr-slate~=home] #btr-flow-feed .btr-take-no{display:block;font:var(--sl-t-numeral-l);letter-spacing:-.04em;font-variant-numeric:tabular-nums;color:var(--sl-ink);white-space:nowrap}
-html[data-btr-slate~=home] #btr-flow-feed .btr-take-no small{display:block;margin-bottom:8px;font:var(--sl-t-label);letter-spacing:.08em;color:var(--sl-ink-3)}
-html[data-btr-slate~=home] #btr-flow-feed .btr-take-no b{display:inline;font:inherit;letter-spacing:inherit}
-html[data-btr-slate~=home] #btr-flow-feed .btr-flip{display:inline-block;overflow:hidden;height:40px;vertical-align:bottom}
-html[data-btr-slate~=home] #btr-flow-feed .btr-flip i{display:block;font-style:normal}
-html[data-btr-slate~=home] #btr-flow-feed .btr-take-theme{font:var(--sl-t-headline);letter-spacing:var(--sl-track-display);color:var(--sl-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:20em}
-html[data-btr-slate~=home] #btr-flow-feed .btr-take-info{font:var(--sl-t-body);color:var(--sl-ink-2);font-variant-numeric:tabular-nums;text-autospace:no-autospace;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-/* Registration marks at both ends of the strip. */
-html[data-btr-slate~=home] #btr-flow-feed .btr-reg{display:block;position:absolute;bottom:-2.5px;width:9px;height:9px;pointer-events:none}
-html[data-btr-slate~=home] #btr-flow-feed .btr-reg::before,html[data-btr-slate~=home] #btr-flow-feed .btr-reg::after{content:"";position:absolute;background:var(--sl-pink)}
-html[data-btr-slate~=home] #btr-flow-feed .btr-reg::before{left:4px;top:0;width:1px;height:9px}
-html[data-btr-slate~=home] #btr-flow-feed .btr-reg::after{top:4px;left:0;width:9px;height:1px}
-/* Centred on the grid's edges, as the masthead's marks are (home-enhancer.js .reg). */
-html[data-btr-slate~=home] #btr-flow-feed .btr-reg.l{left:-4px}
-html[data-btr-slate~=home] #btr-flow-feed .btr-reg.r{right:-4px}
-.btr-reg{display:none}
-/* The strip claps shut, the digits flip in. Only with the motion flag and when the system allows motion. */
-@media (prefers-reduced-motion:no-preference){
-  html[data-btr-slate~=home][data-btr-slate~=motion] #btr-flow-feed .btr-divider::after{animation:sl-clap var(--sl-dur-3) cubic-bezier(.5,0,.75,0) both 100ms}
-  html[data-btr-slate~=home][data-btr-slate~=motion] #btr-flow-feed .btr-flip i{animation:sl-flip var(--sl-dur-3) var(--sl-ease-out) both}
-  html[data-btr-slate~=home][data-btr-slate~=motion] #btr-flow-feed .btr-flip+.btr-flip i{animation-delay:70ms}
-}
-@keyframes sl-clap{from{transform:rotate(-3deg);opacity:0}70%{transform:rotate(0)}85%{transform:translateY(1px)}}
-@keyframes sl-flip{from{transform:translateY(-100%)}}
 
 /* ---------- skeletons: exactly the size of the cards they stand for ---------- */
 /* Cover 16:9 on the quiet fill (--sl-sk, slate.css), then two title bars on 22px lines and a meta bar on a 20px line:
@@ -261,11 +323,11 @@ html[data-btr-slate~=home] #btr-ai-feed:not([data-show]){display:none!important}
  * a skeleton row that appears, shifts and goes again is what the first screen must never do (slate-home.js does not
  * count them as cells). The skeletons 换一换 shows while it loads are .feed-card and keep their cells. The overseas
  * grid (no 换一换) grows only when B 站's loader finds the anchor's box near the window: there the anchor is an unseen
- * zero-height row, its box lifted a window up so the next page comes a screen early (往下刷 parks it: display:none). */
+ * one-pixel row, lifted 320px so a short page can still cross the trigger (往下刷 parks it: display:none). */
 html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) :is(.palette-button-outer,.palette-button-wrap){display:none!important}
 html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) :is(.feed-roll-btn,.flexible-roll-btn){visibility:hidden!important}
 html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) :is(:is(.recommended-container_floor-aside,.recommended-container)>.container>.load-more-anchor,:is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container>.bili-video-card:not(.feed-card):has(>.bili-video-card__skeleton)){display:none!important}
-html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) .recommended-container_overseas>.container>.load-more-anchor{grid-column:1/-1!important;height:0!important;overflow:hidden!important;visibility:hidden!important;pointer-events:none;transform:translateY(-100vh)}
+html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) .recommended-container_overseas>.container>.load-more-anchor{grid-column:1/-1!important;height:1px!important;overflow:hidden!important;visibility:hidden!important;pointer-events:none;transform:translateY(-320px)}
 /* The rows under the server-rendered screen, from the first paint (R2-3). B 站 server-renders two rows' worth of cards
  * (eight, cut to full rows around the lead); its loader brings the next page (.bili-feed-card) 0.6–1.5 s after
  * hydration, so the third row used to stay bare paper for up to 1.5 s and then pop in. Until that page is in, the next
@@ -277,10 +339,12 @@ html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) .r
  * gaps are the grid's breakpoints above (a pseudo-element of <html> does not inherit the grid's --btr-* values). It goes
  * in the same style pass that brings B 站's first .bili-feed-card, so the cards land in the boxes. 换一批 mode only:
  * there the rows above are always full (slate-home.js trim). A warm or restored screen (data-btr-own) is complete, and
- * the boxes give up after 10 s if B 站 never answers. */
+ * the boxes give up after 10 s if B 站 never answers. Once the four rows are
+ * full, release both boxes and the anchor. An unused anchor inside the
+ * receding feed can trigger a new layout on every animation frame. */
 @supports (anchor-name:--btr-a) and (top:anchor(top)){
-  html[data-btr-slate~=home][data-btr-home-clean] :is(.recommended-container_floor-aside,.recommended-container)>.container{anchor-name:--btr-rows}
-  html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback],[data-btr-infinite],[data-btr-early-wait],[data-btr-history-open],[data-btr-ai-feed]):has(:is(.recommended-container_floor-aside,.recommended-container)>.container):not(:has(:is(.recommended-container_floor-aside,.recommended-container)>.container[data-btr-own],:is(.recommended-container_floor-aside,.recommended-container)>.container>.bili-feed-card))::after{
+  html[data-btr-slate~=home][data-btr-home-clean] :is(.recommended-container_floor-aside,.recommended-container)>.container:where(:not([data-btr-rows-ready],[data-btr-own],:has(>.bili-feed-card),[data-btr-infinite] *)){anchor-name:--btr-rows}
+  html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback],[data-btr-infinite],[data-btr-early-wait],[data-btr-history-open],[data-btr-ai-feed]):has(:is(.recommended-container_floor-aside,.recommended-container)>.container):not(:has(:is(.recommended-container_floor-aside,.recommended-container)>.container:is([data-btr-own],[data-btr-rows-ready]),:is(.recommended-container_floor-aside,.recommended-container)>.container>.bili-feed-card))::after{
     content:"";position:absolute;position-anchor:--btr-rows;position-visibility:anchors-visible;pointer-events:none;
     top:calc(anchor(bottom) + var(--rg));left:anchor(left);width:anchor-size(width);
     height:calc((anchor-size(width) - (var(--c) - 1) * var(--g)) / var(--c) * 1.125 + 80px + var(--rg));
@@ -292,6 +356,7 @@ html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) .r
   @media (max-width:1599px){html[data-btr-slate~=home]::after{--g:20px;--rg:32px}}
   @media (max-width:1399px){html[data-btr-slate~=home]::after{--c:4}}
   @media (max-width:1099px){html[data-btr-slate~=home]::after{--c:3}}
+  @media (max-width:679px){html[data-btr-slate~=home]::after{--c:2}}
 }
 @keyframes sl-rows-wait{to{visibility:hidden}}
 

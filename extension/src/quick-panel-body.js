@@ -18,9 +18,9 @@
     const chrome = Q.chrome || globalThis.chrome;
     const RELOAD_KEYS = new Set(['enabled', 'liveEnabled']); // Player hooks are installed at page start.
     const PRESETS = [
-      {name: '自律', hint: '每 5 小时 45 分 · 每周 5 小时', v: {focusWindowMinutes: 45, focusWeeklyHours: 5, focusWindowVideos: 0, focusSessionMinutes: 25, focusBreakMinutes: 5}},
-      {name: '适中', hint: '每 5 小时 90 分 · 每周 10 小时', v: {focusWindowMinutes: 90, focusWeeklyHours: 10, focusWindowVideos: 0, focusSessionMinutes: 25, focusBreakMinutes: 5}},
-      {name: '放纵', hint: '每 5 小时 3 小时 · 每周 20 小时', v: {focusWindowMinutes: 180, focusWeeklyHours: 20, focusWindowVideos: 0, focusSessionMinutes: 50, focusBreakMinutes: 10}}
+      {name: '自律', hint: '5 小时看 45 分　每周 5 小时', v: {focusWindowMinutes: 45, focusWeeklyHours: 5, focusWindowVideos: 0, focusSessionMinutes: 25, focusBreakMinutes: 5}},
+      {name: '适中', hint: '5 小时看 90 分　每周 10 小时', v: {focusWindowMinutes: 90, focusWeeklyHours: 10, focusWindowVideos: 0, focusSessionMinutes: 25, focusBreakMinutes: 5}},
+      {name: '放纵', hint: '5 小时看 3 小时　每周 20 小时', v: {focusWindowMinutes: 180, focusWeeklyHours: 20, focusWindowVideos: 0, focusSessionMinutes: 50, focusBreakMinutes: 10}}
     ];
     let controls = [], structure = '';
     const meterSeen = new Map();
@@ -29,7 +29,7 @@
 .panel:focus{outline:none}
 .panel{position:fixed;right:22px;z-index:var(--btr-panel-z,1001);width:348px;max-width:calc(100vw - 24px);max-height:min(640px,calc(100vh - 32px));display:flex;flex-direction:column;
   border-radius:20px;background:var(--bg);box-shadow:var(--btr-shadow),0 0 0 1px var(--line);backdrop-filter:blur(18px) saturate(1.2);-webkit-backdrop-filter:blur(18px) saturate(1.2);
-  transform-origin:100% 100%;overflow:hidden}
+  transform-origin:100% 100%;overflow:hidden;isolation:isolate;contain:layout style}
 .head{display:flex;align-items:center;gap:10px;padding:14px 14px 10px 16px}
 .logo{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:linear-gradient(140deg,var(--pink),var(--fill) 70%);color:#fff;flex:none}
 .logo svg{width:20px;height:20px}
@@ -52,7 +52,7 @@
 .body,.chips ul{scrollbar-width:thin;scrollbar-color:transparent transparent}
 .body:is(:hover,[data-scrolling]),.chips ul:hover{scrollbar-color:color-mix(in oklab,currentColor 26%,transparent) transparent}
 .page{animation:page var(--btr-mid) var(--btr-ease)}
-@keyframes page{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes page{from{opacity:.18;transform:translateY(4px)}to{opacity:1;transform:none}}
 .lead{color:var(--muted);font-size:12px;margin:6px 2px 10px}
 .row{display:flex;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px solid var(--line)}
 .row:last-child{border-bottom:0}
@@ -64,18 +64,17 @@
 .group[inert]{cursor:not-allowed}
 .offhint{display:flex;gap:6px;align-items:center;padding:8px 2px 2px;color:var(--muted);font-size:12px}
 .switch{position:relative;flex:none;width:40px;height:23px}
-.switch input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer;z-index:1}
+.switch input{width:100%;height:100%;position:absolute;inset:0;margin:0;opacity:0;cursor:pointer;z-index:1}
 .switch i{position:absolute;inset:0;border-radius:999px;background:var(--btr-line2);transition:background-color var(--btr-mid) ease}
 .switch i::after{content:"";position:absolute;top:3px;left:3px;width:17px;height:17px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform var(--btr-mid) var(--btr-ease)}
 .switch input:checked+i{background:var(--fill)}
 .switch input:checked+i::after{transform:translateX(17px)}
 .switch input:focus-visible+i{outline:2px solid var(--fill);outline-offset:2px}
-.seg{position:relative;display:flex;gap:2px;padding:2px;border-radius:10px;background:var(--soft2);flex:none}
-.seg .thumb{position:absolute;top:2px;bottom:2px;left:0;width:0;border-radius:8px;background:var(--btr-bg);box-shadow:0 1px 3px rgba(0,0,0,.12);pointer-events:none;opacity:0}
-.seg .thumb.ready{transition:transform var(--btr-mid) var(--btr-ease),width var(--btr-mid) var(--btr-ease)}
-.seg button{position:relative;z-index:1;border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;padding:3px 9px;border-radius:8px;cursor:pointer;transition:color var(--btr-fast) ease}
+.seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;flex:none;padding:2px;border-radius:999px;background:var(--soft2)}
+.seg .thumb{position:absolute;inset:2px auto 2px 2px;width:calc((100% - 4px)/var(--parts,3));border-radius:inherit;background:var(--btr-bg);box-shadow:0 1px 3px rgba(0,0,0,.12);pointer-events:none;opacity:0;transition:transform 320ms var(--sl-ease-glass,var(--btr-ease))}
+.seg button{position:relative;z-index:1;min-height:27px;border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;padding:3px 9px;border-radius:inherit;cursor:pointer;transition:color var(--btr-fast) ease}
 .seg button[aria-pressed=true]{color:var(--fg)}
-.row.stack{flex-wrap:wrap;gap:8px}.row.stack .t{flex-basis:100%}.row.stack .seg{flex:1}.row.stack .seg button{flex:1}
+.row.stack{flex-wrap:wrap;gap:8px}.row.stack .t{flex-basis:100%}.row.stack .seg{flex:1}.row.stack .seg button{min-height:30px}
 .seg button:hover{color:var(--fg)}
 .meter{padding:10px 2px 4px}
 .meter .h{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
@@ -141,36 +140,87 @@
 .foot button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;padding:5px 8px;border-radius:8px;cursor:pointer;transition:background-color var(--btr-fast) ease,color var(--btr-fast) ease}
 .foot button:hover{background:var(--soft);color:var(--fg)}
 .foot .grow{flex:1}
-.panel{transition:opacity var(--btr-mid) var(--btr-ease)}.panel.veiled{opacity:0;pointer-events:none}
+.panel{transition:opacity var(--btr-mid) var(--btr-ease)}.panel.veiled{opacity:0!important;pointer-events:none}
 @media (prefers-reduced-motion:reduce){.panel{transition:none}}
 @media(max-width:480px){.foot{flex-wrap:wrap}}
 .root.slate .panel{border:var(--btr-g-border);border-radius:var(--btr-r-panel);background:var(--btr-g3-tint);
   -webkit-backdrop-filter:var(--btr-g3-filter);backdrop-filter:var(--btr-g3-filter);box-shadow:var(--btr-g-edge),var(--sl-g-glow,0 0 transparent),var(--btr-g-shadow-3)}
-.root.slate .head{padding:16px 12px 8px 16px}
-.root.slate .logo{width:32px;height:32px;border-radius:var(--btr-r-sm);background:var(--btr-state-selected);color:var(--btr-text1)}
-.root.slate .head h2{font:600 15px/22px var(--btr-font);letter-spacing:-.01em}
-.root.slate .head small{font:400 12px/16px var(--btr-mono);color:var(--btr-text3)}
-.root.slate .x{width:32px;height:32px;border-radius:var(--btr-r-pill);display:grid;place-items:center}
-.root.slate .x:hover{background:var(--btr-state-hover);color:var(--btr-text1)}
-.root.slate .tabs{margin:0 16px 4px;padding:0;border-radius:0;background:none;box-shadow:inset 0 -1px 0 var(--btr-line)}
-.root.slate .tabs button{padding:10px 0;border-radius:0;font-weight:500;color:var(--btr-text2)}
-.root.slate .tabs button:hover,.root.slate .tabs button[aria-selected=true]{color:var(--btr-text1)}
-.root.slate .tabs button:focus-visible{outline:var(--btr-focus-ring);outline-offset:-2px;border-radius:var(--btr-r-sm)}
-.root.slate .tabs .slider{top:auto;bottom:0;left:0;width:20%;height:2px;border:0 solid transparent;border-width:0 18px;border-radius:0;background:var(--btr-text1);background-clip:padding-box;box-shadow:none}
-.root.slate .group{border-radius:var(--btr-r-md)}
-.root.slate .switch i::after{background:var(--btr-bg)}
-.root.slate .seg .thumb{background:var(--btr-bg);box-shadow:0 0 0 .5px var(--btr-line2),0 1px 2px rgba(0,0,0,.08)}
-.root.slate .meter .h b{font-weight:600}
-.root.slate .meter .track{height:6px}
-.root.slate .meter .track i,.root.slate .meter .track i.full{background:var(--btr-text2)}
-.root.slate .meter .track i.low{background:var(--btr-brand)}
-.root.slate .presets button,.root.slate .modes button{background:transparent}
-.root.slate :is(.presets,.modes) button:hover,.root.slate .row .act:hover,.root.slate .lock .mini:hover{border-color:var(--btr-text3)}
-.root.slate :is(.lock,.chips) input:focus{border-color:var(--btr-text1);box-shadow:0 0 0 3px var(--btr-state-selected)}
+.root.slate .panel{
+  --sheet-well:rgb(255 255 255 / .46);--sheet-key:#fff;--sheet-dim:rgb(54 65 91 / .085);
+  --sheet-secondary:color-mix(in srgb,var(--btr-text2) 91%,var(--btr-text1));
+  --sheet-shine:rgb(255 255 255 / .37);
+  --sheet-on:var(--sl-amb-ink,var(--sl-pink-ink,#ae254f));
+  font-optical-sizing:auto;letter-spacing:-.006em;color:var(--btr-text1);-webkit-font-smoothing:antialiased}
+.root.dark.slate .panel{--sheet-well:rgb(255 255 255 / .065);--sheet-key:#545660;--sheet-dim:rgb(0 0 0 / .19);--sheet-shine:rgb(255 255 255 / .115)}
+.root.slate .panel::before{content:'';position:absolute;inset:0;pointer-events:none;z-index:-1;border-radius:inherit;
+  background:radial-gradient(ellipse 200px 114px at var(--btr-ray,-380px -150px),var(--sheet-shine),transparent),linear-gradient(180deg,rgba(255,255,255,.25),rgba(243,245,250,.1) 68%,rgba(247,249,255,.29))}
+.root.dark.slate .panel::before{background:radial-gradient(ellipse 156px 112px at var(--btr-ray,-340px -170px),var(--sheet-shine),transparent),linear-gradient(180deg,rgba(34,37,48,.32),rgba(12,13,17,.22))}
+.root.slate .head{padding:14px 16px 12px;touch-action:none;cursor:grab;user-select:none;gap:9px}
+.root.slate .head:active{cursor:grabbing}
+.root.slate .logo{width:32px;height:32px;border-radius:11px;color:var(--sheet-on);background:color-mix(in srgb,currentColor 10%,transparent)}
+.root.slate .logo svg{width:21px;height:21px}
+.root.slate .head h2{font:610 16px/22px var(--btr-font);letter-spacing:-.018em}
+.root.slate .head small{font:450 11px/16px var(--btr-font);color:var(--btr-text3);font-variant-numeric:tabular-nums}
+.root.slate .x{width:28px;height:28px;border-radius:50%;background:var(--btr-state-hover);color:var(--sheet-secondary)}
+.root.slate .x:hover{background:var(--btr-state-press);color:var(--btr-text1)}
+.root.slate .tabs{margin:0 16px 6px;padding:3px;border-radius:999px;background:var(--btr-state-hover)}
+.root.slate .tabs button{padding:6px 0;border-radius:inherit;font-weight:520;font-size:13px;color:var(--sheet-secondary)}
+.root.slate .tabs button:hover{color:var(--btr-text1);background:var(--btr-state-hover)}
+.root.slate .tabs button[aria-selected=true]{color:var(--btr-on-brand);font-weight:610;background:transparent}
+.root.slate .tabs .slider{border-radius:inherit;background:var(--btr-text1);box-shadow:0 1px 3px rgba(0,0,0,.1);transition:transform 340ms var(--sl-ease-glass,var(--btr-ease))}
+.root.slate .body{padding:0 16px 14px}
+.root.slate .sub{margin:15px 6px 6px;font-size:12px;font-weight:550;letter-spacing:.025em;color:var(--sheet-secondary)}
+.root.slate .lead{margin:9px 5px;color:var(--sheet-secondary);line-height:18px}
+.root.slate .group{background:var(--sheet-well);border-radius:16px;padding:0 12px;box-shadow:inset 0 .5px 0 var(--sheet-shine)}
+.root.slate .group>.row{padding:11px 0;border-bottom:.5px solid color-mix(in srgb,var(--btr-line) 74%,transparent)}
+.root.slate .group>.row:last-of-type{border-bottom:none}
+.root.slate .group.off{padding-bottom:7px}
+.root.slate .row .t b,.root.slate .modes b,.root.slate .presets b{font-size:14px;font-weight:565;line-height:20px}
+.root.slate .row .t span{margin-top:2px;text-wrap:pretty;font-size:12px;line-height:17px;color:var(--sheet-secondary)}
+.root.slate .seg{background:var(--sheet-dim)}
+.root.slate .seg .thumb{background:var(--sheet-key);box-shadow:0 1px 4px rgba(0,0,0,.1),0 0 0 .5px rgb(20 24 34 / .05)}
+.root.slate .seg button[aria-pressed=true]{font-weight:580}
+.root.slate .switch{width:39px;height:24px}
+.root.slate .switch i{background:color-mix(in srgb,var(--btr-text3) 26%,transparent)}
+.root.slate .switch input:checked+i{background:var(--sheet-on)}
+.root.slate .switch i::after{top:2px;left:2px;width:20px;height:20px;background:white;box-shadow:0 1px 3px rgb(0 0 0 / .23),0 .5px 1px rgb(0 0 0 / .08);transition:transform 280ms var(--sl-ease-glass,var(--btr-ease)),scale 100ms ease}
+.root.slate .switch input:checked+i::after{transform:translateX(15px)}
+.root.slate .switch input:active+i::after{scale:1.12 .91}
+.root.slate .switch input:focus-visible+i,.root.slate button:focus-visible{outline:var(--btr-focus-ring);outline-offset:2px}
+.root.slate .tabs button:focus-visible{outline-offset:-3px;outline-color:currentColor}
+.root.slate .meter{padding:12px 0 8px}
+.root.slate .meter .h{font:510 13px/19px var(--btr-font)}
+.root.slate .meter .h b{font-weight:615}
+.root.slate .meter .track{height:6px;background:var(--sheet-dim)}
+.root.slate .meter .track i,.root.slate .meter .track i.full{background:var(--sheet-on)}
+.root.slate .meter .track i.low{background:var(--btr-danger)}
+.root.slate .meter small{font-variant-numeric:tabular-nums;color:var(--sheet-secondary)}
+.root.slate .presets{gap:5px}
+.root.slate :is(.presets,.modes) button{background:var(--sheet-well);padding:10px 6px;border:1px solid transparent;border-radius:14px}
+.root.slate .modes button{padding:12px}
+.root.slate :is(.presets,.modes) button:hover:not(:disabled){border-color:var(--btr-line2)}
+.root.slate :is(.presets,.modes) button:is([aria-pressed=true],[aria-checked=true]){background:color-mix(in srgb,var(--sheet-on) 10%,var(--sheet-well));border-color:color-mix(in srgb,var(--sheet-on) 44%,transparent)}
+.root.slate :is(.presets,.modes) button:is([aria-pressed=true],[aria-checked=true]) b{color:var(--sheet-on)}
+.root.slate :is(.presets,.modes) span{margin-top:4px}
+.root.slate .num input,.root.slate :is(.lock,.chips) input,.root.slate .row .act,.root.slate .lock .mini{border-color:transparent;background:var(--sheet-dim);border-radius:10px;min-height:30px}
+.root.slate .row .act:hover,.root.slate .lock .mini:hover{background:var(--btr-state-press)}
+.root.slate .num input:focus,.root.slate :is(.lock,.chips) input:focus{border-color:var(--sheet-on);box-shadow:0 0 0 3px color-mix(in srgb,var(--sheet-on) 14%,transparent)}
 .root.slate .note.warn{background:var(--btr-state-selected);color:var(--btr-text1);box-shadow:inset 2px 0 0 var(--btr-danger)}
-.root.slate :is(.lock form button,.chips .add button){background:var(--btr-brand-fill);color:var(--btr-on-brand)}
-.root.slate .foot{padding:8px 12px 12px}
-.root.slate button:focus-visible{outline:var(--btr-focus-ring);outline-offset:2px}
+.root.slate :is(.lock form button,.chips .add button){background:var(--btr-brand-fill);color:var(--btr-on-brand);border-radius:10px}
+.root.slate .foot{padding:8px 11px 10px;gap:2px;border-top:.5px solid var(--btr-line)}
+.root.slate .foot button{height:30px;color:var(--sheet-secondary)}
+.root.slate .foot button:first-child{font-weight:575;color:var(--btr-text1)}
+.root.slate .foot button:hover{background:var(--btr-state-selected)}
+.root.slate button{transition:background-color 140ms ease,color 130ms ease,scale 190ms var(--btr-ease)}
+.root.slate button:not(:disabled):active{scale:.965;transition-duration:65ms}
+.root.slate .page>.group:nth-child(-n+4){animation:content 290ms var(--btr-ease) both}
+.root.slate .page>.group:nth-child(4){animation-delay:25ms}
+.root.slate .page[style]>.group{animation:none}
+@keyframes content{from{opacity:.25;translate:0 4px}}
+@media(max-width:360px){.row{gap:7px}.seg button{padding-inline:5px}.root.slate .body{padding-inline:12px}.root.slate .foot{padding-inline:8px}.root.slate .foot button{padding-inline:5px}}
+@media(max-height:420px){.head,.root.slate .head{padding-block:7px}.foot,.root.slate .foot{padding-block:3px}}
+@media(prefers-contrast:more),(forced-colors:active){.root.slate .panel::before{display:none}.root.slate :is(.group,.tabs,.seg,.switch i){border:1px solid currentColor}}
+@media(forced-colors:active){.root.slate .switch input:checked+i{background:Highlight}.root.slate .tabs button[aria-selected=true]{background:Highlight;color:HighlightText}}
 `;
 
     /* ---------- saving ---------- */
@@ -250,15 +300,19 @@
         b.dataset.v = String(value); g.append(b); return b;
       });
       g.setAttribute('role', 'group'); g.setAttribute('aria-label', label);
+      g.dataset.setting = key;
+      g.style.setProperty('--parts', buttons.length);
+      let selected = null;
       function update() {
+        const next = String(Q.s[key]);
+        if (typeof hint === 'function') t.querySelector('span').textContent = hint();
+        if (next === selected) return;
+        selected = next;
         let on = null;
         for (const b of buttons) { const p = b.dataset.v === String(Q.s[key]); b.setAttribute('aria-pressed', String(p)); if (p) on = b; }
-        if (typeof hint === 'function') t.querySelector('span').textContent = hint();
-        requestAnimationFrame(() => {
-          if (!on || !on.offsetWidth) { thumb.style.opacity = '0'; return; }
-          thumb.style.width = `${on.offsetWidth}px`; thumb.style.transform = `translateX(${on.offsetLeft}px)`; thumb.style.opacity = '1';
-          if (!thumb.classList.contains('ready')) requestAnimationFrame(() => thumb.classList.add('ready')); // No slide on first paint.
-        });
+        if (!on) { thumb.style.opacity = '0'; return; }
+        thumb.style.transform = `translateX(${buttons.indexOf(on) * 100}%)`;
+        thumb.style.opacity = '1';
       }
       update(); controls.push(update);
       r.append(t, g);
@@ -273,7 +327,11 @@
       function update() {
         const m = get(); if (!m) return;
         const pct = m.limit ? m.percent : 0;
-        val.textContent = m.limit ? `已用 ${m.percent}%` : `已看 ${focus.fmt(m.seconds)}`;
+        const was = val.textContent, value = m.limit ? `已用 ${m.percent}%` : `已看 ${focus.fmt(m.seconds)}`;
+        if (value !== was) {
+          val.textContent = value;
+          if (was) ui.effects?.roll?.(val, was, value);
+        }
         note.textContent = `${m.limit ? `${focus.fmt(m.seconds)} / ${focus.fmt(m.limit)} · ` : ''}${focus.fmtReset(m.resetAt)}${m.resetAt ? ' 重置' : ''}${extra ? extra() : ''}`;
         fill.classList.toggle('full', !!(m.limit && m.seconds >= m.limit));
         fill.classList.toggle('low', !!(m.limit && pct >= 90)); // 场记: the last 10% is the one place it turns pink.
@@ -306,7 +364,13 @@
       return act('主题色', () => (globalThis.__BTR_ACCENT__?.current().mode === 'custom' ? '自己配色' : '跟随视频') + '，背景光晕和强调色都按它', '调整', () => {
         const n = globalThis.__BTR_NEED__;
         if (!n) return;
-        n('theme-picker').then(() => { close(); globalThis.__BTR_THEME_PICKER__?.open(); }, () => toast('配色面板没能打开'));
+        const panel = Q.panel;
+        n('theme-picker').then(() => {
+          if (!panel || panel !== Q.panel) return;
+          const {right, top} = panel.getBoundingClientRect();
+          close();
+          globalThis.__BTR_THEME_PICKER__?.open({right: innerWidth - right, top});
+        }, () => toast('配色面板没能打开'));
       });
     }
     function act(label, hint, text, fn) {
@@ -400,7 +464,7 @@
 
     function brake() {
       const p = el('div', 'page');
-      p.append(el('p', 'lead', '5 小时窗口加每周额度，到点自动重置。'));
+      p.append(el('p', 'lead', '每 5 小时与每周的额度分别重置。'));
       if (Q.lock.locked) p.append(lockBox());
       if (Q.usage?.saveError) { const n = el('div', 'note warn', '用量没能保存，浏览器存储可能已满。'); n.setAttribute('role', 'alert'); p.append(n); }
       p.append(sw('focusEnabled', '启用观看额度', '额度用完时暂停视频并提示'));
@@ -434,7 +498,9 @@
       const head = el('div', 'row'); head.style.borderBottom = '0'; head.style.padding = '2px'; const t = el('div', 't'); t.append(el('b', null, '屏蔽列表'));
       head.append(t, kinds);
       const [key, , hint] = CHIP[chipKind];
-      const form = el('form', 'add'), input = el('input'); input.placeholder = `添加${CHIP[chipKind][1]}（${hint}）`; input.setAttribute('aria-label', input.placeholder); input.maxLength = 80;
+      const form = el('form', 'add'), input = el('input');
+      input.placeholder = ['添加关键词，支持 /正则/', '输入 UP 主全名或 UID', '输入完整标签'][kb.findIndex(b => b.dataset.v === chipKind)];
+      input.setAttribute('aria-label', `添加${CHIP[chipKind][1]}（${hint}）`); input.maxLength = 80;
       form.append(input, btn('添加')); form.querySelector('button').type = 'submit';
       form.addEventListener('submit', e => {
         e.preventDefault();
@@ -447,8 +513,11 @@
       });
       const ul = el('ul'); ul.setAttribute('aria-label', `已屏蔽的${CHIP[chipKind][1]}`);
       const empty = el('div', 'empty');
+      let lastItems = null;
       function draw() {
         const items = Q.s[key] || [];
+        if (lastItems && lastItems.length === items.length && items.every((v, i) => lastItems[i] === v)) return;
+        lastItems = items.slice();
         ul.replaceChildren(...items.slice().reverse().map(e => {
           const li = el('li'), label = chipKind === 'ups' ? filt.upLabel(e) : chipKind === 'tags' ? `#${e}` : e;
           const x = btn('×', null, () => { const next = filt.remove(Q.s[key], e); Q.s[key] = next; save({[key]: next}); draw(); });
@@ -458,8 +527,9 @@
         empty.hidden = !!items.length;
       }
       draw(); controls.push(draw);
-      // The segmented thumb follows the chosen list.
-      requestAnimationFrame(() => { const on = kb.find(b => b.dataset.v === chipKind); for (const b of kb) b.setAttribute('aria-pressed', String(b === on)); if (on?.offsetWidth) { thumb.style.width = `${on.offsetWidth}px`; thumb.style.transform = `translateX(${on.offsetLeft}px)`; thumb.style.opacity = '1'; } });
+      for (const b of kb) b.setAttribute('aria-pressed', String(b.dataset.v === chipKind));
+      thumb.style.transform = `translateX(${kb.findIndex(b => b.dataset.v === chipKind) * 100}%)`;
+      thumb.style.opacity = '1';
       w.append(head, form, ul, empty, btn('在完整设置里管理全部规则 ›', 'more', () => openOptions('filter')));
       return w;
     }
@@ -492,7 +562,7 @@
         ? group('', () => Q.s.homeEnabled, '开启「首页净化与操作栏」后生效',
           seg('homeInfiniteSize', '每批视频数', '每次请求 12 个，与 B 站相同', [[12, '12'], [24, '24'], [36, '36']]),
           seg('homeInfiniteThreads', '加载速度', '同时请求数；越快越容易被限流', [[1, '稳'], [2, '标准'], [3, '快']]),
-          seg('homePreview', '悬停预览', '鼠标停在封面上时：像 B 站一样静音播放，或逐帧拖动预览', [['video', '视频播放'], ['frames', '逐帧预览'], ['off', '关闭']]),
+          seg('homePreview', '悬停预览', '把指针移到封面上播放或逐帧查看', [['video', '视频播放'], ['frames', '逐帧预览'], ['off', '关闭']], true),
           sw('homePreviewMuted', '悬停播放静音', '也可以直接点视频右下角的喇叭切换，会记住'))
         : group('', () => Q.s.homeEnabled, '开启「首页净化与操作栏」后生效',
           sw('homeHistory', '可回看上一批', '本地保存每一批，手滑了能翻回去'),
@@ -523,7 +593,7 @@
     }
     function cleaner() {
       const p = el('div', 'page');
-      p.append(el('p', 'lead', '去掉 B 站各处的广告和烦人的东西。只认明确的广告标记和广告位，不看标题。'));
+      p.append(el('p', 'lead', '只识别明确的广告标记和广告位，保留正常内容。'));
       for (const {group: name, rules} of clean.groups()) {
         if (name === '首页') continue; // Those live in the 首页 tab, next to the cards they hide.
         p.append(el('div', 'sub', name));
@@ -541,6 +611,10 @@
       const from = String(d.btrSbSources || '').split(' ').map(x => x.split(':')).filter(([k, c]) => k && Number(c) > 0).map(([k, c]) => `${SB_SOURCE[k] || k} ${c}`).join('、');
       return `本视频 ${n} 个片段${from ? `：${from}` : ''}`;
     }
+    // Match the assistant's own routes. Bangumi and paid-course players have
+    // playback controls here but no AI video route to open.
+    const aiPage = () => location.hostname === 'www.bilibili.com' && /\/(?:video|list|medialist)\//.test(location.pathname) &&
+      (!globalThis.__BTR_AI_CORE__?.parseVideoUrl || !!globalThis.__BTR_AI_CORE__.parseVideoUrl(location.href));
     async function openAi() {
       close();
       let ok = false;
@@ -561,11 +635,11 @@
       p.append(el('div', 'sub', 'AI 助手'));
       p.append(group('', undefined, '',
         sw('aiEnabled', 'AI 助手', '判断值不值得看、总结、列大纲'),
-        video ? act('打开 AI 助手', () => Q.s.aiEnabled ? '在当前视频旁边打开' : '先打开上面的开关', '打开', () => { if (!Q.s.aiEnabled) { toast('先打开上面的「AI 助手」开关'); return; } openAi(); })
-          : act('模型与 API Key', null, '配置', () => { close(); openPage('ai-open-settings'); })));
+        aiPage() ? act('打开 AI 助手', () => Q.s.aiEnabled ? '在当前视频旁边打开' : '先打开上面的开关', '打开', () => { if (!Q.s.aiEnabled) { toast('先打开上面的「AI 助手」开关'); return; } openAi(); })
+          : act('模型与 API Key', video ? '视频速览支持投稿和合集' : null, '配置', () => { close(); openPage('ai-open-settings'); })));
       p.append(el('div', 'sub', '观看场景'));
       p.append(group('', undefined, '',
-        seg('sceneMode', '场景', '学习和美食会换掉首页推荐，收起视频的相关推荐', [['normal', '日常'], ['study', '学习'], ['food', '美食']]),
+        seg('sceneMode', '场景', '按主题推荐，收起相关推荐', [['normal', '日常'], ['study', '学习'], ['food', '美食']]),
         sw('sceneStudyComments', '学习模式保留评论', '想看讨论或做笔记时打开')));
       p.append(el('div', 'sub', '播放'));
       const more = [
@@ -586,7 +660,26 @@
       }));
       p.append(group('', undefined, '', ...more));
       p.append(el('div', 'sub', '外观'));
-      p.append(accentRow());
+      if (video && capsuleKind() === 'watch') {
+        const sourceHint = () => {
+          if (!Q.s.slateLiveLight) return '不读取视频帧，更省电';
+          const state = ui.effects.lightSource?.();
+          if (state === 'large') return '超过 1080p，已用封面';
+          if (state === 'cover') return '当前视频已改用封面';
+          if (state === 'layout') return '换新布局后生效';
+          if (state === 'live') return '跟随画面，负载高时用封面';
+          return '高于 1080p 或负载过高时用封面';
+        };
+        const source = seg('slateLiveLight', '取色方式', sourceHint, [[false, '封面'], [true, '画面']]);
+        const showSource = () => { source.hidden = !Q.s.slateLight || !Q.s.slateMotion || ui.reduced.matches; };
+        showSource(); controls.push(showSource);
+        p.append(group('', undefined, '',
+          sw('slateLight', '环境光', '在播放器四周铺一层柔光，暂停后渐暗'), source,
+          sw('slateImmersive', '自动进入影院', '播放时静置 3 秒放大，移动鼠标恢复'),
+          seg('slateCinemaSize', '影院画面大小', '按窗口和视频比例适配。点宽屏键保持放大，Esc 退出。',
+            [['80', '80%'], ['90', '90%'], ['auto', '自动']], true),
+          accentRow()));
+      } else p.append(accentRow());
       return p;
     }
     // 油门: load acceleration only.
@@ -607,41 +700,85 @@
     }
 
 
-    /** Natural height of the tallest tab (capped by the panel's max height), measured off screen. */
-    function measureTallest() {
-      const cur = Q.tab; let tallest = 0;
-      for (const [id] of TABS) {
-        Q.tab = id; render(); heightAnim?.cancel(); heightAnim = null;
-        tallest = Math.max(tallest, Q.panel.getBoundingClientRect().height);
+    // 首页 and 净化 are both taller than the maximum sheet. Reserve that space without
+    // ever mounting an unvisited tab or synchronously measuring five control trees.
+    function measureTallest() { return 640; }
+
+    // Header popovers open above us. Watch only while the sheet is actually open,
+    // and read the DOM once per tick rather than once per crossed child.
+    let veilTimer = 0, inHeader = false;
+    const header = '.bili-header,.bili-header__bar,#biliMainHeader,.mini-header,#bili-header-container';
+    function veil() {
+      veilTimer = 0;
+      const panel = Q.panel;
+      if (!panel) return;
+      let box, overlaps = false;
+      for (const n of document.querySelectorAll('[class*="popover"]')) {
+        const r = n.getBoundingClientRect();
+        if (r.width < 40 || r.height < 40) continue;
+        box ||= panel.getBoundingClientRect();
+        if (r.right <= box.left || r.left >= box.right || r.bottom <= box.top || r.top >= box.bottom) continue;
+        const cs = getComputedStyle(n);
+        if (cs.visibility === 'hidden' || Number(cs.opacity) < .05) continue;
+        overlaps = true;
+        break;
       }
-      Q.tab = cur; render(); heightAnim?.cancel(); heightAnim = null;
-      return Math.ceil(tallest);
+      panel.classList.toggle('veiled', overlaps);
+      if (overlaps || inHeader) veilTimer = setTimeout(veil, 100);
+    }
+    function over(e) {
+      const next = !!e.target.closest?.(header);
+      if (!inHeader && !next) return;
+      inHeader = next;
+      if (!veilTimer) veilTimer = setTimeout(veil, 16);
     }
 
+    let leaving = null, fallback = null, reverse = false;
+    function reveal(panel, slot) {
+      panel.style.transformOrigin = slot ? 'top right' : 'bottom right';
+      panel.inert = false;
+      panel.classList.remove('veiled');
+      document.addEventListener('pointerover', over, true);
+      const effects = ui.effects;
+      if (effects) effects.popover = panel;
+      if (effects?.sheet && ui.isSlate()) {
+        effects.gesture?.(panel.querySelector('.head'), panel, close);
+        effects.sheet(panel, true);
+      } else if (reverse && fallback) fallback.reverse();
+      else fallback = ui.animate(panel, [{opacity: 0, transform: 'scale(.96)'}, {opacity: 1, transform: 'none'}],
+        {duration: 250, easing: ui.EASE, fill: 'backwards'});
+      reverse = false;
+    }
     const TABS = [['brake', '额度'], ['home', '首页'], ['clean', '净化'], ['play', '播放'], ['speed', '加速']];
     const PAGES = {brake, home: homepage, clean: cleaner, play: playback, speed: throttle};
-    const sig = () => [Q.tab, Q.s.homeInfinite, Q.s.sceneMode !== 'normal', chipKind, !!Q.usage?.window, !!Q.usage?.saveError, isOverseasHome(), Q.lock.locked, Q.lock.hasPassword, Q.lock.cooldownHours, JSON.stringify(Q.lock.pending || {}), isPlayer()].join('|');
+    const sig = () => [Q.tab, Q.s.homeInfinite, Q.s.sceneMode !== 'normal', chipKind, !!Q.usage?.window, !!Q.usage?.saveError, isOverseasHome(), Q.lock.locked, Q.lock.hasPassword, Q.lock.cooldownHours, JSON.stringify(Q.lock.pending || {}), isPlayer(), aiPage()].join('|');
 
     let heightAnim = null;
-    function render() {
+    function render(enter = false, slot = false) {
       if (!Q.panel) return;
+      if (reverse && structure === sig()) {
+        patch();
+        reveal(Q.panel, slot);
+        return;
+      }
       const body = Q.panel.querySelector('.body'), switched = body.dataset.tab !== Q.tab, keep = switched ? 0 : body.scrollTop;
       // Measure before and after so a tab switch (or a toggle revealing more controls) glides to the new height.
-      const shown = body.dataset.tab != null && Q.panel.isConnected;
-      const from = shown ? Q.panel.getBoundingClientRect().height : 0;
+      const shown = !enter && body.dataset.tab != null && Q.panel.isConnected;
+      const from = shown ? Q.panel.offsetHeight : 0;
       heightAnim?.cancel(); heightAnim = null;
       controls = [];
       const page = (PAGES[Q.tab] || brake)();
       if (!switched) page.style.animation = 'none'; // A structural rebuild after a toggle: no entrance motion.
       body.replaceChildren(page); body.dataset.tab = Q.tab;
       body.setAttribute('aria-labelledby', `q-tab-${Q.tab}`);
-      body.scrollTop = keep;
+      if (shown || keep) body.scrollTop = keep;
       structure = sig();
       if (shown) {
-        const to = Q.panel.getBoundingClientRect().height;
+        const to = Q.panel.offsetHeight;
         if (Math.abs(to - from) > 2) {
           heightAnim = ui.animate(Q.panel, [{height: `${from}px`}, {height: `${to}px`}], {duration: MOTION.mid});
-          if (heightAnim) heightAnim.onfinish = heightAnim.oncancel = () => { heightAnim = null; };
+          const current = heightAnim;
+          if (current) current.onfinish = current.oncancel = () => { if (current === heightAnim) heightAnim = null; };
         }
       }
       const tabs = [...Q.panel.querySelectorAll('.tabs button')];
@@ -650,21 +787,31 @@
         b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1;
         if (on) Q.panel.querySelector('.slider').style.transform = `translateX(${i * 100}%)`;
       });
+      if (enter) reveal(Q.panel, slot);
     }
     /** Sync every live control with `s` without rebuilding the DOM, so switch knobs keep their motion. */
     function patch() { for (const f of controls) { try { f(); } catch (_) {} } }
     function rebuildOrPatch(force) { if (!Q.panel) return; if (force || sig() !== structure) render(); else patch(); }
 
     function selectTab(id, focusIt) {
-      Q.tab = id; chrome.storage.local.set({flowQuickTab: id}).catch(() => {}); render();
+      if (Q.tab !== id) {
+        Q.tab = id; chrome.storage.local.set({flowQuickTab: id}).catch(() => {}); render();
+      }
       if (focusIt) Q.panel.querySelector(`#q-tab-${id}`)?.focus();
     }
 
     function build() {
-      Q.panel = el('div', 'panel'); Q.panel.tabIndex = -1; Q.panel.setAttribute('role', 'dialog'); Q.panel.setAttribute('aria-modal', 'false'); Q.panel.setAttribute('aria-label', '哔哩节流阀快捷面板');
+      if (leaving && leaving.panel.isConnected) {
+        Q.panel = leaving.panel;
+        clearTimeout(leaving.timer);
+        leaving = null;
+        reverse = true;
+        return;
+      }
+      Q.panel = el('div', 'panel btr-sheet'); Q.panel.tabIndex = -1; Q.panel.setAttribute('role', 'dialog'); Q.panel.setAttribute('aria-modal', 'false'); Q.panel.setAttribute('aria-label', '哔哩节流阀快捷面板');
       const head = el('div', 'head'), logo = el('div', 'logo'); logo.innerHTML = ui.icon('throttle'); // The kit's one icon set, in both looks.
       const h = el('div'); const title = el('h2', null, '哔哩节流阀'); title.append(el('small', null, `v${VERSION}`)); h.append(title);
-      head.append(logo, h, btn('', 'x', close));
+      head.append(logo, h, btn('', 'x', () => close()));
       head.querySelector('.x').innerHTML = ui.icon('close', {size: 18});
       head.querySelector('.x').setAttribute('aria-label', '关闭');
       const tabs = el('div', 'tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', '快捷面板分类');
@@ -704,8 +851,35 @@
 
     const entryLabel = () => capsuleKind() ? (Q.s.quickFab ? '从顶栏移除入口' : '放回顶栏入口') : (Q.s.quickFab ? '隐藏悬浮按钮' : '显示悬浮按钮');
 
-    /** The panel closed: its controls are gone with it. */
-    function reset() { controls = []; structure = ''; }
+    // Keep one live sheet during its exit. A second press reuses that exact element,
+    // so the compositor can reverse its flight with the velocity it already has.
+    function reset(panel, start) {
+      document.removeEventListener('pointerover', over, true);
+      clearTimeout(veilTimer);
+      veilTimer = 0; inHeader = false;
+      const effects = ui.effects;
+      if (effects?.popover === panel) effects.popover = null;
+      panel.inert = true;
+      const password = panel.querySelector('input[type=password]');
+      if (password) password.value = '';
+      const job = {panel, timer: 0};
+      leaving = job;
+      const finish = () => {
+        if (leaving !== job) return;
+        clearTimeout(job.timer);
+        panel.remove(); leaving = null;
+        controls = []; structure = ''; fallback = null;
+        heightAnim?.cancel(); heightAnim = null;
+      };
+      if (effects?.sheet && ui.isSlate()) effects.sheet(panel, false, start).then(done => { if (done) finish(); });
+      else if (fallback && !ui.reduced.matches) {
+        fallback.updatePlaybackRate(-1.6); fallback.play();
+        fallback.finished.then(finish, finish);
+      } else finish();
+      // Playback rate belongs to the animation timeline, not to a wall-clock
+      // deadline. Only a hidden tab can need a separate animation cleanup.
+      if (leaving === job && !effects?.sheet) job.timer = setTimeout(() => { if (document.hidden) finish(); }, 520);
+    }
     /** The foot's entry switch follows the setting while the panel is open. */
     function refreshFoot() { const f = Q.panel?.querySelector('.foot .fabtoggle'); if (f) f.textContent = entryLabel(); }
     return {CSS, TABS, build, render, rebuildOrPatch, reset, measureTallest, refreshFoot};

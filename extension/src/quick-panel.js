@@ -38,13 +38,14 @@
   const VERSION = chrome.runtime.getManifest().version;
   const scene = globalThis.__BTR_SCENE_CORE__;
   const PLAY = {commentLocation: true, sceneStudyComments: false, enabled: true, mode: 'auto', strategy: 'auto', liveEnabled: false, episodeEnabled: true, quickFab: true,
-    aiEnabled: false, autoplayMode: 'native', speedRemember: false};
+    aiEnabled: false, autoplayMode: 'native', speedRemember: false, slateLight: true, slateLiveLight: false, slateMotion: true, slateImmersive: true, slateCinemaSize: 'auto'};
   const DEFAULTS = {...home.defaults, ...focus.defaults, ...filt.defaults, ...clean.defaults, ...sbc.defaults, ...PLAY};
   const norm = raw => ({...raw, ...home.settings(raw), ...focus.settings(raw), ...filt.settings(raw), ...clean.settings(raw), ...sbc.settings(raw)});
   const FOCUS_KEYS = new Set(Object.keys(focus.defaults));
   const {EASE, MOTION} = ui;
   const reduced = ui.reduced;
-  const isHome = () => location.hostname === 'www.bilibili.com' && /^\/(?:index\.html)?$/.test(location.pathname);
+  const isHome = () => location.hostname === 'www.bilibili.com' &&
+    /^\/(?:index\.html)?$/.test(globalThis.__BTR_BILIBILI_SITE__?.withoutLanguage(location.pathname) || location.pathname);
   // The overseas homepage (/zh-Hans …) has no 换一换: B 站 itself keeps appending cards to the grid.
   const isOverseasHome = () => isHome() && !!document.querySelector('.recommended-container_overseas');
   const isPlayer = () => /\/(?:video|bangumi\/play|list|medialist|festival|cheese\/play)\//.test(location.pathname) || location.hostname === 'live.bilibili.com';
@@ -113,7 +114,7 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
     ui.skin(r); // B 站's own theme, live (not the OS), and the look: 场记 or classic.
     shadow.addEventListener('keydown', onKey, true);
     // Typing in our own fields must not reach B 站's shortcuts (F = fullscreen, space = pause…).
-    for (const type of ['keydown', 'keypress', 'keyup']) shadow.addEventListener(type, e => { if (editable(e) && !(e.altKey && e.code === 'KeyT')) e.stopPropagation(); });
+    for (const type of ['keydown', 'keypress', 'keyup']) shadow.addEventListener(type, e => { if ((open || editable(e)) && !(e.altKey && e.code === 'KeyT')) e.stopPropagation(); });
   }
   const root = () => shadow.querySelector('.root');
   function toast(text, action) { return ui.toast(text, {key: 'quick', action}); }
@@ -266,40 +267,31 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
     return b;
   }
   const isFull = () => !!document.fullscreenElement || !!document.querySelector('.bpx-player-container[data-screen="web"],.bpx-player-container[data-screen="full"]') || !!document.body?.classList.contains('player-fullscreen-fix');
-  /** Place the panel. Called once before it shows (and on resize / fullscreen changes) — never from
-   * scroll or content changes, so an open panel doesn't move under the pointer. */
-  function positionPanel(tallest = lastTallest) {
+  // Reserve the height of the scrollable viewport once, without laying out inactive tabs.
+  let panelBottomGap = 24;
+  function positionPanel() {
     if (!panel) return;
-    // Sit just under B 站's header (z-index 1002) so its avatar / message popovers open above the panel,
-    // and never reach under the header: the top is clamped below it (at least 64px from the top).
-    // In web-fullscreen / fullscreen video, go topmost instead.
     const full = isFull();
-    panel.style.setProperty('--btr-panel-z', full ? '2147483001' : '1001');
+    const height = body.measureTallest();
+    let top, right, maxHeight;
     if (slot && !full && innerWidth > 480) {
-      // Under the capsule, its right edge on the slot's: it hangs from the capsule like B 站's own header menus,
-      // pinned by its top, so a tab switch only moves the bottom edge.
-      const p = underSlot(348);
-      panel.style.top = `${p.top}px`; panel.style.bottom = 'auto'; panel.style.right = `${p.right}px`;
-      panel.style.maxHeight = `${Math.min(640, p.maxHeight)}px`;
-      lastTallest = tallest; panelBottomGap = 16;
-      return;
+      const anchorBox = underSlot(348);
+      ({top, right, maxHeight} = anchorBox);
+      panelBottomGap = 16;
+    } else {
+      const ceiling = full ? 12 : Math.max(64, Math.ceil(headerBottom()) + 8);
+      const narrow = innerWidth <= 480, a = anchor();
+      let bottom = narrow ? 16 : fab ? a.bottom + a.size + 12 : 24;
+      right = narrow ? 12 : fab ? a.right : 22;
+      if (innerHeight - bottom - ceiling < 360) { bottom = 16; if (fab && !narrow) right = a.right + a.size + 14; }
+      top = Math.max(ceiling, Math.round(innerHeight - bottom - height));
+      maxHeight = Math.max(0, innerHeight - bottom - top);
+      panelBottomGap = bottom;
     }
-    const top = full ? 12 : Math.max(64, Math.ceil(headerBottom()) + 8);
-    const narrow = innerWidth <= 480, a = anchor();
-    let bottom = narrow ? 16 : fab ? a.bottom + a.size + 12 : 24, right = narrow ? 12 : fab ? a.right : 22;
-    if (innerHeight - bottom - top < 360) { bottom = 16; if (fab && !narrow) right = a.right + a.size + 14; }
-    panel.style.top = ''; panel.style.bottom = `${bottom}px`; panel.style.right = `${right}px`;
-    panel.style.maxHeight = `${Math.max(0, Math.min(640, innerHeight - bottom - top))}px`;
-    // Measured from the corner, then pinned by its top edge: switching tabs (油门 is shorter) only
-    // moves the bottom edge and the height glides, instead of the whole panel jumping up or down.
-    // Room is reserved for the tallest tab, so a switch never needs to move the top.
-    lastTallest = tallest;
-    const placedTop = Math.max(top, Math.round(Math.min(panel.getBoundingClientRect().top, innerHeight - bottom - tallest)));
-    panel.style.top = `${placedTop}px`; panel.style.bottom = 'auto';
-    panel.style.maxHeight = `${Math.max(0, Math.min(640, innerHeight - bottom - placedTop))}px`;
-    panelBottomGap = bottom;
+    panel.style.setProperty('--btr-panel-z', full ? '2147483001' : '1001');
+    panel.style.top = `${top}px`; panel.style.right = `${right}px`;
+    panel.style.maxHeight = `${Math.min(height, maxHeight)}px`;
   }
-  let panelBottomGap = 24, lastTallest = 0;
 
   /** While open, the panel never moves; it only gets shorter if a header slides in over its top. */
   function keepClearOfHeader() {
@@ -307,37 +299,6 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
     const need = Math.max(64, Math.ceil(headerBottom()) + 8), r = panel.getBoundingClientRect();
     if (r.top < need) { panel.style.top = `${need}px`; panel.style.maxHeight = `${Math.max(160, Math.round(Math.min(r.bottom, innerHeight - panelBottomGap) - need))}px`; }
   }
-
-  // B 站's header popovers (avatar, messages, history…) are translucent with a backdrop blur; the panel
-  // showing through one looks messy. While the pointer is in the header and a popover overlaps the
-  // panel, fade the panel out; it fades back as soon as the popover closes.
-  const HEADER = '.bili-header,.bili-header__bar,#biliMainHeader,.mini-header,#bili-header-container';
-  let inHeader = false, veilTimer = 0;
-  function overlappingPopover() {
-    if (!panel) return false;
-    const pr = panel.getBoundingClientRect();
-    for (const n of document.querySelectorAll('.v-popover,[class*="popover"]')) {
-      if (n.closest('#btr-quick')) continue;
-      const r = n.getBoundingClientRect();
-      if (r.width < 40 || r.height < 40 || r.right <= pr.left || r.left >= pr.right || r.bottom <= pr.top || r.top >= pr.bottom) continue;
-      const cs = getComputedStyle(n);
-      if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) < .05) continue;
-      return true;
-    }
-    return false;
-  }
-  function veilCheck() {
-    const on = open && !!panel && overlappingPopover();
-    panel?.classList.toggle('veiled', on);
-    if (!on && !inHeader) { clearInterval(veilTimer); veilTimer = 0; }
-  }
-  document.addEventListener('pointerover', e => {
-    if (!open) { inHeader = false; return; } // Closed panel: no ancestor walk on every element the pointer crosses.
-    const t = e.target;
-    inHeader = !!(t && t.closest && t.closest(HEADER));
-    if (inHeader && !veilTimer) veilTimer = setInterval(veilCheck, 100);
-    if (panel && (inHeader || veilTimer)) veilCheck();
-  }, true);
 
   /* ---------- the body, on demand ----------
      The tabs and their controls live in quick-panel-body.js. need() imports it (once per page) the first time the
@@ -362,6 +323,7 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
   }
   const warm = () => { loadBody().catch(() => {}); };
   function rebuildOrPatch(force) { body?.rebuildOrPatch(force); }
+  ui.effects.lightUpdate = () => { if (open && tab === 'play') rebuildOrPatch(); };
 
   async function refreshUsage() {
     try { const r = await chrome.runtime.sendMessage({type: 'focus-check'}); if (r?.window) usage = r; } catch (_) {}
@@ -382,42 +344,46 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
     try { await openNow(which); } finally { opening = false; }
   }
   async function openNow(which) {
-    // Don't let a sleeping service worker delay the panel: wait briefly, then fill in when data arrives. The body
-    // loads at the same time (usually already warm from the hover).
+    // Usage and lock state arrive independently. The worker is never on the first-paint path.
+    // It still checks the lock on every save. Never apply an answer to a replaced panel.
     const fresh = Promise.all([refreshUsage(), refreshLock()]);
-    const [inTime] = await Promise.all([Promise.race([fresh.then(() => true), new Promise(r => setTimeout(r, 180, false))]), loadBody().catch(() => null)]);
-    if (cancelOpen) { cancelOpen = false; return; } // Alt+T pressed again while it was opening.
+    if (!body) await loadBody().catch(() => null);
+    if (cancelOpen) { cancelOpen = false; return; }
     if (!body) { toast('快捷面板没能加载，刷新页面后再试'); return; }
-    if (!inTime) fresh.then(() => rebuildOrPatch());
+    const cinema = which === 'cinema';
+    if (cinema) which = 'play';
     if (which === 'focus') which = 'brake';
     if (which && TAB_IDS.includes(which)) tab = which;
+    const enter = !open;
     if (!panel) body.build();
-    const wasOpen = open;
     open = true;
-    if (!wasOpen) { panel.style.visibility = 'hidden'; positionPanel(); }
-    body.render();
-    // Final placement, before the first paint. Under the capsule the top is fixed; above the floating button the
-    // room for the tallest tab is measured so a tab switch never moves the top.
-    if (!wasOpen && !slot) { panel.style.top = ''; panel.style.bottom = `${panelBottomGap}px`; panel.style.maxHeight = ''; positionPanel(body.measureTallest()); }
-    panel.style.visibility = '';
-    // Grow out of the corner it is anchored to: no slide, so it never looks like it jumps into place.
-    if (!wasOpen) { panel.style.transformOrigin = slot ? 'top right' : 'bottom right'; ui.animate(panel, [{opacity: 0, transform: 'scale(.96)', filter: 'blur(6px)'}, {opacity: 1, transform: 'none', filter: 'none'}], {duration: 340, easing: 'linear(0,.065,.213,.388,.558,.705,.821,.907,.965,1.002,1.022,1.03,1.031,1.028,1.023,1.018,1.012,1.008,1.005,1.002,1)'}); }
+    const now = panel;
+    if (enter) positionPanel();
+    body.render(enter, !!slot);
+    fresh.then(() => { if (open && panel === now) rebuildOrPatch(); });
     panel.focus({preventScroll: true}); // Focus the dialog itself; Tab then walks into the controls.
+    if (cinema) requestAnimationFrame(() => {
+      if (!open || panel !== now || tab !== 'play') return;
+      const item = panel.querySelector('[data-setting="slateCinemaSize"] [aria-pressed=true]');
+      item?.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+      item?.focus({preventScroll: true});
+    });
     renderEntry();
     syncPoll();
     dismissTip();
   }
-  function close() {
+  function close(start) {
+    if (opening) cancelOpen = true;
     if (!panel || !open) return;
     open = false;
-    const p = panel; panel = null; body?.reset();
-    ui.fadeOut(p, 150, [{opacity: 1, transform: 'none', filter: 'none'}, {opacity: 0, transform: 'scale(.98)', filter: 'blur(3px)'}]);
+    const p = panel; panel = null;
+    body?.reset(p, Number.isFinite(start?.v) ? start : undefined);
     renderEntry();
     const target = returnFocus?.isConnected && returnFocus !== document.body ? returnFocus : slot?.entry || fab;
     target?.focus({preventScroll: true});
     returnFocus = null;
   }
-  function toggle(which) { if (open && (!which || which === tab)) close(); else openPanel(which || tab); }
+  function toggle(which) { if (opening) { cancelOpen = !cancelOpen; return; } if (open && (!which || which === tab)) close(); else openPanel(which || tab); }
 
   // One-time hint next to the entry for new users.
   let tip = null, tipTimer = 0, tipPending = false;
@@ -487,7 +453,7 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
     const now = performance.now();
     lastToggle[source] = now;
     if (now - lastToggle[source === 'key' ? 'command' : 'key'] < 400) return; // The other path already handled this press.
-    if (opening) cancelOpen = true; else toggle();
+    toggle();
   }
   function onKey(e) {
     if (seenKeys.has(e)) return; seenKeys.add(e);
@@ -497,7 +463,7 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
       e.preventDefault(); e.stopPropagation();
       if (e.repeat) return;
       hotkey('key');
-    } else if (e.key === 'Escape' && open) { e.stopPropagation(); close(); }
+    } else if (e.key === 'Escape' && (open || opening) && !e.isComposing && e.keyCode !== 229) { e.stopPropagation(); close(); }
     else if (e.key === 'Tab' && open && panel && e.composedPath().includes(host)) {
       // Keep keyboard focus inside the panel while it is open.
       const items = [...panel.querySelectorAll('button,input,[tabindex="0"]')].filter(n => !n.disabled && !n.closest('[inert]') && n.offsetParent !== null && n.tabIndex >= 0);
@@ -509,13 +475,13 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
   }
   addEventListener('keydown', onKey, true);
   document.addEventListener('keydown', onKey, true);
-  document.addEventListener('pointerdown', e => { const path = e.composedPath(); if (open && host && !path.includes(host) && !(slot && path.includes(slot.host))) close(); }, true);
+  document.addEventListener('pointerdown', e => { const path = e.composedPath(); if ((open || opening) && host && !path.includes(host) && !(slot && path.includes(slot.host))) close(); }, true);
   addEventListener('resize', () => { placeFab(); if (open) positionPanel(); }, {passive: true});
   // The native dock appears lazily (e.g. after the first scroll). Look for it on scroll frames only until it
   // has been found (or 60 frames have gone by without one: video pages have none); after that the button is
   // re-placed once per scroll, when it ends, which still catches the dock growing a 回顶部 button.
   let dockFrame = 0;
-    const followsDock = () => !!fab && posY == null && !open;
+  const followsDock = () => !!fab && posY == null && !open;
   addEventListener('scroll', () => {
     if (dockFrame) return;
     if (open) dockFrame = requestAnimationFrame(() => { dockFrame = 0; if (open) keepClearOfHeader(); });
@@ -605,7 +571,7 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
     get panel() { return panel; }, set panel(v) { panel = v; }
   };
 
-  globalThis.__BTR_QUICK__ = {open: which => openPanel(which), close, toggle};
+  globalThis.__BTR_QUICK__ = {open: which => openPanel(which), close, toggle, get shortcut() { return boundKey; }};
   // Nothing runs in a prerendered page until it is shown (contract C3): no messages to the service worker, no timer.
   ui.whenActive(() => { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, {once: true}); else start(); });
 })();

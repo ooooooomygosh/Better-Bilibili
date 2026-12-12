@@ -163,9 +163,10 @@ test('B 站\'s 宽屏 keeps the layout: the player spans both columns, the rail 
   assert.match(src, /VARS = \[[^\]]*'full', 'full-height', 'lead'\]/);
   const read = src.slice(src.indexOf('  function read() {'), src.indexOf('  function write(m) {'));
   assert.match(read, /const wide = isWide\(\);/);
-  // The room above the player is measured in every pass, so a switch written outside the pass has its sizes ready.
+  // The title precedes the player on native pages only. Never measure
+  // idle cinema's translated wrapper as a new leading gap.
   assert.doesNotMatch(read, /if \(wide\) \{/);
-  assert.match(read, /const lead = Math\.max\(0, Math\.round\(wrap\.getBoundingClientRect\(\)\.top - left\.getBoundingClientRect\(\)\.top\)\);/);
+  assert.match(read, /const lead = slateWatch\(\) \? 0 : Math\.max\(0, Math\.round\(wrap\.getBoundingClientRect\(\)\.top - left\.getBoundingClientRect\(\)\.top\)\);/);
   // B 站's title above the player (the redesign off): the rail clears it, and the picture leaves its room.
   assert.match(read, /core\.geometry\(\{\.\.\.input, top: input\.top \+ lead, title: Math\.max\(0, input\.title - lead\)\}\)/);
   const base = {vw: 1728, vh: 1000, top: 88, title: 100, gutter: 58}, lead = 84;

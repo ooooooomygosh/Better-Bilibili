@@ -12,11 +12,11 @@
   <div class="w-wrap w-head">
     <img class="w-icon" src="../icons/icon-128.png" alt="" width="56" height="56">
     <div class="w-title">
-      <h1>哔哩节流阀装好了</h1>
-      <p class="w-sub">B 站的油门和刹车：看得更快更顺，该停的时候停得下来。</p>
+      <h1>欢迎使用哔哩节流阀</h1>
+      <p class="w-sub">选好浏览方式和观看时长，打开 B 站就能用。</p>
     </div>
     <div class="w-cta">
-      <a class="button-link primary" href="https://www.bilibili.com/" target="_blank" rel="noopener">打开 B 站</a>
+      <a class="button-link primary" href="https://www.bilibili.com/" target="_blank" rel="noopener">打开 B 站<svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
       <a class="button-link" href="options.html">完整设置</a>
     </div>
   </div>
@@ -24,40 +24,40 @@
 
 <main class="w-wrap">
   <section class="w-setup" aria-labelledby="setupTitle">
-    <h2 id="setupTitle">先定四件事</h2>
-    <p class="w-lead">都可以跳过，之后随时能改。</p>
+    <h2 id="setupTitle">先按你的习惯设置</h2>
+    <p class="w-lead">更改会自动保存。也可以先跳过，之后再改。</p>
     <ol class="w-steps">
       <li class="w-card">
         <h3>怎么刷首页</h3>
-        <p>换一批是一屏一屏挑，往下刷是一路刷下去。</p>
+        <p>选一屏看完再换，或往下连续浏览。</p>
         <div class="w-modes" id="modes" role="radiogroup" aria-label="首页模式">
-          <button type="button" role="radio" data-mode="batch"><b>换一批</b>一屏一屏挑，能翻回上一批，自动去重</button>
-          <button type="button" role="radio" data-mode="infinite"><b>往下刷</b>一路往下刷，自动按批加载</button>
+          <button type="button" role="radio" data-mode="batch"><b>换一批</b>换过的批次可翻回</button>
+          <button type="button" role="radio" data-mode="infinite"><b>往下刷</b>快到底部时自动加载</button>
         </div>
       </li>
       <li class="w-card">
         <h3>每天看多少</h3>
-        <p>观看额度按 5 小时窗口和每周两层算，用完视频会暂停，到点自动恢复。</p>
+        <p>每 5 小时和每周分别计时，用完就暂停，到点自动恢复。</p>
         <div class="w-presets" id="presets">
-          <button type="button" data-p="0" title="只关闭额度，之前设好的时长会保留"><b>不限制</b>以后再说</button>
-          <button type="button" data-p="1"><b>自律</b>45 分 / 周 5 时</button>
-          <button type="button" data-p="2"><b>适中</b>90 分 / 周 10 时</button>
-          <button type="button" data-p="3"><b>放纵</b>3 时 / 周 20 时</button>
+          <button type="button" data-p="0" title="只关闭额度，之前设好的时长会保留"><b>不限制</b>保留原额度</button>
+          <button type="button" data-p="1"><b>自律</b>45 分 · 周 5 时</button>
+          <button type="button" data-p="2"><b>适中</b>90 分 · 周 10 时</button>
+          <button type="button" data-p="3"><b>宽松</b>3 时 · 周 20 时</button>
         </div>
       </li>
       <li class="w-card" id="sbCard">
         <h3>要不要跳过恰饭</h3>
-        <p>空降助手自动跳过恰饭和片头片尾，片段来自社区服务器、UP 主章节、弹幕指路和你自己的标注。</p>
+        <p>自动跳过恰饭和片头片尾，片段来自社区服务器、UP 主章节、弹幕指路和你自己的标注。</p>
         <div class="w-presets" id="sbChoice" role="radiogroup" aria-label="是否开启空降助手">
-          <button type="button" role="radio" data-sb="1"><b>开启</b>随时能在弹窗里关</button>
-          <button type="button" role="radio" data-sb="0"><b>先不用</b>之后在弹窗或设置里开</button>
+          <button type="button" role="radio" data-sb="1"><b>开启</b>自动识别并跳过</button>
+          <button type="button" role="radio" data-sb="0"><b>先不用</b>随时在设置里开启</button>
         </div>
       </li>
       <li class="w-card" id="aiCard">
         <h3>要不要 AI 助手 <small>可选</small></h3>
         <p>填一个自己的模型 API Key，就能一键判断视频值不值得看、总结、列大纲。</p>
         <div class="w-presets" id="aiChoice">
-          <button type="button" id="aiSetup"><b>去配置</b>选一家模型，粘贴 Key</button>
+          <button type="button" id="aiSetup"><b>设置模型 <svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></b>需要自己的 API Key</button>
           <p class="w-state" id="aiState" role="status">默认关着，不配置就不会发出任何请求。</p>
         </div>
       </li>
@@ -68,38 +68,47 @@
   <section class="w-where" aria-labelledby="whereTitle">
     <div>
       <h2 id="whereTitle">开关在哪儿</h2>
-      <p>点击右下角的粉色悬浮按钮或按 <kbd>Alt</kbd> <kbd>T</kbd> 打开快捷面板。视频页的常用操作位于观看工作台。</p>
+      <p>点顶栏右侧的快捷面板按钮，或按 <kbd class="key-alt">Alt</kbd> <kbd>T</kbd>。其他页面可用右下角的悬浮按钮。</p>
       <ul class="w-tabs">
-        <li><b>刹车</b>观看额度、番茄钟、自律锁、本周报告</li>
+        <li><b>额度</b>观看额度、番茄钟、自律锁、本周报告</li>
         <li><b>首页</b>换一批 / 往下刷、屏蔽列表和时长条件、要隐藏的卡片</li>
         <li><b>净化</b>顶栏、视频页、搜索、动态里的广告位和推广入口</li>
         <li><b>播放</b>空降助手、AI 助手、观看场景、自动连播、记住倍速</li>
-        <li><b>油门</b>视频加速、CDN 路线、观看策略</li>
+        <li><b>加速</b>视频加速、CDN 路线、观看策略</li>
       </ul>
       <p class="w-fine">快捷键可以在浏览器的扩展快捷键页面里改。不常用的选项都在<a href="options.html">完整设置</a>里，那里能搜索。</p>
     </div>
-    <figure class="w-shot"><img src="img/quick-panel.webp" alt="快捷面板" loading="lazy"></figure>
+    <figure class="w-shot"><img src="img/quick-panel.webp" alt="快捷面板里的观看与播放设置" loading="lazy"></figure>
   </section>
+  <aside class="w-commands">
+      <h2>常用指令</h2>
+      <p>在输入框外按 <kbd>/</kbd> 或 <kbd class="key-primary">Ctrl</kbd> <kbd>K</kbd> 打开命令面板。选中结果后按回车。</p>
+      <ul>
+        <li><svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.8a7.8 7.8 0 1 1 15.6 0 7.8 7.8 0 1 1-15.6 0Zm13.6 5.8L21 21"/></svg><span>搜视频或 UP 主</span><kbd>↵</kbd></li>
+        <li><svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h8m6 0h4M3 17h4m6 0h8M11 7a3 3 0 1 1 6 0 3 3 0 1 1-6 0ZM7 17a3 3 0 1 1 6 0 3 3 0 1 1-6 0Z"/></svg><span>输入「主题」切换深浅色</span><kbd>↵</kbd></li>
+        <li><svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.8a1.8 1.8 0 0 1 2.7-1.6L19 10.6a1.6 1.6 0 0 1 0 2.8L7.7 19.8A1.8 1.8 0 0 1 5 18.2z"/></svg><span>在播放页输入「影院」放大画面</span><kbd>↵</kbd></li>
+      </ul>
+  </aside>
 
   <section aria-labelledby="featTitle">
     <h2 id="featTitle">它能做什么</h2>
     <div class="w-features">
       <article class="w-feature">
-        <figure class="w-shot"><img src="img/infinite.webp" alt="往下刷" loading="lazy"></figure>
+        <figure class="w-shot"><img src="img/infinite.svg" alt="往下刷" loading="lazy"></figure>
         <div><h3>往下刷</h3><p>B 站「换一换」每次只换两行。打开后快到底就自动加载，按「第 N 批」接在下面；鼠标停在封面上有悬停预览。</p></div>
       </article>
       <article class="w-feature">
-        <figure class="w-shot"><img src="img/home.webp" alt="首页净化" loading="lazy"></figure>
+        <figure class="w-shot"><img src="img/home.svg" alt="首页净化" loading="lazy"></figure>
         <div><h3>换一批能翻回去</h3><p>去掉大图轮播和广告卡片；每次「换一批」都存一份，手滑了能翻回上一批，出现过的不再重复。</p></div>
       </article>
       <article class="w-feature">
-        <figure class="w-shot"><img src="img/limit.webp" alt="观看额度" loading="lazy"></figure>
+        <figure class="w-shot"><img src="img/limit.svg" alt="观看额度" loading="lazy"></figure>
         <div><h3>观看额度</h3><p>5 小时窗口和每周额度从第一次观看起算，显示已用百分比和重置时间；还有番茄钟休息，以及防止随手放宽的自律锁。</p></div>
       </article>
     </div>
     <div class="w-more">
       <div>
-        <h3>油门</h3>
+        <h3>播放与浏览</h3>
         <dl>
           <dt>视频加载加速</dt><dd>多 CDN、分段并发，按码率和倍速调整缓冲；清晰度仍由 B 站决定。</dd>
           <dt>空降助手</dt><dd>自动或手动跳过片段，进度条标记，可撤销；按 <kbd>;</kbd> 自己标注，先存在本机，想分享再提交到社区。</dd>
@@ -110,7 +119,7 @@
         </dl>
       </div>
       <div>
-        <h3>刹车</h3>
+        <h3>时间与隐私</h3>
         <dl>
           <dt>番茄钟</dt><dd>连续看满一段就休息几分钟。</dd>
           <dt>自律锁</dt><dd>收紧立即生效，放宽要等冷却期或输入密码。</dd>
@@ -124,7 +133,7 @@
 
   <section class="w-faq" aria-labelledby="faqTitle">
     <h2 id="faqTitle">遇到问题</h2>
-    <details><summary>视频黑屏或画质菜单异常</summary><p>快捷面板 →「油门」→ 关掉视频加速后刷新；或在完整设置「加载加速 → 高级」里把播放内核切到兼容。</p></details>
+    <details><summary>视频黑屏或画质菜单异常</summary><p>快捷面板 →「加速」→ 关掉视频加速后刷新；或在完整设置「加载加速 → 高级」里把播放内核切到兼容。</p></details>
     <details><summary>首页布局不对</summary><p>快捷面板 →「首页」→ 关掉「首页净化与操作栏」即恢复原生首页。</p></details>
     <details><summary>往下刷时提示被限流</summary><p>把「加载速度」调到「稳」，过几分钟点「重试」。遇到限流会自己停下，不会一直请求。</p></details>
     <details><summary>能和 AdGuard / uBlock 一起用吗</summary><p>可以。哪个页面排版乱了，先在快捷面板「净化」里关掉对应开关试试。</p></details>

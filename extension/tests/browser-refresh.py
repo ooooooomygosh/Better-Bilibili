@@ -61,7 +61,7 @@ with sync_playwright() as p:
  # ---------- 2.9: other tabs' old history is cleaned up from an index, at most once a day ----------
  # (2.8 read the whole of chrome.storage.local on every page load to find them.)
  DAY=86400000
- def visit(seed,get_keys=False,want='1 / 1'):
+ def visit(seed,get_keys=False,want='1 / 1',details=False):
   page=browser.new_page(viewport={'width':1600,'height':900});page.on('pageerror',lambda e:errors.append(str(e)))
   page.set_content(FIXTURE)
   for f in ['tests/browser-shim.js','src/home-core.js','src/filter-core.js']:page.add_script_tag(content=(ROOT/f).read_text())
@@ -72,7 +72,12 @@ with sync_playwright() as p:
    window.fixtureLocation={pathname:'/',origin:'https://www.bilibili.com',href:'https://www.bilibili.com/',reload:()=>{throw Error('unexpected reload')}}}""",[seed,get_keys])
   page.evaluate("code=>new Function('chrome','location','crypto',code)(window.chromeMock,window.fixtureLocation,{randomUUID:()=> 'fixture-tab-refresh-1234'})",(ROOT/'src/home-enhancer.js').read_text())
   page.wait_for_function("want=>document.querySelector('#btr-flow-toolbar')?.shadowRoot.querySelector('.count')?.textContent===want",arg=want,timeout=12000);page.wait_for_timeout(1200)
+  if details:
+   # The counter can already read 25 / 25 before the on-screen batch is saved.
+   page.wait_for_function("k=>{const l=fixtureStorage.all.local,a=l[k]?.snaps?.at(-1);return a&&l[k+'#'+a]?.cards.length===11}",arg=TAB,timeout=6000)
   out=page.evaluate("({tab:fixtureStorage.all.local['flowHistory:fixture-tab-refresh-1234'],reads:fullReads,keys:Object.keys(fixtureStorage.all.local).filter(k=>k.startsWith('flowHistory:')).sort(),index:Object.keys(fixtureStorage.all.local.flowHistoryIndex||{}).sort(),swept:Date.now()-(fixtureStorage.all.local.flowHistorySweptAt||0)})")
+  if details:
+   out['snapshots']=page.evaluate("""k=>{const s=fixtureStorage.all.local;return s[k].snaps.map(a=>s[k+'#'+a].cards)}""",TAB)
   page.close();return out
  a=visit({'flowHistory:fresh1':3600000,'flowHistory:fresh2':2*DAY,'flowHistory:old1':8*DAY,'flowHistory:old2':30*DAY,'somethingBig':'x'*20000})
  tabs=lambda o:[k for k in o['keys'] if '#' not in k]  # a tab's index record; its snapshots are <tab>#<at>
@@ -110,6 +115,19 @@ with sync_playwright() as p:
  assert f'{T}#{stale}' not in g['keys'] and f'{T}#{live}' in g['keys'] and stale not in g['tab']['snaps'],g
  assert f'flowHistory:fresh1#{now-9*DAY}' not in g['keys'] and f'flowHistory:fresh1#{now-3600000}' in g['keys'],g
  ok('snapshots that expired while the tab was away are removed when it comes back, and the daily sweep removes any snapshot key past the seven days')
+ # An append to a full history reuses the validated prior batches, including
+ # when an older single-record history is being migrated to individual keys.
+ seed=[{'at':now-60000+i,'cards':[
+       {'url':'https://example.org/video/BV1wrong','title':'untrusted'},
+       *[{'url':f'/video/BV1batch{i:02d}card{j:02d}?track=1#hash','title':f'视频 {i} {j}',
+          'image':f'https://i0.hdslb.com/{j}.jpg?token=demo'} for j in range(38)]]} for i in range(25)]
+ full=visit({T:{'at':now-60000,'epoch':0,'snapshots':seed}},want='25 / 25',details=True)
+ assert full['tab']['snaps'][:-1]==[s['at'] for s in seed[1:]]
+ assert [len(c) for c in full['snapshots']]==[36]*24+[11]
+ assert len(set(full['tab']['snaps']))==25 and sum('#' in k for k in full['keys'])==25
+ for i,cards in enumerate(full['snapshots'][:-1],1):
+  assert all(c['url']==f'https://www.bilibili.com/video/BV1batch{i:02d}card{j:02d}' and c['image']==f'https://i0.hdslb.com/{j}.jpg' for j,c in enumerate(cards))
+ ok('a full history keeps the latest 25 validated batches, the 36-card cap and clean URLs when another batch lands')
  # ---------- 2.9: no page-wide MutationObserver; nothing at all away from the homepage ----------
  def observers(path):
   page=browser.new_page(viewport={'width':1600,'height':900});page.on('pageerror',lambda e:errors.append(str(e)))

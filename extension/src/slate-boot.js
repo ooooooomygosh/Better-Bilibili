@@ -1,40 +1,8 @@
-/* BiliThrottle 场记 (Slate) — switches the redesign on before the first paint, and carries a cover from the homepage
- * into the player. Isolated world, document_start, every www.bilibili.com page.
- *
- * slate*.css do nothing until <html data-btr-slate="…">. The last known settings are mirrored in this origin's
- * localStorage, so the attribute is set synchronously, before chrome.storage answers: no flash of B 站's own look.
- *
- * Homepage → video (same tab): a pressed card sinks; on the click our copy of its cover (#btr-slate-held, sharp: the
- * size the player will show, fetched when the pointer rests on the card) travels at once to where the player will be,
- * while the homepage gives way to the video page's paper (#btr-slate-scrim): the card's title where the title will be,
- * blanks for the danmaku bar and the rail, the 场记板 meter. The video page takes one to three seconds to arrive from
- * outside the mainland and Chrome freezes the old page from its capture until the new one is drawn, so the travel and
- * the sheet happen before that, in this document. On the new page the cover
- * ("btr-hero") hands over to the poster in place (or finishes the flight from where it was captured), and a sharper
- * copy replaces the card's 672px one as the page lands. Back (bfcache restore): the picture flies home into its card
- * (flyBack); a homepage that loaded afresh flies to the card's old place while its feed is put back (returnTo), else
- * crossfades. <html data-btr-vt=open|back|late> tells slate.css which way; the capsule travels as "btr-dock". Every
- * other cross-document transition is skipped. Timings are slate.css's --sl-m-* tokens. With less motion (the OS
- * setting, or 动效 off) the sheet is laid all the same and the cover stays where it is; the video page shows the
- * cover in the player's box, unflown. On the video page what has not come yet is drawn as blanks on its final geometry
- * (#btr-sl-blank, from the first frame, retired by data-btr-sl-upin / -sendin / -cmtin / -railready). Back from a
- * video: the press is answered at once (#btr-slate-backing), and a homepage that loads afresh holds the transition
- * until its feed is back (data-btr-vt-wait).
- *
- * Video page, before the first frame, from the mirrored settings: the studio layout's attributes and sizes (studio.js
- * takes over at document_idle), and what slate-watch.js would decide once Vue has hydrated: the UP card on the byline
- * (<html data-btr-sl-byline>), the remembered rail tab (data-btr-sl-memtab), 「脉络」's content and height
- * (data-btr-sl-outline, --btr-sl-outline-h; with slate-watch.js's data-btr-sl-railready the rail is revealed once,
- * data-btr-sl-railshown after the fade), and, read off B 站's server text as it is parsed, the short publish time
- * (--btr-sl-date), a placeholder description (data-btr-sl-nodesc) and the 速览 line's held row (data-btr-sl-vwait).
- * A back button over the capsule's first 44px (#btr-slate-back, never inside B 站's header), and a minimal capsule of
- * our own if B 站's header fails to render.
- *
- * Video page and homepage: the capsule is complete on its first frame (K2). What the last complete header showed
- * (width, search well and placeholder, icons, unread badges and their counts, avatar) is kept per kind of page and
- * drawn until B 站's own are in (#btr-slate-ghost, #btr-slate-face; <html data-btr-slate-face> on the homepage while
- * the whole face is up).
- */
+/* 场记 • www, isolated document_start. Synchronously mirror the layout and theme for
+ * first paint. Same-tab navigation hands the clicked cover, playback geometry and
+ * capsule to the next document. On return, use the original card in BFCache or
+ * its saved screen position while the feed is restored. Extra UI stays outside
+ * B 站's Vue tree. See slate.css for the motion tokens and reduced-motion path. */
 (function () {
   'use strict';
   const core = globalThis.__BTR_SLATE_CORE__, site = globalThis.__BTR_BILIBILI_SITE__, ui = globalThis.__BTR_UI__;
@@ -106,7 +74,12 @@
    * so the leaving page's ring travels with its capsule instead of staying behind in the page's picture. The arriving
    * page names its own (ui-kit.js, under html[data-btr-vt]). */
   const slot = () => document.getElementById('btr-quick-slot');
-  function name(el, n) { if (el) { el.style.viewTransitionName = n; el.setAttribute('data-btr-slate-vt', ''); } }
+  const named = new Map();
+  function name(el, n) {
+    if (!el) return;
+    if (!named.has(el)) named.set(el, el.style.viewTransitionName);
+    el.style.viewTransitionName = n;
+  }
   /* C10: every <html> attribute and custom-property write of this script goes through one of two doors (each write to
    * <html> rechecks the whole page's style):
    *   put(attrs, vars)       now: at document_start (nothing laid out yet, and the first frame has it), in a view
@@ -127,8 +100,37 @@
   // Several variables at once go in as one style attribute: built on a detached declaration from <html>'s own inline
   // style, so B 站's inline properties stay as they are, and the page sees one change instead of one per variable.
   let scratch = null;
+  // Position the snapshots in their own tree. Writing these four values on
+  // <html> invalidates the whole feed twice, at reveal and at cleanup.
+  const snapshotKeys = ['--sl-m-ox', '--sl-m-oy', '--sl-m-dock-dx', '--sl-m-dock-dy'];
+  let snapshotStyle = null;
+  const positions = new Map();
+  function snapshots(vars) {
+    const ordinary = {...vars};
+    for (const k of snapshotKeys) {
+      if (!(k in ordinary)) continue;
+      const v = ordinary[k];
+      if (v) positions.set(k, v); else positions.delete(k);
+      delete ordinary[k];
+    }
+    if (positions.size) {
+      snapshotStyle ||= document.createElement('style');
+      snapshotStyle.textContent = `html[data-btr-vt]::view-transition{${[...positions].map(([k, v]) => k + ':' + v).join(';')}}`;
+      if (!snapshotStyle.isConnected) (document.head || html).append(snapshotStyle);
+    } else {
+      snapshotStyle?.remove();
+      snapshotStyle = null;
+    }
+    return ordinary;
+  }
   function put(attrs = {}, vars = {}) {
     if (gather) { Object.assign(gather.attrs, attrs); Object.assign(gather.vars, vars); return; }
+    if (snapshotKeys.some(k => k in vars)) vars = snapshots(vars);
+    // Only the incoming dock has individually moving parts. A wildcard
+    // selector depending on an <html> flag would rematch every descendant.
+    if (attrs['data-btr-vt-dock'] === '') for (const node of named.keys()) {
+      if (node.style.viewTransitionName === 'btr-dock') node.setAttribute('data-btr-slate-vt', 'ride');
+    }
     const off = v => v == null || v === false || v === '';
     const moved = Object.entries(vars).filter(([k, v]) => off(v) ? !!html.style.getPropertyValue(k) : html.style.getPropertyValue(k) !== v);
     if (moved.length === 1) { const [k, v] = moved[0]; if (off(v)) html.style.removeProperty(k); else html.style.setProperty(k, v); }
@@ -159,13 +161,40 @@
     rootQueued ||= {f: requestAnimationFrame(rootFlush), t: setTimeout(rootFlush, 100)};
   }
   /* The view transition's direction (slate.css <html data-btr-vt=open|back|late>). On a machine with little memory
-   * (navigator.deviceMemory under 8 GB) <html data-btr-vt-lite> goes with it: slate.css then drops the full-page blur
-   * of the page stepping back, the costliest part of the transition. */
+   * (navigator.deviceMemory under 8 GB) <html data-btr-vt-lite> goes with it: slate.css then skips the focus effect
+   * on the departing frame, and the poster dissolves without an extra layer. */
   const LITE = Number(navigator.deviceMemory) > 0 && Number(navigator.deviceMemory) < 8;
+  // A restored tab may still be halfway through the press or hover.
+  // View-transition surfaces have unscaled CSS dimensions. Invert the
+  // cover's centre scale and lift once, keeping subpixel row heights.
+  function coverPose(r, cs) {
+    const m = cs.transform === 'none' ? new DOMMatrixReadOnly() : new DOMMatrixReadOnly(cs.transform);
+    const w = r.width / (m.a || 1), h = r.height / (m.d || 1);
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const rt = parseFloat(cs.borderTopLeftRadius), rb = parseFloat(cs.borderBottomLeftRadius);
+    return {
+      at: {x, y, l: r.left, t: r.top, w: r.width, h: r.height, rt: rt * m.a, rb: rb * m.a},
+      rest: {l: x - m.e - w / 2, t: y - m.f - h / 2, w, h, rt, rb}
+    };
+  }
+  // A lead has its own coloured title and play button below the picture.
+  // Capture that layer separately. Fading the parent on the way back also
+  // fades its nested cover, exposing a blurred video until the last frame.
+  function caption(card, returning = false) {
+    if (LITE || !card?.isConnected || !card.closest('[data-btr-hero]')) return null;
+    // Read with the cover, before assigning any transition names.
+    const title = returning && card.querySelector('.bili-video-card__info--tit a');
+    const top = title ? title.getBoundingClientRect().top : null;
+    name(card, 'btr-caption');
+    return top;
+  }
   const vtMark = v => put({'data-btr-vt': v, 'data-btr-vt-lite': LITE ? '' : null});
   function unname() {
-    document.querySelectorAll('[data-btr-slate-vt]').forEach(n => { n.style.viewTransitionName = ''; n.removeAttribute('data-btr-slate-vt'); });
-    put({'data-btr-vt': null, 'data-btr-vt-lite': null, 'data-btr-vt-dock': null, 'data-btr-vt-set': null, 'data-btr-vt-wait': null}, {'--sl-m-dock-dx': null, '--sl-m-dock-dy': null});
+    for (const [node, previous] of named) {
+      node.style.viewTransitionName = previous; node.removeAttribute('data-btr-slate-vt');
+    }
+    named.clear();
+    put({'data-btr-vt': null, 'data-btr-vt-lite': null, 'data-btr-vt-dock': null, 'data-btr-vt-set': null, 'data-btr-vt-wait': null}, {'--sl-m-ox': null, '--sl-m-oy': null, '--sl-m-dock-dx': null, '--sl-m-dock-dy': null});
   }
   /** Skip a transition without leaving its promises rejected and unhandled (a console error each time). */
   function skip(vt) { if (!vt) return; vt.ready?.catch(() => {}); vt.finished?.catch(() => {}); vt.updateCallbackDone?.catch(() => {}); vt.skipTransition(); }
@@ -327,12 +356,11 @@
   }
   function blankSend() {
     const s = bdiv('bk-send');
-    // The real bar (measured): 「n 人正在看」 at 0, the switch and settings icons 24px at 105 and 141, the input well from 177 to
-    // the edge (36px, radius 12) with the 发送 button inside its right end.
-    bmark(s, 'l t', 0, 'calc(50% - 5px)', 70, 10);
-    bmark(s, 'w o', 105, 'calc(50% - 12px)', 24, 24); bmark(s, 'w o', 141, 'calc(50% - 12px)', 24, 24);
-    bmark(s, 'w', 177, 'calc(50% - 18px)', 'calc(100% - 177px)', 36);
-    bmark(s, 'w w2', 'calc(100% - 66px)', 'calc(50% - 14px)', 58, 28);
+    // Same inset, width cap and switch pitch as the native row it hands over to.
+    bmark(s, 'l t', 2, 'calc(50% - 5px)', 70, 10);
+    bmark(s, 'w o', 93, 'calc(50% - 12px)', 24, 24); bmark(s, 'w o', 129, 'calc(50% - 12px)', 24, 24);
+    bmark(s, 'w', 'calc(100% - 2px - var(--sl-dm-span))', 'calc(50% - 18px)', 'var(--sl-dm-span)', 36);
+    bmark(s, 'w w2', 'calc(100% - 67px)', 'calc(50% - 15px)', 62, 30);
     return s;
   }
   function blankByline() {
@@ -396,10 +424,12 @@
   // the cover that flies is the one under the pointer, and that must not happen for a press that only mutes it.
   const NOT_OPEN = '[data-btr-act],.bili-watch-later,.bili-video-card__info--no-interest';
   const NOT_PRESS = `${NOT_OPEN},.v-inline-player button,.v-inline-player [class*="mute"],.btr-inline-mute`;
-  let pressed = null;
+  let pressed = null, selected = null;
+  const primary = e => e.button === 0 && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey;
+  const hoverOK = () => s.slateEnabled && !document.hidden && !html.hasAttribute('data-btr-hover-hold');
   const release = () => { pressed?.removeAttribute('data-btr-pressing'); pressed = null; };
   document.addEventListener('pointerdown', e => {
-    if (kind !== 'home' || !moving() || e.button !== 0) return;
+    if (kind !== 'home' || !moving() || !primary(e) || e.pointerType === 'touch') return;
     const a = e.target.closest?.('a[href]');
     if (!a || !VIDEO_LINK.test(a.href) || e.target.closest(NOT_PRESS)) return;
     release();
@@ -407,11 +437,8 @@
     coverOf(a)?.decode?.().catch(() => {}); // decoded before the page is captured, so the flight starts with a picture
     intent(a);
   }, true);
-  /* The sharp cover (the held copy is drawn at the player's size, the card's picture is 672px wide): fetched when the
-   * pointer rests on a card for a moment (hover intent) or presses it, at the width the player will have times the
-   * screen's density, the very URL sharpen() asks for on the video page, so it is one request and the page finds it in
-   * the cache. One request per card and size, never a run of them while the pointer sweeps over the feed: only a card
-   * the pointer stays on for INTENT_MS, and the last few are kept. */
+  // Warm the player-sized URL that sharpen() will use. Keep four decoded
+  // covers at most and ignore brief pointer crossings.
   const INTENT_MS = 140, intents = new Map();
   let intentCard = null, intentTimer = 0;
   function intent(a) {
@@ -433,27 +460,43 @@
     return e;
   }
   document.addEventListener('pointerover', e => {
-    if (kind !== 'home' || e.pointerType === 'touch') return;
+    if (kind !== 'home' || !hoverOK() || e.pointerType === 'touch') return;
     const a = e.target.closest?.('a[href]');
-    if (!a || !VIDEO_LINK.test(a.href) || e.target.closest(NOT_PRESS)) return;
+    if (!a || !VIDEO_LINK.test(a.href) || e.target.closest(NOT_PRESS)) {
+      if (intentCard) { intentCard = null; clearTimeout(intentTimer); }
+      return;
+    }
     const card = a.closest('.bili-video-card') || a;
     if (card === intentCard) return;
     intentCard = card; clearTimeout(intentTimer);
-    intentTimer = setTimeout(() => { if (intentCard === card && card.isConnected) { intent(a); ambIntent(a); } }, INTENT_MS);
+    const path = a.pathname;
+    intentTimer = setTimeout(() => {
+      if (intentCard === card && a.isConnected && a.pathname === path && VIDEO_LINK.test(a.href) && hoverOK()) { intent(a); ambIntent(a); }
+    }, INTENT_MS);
   }, true);
   document.addEventListener('pointerout', e => {
     if (intentCard && !intentCard.contains(e.relatedTarget)) { intentCard = null; clearTimeout(intentTimer); }
   }, true);
   document.addEventListener('pointercancel', release, true);
-  document.addEventListener('pointerup', e => { if (pressed && !pressed.contains(e.target)) release(); }, true);
+  // Dragging a link, a swallowed click and an OS-level interruption need not
+  // produce a click at the window. Never leave the card pressed after them.
+  document.addEventListener('pointerup', e => {
+    if (!pressed) return;
+    if (!pressed.contains(e.target)) return release();
+    const card = pressed;
+    setTimeout(() => { if (pressed === card && !held) release(); });
+  }, true);
+  document.addEventListener('dragstart', release, true);
+  addEventListener('blur', () => { if (!held) release(); });
   const sameTab = () => !!s.slateSameTab;
   /* The video's colour before its page exists (B6): a card the pointer rests on has its 64x36 cover read once (hdslb
    * answers CORS with *), its colours kept per video (slate-core ambRemember). The video page paints them on its first
    * frame, so the skeleton, the canvas tint and the bloom are the video's from the start, in this tab or a new one. */
   function ambIntent(a) {
-    if (navigator.connection?.saveData || core.ambRecall(a.href)) return;
+    if (!s.slateEnabled || navigator.connection?.saveData || core.ambRecall(a.href)) return;
     const img = coverOf(a), src = img && (img.currentSrc || img.src);
-    if (!src || !/hdslb\.com/.test(src)) return;
+    if (!src || !/^https:\/\/i\d\.hdslb\.com\/bfs\//i.test(src)) return;
+    const href = a.href;
     const pic = new Image(); pic.crossOrigin = 'anonymous'; pic.decoding = 'async';
     pic.src = src.replace(/@[^/]*$/, '') + '@64w_36h_1c.webp';
     pic.decode().then(() => {
@@ -461,18 +504,14 @@
       const g = cv.getContext('2d', {willReadFrequently: true}); g.drawImage(pic, 0, 0, 16, 9);
       const d = g.getImageData(0, 0, 16, 9).data, half = side => { const out = []; for (let y = 0; y < 9; y++) for (let x = side ? 8 : 0; x < (side ? 16 : 8); x++) { const i = (y * 16 + x) * 4; out.push(d[i], d[i + 1], d[i + 2], 255); } return core.accentOf(out); };
       const acc = core.accentOf(d);
-      core.ambRemember(a.href, acc, acc && half(1), acc && half(0));
+      core.ambRemember(href, acc, acc && half(1), acc && half(0));
     }, () => {});
   }
 
-  /* The click, before the new page can be drawn (slate.css, <html data-btr-leaving>): the homepage gives way to the video
-   * page's paper, laid in 180ms, with the clicked card's title where the title will be and the blanks of the danmaku bar
-   * and the rail (the rest of what the video page is, drawn on its final geometry, slate-core sheetBoxes); the cover is
-   * lifted off the card and travels to where the player will be. The copy shows only once its picture has decoded (a
-   * frame, usually): until then the card's own cover is what is seen, so the picture never blinks out; the sharp one
-   * (intent) replaces it the moment it has decoded. Without motion it stays where it is (data-btr-leaving=still). */
-  let held = null, heldFrom = null, scrim = null, holdTimer = 0, travel = null, dest = null, heldAt = 0;
-  function hold(img, src, at, from, still, title = '', sharp = null) {
+  // The paper, title and rail placeholders occupy the final player geometry.
+  // The card keeps its own image until the travelling copy is decoded.
+  let held = null, heldFrom = null, lifted = null, scrim = null, holdTimer = 0, travel = null, captionFade = null, dest = null, heldAt = 0;
+  function hold(img, src, at, still, title = '', sharp = null) {
     unhold();
     scrim = document.createElement('div'); scrim.id = 'btr-slate-scrim';
     held = document.createElement('div'); held.id = 'btr-slate-held';
@@ -504,8 +543,16 @@
     if (sharp && !sharp.ready) sharp.pic.decode().then(() => { if (held === mine && pic.isConnected) pic.src = sharp.url; }, () => {});
     for (const n of [scrim, held]) { n.setAttribute('data-btr-flow-owned', ''); n.setAttribute('aria-hidden', 'true'); }
     Object.assign(held.style, {left: at.l + 'px', top: at.t + 'px', width: at.w + 'px', height: at.h + 'px'});
-    held.style.setProperty('--sl-m-held-from', String(Math.min(1, Math.max(.9, from || 1))));
+    held.style.setProperty('--sl-m-held-from', '1');
+    held.style.borderRadius = corners(at);
     const mine = held;
+    // Read tokens before showing the sheet. Touching computed style in the
+    // decode callback would synchronously lay out the sheet and feed again.
+    const flight = !still && dest && held.animate ? {
+      radius: px('--sl-m-r-player') || 18,
+      duration: ms('--sl-m-d-fly', 520),
+      easing: tok('--sl-m-ease-fly', 'cubic-bezier(.26,.22,.34,1)')
+    } : null;
     html.append(scrim, held);
     put({'data-btr-leaving': still ? 'still' : ''});
     let shown = false;
@@ -514,8 +561,9 @@
       mine.setAttribute('data-btr-ready', '');
       if (still) return;
       // The cover leaves its card: the card keeps an empty well where it was (slate.css, data-btr-lifted).
-      img?.closest('.bili-video-card')?.setAttribute('data-btr-lifted', '');
-      startTravel(mine, at, from);
+      lifted = img?.closest('.bili-video-card');
+      lifted?.setAttribute('data-btr-lifted', '');
+      if (flight) startTravel(mine, at, flight);
     };
     const decoded = pic.decode ? pic.decode() : Promise.resolve();
     decoded.then(show, show);
@@ -524,27 +572,57 @@
     holdTimer = setTimeout(abandon, HANDOFF_MS);
     return held;
   }
-  /* The travel: transform only, so the compositor runs it while the main thread waits for the network. The copy is laid
-   * out at the player's box from here on and the first keyframe puts it back over the card (slate-core travel), so it is
-   * a full-size picture scaled down, sharp all the way, and captured at the player's size. Its corners are
-   * counter-scaled so they read as the card's at the start and the player's on arrival. */
-  function startTravel(el, at, from) {
-    const t = dest && el.animate && core.travel(at, dest, {from, rc: px('--sl-r-cover') || 12, rp: px('--sl-m-r-player') || 18});
+  // Draw a player-sized image scaled back to the precise card box. Counter-scale
+  // both pairs of corners independently, including the lead's square bottom edge.
+  function corners(at, sx = 1, sy = 1) {
+    const top = Number.isFinite(at.rt) ? at.rt : px('--sl-r-cover') || 16, bottom = Number.isFinite(at.rb) ? at.rb : top;
+    const row = scale => [top, top, bottom, bottom].map(v => (v / scale).toFixed(2) + 'px').join(' ');
+    return row(sx) + ' / ' + row(sy);
+  }
+  function startTravel(el, at, flight) {
+    const t = dest && core.travel(at, dest, {rp: flight.radius});
     if (!t) return;
+    t.frames[0].borderRadius = corners(at, at.w / dest.width, at.h / dest.height);
     // In the same task as the animation: the frame that lays the copy out at the player's size also draws it scaled
     // back onto the card.
     Object.assign(el.style, {left: dest.left + 'px', top: dest.top + 'px', width: dest.width + 'px', height: dest.height + 'px'});
-    const opts = {duration: ms('--sl-m-d-fly', 520), easing: getComputedStyle(html).getPropertyValue('--sl-m-ease-fly').trim() || 'cubic-bezier(.3,.1,.1,1)', fill: 'forwards'};
+    const opts = {duration: flight.duration, easing: flight.easing, fill: 'forwards'};
     travel = el.animate(t.frames, opts);
+    // Match the cover's clock, including an Escape partway through a slow
+    // navigation. The label is visible only near the card end of the trip.
+    if (!LITE && lifted?.closest('[data-btr-hero]')) {
+      captionFade = lifted.animate([{opacity: 1, easing: 'ease-in-out'}, {opacity: 0, offset: .25}, {opacity: 0}],
+        {duration: opts.duration, fill: 'forwards'});
+    }
   }
   function unhold() {
     clearTimeout(holdTimer);
     travel?.cancel(); travel = null; dest = null;
+    captionFade?.cancel(); captionFade = null;
     held?.remove(); scrim?.remove(); held = scrim = heldFrom = null;
-    document.querySelectorAll('.bili-video-card[data-btr-lifted]').forEach(c => c.removeAttribute('data-btr-lifted'));
+    lifted?.removeAttribute('data-btr-lifted'); lifted = null;
     put({'data-btr-leaving': null});
   }
-  function abandon() { leavingTo = ''; clearTimeout(waitTimer); waitTimer = 0; backStop(); if (!held) return; unhold(); unname(); release(); try { sessionStorage.removeItem(HANDOFF); } catch (_) {} }
+  function abandon() {
+    leavingTo = ''; clearTimeout(waitTimer); waitTimer = 0; backStop(); release();
+    if (!held || travel?.playbackRate < 0) return;
+    unname();
+    try { sessionStorage.removeItem(HANDOFF); } catch (_) {}
+    // Escape during a slow navigation: reverse the live transform in place.
+    // A new click can take over even before this animation finishes.
+    if (!moving() || document.hidden || !(travel?.currentTime > 16)) return unhold();
+    const back = travel;
+    const rate = (back.playbackRate || 1) * 1.55;
+    const duration = Math.min(back.currentTime, ms('--sl-m-d-fly', 520)) / rate;
+    if (captionFade) {
+      captionFade.currentTime = back.currentTime;
+      captionFade.playbackRate = -rate;
+      captionFade.play();
+    }
+    scrim.animate([{}, {opacity: 0}], {duration, fill: 'forwards'});
+    back.playbackRate = -rate; back.play();
+    back.finished.then(() => { if (back === travel) unhold(); }, () => {});
+  }
   addEventListener('keydown', e => { if (e.key === 'Escape') abandon(); }, true); // Esc stops the navigation too
   if (globalThis.navigation?.addEventListener) navigation.addEventListener('navigateerror', abandon);
 
@@ -559,11 +637,12 @@
     if (proceeding) return;
     if (!s.slateEnabled || kind !== 'home' || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return release();
     const a = e.target.closest?.('a[href]');
-    if (!a || e.target.closest(NOT_OPEN)) return release();
+    if (!a || e.target.closest(NOT_PRESS) || a.hasAttribute('download')) return release();
     const m = VIDEO_LINK.exec(a.href);
     if (!m || !sameTab()) return release();
     if (leavingTo && held) { e.preventDefault(); return; }
     leavingTo = a.href;
+    selected = new WeakRef(a);
     const target = a.getAttribute('target');
     if (target !== null && target !== '_self') {
       a.setAttribute('target', '_self');
@@ -573,13 +652,10 @@
     const cover = img?.currentSrc || img?.src || '';
     const sharp = intent(a);
     const cardTitle = titleOf(a);
-    // The cover's box as laid out (offset size: without the press), centred where the pressed card is now.
+    // Lift the *visible* rectangle even mid-hover. Undo both hover translation
+    // and press scale for the return, preserving fractional row heights.
     const box = img?.closest('.bili-video-card__image') || img, r = box?.getBoundingClientRect();
-    let at = {};
-    if (r?.width) {
-      const w = box.offsetWidth || r.width, h = box.offsetHeight || r.height, x = r.left + r.width / 2, y = r.top + r.height / 2;
-      at = {x, y, l: x - w / 2, t: y - h / 2, w, h};
-    }
+    const {at = {}, rest} = r?.width && r.height ? coverPose(r, getComputedStyle(box)) : {};
     try {
       // The placeholder the capsule shows now: the video page's well shows the same words through the flight (B 站
       // asks for a trending search on every page, so the snapshot's can differ from the one just seen).
@@ -589,11 +665,11 @@
       // Where the card sat on screen, for the way back when the homepage has to load afresh (returnTo).
       // And where the capsule was: on the way back it glides home from the video page's (dockBack).
       const d = at.w ? dock()?.getBoundingClientRect() : null;
-      if (at.w) sessionStorage.setItem(RETURN, JSON.stringify({id: m[1], cover, l: at.l, t: at.t, w: at.w, h: at.h, sy: Math.round(scrollY), at: Date.now(), dock: d?.width ? {l: Math.round(d.left), t: Math.round(d.top)} : null}));
+      if (at.w) sessionStorage.setItem(RETURN, JSON.stringify({id: m[1], cover, ...rest, vw: innerWidth, vh: innerHeight, sy: Math.round(scrollY), at: Date.now(), dock: d?.width ? {l: Math.round(d.left), t: Math.round(d.top)} : null}));
     } catch (_) {}
     unname();
     if (cover && at.w && (!moving() || document.startViewTransition !== undefined)) {
-      hold(img, cover, at, r.width / at.w, !moving(), cardTitle, sharp);
+      hold(img, cover, at, !moving(), cardTitle, sharp);
       // The page the browser would activate is still loading: the navigation waits for it (clickWait), the sheet and the
       // flight play meanwhile on a page that is alive, not on a still taken 30ms after the press.
       if (preState(m[1]) === 'wait') { e.preventDefault(); clickWait(m[1], a.href); }
@@ -634,6 +710,50 @@
   function kindOf(url) {
     try { const u = new URL(url); return u.hostname === location.hostname ? core.page(site ? site.withoutLanguage(u.pathname) : u.pathname) : ''; } catch (_) { return ''; }
   }
+  // A quick Back can interrupt a live cross-document transition. The browser
+  // discards its pseudo-elements *before* pageswap. Read their actual transform
+  // on navigate, and use it only if the swap follows immediately.
+  let pivot = null, departure = null, feedPosition = null, cachedPin = null;
+  // On activation Edge invalidates :active-view-transition on both roots.
+  // Reading boxes in pageswap at that point forces a full style pass. Get
+  // stable geometry during navigation, before activation, and leave an
+  // interrupted flight or a moving/changed player on the live path.
+  function prepareBack() {
+    if (html.hasAttribute('data-btr-quiet') || html.hasAttribute('data-btr-studio-wide') ||
+        html.hasAttribute('data-btr-vt') || document.getElementById('btr-slate-poster')) return;
+    const pic = document.querySelector('#bilibili-player .bpx-player-video-area');
+    const wrap = pic?.closest('#playerWrap');
+    if (!wrap || wrap.getAnimations?.().some(a => a.playState === 'running' || a.pending)) return;
+    const r = pic.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const bar = dock();
+    departure = {pic, bar, r, d: bar?.getBoundingClientRect(), at: performance.now()};
+  }
+  const invalidateDeparture = () => { departure = feedPosition = null; };
+  addEventListener('scroll', invalidateDeparture, {passive: true});
+  addEventListener('resize', invalidateDeparture, {passive: true});
+  addEventListener('pageshow', invalidateDeparture);
+  addEventListener('btr-studio-change', invalidateDeparture);
+  const turning = () => pivot && performance.now() - pivot.at < 64;
+  globalThis.navigation?.addEventListener?.('navigate', e => {
+    pivot = departure = null;
+    if (kind !== 'watch' || !moving() || kindOf(e.destination.url) !== 'home') return;
+    if (html.dataset.btrVt !== 'open') return prepareBack();
+    const cs = getComputedStyle(html, '::view-transition-group(btr-hero)');
+    if (cs.transform === 'none') return;
+    const motions = document.getAnimations(), motion = motions.find(a => a.animationName === 'sl-vt-fly');
+    const m = new DOMMatrixReadOnly(cs.transform);
+    const width = m.a * parseFloat(cs.width), height = m.d * parseFloat(cs.height);
+    if (!(width > 0 && height > 0)) return;
+    pivot = {at: performance.now(), left: m.e, top: m.f, width, height, bottom: m.f + height};
+    if (motion) pivot.progress = ms('--sl-m-d-fly', 520) - motion.effect.getComputedTiming().duration + motion.currentTime;
+    const bar = getComputedStyle(html, '::view-transition-group(btr-dock)');
+    if (bar.transform !== 'none') {
+      const base = new DOMMatrixReadOnly(bar.transform);
+      const [dx, dy] = bar.translate.split(' ').map(parseFloat);
+      pivot.dock = {l: base.e + (dx || 0), t: base.f + (dy || 0), time: motions.find(a => a.animationName === 'sl-vt-follow')?.currentTime};
+    }
+  });
   addEventListener('pageswap', e => {
     if (!e.viewTransition) return;
     const to = e.activation?.entry?.url || '';
@@ -641,23 +761,47 @@
     // card's own cover), and the video page goes on from there.
     if (kind === 'home' && held && heldFrom && VIDEO_LINK.test(to) && moving()) {
       const ready = held.hasAttribute('data-btr-ready'), el = ready ? held : heldFrom;
-      unname(); name(el, 'btr-hero'); name(dock(), 'btr-dock'); name(slot(), 'btr-dock-slot');
+      // Read the final composited pose before tagging the outgoing layers.
+      const r = (ready ? held : heldFrom.closest('.bili-video-card__image') || heldFrom).getBoundingClientRect();
+      const bar = dock(), d = bar?.getBoundingClientRect();
+      feedPosition = {y: Math.round(scrollY), h: Math.round(html.scrollHeight), at: performance.now()};
+      // Inertial scrolling can outlive the click. Keep the card and the
+      // feed at the same instant even if navigation waited for a response.
+      try {
+        const q = JSON.parse(sessionStorage.getItem(RETURN) || 'null');
+        if (q && q.id === VIDEO_LINK.exec(to)?.[1] && Number.isFinite(q.sy)) {
+          if (q.sy !== feedPosition.y) {
+            q.t += q.sy - feedPosition.y;
+            q.sy = feedPosition.y;
+            sessionStorage.setItem(RETURN, JSON.stringify(q));
+          }
+          if (q.t + q.h > 0 && q.t < innerHeight) feedPosition.pin = {id: q.id, t: q.t, vw: q.vw, vh: q.vh};
+        }
+      } catch (_) {}
+      cachedPin = feedPosition.pin || null;
       // From here until the video page is drawn the browser shows a still of this page: the sheet's meter would stop
       // mid-breath and read as a stall. It steps to its second stripe and holds still instead (slate.css,
-      // data-btr-swapped on the scrim). The sheet counts as laid (HANDOFF.set) once the paper has had its 180ms: the
+      // data-btr-swapped on the scrim). The sheet counts as laid (HANDOFF.set) after its 250ms fade: the
       // still is then the video page's own paper and the new page is laid over it (data-btr-vt-set).
-      const set = !!scrim && performance.now() - heldAt >= 180;
-      scrim?.setAttribute('data-btr-swapped', '');
-      const r = (ready ? held : heldFrom.closest('.bili-video-card__image') || heldFrom).getBoundingClientRect();
+      const set = !!scrim && performance.now() - heldAt >= 250;
+
       try {
         const h = JSON.parse(sessionStorage.getItem(HANDOFF) || 'null');
         if (h && r.width) {
           const placed = !!dest && ['left', 'top', 'width', 'height'].every(k => Math.abs((k === 'left' ? r.left : k === 'top' ? r.top : r[k]) - dest[k]) < 2);
           // Where the capsule is as it leaves: its contents on the video page ride with it from here (dockRide).
-          const d = dock()?.getBoundingClientRect(), at = d?.width ? {l: Math.round(d.left), t: Math.round(d.top)} : null;
-          sessionStorage.setItem(HANDOFF, JSON.stringify({...h, l: r.left, t: r.top, w: r.width, h: r.height, x: r.left + r.width / 2, y: r.top + r.height / 2, placed, set, dock: at}));
+          const at = d?.width ? {l: Math.round(d.left), t: Math.round(d.top)} : null;
+          const elapsed = ready && travel?.playbackRate > 0 ? travel.currentTime : 0;
+          if (ready) {
+            const cs = getComputedStyle(held), k = r.width / (held.offsetWidth || r.width);
+            h.rt = parseFloat(cs.borderTopLeftRadius) * k; h.rb = parseFloat(cs.borderBottomLeftRadius) * k;
+          }
+          sessionStorage.setItem(HANDOFF, JSON.stringify({...h, l: r.left, t: r.top, w: r.width, h: r.height, x: r.left + r.width / 2, y: r.top + r.height / 2, elapsed, placed, set, dock: at}));
         }
       } catch (_) {}
+      scrim?.setAttribute('data-btr-swapped', '');
+      unname(); caption(lifted || heldFrom.closest('.bili-video-card'));
+      name(el, 'btr-hero'); name(bar, 'btr-dock'); name(slot(), 'btr-dock-slot');
       return;
     }
     // Video → homepage: the picture goes back into its card. The homepage decides on reveal whether the card is there.
@@ -667,12 +811,15 @@
       // (.bpx-player-video-area paints both). Naming only the picture inside it left that box behind in the page's
       // still, a dark panel fading where the player was while the picture flew home (2026-12).
       const pic = document.getElementById('btr-slate-poster') || document.querySelector('#bilibili-player .bpx-player-video-area') || document.querySelector('#bilibili-player .bpx-player-video-wrap') || document.querySelector('#bilibili-player video');
-      const r = pic?.getBoundingClientRect();
+      const bar = dock();
+      const saved = departure && pic === departure.pic && bar === departure.bar && performance.now() - departure.at < 96 ? departure : null;
+      departure = null;
+      const r = turning() ? pivot : saved?.r || pic?.getBoundingClientRect();
       if (pic && r.bottom > 0 && r.top < innerHeight) {
         // Where the picture and the capsule leave from: the homepage flies them from there (flyBack, dock offsets).
-        const d = dock()?.getBoundingClientRect(), at = d?.width ? {l: Math.round(d.left), t: Math.round(d.top)} : null;
-        try { sessionStorage.setItem(BACK, JSON.stringify({id: here[1], at: Date.now(), l: r.left, t: r.top, w: r.width, h: r.height, dock: at})); } catch (_) {}
-        unname(); name(pic, 'btr-hero'); name(dock(), 'btr-dock'); name(slot(), 'btr-dock-slot');
+        const d = saved ? saved.d : bar?.getBoundingClientRect(), at = r.dock || (d?.width ? {l: Math.round(d.left), t: Math.round(d.top)} : null);
+        try { sessionStorage.setItem(BACK, JSON.stringify({id: here[1], at: Date.now(), l: r.left, t: r.top, w: r.width, h: r.height, progress: r.progress, poster: pic.id === 'btr-slate-poster', dock: at})); } catch (_) {}
+        unname(); name(pic, 'btr-hero'); name(bar, 'btr-dock'); name(slot(), 'btr-dock-slot');
         // B 站's server-drawn stand-in for the player (#bilibili-player-placeholder-top, black, rounded) lies under it
         // for the life of the page: with the picture lifted out of the page's still it was left there, a dark panel
         // fading where the player had been while the picture flew home (JY-3). It leaves the still too; the page kept
@@ -829,26 +976,14 @@
   syncMemTab();
 
   /* ---------- video page: what the rail's 「脉络」 holds, decided before the rail is drawn ----------
-   * The top of the rail holds the video's outline (slate-watch.js): the UP主's own chapters, else an AI outline already
-   * made for this video (cached on this computer), else, while AI is set up, a one-line offer to make one; or nothing.
-   * Its height has to be known before the rail is drawn (slate-watch.css reserves it; slate.css keeps the rail undrawn
-   * until then, a static rule), so it is decided here from what is at hand, without waiting for Vue or slate-watch.js:
-   * the chapters in B 站's player API answer (slate-early.js, <html data-btr-sl-vp>), the outline index and the AI flag
-   * slate-watch.js mirrors into localStorage, and the chapter index this script keeps (slate-outline-core remember: how
-   * many chapters each part had; slate-core vpRowsRemember: the titles of those that had some), which decides a part
-   * opened before at once (when its titles are kept too: slate-core vpForetell). Otherwise the decision waits for the
-   * player's answer: on the first video until Vue has hydrated, then 1.5s more (or 2s after the request went out, when
-   * that is later), or until a request ended without one; never past 6s from the document's response, which a timer
-   * of its own enforces (a late answer never grows 「脉络」 for this view); after a move inside the page 2.4s, or while a
-   * request is on its way (<html data-btr-sl-vp-pending>), at
-   * most 5s (slate-core outlineWait). Written as <html data-btr-sl-outline=up|ai|ask|none> and --btr-sl-outline-h, from
-   * slate-outline-core.js plan() fed the window's height at document_start (the row limit depends on it; every plan of
-   * the document gets the same number); a document event 'btr-slate-outline' says so.
-   * Once the rail has been drawn with a decision, nothing changes its height for that page that the reader did not ask
-   * for (slate-core outlineKeep): chapters that come later stay on the player's progress bar for this view; only the
-   * player's own titles for a block of the same size the index foretold, or an AI outline made here, come in. A move to
-   * another video or part keeps the old decision on screen until the new one is made, and that one may resize the
-   * block (eased, slate-watch.css). */
+   * Prefer B 站's chapters, then a cached outline, then the AI prompt,
+   * then an empty slot. Decide from slate-early.js and the local indices
+   * before the rail appears. outlineWait bounds the request and outlineKeep
+   * preserves the chosen height for this visit. A same-size chapter update
+   * or an explicit user action can replace the content. Keep the previous
+   * slot during a SPA move until the new decision is ready.
+   * Use the document's initial height for every plan. Publish
+   * data-btr-sl-outline, --btr-sl-outline-h and the btr-slate-outline event. */
   const VP = 'data-btr-sl-vp', VP_KEY = 'data-btr-sl-vp-key', VP_PENDING = 'data-btr-sl-vp-pending', HYDRATED = 'data-btr-hydrated';
   const OUTLINE = 'data-btr-sl-outline', OUTLINE_H = '--btr-sl-outline-h', OUTLINE_IDX = 'btr-slate-outline-idx', AI_FLAG = 'btr-slate-ai';
   const VP_IDX = 'btr-slate-vp-idx', VP_ROWS = 'btr-slate-vp-rows', VP_DROP = 'btr-slate-vp-drop';
@@ -937,6 +1072,7 @@
   }
   /** The part a hovered or pressed element opens: [bvid, part, cid], or null. */
   function preTarget(el) {
+    if (el.closest?.(NOT_PRESS)) return null;
     const row = el.closest?.('.video-pod__item[data-key]');
     if (row) {
       const k = row.getAttribute('data-key') || '';
@@ -955,14 +1091,27 @@
     return m[1] === videoId() && part === partOf() ? null : [m[1], part, ''];
   }
   document.addEventListener('pointerover', e => {
-    if (e.pointerType === 'touch') return;
-    const t = preTarget(e.target);
+    if (e.pointerType === 'touch' || !hoverOK()) return;
+    const el = e.target, t = preTarget(el);
     const id = t ? t.join('|') : null;
     if (id === preOver) return;
     preOver = id; clearTimeout(preTimer); preTimer = 0;
-    if (t) preTimer = setTimeout(() => { preTimer = 0; if (preOver === id) readAhead(...t); }, PRE_DWELL);
+    if (t) preTimer = setTimeout(() => {
+      preTimer = 0;
+      if (preOver === id && el.isConnected && hoverOK() && preTarget(el)?.join('|') === id) readAhead(...t);
+    }, PRE_DWELL);
   }, {capture: true, passive: true});
-  document.addEventListener('pointerdown', e => { const t = e.button === 0 && preTarget(e.target); if (t) readAhead(...t); }, {capture: true, passive: true});
+  document.addEventListener('pointerdown', e => {
+    const t = primary(e) && e.pointerType !== 'touch' && preTarget(e.target);
+    if (t) readAhead(...t);
+  }, {capture: true, passive: true});
+  const cancelIntent = () => {
+    intentCard = preOver = null;
+    clearTimeout(intentTimer); clearTimeout(preTimer);
+  };
+  document.addEventListener('pointerleave', cancelIntent);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) cancelIntent(); });
+  addEventListener('pagehide', cancelIntent);
   let learnt = '';
   function planOutline(records) {
     clearTimeout(outlineTimer); outlineTimer = 0;
@@ -1064,12 +1213,19 @@
    * a region still fading in (the danmaku bar 15ms in) and left a region arriving later with no fade at all (the
    * comments). The rail's own mark waits until no part of the rail is fading: any sl-rail-in ending used to set it (J-04). */
   const SETTLED = [['#arc_toolbar_report', 'data-btr-sl-upshown'], ['.bpx-player-sending-area', 'data-btr-sl-sendshown'], ['#commentapp', 'data-btr-sl-cmtshown']];
-  const railFading = () => (document.getAnimations?.() || []).some(a => a.animationName === 'sl-rail-in' && a.playState === 'running' && !!a.effect?.target?.closest?.(RAIL));
+  // Several fades finish together. Read one subtree after layout, before
+  // applying any region flags. A read after each flag restyled the page.
+  const railFading = () => document.querySelector(RAIL)?.getAnimations?.({subtree: true})
+    .some(a => a.animationName === 'sl-rail-in' && a.playState === 'running');
+  function settleRail() {
+    if (!revealing() || html.hasAttribute(RAIL_SHOWN) || afterFlight(settleRail)) return;
+    FRAME.request('slate-rail-end', {read: railFading, write: active => { if (!active) railShown(); }});
+  }
   document.addEventListener('animationend', e => {
     if (e.animationName !== 'sl-rail-in') return;
     const mark = SETTLED.find(([sel]) => e.target.matches?.(sel));
-    if (mark) put({[mark[1]]: ''});
-    if (!railFading()) railShown();
+    if (mark) rootWrite({[mark[1]]: ''});
+    settleRail();
   }, true);
   /* A blank leaves once its region's first frame is on screen: two frames after the region's fade has started (a frame
    * callback runs only when the page is free to draw). Left to the signal alone, the blank's exit ran on the compositor
@@ -1132,14 +1288,10 @@
     else document.addEventListener('prerenderingchange', activated, {once: true});
   }
 
-  /* ---------- a prerendered video page says whether it has settled ----------
-   * A card click that finds its page still loading in a prerender activates it at once, and the browser then shows a
-   * still of the homepage, whatever state the click's animation was in, until that page can draw its first frame: 0.3-2s
-   * of a frozen screen (acceptance J-01). The prerendered page therefore leaves a note in localStorage (the only store
-   * a prerender and its opener share before activation): a beat every 150ms while it loads, and ready once the document is parsed (DOMContentLoaded: the load event can
-   * be seconds later, held by media) and the main thread has been idle once. The homepage (clickWait) keeps the old page alive, with its
-   * paper, cover flight and meter running, until the note says ready, the beats stop (the prerender was dropped) or
-   * PRE_WAIT is up, and only then navigates. */
+  /* ---------- readiness of a prerendered video ----------
+   * Keep the homepage flight live if the matching prerender still cannot paint.
+   * A loading document heartbeats until DOMContentLoaded and one idle callback.
+   * A discarded page stops beating, and the hard cap also releases the click. */
   const PRE = 'btr-slate-pre:', PRE_BEAT = 150, PRE_DEAD = 700, PRE_WAIT = 2200;
   if (document.prerendering && kind === 'watch' && videoId() && s.slateEnabled) {
     const key = PRE + videoId();
@@ -1156,7 +1308,10 @@
   }
   /** What the homepage knows of a prerender of this video: 'wait' (loading, beating), 'ready', or '' (none, or dead). */
   function preState(id) {
+    // localStorage is shared by tabs. Never wait for a copy owned by another tab.
     try {
+      const raw = document.getElementById('btr-speculation-prerender')?.textContent;
+      if (!raw || VIDEO_LINK.exec(JSON.parse(raw).prerender?.[0]?.urls?.[0])?.[1] !== id) return '';
       const n = JSON.parse(localStorage.getItem(PRE + id) || 'null'), age = n ? Date.now() - n.t : Infinity;
       return !n ? '' : n.ready ? (age < 60000 ? 'ready' : '') : age < PRE_DEAD ? 'wait' : '';
     } catch (_) { return ''; }
@@ -1219,24 +1374,28 @@
     let send = html.hasAttribute(SEND_IN), cmt = html.hasAttribute(CMT_IN), mo = null, ro = null, box = null;
     const end = () => { if (send && cmt) { mo?.disconnect(); ro?.disconnect(); } };
     const sendOut = () => { if (send) return; send = true; rootWrite({[SEND_IN]: ''}); end(); };
-    const cmtOut = () => { if (cmt) return; cmt = true; rootWrite({[CMT_IN]: ''}); end(); };
+    const cmtOut = () => { if (cmt) return; cmt = true; ro?.disconnect(); rootWrite({[CMT_IN]: ''}); end(); };
     const probe = () => {
       if (!send) {
         // The bar is the real one once its input is inside a player that has its screen mode (normal, wide, web-full, mini).
         if (document.querySelector('#playerWrap .bpx-player-container[data-screen] .bpx-player-sending-area .bpx-player-dm-input')) sendOut();
       }
-      const c = !cmt && document.getElementById('commentapp');
-      if (c && c !== box) {
-        box = c;
-        // B 站's comment element first stands 154px tall (header and input box, or a spinner) and grows to the real list
-        // when the answer is in (0.9-3.4s later): the blank stays until it is taller than that, whatever the shadow
-        // tree holds. A video with next to no comments is let go by the 8s limit.
-        ro ||= new ResizeObserver(() => {
-          const el = c.querySelector('bili-comments');
-          if ((el?.getBoundingClientRect().height || 0) > 300) cmtOut();
-        });
-        ro.observe(c);
-      }
+      if (cmt) return;
+      const app = document.getElementById('commentapp');
+      if (box && app?.contains(box)) return;
+      ro?.disconnect();
+      box = null;
+      const el = app?.querySelector('bili-comments');
+      if (!el) return;
+      // Observe the list itself. A geometry read on its parent forced
+      // another style pass during hydration and retained replaced nodes.
+      ro ||= new ResizeObserver(entries => {
+        for (const item of entries) {
+          if (item.target === box && (item.borderBoxSize?.[0]?.blockSize ?? item.contentRect.height) > 300) cmtOut();
+        }
+      });
+      box = el;
+      ro.observe(el, {box: 'border-box'});
     };
     const afterLoad = (wait, fn) => { if (document.readyState === 'complete') setTimeout(fn, wait); else addEventListener('load', () => setTimeout(fn, wait), {once: true}); };
     afterLoad(6000, sendOut); afterLoad(8000, cmtOut);
@@ -1309,6 +1468,7 @@
     if (kind === 'watch') syncDock();
     if (!s.slateEnabled || kind !== 'watch') { skip(vt); return; }
     const h = handoff();
+    if (!h && !first) return skip(vt); // BFCache Forward already has its player.
     if (!h) { skip(vt); directWell(); return; }
     keepHint(h.ph);
     // Less motion: no flight, but the cover stands in the player's box until it can play (not a black box, JY2-5).
@@ -1316,50 +1476,45 @@
     if (still) skip(vt);
     const r = target();
     if (!r) { skip(vt); return; }
-    const img = early?.src === h.cover ? early : document.createElement('img');
+    const cover = early?.src === h.cover ? early : document.createElement('img');
     early = null;
-    img.id = 'btr-slate-poster'; img.alt = ''; img.decoding = 'sync'; img.src = h.cover;
+    cover.alt = ''; cover.decoding = 'sync'; cover.src = h.cover;
+    const img = document.createElement('div');
+    img.id = 'btr-slate-poster'; img.setAttribute('aria-hidden', 'true'); img.append(cover);
     Object.assign(img.style, {left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px'});
     if (still) img.style.animation = 'none';
     html.append(img);
-    // Settles when the cover is no longer in the air: land() follows the player only from then on.
+  // Follow the hydrated player only after the cover has landed.
     let flight = null;
-    // It follows the player only from when a flight would have landed: B 站's box is still being built before.
     if (still) flight = new Promise(r => setTimeout(r, ms('--sl-m-d-fly', 520)));
     else if (vt) {
       name(img, 'btr-hero'); name(dock(), 'btr-dock');
       dockRide(h.dock);
       if (h.x !== undefined) origin(h.x, h.y);
       vtMark('open');
-      // The cover travelled to this spot before the homepage was captured: it hands over in place (no second
-      // flight, no colour dip). Otherwise the flight goes on from wherever it was captured.
-      const placed = !!h.placed && Math.abs(h.l - r.left) < 24 && Math.abs(h.t - r.top) < 24 && Math.abs(h.w - r.width) < 48;
-      if (placed) { put({'data-btr-vt-placed': ''}); img.style.animation = 'none'; }
+  // Even a permanent scrollbar can move the destination enough to require a short correction.
+      const placed = !!h.placed && Math.max(Math.abs(h.l - r.left), Math.abs(h.t - r.top), Math.abs(h.w - r.width), Math.abs(h.h - r.height)) < .25;
+      if (h.placed) { put({'data-btr-vt-placed': ''}); img.style.animation = 'none'; }
       // The homepage's sheet was fully laid when this page's still was taken: the new page is laid over it (slate.css).
       if (h.set) put({'data-btr-vt-set': ''});
-      // Always our own flight, placed or not. The copy on the homepage is captured as its laid-out box with the travel's
-      // scale on top (256×144 at scale 3.8); the browser's flight would ease the box's size and that scale at the same
-      // time, and their product swells to half again the player's size halfway. Ours starts from the captured box as
-      // seen on screen, so a cover already in place does not move, and one a little off glides the rest of the way.
+  // Animate the visible rectangle once. Interpolating both its size and its scale would overshoot.
       const st = h.w ? fly(h, r, placed) : null;
       guardFlight(vt);
       const began = performance.now();
       flight = vt.finished.catch(() => {}).then(() => {
         once(() => { unname(); put({'data-btr-vt-placed': null}); }); st?.remove();
         // Ended early all the same (guardFlight covers the known causes): the rest is flown on the poster.
+        if (turning()) return;
         if (!placed && h.w && img.isConnected) return rescue(img, h, r, performance.now() - began);
       });
     } else {
       // The browser gave up waiting (its limit is four seconds): the cover comes up where the player will be.
       img.animate?.([{opacity: 0}, {opacity: 1}], {duration: ms('--sl-dur-2', 180), easing: tok('--sl-ease-out', 'cubic-bezier(.2,.75,.25,1)')});
     }
-    land(img, flight, r);
-    sharpen(img, h.cover, r);
+    land(img, flight, r, cover);
+    sharpen(cover, h.cover, r);
   }
-  /* A video page opened any other way (the address bar, a link from elsewhere, a reload) has no cover to stand in the
-   * player's box, and B 站's own box is black with a logo until the first frame (LD-1). The box is laid as a paper well
-   * of the same size, followed and handed over exactly like the cover (land), so the blanks around it are not the only
-   * thing drawn from the first frame. */
+  // Direct links have no travelling cover. Hold a placeholder over the loading logo until the first frame.
   function directWell() {
     if (!s.slateEnabled || !layout.studioEnabled || document.getElementById('btr-slate-poster')) return;
     const r = target();
@@ -1370,22 +1525,14 @@
     html.append(well);
     land(well, null, r);
   }
-  /* The capsule glides from where it was on the homepage to the video page's left edge (the btr-dock group). Our own
-   * parts of it (back, search well, face: nodes beside B 站's bar, not in it) ride along: <html data-btr-vt-dock> names
-   * them as groups of their own (slate.css, btr-dock-back/-ghost/-face), each starting off by the homepage capsule's
-   * offset from this one (--sl-m-dock-dx / -dy) and eased like the capsule, so it arrives with its contents instead of
-   * as an empty pill they fade into afterwards. */
+  // The back button, search and avatar live outside the header. Move them with it across the page swap.
   function dockRide(from) {
     if (!from || !Number.isFinite(from.l) || !Number.isFinite(from.t)) return;
     if (![backBtn, ghost, face].some(n => n?.isConnected)) return;
     const left = parseFloat(html.style.getPropertyValue('--btr-st-pad')) || 24, top = DOCK_TOP;
     put({'data-btr-vt-dock': ''}, {'--sl-m-dock-dx': Math.round(from.l - left) + 'px', '--sl-m-dock-dy': Math.round(from.t - top) + 'px'});
   }
-  /* Chrome ends a running transition once a captured element is no longer rendered (removed or display:none; moved or
-   * hidden it goes on). That cut the arrival to a jump ~300ms in (JY2-1): B 站 mounts the video page's header over its
-   * server-rendered one, taking the named capsule out, and our well and face went as its own came in. Until the
-   * transition ends the removed subtree is put back, out of the flow, with its replacement hidden under it, and our
-   * parts stay (afterFlight). */
+  // Hydration replaces the header mid-flight. Keep the captured node rendered until the transition ends.
   let arriving = null;
   const later = new Set();
   /** Run fn once the arrival's transition is over (true), or say there is none (false). Each fn is queued once. */
@@ -1424,30 +1571,85 @@
   /* The browser's own flight animates width and height, which needs the main thread, and the video page keeps that
    * busy while it loads: the cover would stop mid-air. This one moves and scales only, so the compositor runs it.
    * The corners are counter-scaled so they read as the card's at the start and the player's at the end. */
+  // Split the original cubic at the recorded clock, then normalise its right
+  // segment. Replaying the whole ease would brake mid-flight and accelerate again.
+  function tail(elapsed, duration, easing, arrived = false) {
+    if (arrived) return {duration: 160, easing: 'cubic-bezier(.2,.75,.25,1)'};
+    if (!(elapsed > 0 && elapsed < duration)) return {duration, easing};
+    const points = curvePoints(easing);
+    if (!points) return {duration, easing};
+    const [x1, y1, x2, y2] = points;
+    const u = solveAxis(elapsed / duration, x1, x2), v = 1 - u;
+    const split = (a, b) => {
+      const p = 3 * u * v * (v * a + u * b) + u ** 3;
+      const norm = n => Math.min(1, Math.max(0, (n - p) / Math.max(1e-12, 1 - p))).toFixed(5);
+      return [norm(v * v * a + 2 * u * v * b + u * u), norm(v * b + u)];
+    };
+    const x = split(x1, x2), y = split(y1, y2);
+    return {duration: duration - elapsed, easing: `cubic-bezier(${x[0]},${y[0]},${x[1]},${y[1]})`};
+  }
+  function curvePoints(easing) {
+    const points = /^cubic-bezier\(([-\d.,\s]+)\)$/.exec(easing)?.[1].split(',').map(Number);
+    return points?.length === 4 && points.every(v => v >= 0 && v <= 1) ? points : null;
+  }
+  function solveAxis(value, a, b) {
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 20; i++) {
+      const u = (lo + hi) / 2, v = 1 - u;
+      if (3 * u * v * (v * a + u * b) + u ** 3 < value) lo = u;
+      else hi = u;
+    }
+    return (lo + hi) / 2;
+  }
+  // A tall player can cover the title longer than a short one. Invert
+  // the distance axis to find the first clear frame on this exact path.
+  // Keep the title behind the first handoff from the film to the card.
+  function captionTime(start, end, top, {duration, easing}) {
+    const points = curvePoints(easing);
+    if (!points || ![start, end, top, duration].every(Number.isFinite) || duration <= 0 || end >= top) return null;
+    const [x1, y1, x2, y2] = points;
+    const gap = Math.min(4, (top - end) / 2);
+    const distance = start > end ? Math.max(0, (start - top + gap) / (start - end)) : 0;
+    const u = solveAxis(distance, y1, y2), v = 1 - u;
+    const time = 3 * u * v * (v * x1 + u * x2) + u ** 3;
+    const delay = Math.ceil(duration * Math.max(.35, time));
+    return {delay, fade: Math.round(Math.min(152, Math.max(90, duration - delay)))};
+  }
+  function retime(st, t) {
+    st.textContent += `html[data-btr-slate][data-btr-vt]::view-transition-group(btr-hero),html[data-btr-slate][data-btr-vt]::view-transition-image-pair(btr-hero){animation-duration:${t.duration}ms;animation-timing-function:${t.easing}}`;
+  }
   function fly(from, to, placed = false) {
-    const sx = from.w / to.width, sy = from.h / to.height, n = v => Math.round(v * 1e4) / 1e4;
-    const rc = px('--sl-r-cover') || 12;
+    const sx = from.w / to.width, sy = from.h / to.height, n = v => Math.round(v * 1e6) / 1e6;
+    const radius = corners(from, sx, sy);
     const st = document.createElement('style');
     st.id = 'btr-slate-fly';
     // A cover that already travelled to this spot does not move at all: the group stands where the player is, whatever
     // box and scale the capture recorded, and the copy hands over to the poster in place.
+    // A constant shadow on the transformed group scales with the image. Animating
+    // a 90px shadow on the changing clip forced the whole player to repaint.
     st.textContent = (placed ? 'html[data-btr-slate][data-btr-vt=open]::view-transition-group(btr-hero){animation-name:none}'
-      : 'html[data-btr-slate][data-btr-vt=open]::view-transition-group(btr-hero){animation-name:sl-vt-fly;transform-origin:0 0}') +
+      : 'html[data-btr-slate][data-btr-vt=open]::view-transition-group(btr-hero){animation-name:sl-vt-fly;transform-origin:0 0;border-radius:var(--sl-m-r-player);box-shadow:var(--sl-shadow-lift)}') +
       'html[data-btr-slate][data-btr-vt=open]::view-transition-image-pair(btr-hero){animation-name:sl-vt-morph-fly}' +
       `@keyframes sl-vt-fly{from{transform:matrix(${n(sx)},0,0,${n(sy)},${n(from.l)},${n(from.t)})}}` +
-      `@keyframes sl-vt-morph-fly{from{border-radius:${n(rc / sx)}px/${n(rc / sy)}px;box-shadow:var(--sl-m-shadow-press)}to{border-radius:var(--sl-m-r-player);box-shadow:var(--sl-m-shadow-player)}}`;
+      `@keyframes sl-vt-morph-fly{from{border-radius:${radius}}to{border-radius:var(--sl-m-r-player)}}`;
+    if (!placed && from.elapsed > 0) {
+      const t = tail(from.elapsed, ms('--sl-m-d-fly', 520), tok('--sl-m-ease-fly', 'cubic-bezier(.26,.22,.34,1)'), from.placed);
+      retime(st, t);
+    }
     (document.head || html).append(st);
     return st;
   }
   /* The rest of a flight ended early, on the poster: from the captured box on the flight's curve, joined at the point
    * the transition had reached. Transform only, like fly(). */
   function rescue(img, from, to, elapsed) {
-    const dur = ms('--sl-m-d-fly', 520), sx = from.w / to.width, sy = from.h / to.height, n = v => Math.round(v * 1e4) / 1e4;
-    if (!(elapsed < dur - 100) || !(sx > 0 && sy > 0) || !img.animate) return null;
+    const dur = ms('--sl-m-d-fly', 520), sx = from.w / to.width, sy = from.h / to.height, n = v => Math.round(v * 1e6) / 1e6;
+    const easing = getComputedStyle(html).getPropertyValue('--sl-m-ease-fly').trim() || 'cubic-bezier(.26,.22,.34,1)';
+    const timing = from.elapsed > 0 ? tail(from.elapsed, dur, easing, from.placed) : {duration: dur, easing};
+    if (!(elapsed < timing.duration - 100) || !(sx > 0 && sy > 0) || !img.animate) return null;
     const a = img.animate([
       {transformOrigin: '0 0', transform: `matrix(${n(sx)},0,0,${n(sy)},${n(from.l - to.left)},${n(from.t - to.top)})`},
       {transformOrigin: '0 0', transform: 'none'}
-    ], {duration: dur, easing: getComputedStyle(html).getPropertyValue('--sl-m-ease-fly').trim() || 'cubic-bezier(.3,.1,.1,1)'});
+    ], timing);
     a.currentTime = Math.max(0, elapsed);
     return a.finished.catch(() => {});
   }
@@ -1457,17 +1659,39 @@
    * homepage keeps busy as it is restored: half the flight was never shown and the picture jumped to the card (2026-12).
    * The corners go from the player's, counter-scaled, to the card's; no shadow at the start, where the scale would
    * blow it up. */
-  function flyBack(from, to) {
+  function flyBack(from, to, style, labelTop) {
     if (!(from?.w > 0 && from?.h > 0 && to?.width > 0 && to?.height > 0) || !Number.isFinite(from.l) || !Number.isFinite(from.t)) return null;
-    const sx = from.w / to.width, sy = from.h / to.height, n = v => Math.round(v * 1e4) / 1e4;
+    const sx = from.w / to.width, sy = from.h / to.height, n = v => Math.round(v * 1e6) / 1e6;
     const rp = px('--sl-m-r-player') || 18;
-    const st = document.createElement('style');
+    // The live card settles at .97 about its centre. Our FLIP uses 0 0, so
+    // include the centre displacement in the final matrix (9.24 px at 616).
+    const settle = px('--sl-m-settle-from') || 1;
+    const landing = to.top + to.height * (1 + settle) / 2;
+    const end = Number.isFinite(to.left) && Number.isFinite(to.top)
+      ? `to{transform:matrix(${settle},0,0,${settle},${n(to.left + to.width * (1 - settle) / 2)},${n(to.top + to.height * (1 - settle) / 2)})}` : '';
+    const st = style || document.createElement('style');
     st.id = 'btr-slate-fly';
     st.textContent = 'html[data-btr-slate][data-btr-vt=back]::view-transition-group(btr-hero){animation-name:sl-vt-fly-back;transform-origin:0 0}' +
       'html[data-btr-slate][data-btr-vt=back]::view-transition-image-pair(btr-hero){animation-name:sl-vt-morph-fly-back}' +
-      `@keyframes sl-vt-fly-back{from{transform:matrix(${n(sx)},0,0,${n(sy)},${n(from.l)},${n(from.t)})}}` +
+      `@keyframes sl-vt-fly-back{from{transform:matrix(${n(sx)},0,0,${n(sy)},${n(from.l)},${n(from.t)})}${end}}` +
       `@keyframes sl-vt-morph-fly-back{from{border-radius:${n(rp / sx)}px/${n(rp / sy)}px;box-shadow:none}to{border-radius:var(--sl-r-cover);box-shadow:var(--sl-m-shadow-rest)}}`;
-    (document.head || html).append(st);
+    const duration = ms('--sl-m-d-fly', 520);
+    const reversed = time => tail(duration - Math.max(70, time), duration, 'cubic-bezier(.66,0,.74,.78)');
+    const interrupted = from.progress > 0 && reversed(from.progress);
+    if (interrupted) retime(st, interrupted);
+    if (Number.isFinite(labelTop)) {
+      const t = captionTime(from.t + from.h, landing, labelTop, interrupted || {
+        duration: ms('--sl-m-d-fly-back', 440), easing: tok('--sl-m-ease-fly', 'cubic-bezier(.26,.22,.34,1)')
+      });
+      if (t) st.textContent += `html[data-btr-vt=back]::view-transition-new(btr-caption){animation-delay:${t.delay}ms;animation-duration:${t.fade}ms}`;
+    }
+    if (from.poster) st.textContent += 'html[data-btr-slate][data-btr-vt=back]::view-transition-old(btr-hero){animation:none}';
+    if (from.dock?.time > 0) {
+      const t = reversed(from.dock.time);
+      const group = 'html[data-btr-slate][data-btr-vt=back][data-btr-vt-dock]::view-transition-group';
+      st.textContent += `${group}(btr-dock),${group}(*.btr-dock-part){animation-duration:${t.duration}ms;animation-timing-function:${t.easing}}`;
+    }
+    if (!style) (document.head || html).append(st);
     return st;
   }
   /** The capsule glides home from where it was on the video page as one picture with its parts, like the way out
@@ -1477,6 +1701,11 @@
     try { ret = JSON.parse(sessionStorage.getItem(RETURN) || 'null'); } catch (_) {}
     const from = b?.dock, to = ret?.dock;
     if (!from || !to || ![from.l, from.t, to.l, to.t].every(Number.isFinite)) return;
+    if (ret.vw && ret.vw !== innerWidth) {
+      const bar = dock()?.getBoundingClientRect();
+      to.l = Math.round(bar?.width ? bar.left : to.l + (innerWidth - ret.vw) / 2);
+    }
+    if (from.time > 0) return put({'data-btr-vt-dock': ''}, {'--sl-m-dock-dx': (from.l - to.l) + 'px', '--sl-m-dock-dy': (from.t - to.t) + 'px'});
     put({'data-btr-vt-dock': ''}, {'--sl-m-dock-dx': Math.round(from.l - to.l) + 'px', '--sl-m-dock-dy': Math.round(from.t - to.t) + 'px'});
   }
   /* The flight's picture is the homepage card's copy (672px wide), drawn in a box twice that size or more: a sharper
@@ -1489,28 +1718,70 @@
     pic.decoding = 'async'; pic.fetchPriority = 'low'; pic.src = url;
     pic.decode().then(() => { if (img.isConnected) img.src = url; }, () => {});
   }
-  // Follow the real player while it settles, then hand over once it can show a frame: never before the colour has
-  // mostly come back (landing + --sl-m-t-handover), never later than a few seconds.
-  // The page is still hydrating, so the player is measured every few frames only, and the cover follows it with a
-  // transform (no layout) from where it landed.
+  // A title baked into a thumbnail is often at a different position in the film.
+  // Take the detail out of just the thumbnail first. The tiny backing uses
+  // its own colour, with no read back, full-size blur or video capture.
+  function soften(cover, duration) {
+    if (!cover?.complete || !cover.naturalWidth || LITE || !moving() || !cover.animate || duration <= 0) return 0;
+    const wash = document.createElement('canvas');
+    wash.width = 64; wash.height = 36;
+    try {
+      const ctx = wash.getContext('2d');
+      if (!ctx) return 0;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(cover, 0, 0, wash.width, wash.height);
+      // Pad the small texture so the blur cannot pick up a transparent border.
+      ctx.filter = 'blur(2.75px)';
+      ctx.drawImage(wash, -6, -3, 76, 42);
+      // Start revealing the film while the last thumbnail detail fades.
+      // Two consecutive fades left a visible pause on the wash alone.
+      const delay = duration * .16;
+      cover.before(wash);
+      cover.animate([{opacity: 1}, {opacity: 0}], {duration: duration * .49, easing: 'ease-in-out', fill: 'forwards'});
+      return delay;
+    } catch (_) { wash.remove(); return 0; }
+  }
+  // Hand off when the player has painted, after the flight and colour return.
   const FRAME_LIMIT = 8000;
-  function land(img, flight, at) {
-    const started = performance.now();
-    const earliest = ms('--sl-m-t-land', 480) + ms('--sl-m-t-handover', 420), fade = ms('--sl-m-d-handover', 320);
+  function land(img, flight, at, cover) {
+    const started = performance.now(), page = pageOf(videoId());
+    let frameId = null, develop;
+    let early = false;
+    const painted = () => { framed = true; early = performance.now() - started <= earliest; };
+    const unsubscribe = () => {
+      if (frameId != null) watched?.cancelVideoFrameCallback?.(frameId);
+      watched?.removeEventListener('emptied', unsubscribe);
+      watched?.removeEventListener('playing', painted);
+      frameId = watched = null;
+      early = framed = false;
+    };
+    const earliest = ms('--sl-m-t-land', 480) + ms('--sl-m-t-handover', 160), fade = ms('--sl-m-d-handover', 280);
     const radius = px('--sl-m-r-player') || 18, n = v => Math.round(v * 1e3) / 1e3;
-    let gone = false, flying = !!flight, frames = 0, placed = '', watched = null, framed = false;
+    let gone = false, flying = !!flight, frames = 0, settled = null, watched = null, framed = false;
     flight?.finally(() => { flying = false; });
-    const leave = () => {
+    const leave = event => {
       if (gone) return; gone = true;
-      const a = img.animate?.([{opacity: 1}, {opacity: 0}], {duration: fade, easing: tok('--sl-ease-in', 'cubic-bezier(.4,0,1,1)'), fill: 'forwards'});
-      if (a) a.finished.then(() => img.remove(), () => img.remove()); else img.remove();
+      const ready = cover && watched?.readyState >= 2 && (framed || watched.paused) && pageOf(videoId()) === page;
+      const quick = ready && early && !watched.paused && !watched.seeking;
+      unsubscribe();
+      removeEventListener('pagehide', leave);
+      if (event?.type === 'pagehide') return img.remove();
+      if (!img.animate || !moving()) return img.remove();
+      // Even a fast handover may cross two unrelated faces or titles.
+      const span = quick ? Math.min(fade, 145) : fade;
+      const delay = ready ? soften(cover, span) : 0;
+      const a = img.animate([{opacity: 1}, {opacity: 0}], {
+        delay, duration: span - delay, easing: 'cubic-bezier(.38,0,.56,1)', fill: 'forwards'
+      });
+      a.finished.then(() => img.remove(), () => img.remove());
     };
     const tick = () => {
       if (gone) return;
+      if (++frames % 4 !== 1) return requestAnimationFrame(tick);
+      if (!s.slateEnabled || pageOf(videoId()) !== page) return leave();
       const t = performance.now() - started;
-      // Not while the cover is in the air (the flight lands where it was at reveal), and not onto B 站's own
-      // layout before the studio layout has moved the player (it would jump twice).
-      if (!flying && frames++ % 6 === 0 && (html.hasAttribute('data-btr-studio') || t > 1500)) {
+      // Ignore transient player boxes during hydration and flight.
+      if (!flying && frames % 8 === 1 && (html.hasAttribute('data-btr-studio') || t > 1500)) {
         // Measured in the shared frame pass with the other scripts' reads: the page is busiest now, and a read after
         // another script's write would lay it out once more.
         FRAME.request('slate-boot-cover', {read: () => {
@@ -1518,61 +1789,82 @@
           // One scale that covers the player's box, clipped to it: B 站's own box is not always 16:9, and two scales
           // would stretch the picture.
           const box = wrap?.getBoundingClientRect();
+          if (!box || gone || (settled && box.x === settled.x && box.y === settled.y && box.width === settled.width && box.height === settled.height)) return null;
           // While the studio layout is on, B 站's player passes through boxes that are not the laid-out one (a late body
           // showed 1396x785 at x=-26 for ~235 ms, LD-4): the cover stays where it is until the box agrees with the layout.
           if (box && html.hasAttribute('data-btr-studio') && !html.hasAttribute('data-btr-studio-wide')) {
             const g = target();
             if (g && (Math.abs(box.width - g.width) > 8 || Math.abs(box.left - g.left) > 24)) return null;
           }
-          return gone ? null : core.fitCover(at, box, radius);
+          const first = !settled;
+          settled = box;
+          // Do not start a transform or a clip when the overlay is already
+          // in place. A later resize back to this size still needs to run.
+          if (first && at.left === box.left && at.top === box.top && at.width === box.width && at.height === box.height) return null;
+          return core.fitCover(at, box, radius);
         }, write: f => {
           if (!f || gone || !(f.k * at.width > 200)) return;
-          const c = f.clip, tf = `translate(${n(f.x)}px,${n(f.y)}px) scale(${n(f.k)})`;
-          if (tf === placed) return;
-          placed = tf;
-          Object.assign(img.style, {transformOrigin: '0 0', transform: tf, clipPath: `inset(${n(c.top)}px ${n(c.right)}px ${n(c.bottom)}px ${n(c.left)}px round ${n(c.radius)}px)`});
+          const c = f.clip, tf = `translate(${n(f.x)}px,${n(f.y)}px) scale(${Math.round(f.k * 1e6) / 1e6})`;
+          const clipPath = `inset(${n(c.top)}px ${n(c.right)}px ${n(c.bottom)}px ${n(c.left)}px round ${n(c.radius)}px)`;
+          // The permanent scrollbar or the real title can arrive after pagereveal.
+          // Ease that final adjustment instead of jumping on the first live frame.
+          img.style.transition = moving() ? 'transform 160ms var(--sl-ease-out),clip-path 160ms var(--sl-ease-out)' : 'none';
+          Object.assign(img.style, {transformOrigin: '0 0', transform: tf, clipPath});
         }});
       }
-      // Hand over once the player has PAINTED a frame (requestVideoFrameCallback: readyState 2 only says a frame exists,
-      // and B 站 shows its black shell and logo until it has drawn one: 0.2s of it on a prerendered page, up to 2s on a
-      // slow one, LD-1). A video that sits paused with its first frame decoded (autoplay off) goes a little later; a page
-      // with no video element at all (an error page) after load plus the old 4.5s; never later than FRAME_LIMIT.
-      const v = document.querySelector('#bilibili-player video,.bpx-player-video-wrap video');
-      if (v && v !== watched) {
-        watched = v; framed = false;
-        if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => { framed = true; });
-        else v.addEventListener('playing', () => { framed = true; }, {once: true});
+      // LD-1: a decoded frame can still be behind the black loading shell. Wait for presentation.
+      // B 站 may also reuse this node for another source. Forget the old frame on emptied.
+      const v = watched?.isConnected ? watched : document.querySelector('#bilibili-player video,.bpx-player-video-wrap video');
+      if (v !== watched) {
+        unsubscribe();
+        watched = v;
+        v?.addEventListener('emptied', unsubscribe);
+        if (v?.requestVideoFrameCallback) frameId = v.requestVideoFrameCallback(painted);
+        else v?.addEventListener('playing', painted, {once: true});
       }
-      if ((framed && t > earliest) || (v && v.paused && v.readyState >= 2 && t > 2500) ||
-          (!v && t > 4500 && document.readyState === 'complete') || t > FRAME_LIMIT) return leave();
+      if (!flying) {
+        if (develop === undefined) develop = img.getAnimations?.().find(a => a.animationName === 'sl-develop') || null;
+        // A finished animation stops advancing at 600ms. Use the document
+        // clock for the remaining hold while the decoded picture settles.
+        const shown = develop?.playState === 'finished' ? t : develop?.currentTime ?? t;
+        // A running film can take over once the flight and colour pass
+        // finish. A late decode still gets the gentler two-layer dissolve.
+        const done = early && (!develop || develop.playState === 'finished') && !v?.paused;
+        if ((v?.readyState >= 2 && !v.seeking && ((framed && (done || shown > earliest)) || (v.paused && t > 2500))) ||
+            (!v && t > 4500 && document.readyState === 'complete') || t > FRAME_LIMIT) return leave();
+      }
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
     addEventListener('pagehide', leave, {once: true});
   }
 
-  /* ---------- homepage again (bfcache): the picture flies back into its card, which settles ---------- */
-  /* A Back that loaded the homepage afresh: its first frame is drawn before the restored feed is in place (home-enhancer.js
-   * and home-infinite.js put the cards back, and keep html[data-btr-feed-restore] until they are painted), and a
-   * transition that starts then is played over an empty grid: the page seemed to flash and the cards came in as one.
-   * So the transition waits, paused (slate.css, <html data-btr-vt-wait>: every animation of its pseudo-elements), with
-   * the page the reader left standing whole, until the mark goes (the next frame after it, so the cards are in the
-   * frame the new page is captured at), or FEED_WAIT at most. It then plays exactly as it does from the cache. */
+  /* ---------- homepage again (BFCache or a restored feed) ----------
+   * A reload can paint before the original feed has been restored. Hold the
+   * transition until the saved stage or hydrated grid can be captured. */
   const FEED_WAIT = 1500, FEED = 'data-btr-feed-restore', STAGE = 'data-btr-back-stage';
-  function waitFeed(vt) {
-    if (!vt || !html.hasAttribute(FEED) || html.hasAttribute(STAGE)) return; // a stage that stands is the page, no wait
+  let reanchor = null;
+  // A resized deep feed initially stages only its first screen. Wait for
+  // the actual destination before letting the cover fly.
+  function stagedFor(id) {
+    return html.hasAttribute(STAGE) && (!id || (/^\w+$/.test(id) &&
+      !!document.querySelector(`#btr-flow-feed[data-btr-stage] a[href*="/video/${id}"]`)));
+  }
+  function waitFeed(vt, id) {
+    if (!vt || !html.hasAttribute(FEED) || stagedFor(id)) return;
     put({'data-btr-vt-wait': ''});
     let over = false, mo = null, cap = 0;
     const go = () => {
       if (over) return; over = true;
       mo?.disconnect(); clearTimeout(cap);
+      reanchor?.(); reanchor = null;
       // Written again at the frame's start, outside the gathered write of the reveal.
       const release = () => put({'data-btr-vt-wait': null});
       requestAnimationFrame(release); setTimeout(release, 120); // a hidden tab draws no frames
     };
     // The saved cards are drawn once the mark goes (grid hydrated) or earlier once the stage stands (home-enhancer.js
     // paints them before B 站 hydrates and hands the same nodes to the grid later): either one releases the wait.
-    const ready = () => !html.hasAttribute(FEED) || html.hasAttribute(STAGE);
+    const ready = () => !html.hasAttribute(FEED) || stagedFor(id);
     // The wait is lifted inside the callback itself as well: under a long hydration task the rAF and timer writes in go()
     // run late (the flight sat paused ~700 ms at CPU x4); they stay as the backup.
     mo = new MutationObserver(() => { if (ready()) { put({'data-btr-vt-wait': null}); go(); } });
@@ -1584,7 +1876,7 @@
     let b = null;
     try { b = JSON.parse(sessionStorage.getItem(BACK) || 'null'); sessionStorage.removeItem(BACK); } catch (_) {}
     if (!vt) return;
-    if (loaded) waitFeed(vt);
+    if (loaded) waitFeed(vt, b?.id);
     const fresh = b && Date.now() - b.at < HANDOFF_MS && moving();
     // The homepage had to load afresh (not from the cache; Chrome also drops cached pages when memory runs low). When
     // the feed puts the same cards back where they were, the picture flies to the card's old place (returnTo).
@@ -1597,27 +1889,58 @@
       vt.finished.finally(unname);
       return;
     }
-    const {card, img, box} = (fresh && cardFor(b.id)) || {};
-    const r = box?.getBoundingClientRect();
-    if (!img || !r.width || r.bottom < 0 || r.top > innerHeight) { skip(vt); return; }
+    const {card, img, box} = (fresh && cardFor(b.id, selected?.deref())) || {};
+    if (box && cachedPin?.id === b.id) alignCard(cachedPin, card);
+    const visible = box?.getBoundingClientRect();
+    if (!img || !visible?.width || visible.bottom < 0 || visible.top > innerHeight) { skip(vt); return; }
+    const {rest} = coverPose(visible, getComputedStyle(box));
+    const r = {left: rest.l, top: rest.t, width: rest.w, height: rest.h};
+    const labelTop = caption(card, true);
     name(img, 'btr-hero'); name(dock(), 'btr-dock');
-    origin(r.left + r.width / 2, r.top + r.height / 2);
+    origin(rest.l + rest.w / 2, rest.t + rest.h / 2);
     vtMark('back'); dockBack(b);
-    const st = flyBack(b, r);
+    const st = flyBack(b, r, null, labelTop);
+    if (st) st.textContent += `html[data-btr-vt=back]::view-transition-image-pair(btr-hero){--sl-r-cover:${corners(rest)}}`;
     card.setAttribute('data-btr-landing', '');
     box.addEventListener('animationend', function done(e) { if (e.animationName === 'sl-card-settle') { card.removeAttribute('data-btr-landing'); box.removeEventListener('animationend', done); } });
-    setTimeout(() => card.removeAttribute('data-btr-landing'), 2000);
+    setTimeout(() => {
+      const settling = box.getAnimations?.().find(a => a.animationName === 'sl-card-settle');
+      if (settling) settling.finished.then(() => {}, () => card.removeAttribute('data-btr-landing'));
+      else card.removeAttribute('data-btr-landing');
+    }, 2000);
     vt.finished.finally(() => { unname(); st?.remove(); });
   }
 
   /** The card a link to this video sits in, and its cover's box: the first one drawn. Under a feed put back or swapped
    * by home-infinite.js (grid[data-btr-own]) B 站's own card for the same video can come first in the document, hidden
    * with a zero-size box, and the flight would be skipped for it. */
-  function cardFor(id) {
-    const link = [...document.querySelectorAll(`a[href*="/video/${id}"]`)].find(a => a.closest('.bili-video-card') && a.getClientRects().length);
+  function cardFor(id, chosen) {
+    if (!/^\w+$/.test(id)) return null;
+    const valid = a => a.closest('.bili-video-card') && a.getClientRects().length;
+    const link = chosen?.isConnected && VIDEO_LINK.exec(chosen.href)?.[1] === id && valid(chosen) ? chosen
+      : [...document.querySelectorAll(`a[href*="/video/${id}"]`)].find(a => valid(a) && (!a.pathname || a.pathname.split('/video/')[1]?.split('/')[0] === id));
     const card = link?.closest('.bili-video-card'), img = card && coverOf(link);
     return img ? {card, img, box: img.closest('.bili-video-card__image') || img} : null;
   }
+  // Absolute scroll offsets only survive the same grid. After a resize
+  // remember the card's row on screen, clamped to the usable viewport.
+  function alignCard(pin, scope, deep = false) {
+    const same = pin?.vw === innerWidth && pin?.vh === innerHeight;
+    if (!scope || !pin || (same && !deep) ||
+        !Number.isFinite(pin.t) || typeof pin.id !== 'string' || !/^(?:BV[0-9A-Za-z]{10}|av\d+)$/.test(pin.id)) return false;
+    const link = scope.querySelector(`a[href*="/video/${pin.id}"]`);
+    const box = link?.closest('.bili-video-card')?.querySelector('.bili-video-card__image');
+    const r = box?.getBoundingClientRect();
+    if (!r?.width || !r.height) return false;
+    if (!Number.isFinite(pin.vh) || pin.t < -pin.vh || pin.t > pin.vh) return false;
+    // Back can resume inside the press animation. Anchor on the
+    // unpressed picture, just as the transition's landing pose does.
+    const {rest} = coverPose(r, getComputedStyle(box));
+    const top = same ? pin.t : Math.max(0, Math.min(innerHeight - rest.h - 12, Math.max(82, pin.t)));
+    if (Math.abs(rest.t - top) >= .5) scrollTo({top: scrollY + rest.t - top, behavior: 'instant'});
+    return true;
+  }
+
   /* A Back that reloaded the homepage, while the feed puts the cards it showed back in place (home-infinite.js
    * restores the tab's last feed and scroll position on a back/forward load, and marks <html data-btr-feed-restore>
    * before the first frame). The cards are not there yet when the page is first drawn, so the picture flies to a
@@ -1628,9 +1951,11 @@
     let r = null;
     try { r = JSON.parse(sessionStorage.getItem(RETURN) || 'null'); } catch (_) {}
     if (!html.hasAttribute('data-btr-feed-restore') || !r || r.id !== id || !r.cover || !(r.w > 0 && r.h > 0)) return false;
-    if (r.t + r.h <= 0 || r.t >= innerHeight || r.l + r.w <= 0 || r.l >= innerWidth) return false;
+    const resized = r.vw !== innerWidth || r.vh !== innerHeight;
+    if (r.t + r.h <= 0 || r.t >= (r.vh || innerHeight) || r.l + r.w <= 0 || r.l >= (r.vw || innerWidth)) return false;
     const img = document.createElement('img');
     img.id = 'btr-slate-return'; img.alt = ''; img.decoding = 'sync'; img.src = r.cover;
+    img.style.borderRadius = corners(r);
     img.setAttribute('data-btr-flow-owned', ''); img.setAttribute('aria-hidden', 'true');
     Object.assign(img.style, {left: r.l + 'px', top: r.t + 'px', width: r.w + 'px', height: r.h + 'px'});
     html.append(img);
@@ -1638,53 +1963,67 @@
     origin(r.l + r.w / 2, r.t + r.h / 2);
     vtMark('back'); dockBack(b);
     const st = flyBack(b, {width: r.w, height: r.h});
-    const started = performance.now();
+    const radius = () => { if (st) st.textContent += `html[data-btr-vt=back]::view-transition-image-pair(btr-hero){--sl-r-cover:${corners(r)}}`; };
+    radius();
+    // If the player moved to a different display, the saved grid may have
+    // different columns. Update the destination before releasing waitFeed().
+    if (resized) {
+      const refit = () => {
+        const found = cardFor(id);
+        if (found) alignCard(r, found.card);
+        const box = found?.box, q = box?.getBoundingClientRect();
+        if (!q?.width || !q.height || !st || q.bottom <= 0 || q.top >= innerHeight) {
+          // No verifiable target (blocked or filtered). Fade the pages
+          // instead of leaving an orphan copy at the old window position.
+          img.remove(); st?.remove();
+          once(() => { unname(); name(dock(), 'btr-dock'); vtMark('late'); });
+          return;
+        }
+        Object.assign(r, coverPose(q, getComputedStyle(box)).rest);
+        Object.assign(img.style, {left: r.l + 'px', top: r.t + 'px', width: r.w + 'px', height: r.h + 'px', borderRadius: corners(r)});
+        origin(r.l + r.w / 2, r.t + r.h / 2);
+        flyBack(b, {width: r.w, height: r.h}, st);
+        radius();
+      };
+      if (stagedFor(id)) refit();
+      else reanchor = refit;
+    }
+    let started = 0, leaving = false;
     const leave = () => {
-      if (!img.isConnected) return;
+      if (!img.isConnected || leaving) return;
+      leaving = true;
       const a = img.animate?.([{opacity: 1}, {opacity: 0}], {duration: ms('--sl-dur-2', 180), easing: tok('--sl-ease-in', 'cubic-bezier(.4,0,1,1)'), fill: 'forwards'});
       if (a) a.finished.then(() => img.remove(), () => img.remove()); else img.remove();
     };
     let frames = 0;
     const tick = () => {
-      if (!img.isConnected) return;
+      if (!img.isConnected || leaving) return;
+      started ||= performance.now();
       if (performance.now() - started > 3000) return leave();
       // Every few frames, in the shared pass after the frame's own layout (the feed is being built under the copy):
       // the copy gives way once the card is under it.
       if (frames++ % 4 === 0) {
         FRAME.request('slate-boot-return', {read: () => cardFor(id)?.box.getBoundingClientRect() || null, write: q => {
-          if (q && Math.abs(q.left - r.l) < 8 && Math.abs(q.top - r.t) < 8 && Math.abs(q.width - r.w) < 8) leave();
+          if ((!html.hasAttribute(FEED) && performance.now() - started > 300) ||
+              (q && Math.abs(q.left - r.l) < 8 && Math.abs(q.top - r.t) < 8 && Math.abs(q.width - r.w) < 8)) leave();
         }});
       }
       requestAnimationFrame(tick);
     };
-    vt.finished.finally(() => { unname(); st?.remove(); requestAnimationFrame(tick); });
+    vt.finished.finally(() => { reanchor = null; unname(); st?.remove(); requestAnimationFrame(tick); });
     addEventListener('pagehide', () => img.remove(), {once: true});
     return true;
   }
 
   /* ---------- the capsule: the way back, its contents from the first frame, a stand-in if B 站's header fails ----------
-   * All of these are our own nodes at the start of <body>, never inside B 站's header: its Vue app mounts (video page)
-   * or hydrates (homepage) late, and a node of ours in its tree breaks that.
-   * Video page: a back button laid over the capsule's first 44px, which slate.css keeps free while
-   * <html data-btr-slate-back> is set: while a capsule is there to hold it, never on a page whose header is not parsed
-   * yet (a lone chevron was once the whole first frame of a direct open). B 站's header sometimes fails to hydrate and
-   * leaves #biliMainHeader empty: two seconds without a header bar and ours stands in; a bar that was there and went (B
-   * 站 remounts its header after load, and now and then the remount leaves nothing) is replaced at once.
-   * Video page and homepage (K2): the capsule is complete on its first frame. B 站 fills its header in over seconds (the
-   * video page mounts it from scratch; the homepage hydrates the server's, and both ask for the trending search and the
-   * unread counts afterwards), so what the last complete header showed is kept in localStorage, one snapshot per page
-   * kind (btr-slate-dock-w, -search, -face; "-home" for the homepage, whose capsule is centred and has no back button),
-   * read once in the task that draws the first frame, and drawn until this page's header is complete:
-   *   --sl-dock-min    the capsule's width (slate.css holds the capsule at it until the header is complete);
-   *   #btr-slate-ghost the search well with the last placeholder (video page, where B 站's field mounts late; on the
-   *                    homepage the well is part of the face, as B 站's server-rendered one is held there);
-   *   #btr-slate-face  the brand, the entry icons, the field's magnifier and keycap, the divider, the unread dots and the
-   *                    avatar's picture (fetched at document_start), each where the full header had it.
-   * B 站's own are drawn under ours, which go in the same frame: replaced in place, never faded in as a second step.
-   * The avatar waits until B 站's picture has decoded, an unread dot until B 站's mark is in (4s at most), and B 站's
-   * field shows the last placeholder until it has its own. The snapshot is measured in the shared frame pass once the
-   * header is complete, and once more a few seconds later, when the placeholder and the unread marks have come. Nothing
-   * of the account is read but what the header shows anyone: the public face picture, never a cookie or a token. */
+   * These overlays are body siblings, outside Vue. Reserve the back button's
+   * 44px only after a header exists. Use the fallback after a 2s no-show or
+   * immediately if a previously mounted header disappears.
+   * K2: the per-page local snapshot of the last visible header supplies
+   * --sl-dock-min, #btr-slate-ghost (search) and #btr-slate-face (icons,
+   * dots and avatar). Hand off in place as each real part becomes ready.
+   * Read the public face, never a cookie or token. Measure once the header
+   * is complete and again after the placeholder and unread counts settle. */
   const SVG = d => `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="${d}"/></svg>`;
   const MAGNIFIER = 'm20 20-4.2-4.2M10.8 17.6a6.8 6.8 0 1 0 0-13.6 6.8 6.8 0 0 0 0 13.6Z';
   const TV = 'M3.73252 2.67094C3.33229 2.28484 3.33229 1.64373 3.73252 1.25764C4.11291 0.890684 4.71552 0.890684 5.09591 1.25764L7.21723 3.30403C7.27749 3.36218 7.32869 3.4261 7.37081 3.49407H10.5789C10.6211 3.4261 10.6723 3.36218 10.7325 3.30403L12.8538 1.25764C13.2342 0.890684 13.8368 0.890684 14.2172 1.25764C14.6175 1.64373 14.6175 2.28484 14.2172 2.67094L13.364 3.49407H14C16.2091 3.49407 18 5.28493 18 7.49407V12.9996C18 15.2087 16.2091 16.9996 14 16.9996H4C1.79086 16.9996 0 15.2087 0 12.9996V7.49406C0 5.28492 1.79086 3.49407 4 3.49407H4.58579L3.73252 2.67094ZM4 5.42343C2.89543 5.42343 2 6.31886 2 7.42343V13.0702C2 14.1748 2.89543 15.0702 4 15.0702H14C15.1046 15.0702 16 14.1748 16 13.0702V7.42343C16 6.31886 15.1046 5.42343 14 5.42343H4ZM5 9.31747C5 8.76519 5.44772 8.31747 6 8.31747C6.55228 8.31747 7 8.76519 7 9.31747V10.2115C7 10.7638 6.55228 11.2115 6 11.2115C5.44772 11.2115 5 10.7638 5 10.2115V9.31747ZM12 8.31747C11.4477 8.31747 11 8.76519 11 9.31747V10.2115C11 10.7638 11.4477 11.2115 12 11.2115C12.5523 11.2115 13 10.7638 13 10.2115V9.31747C13 8.76519 12.5523 8.31747 12 8.31747Z'; // B 站's own 首页 glyph
@@ -1698,13 +2037,19 @@
    * #btr-slate-backing with one meter), after 200ms of nothing, so a page that comes out of the cache at once never
    * shows it. It goes with the page (pagehide, pageshow), or after 12s if the navigation does not happen. A second press
    * while it is up does nothing: it would go back twice. */
-  let backing = null, backingTimer = 0;
+  let backing = null, backingTimer = 0, backingWait = 0;
   function backStart() {
     if (backing) return false;
     backing = document.createElement('div');
     backing.id = 'btr-slate-backing'; backing.setAttribute('aria-hidden', 'true'); backing.setAttribute('data-btr-flow-owned', '');
-    backing.append(blankMeter());
-    html.append(backing);
+    // A quick return never needs to construct or paint a viewport-sized
+    // placeholder. On a slow one, reveal it at the original 200ms mark.
+    backingWait = setTimeout(() => {
+      if (!backing || document.hidden) return;
+      backing.append(blankMeter());
+      backing.style.animationDelay = '0s';
+      html.append(backing);
+    }, 200);
     // The press is kept on the button: the paper below waits 200ms (a page out of the cache never shows it), and a miss
     // that answers within 120ms unloads this page before that, leaving 0.3s of a screen that looked untouched (BK-2).
     // The button stays in the look of the press until the page goes; it is part of the capsule's still.
@@ -1715,7 +2060,7 @@
   }
   function backStop() {
     if (!backing) return;
-    clearTimeout(backingTimer);
+    clearTimeout(backingTimer); clearTimeout(backingWait);
     backing.remove(); backing = null;
     for (const k of ['background', 'color', 'transform']) backBtn?.style.removeProperty(k);
     put({'data-btr-backing': null});
@@ -2119,7 +2464,8 @@
     get settings() { return {...s}; }, get kind() { return kind; },
     active: () => !!html.getAttribute('data-btr-slate'), moving,
     on(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    refresh: apply,
+    refresh: apply, alignCard, afterFlight,
+    get feedPosition() { return feedPosition && performance.now() - feedPosition.at < 800 ? {...feedPosition} : null; },
     /** The 「脉络」 decision for this video ({kind, height, video, bvid, vp, idx, ai, plan}), null before it is made. */
     get outline() { return outline ? {...outline} : null; },
     /** Decide again now (slate-watch.js, after the outline index or the AI flag changed); waits for the chapters as before. */

@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" fill="none">
+  <title>返回上一批视频</title>
+  <style>
+    svg{--paper:#e2ecff;--base:#f1f6fb;--ink:#21354b;--glass:#fff;--rim:#fff}
+    @media(prefers-color-scheme:dark){svg{--paper:#263857;--base:#152032;--ink:#fff;--glass:#24334b;--rim:#bcd4fe}}
+  </style>
+  <defs>
+    <radialGradient id="paper" r=".72">
+      <stop stop-color="var(--paper)"/><stop offset="1" stop-color="var(--base)"/>
+    </radialGradient>
+    <linearGradient id="sky" x2=".1" y2="1">
+      <stop stop-color="#3a82cb"/><stop offset=".56" stop-color="#93dbed"/><stop offset="1" stop-color="#d2eceb"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#f4afa9"/><stop offset="1" stop-color="#a768ae"/>
+    </linearGradient>
+    <linearGradient id="hill" x2="0" y2="1">
+      <stop stop-color="#64c6bf"/><stop offset="1" stop-color="#217982"/>
+    </linearGradient>
+    <filter id="lift" x="-50%" y="-50%" width="200%" height="230%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="7" stdDeviation="7" flood-color="#102a5a" flood-opacity=".24"/>
+    </filter>
+    <clipPath id="front"><rect x="70" y="40" width="180" height="112" rx="18"/></clipPath>
+    <clipPath id="rear"><rect width="140" height="90" rx="14"/></clipPath>
+  </defs>
+  <rect width="320" height="200" fill="url(#paper)"/>
+  <g transform="translate(14 51)" clip-path="url(#rear)" opacity=".78">
+    <rect width="140" height="90" fill="#8d8adb"/>
+    <circle cx="61" cy="32" r="16" fill="#fcefff"/>
+    <path d="M-3 35L29 58L42 54L60 65L122 31V100H-3Z" fill="#7067bd"/>
+    <path d="M-2 81L28 68L59 74L99 61V90H-2Z" fill="#4f4280"/>
+  </g>
+  <g transform="translate(166 51)" clip-path="url(#rear)" opacity=".78">
+    <rect width="140" height="90" fill="url(#sun)"/>
+    <circle cx="112" cy="43" r="18" fill="#ffe3b5"/>
+    <path d="M0 50L47 34L112 59L140 46V94H0Z" fill="#b65792"/>
+    <path d="M0 81L77 58L140 69V93H0Z" fill="#7e598e"/>
+  </g>
+  <rect x="70" y="40" width="180" height="112" rx="18" fill="#3d86ca" filter="url(#lift)"/>
+  <g clip-path="url(#front)">
+    <rect x="70" y="40" width="180" height="112" fill="url(#sky)"/>
+    <circle cx="194" cy="78" r="18" fill="#fff5ce"/>
+    <path d="M66 94L104 66Q109 62 116 67L153 102L173 89L194 98L231 68L259 82V155H66Z" fill="url(#hill)"/>
+    <path d="M68 100L94 88L140 111L171 107L206 94L257 105V154H68Z" fill="#196c82"/>
+    <path d="M70 114H250V152H70Z" fill="#61b7ce"/>
+    <path d="M178 119h19m-28 6h38m-21 6h22m-25 7h11" stroke="#b5f3f2" stroke-width="2" stroke-linecap="round"/>
+    <path d="M66 110Q110 119 141 139L176 155H66ZM252 104L238 115L204 153H252Z" fill="#10405f"/>
+    <rect x="70.5" y="40.5" width="179" height="111" rx="17.5" stroke="#fff" stroke-opacity=".32"/>
+  </g>
+  <circle cx="160" cy="96" r="19" fill="#172d45" fill-opacity=".35" stroke="#fff" stroke-opacity=".56"/>
+  <path d="M156 88Q154 87 154 90V102Q154 105 156 104L167 98Q170 96 167 94Z" fill="#fff"/>
+  <circle cx="50" cy="96" r="20" fill="var(--glass)" fill-opacity=".96" stroke="var(--rim)" stroke-opacity=".44" filter="url(#lift)"/>
+  <path d="M53 88l-8 8 8 8" stroke="var(--ink)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="var(--ink)">
+    <circle cx="139" cy="173" r="2.8" opacity=".22"/>
+    <rect x="149" y="170" width="17" height="6" rx="3"/>
+    <circle cx="176" cy="173" r="2.8" opacity=".22"/>
+    <circle cx="188" cy="173" r="2.8" opacity=".22"/>
+  </g>
+</svg>

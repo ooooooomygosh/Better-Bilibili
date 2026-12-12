@@ -57,12 +57,16 @@ const FIELDS=[
  // 播放
  {key:'sceneStudyComments',at:'play.scene',type:'switch',label:'学习模式保留评论',hint:'想看讨论或做笔记时打开。'},
  ...row(tweaks,{key:'sceneStudySpeed',at:'play.scene',type:'select',label:'学习模式默认倍速',hint:'进入学习模式后，新打开的视频用这个速度。',options:(tweaks?.STUDY_SPEEDS||[]).map(v=>[v,v?`${v}x`:'不改'])}),
- ...row(slateCore,{key:'slateEnabled',at:'quick.slate',type:'switch',label:'场记界面',hint:'首页、视频页和顶栏换成纸面和墨色的排法：封面和视频是唯一的颜色，每批推荐挑一个放大。关掉就是 B 站原版的样子。',kw:'场记 界面 外观 主题 重设计 皮肤 原版'}),
+ ...row(slateCore,{key:'slateEnabled',at:'quick.slate',type:'switch',label:'场记界面',hint:'把推荐、播放器和工具栏连成一个界面。关闭后恢复 B 站原有布局。',kw:'场记 界面 外观 主题 重设计 皮肤 原版'}),
  ...row(slateCore,{key:'slateHero',at:'quick.slate',type:'switch',label:'每批放大一个',hint:'这批里播放最多、或者弹幕讨论最热的那个，放大占第一格，下面写着它的播放和弹幕数。',enabled:s=>s.slateEnabled,kw:'主角 大卡 推荐'}),
  ...row(slateCore,{key:'slateSameTab',at:'quick.slate',type:'switch',label:'在当前标签页打开视频',hint:'从首页点视频时不开新标签，封面会飞进播放器。按住 Ctrl / ⌘ 点照样开新标签。关掉后，从首页点视频都开新标签。',enabled:s=>s.slateEnabled,kw:'新标签 转场 打开方式'}),
  ...row(slateCore,{key:'slateMotion',at:'quick.slate',type:'switch',label:'转场和入场动画',hint:'系统设了「减少动态效果」时一律不播。',enabled:s=>s.slateEnabled,kw:'动画 动效 转场'}),
  ...row(slateCore,{key:'slateGlassPlayer',at:'quick.slate',type:'switch',label:'玻璃控制条',hint:'播放器的控制条浮在画面上。全屏和网页全屏时用 B 站原来的样子。',enabled:s=>s.slateEnabled,kw:'控制条 播放器 玻璃'}),
- ...row(slateCore,{key:'slatePalette',at:'quick.slate',type:'switch',label:'命令面板',hint:'按 / 或 Ctrl / ⌘ + K，搜视频、搜 UP 主、跳转、执行扩展里的命令。',enabled:s=>s.slateEnabled,kw:'命令 搜索 快捷键 ctrl k'}),
+ ...row(slateCore,{key:'slateLight',at:'quick.slate',type:'switch',label:'环境光',hint:'用视频封面给播放器四周染色，暂停后渐暗。',enabled:s=>s.slateEnabled,kw:'光影 背光 氛围光 氛围灯 ambilight'}),
+ ...row(slateCore,{key:'slateLiveLight',at:'quick.slate',type:'switch',label:'跟随画面取色',hint:'仅在本机低频取色。高于 1080p、取色耗时过长或出现掉帧时，自动用回封面。',enabled:s=>s.slateEnabled&&s.slateLight&&s.slateMotion,kw:'实时取色 环境光 性能 卡顿 封面 氛围灯 ambilight'}),
+ ...row(slateCore,{key:'slateImmersive',at:'quick.slate',type:'switch',label:'自动进入影院',hint:'播放时静置约 3 秒放大画面，移动鼠标、暂停或滚动即可恢复。点播放器的宽屏键可保持放大，按 Esc 退出。',enabled:s=>s.slateEnabled,kw:'沉浸 专注 隐藏 影院'}),
+ ...row(slateCore,{key:'slateCinemaSize',at:'quick.slate',type:'select',label:'影院画面大小',hint:'自动适配浏览器窗口并保留完整画面。自动进入和手动宽屏共用这个尺寸。',options:[['auto','自动适配'],['90','90%'],['80','80%']],enabled:s=>s.slateEnabled&&s.studioEnabled,kw:'沉浸 电影 影院 画幅 画面 缩放 宽屏 黑边'}),
+ ...row(slateCore,{key:'slatePalette',at:'quick.slate',type:'switch',label:'命令面板',hint:'按 /、⌘ K 或 Ctrl K 搜视频、切换深浅色。在视频页输入「影院」即可切换影院模式。',enabled:s=>s.slateEnabled,kw:'命令 搜索 快捷键 ctrl k'}),
  ...row(studioCore,{key:'studioEnabled',at:'play.layout',type:'switch',label:'视频放一侧，另一侧放工具和推荐',hint:'视频按窗口高度放到最大，旁边一栏放工作台、弹幕列表、选集和推荐。想隐藏、排序或调宽度，点视频页工作台右上角的布局图标。关掉就是 B 站原版。',kw:'布局 宽屏 侧栏 排版 隐藏 推荐 弹幕列表'}),
  ...row(studioCore,{key:'studioSide',at:'play.layout',type:'select',label:'视频位置',options:Object.entries(studioCore?.SIDES||{}),enabled:s=>s.studioEnabled}),
  ...row(studioCore,{key:'studioTitle',at:'play.layout',type:'select',label:'视频标题',hint:'精简是一行标题，播放器能再大一些。',options:Object.entries(studioCore?.TITLES||{}),enabled:s=>s.studioEnabled}),
@@ -412,42 +416,71 @@ async function focusUsage(){try{const r=await chrome.runtime.sendMessage({type:'
 
 /* ---------- section nav: the section under the middle of the visible area is current ---------- */
 const links=[...document.querySelectorAll('.toc nav a')],targets=links.map(a=>document.querySelector(a.getAttribute('href'))).filter(Boolean);
-let navFrame=0,navCurrent=null;
-let navPin=null;
+const navLinks=new Map(links.map(a=>[a.hash.slice(1),a]));
+const bar=$('savebar'),toc=$('toc');
+let navFrame=0,navCurrent=null,navPin=null,layout=null;
+// The rules for a current section depend on layout, but its document coordinates
+// stay constant through a wheel gesture. Keep those measurements until a section,
+// the sticky bar, or the document itself actually changes size.
+function measureNav(y){
+ const top=Math.max(0,toc.getBoundingClientRect().bottom),bottom=innerHeight-bar.offsetHeight;
+ const mid=(top+bottom)/2,span=bottom-mid;
+ const sections=[];
+ for(const section of targets){
+  if(section.hidden||section.classList.contains('miss'))continue;
+  const r=section.getBoundingClientRect();
+  if(r.height)sections.push({section,start:r.top+y,end:r.bottom+y});
+ }
+ return {top,bottom,mid,span,limit:document.documentElement.scrollHeight-innerHeight,sections};
+}
 function navUpdate(){
  navFrame=0;
- if(navPin&&performance.now()<navPin.until){setNav(navPin.target);return;}navPin=null;
- // The section under the middle of the visible area (between the sticky bar and the save bar).
- // A 35%-line rule lagged on short screens: at 1280×800 a section filling 56% of the screen
- // stayed unlit because its top was still below the line.
- const top=Math.max(0,$('toc')?.getBoundingClientRect().bottom||0),bottom=innerHeight-($('savebar')?.offsetHeight||0);
- // Over the last stretch of scrolling the line slides down to the bottom edge, so short sections
- // at the end of a tall window still get their turn before the page runs out.
- const mid=(top+bottom)/2,span=bottom-mid,remaining=document.documentElement.scrollHeight-innerHeight-scrollY;
- const line=mid+Math.max(0,span-Math.max(0,remaining));
- const shown=targets.filter(t=>!t.classList.contains('miss')); // A search hides the sections without a hit.
- let cur=shown[0];
- for(const t of shown){if(t.getBoundingClientRect().top<=line)cur=t;else break;}
- // A section filling more than half of the visible area is the current one, except over the last stretch, where the
- // sliding line must be able to light the short sections at the end below a tall one.
- if(remaining>=span)for(const t of shown){const r=t.getBoundingClientRect();if(Math.min(r.bottom,bottom)-Math.max(r.top,top)>span){cur=t;break;}}
- if(innerHeight+scrollY>=document.documentElement.scrollHeight-4)cur=shown.at(-1); // Bottom of the page: the last section, even if short.
+ if(navPin&&performance.now()<navPin.until){setNav(navPin.target);return;}
+ navPin=null;
+ const y=scrollY;
+ const {top,bottom,mid,span,limit,sections}=layout||(layout=measureNav(y));
+ const remaining=limit-y;
+ // Over the last half viewport, let the last short sections take their turn.
+ const line=y+mid+Math.max(0,span-Math.max(0,remaining));
+ let cur=sections[0]?.section;
+ for(const {section,start,end} of sections){
+  if(start>line)break;
+  cur=section;
+  if(remaining>=span&&Math.min(end,y+bottom)-Math.max(start,y+top)>span)break;
+ }
+ if(remaining<=4)cur=sections.at(-1)?.section;
  setNav(cur);
 }
 function setNav(cur){
- if(cur===navCurrent)return;navCurrent=cur;
- for(const a of links){const on=a.getAttribute('href')==='#'+cur?.id;a.setAttribute('aria-current',String(on));if(on)a.scrollIntoView({block:'nearest',inline:'nearest'});}
+ if(cur===navCurrent)return;
+ navLinks.get(navCurrent?.id)?.setAttribute('aria-current','false');
+ navCurrent=cur;
+ const anchor=navLinks.get(cur?.id);
+ if(!anchor)return;
+ anchor.setAttribute('aria-current','true');
+ anchor.scrollIntoView({block:'nearest',inline:'nearest',container:'nearest'});
 }
 const navSoon=()=>{if(!navFrame)navFrame=requestAnimationFrame(navUpdate);};
+const invalidateNav=()=>{layout=null;navSoon();};
 addEventListener('scroll',navSoon,{passive:true});
-addEventListener('resize',navSoon,{passive:true});
-addEventListener('scrollend',()=>{navPin=null;});
+addEventListener('resize',invalidateNav,{passive:true});
+addEventListener('scrollend',()=>{navPin=null;navSoon();});
 ['wheel','touchstart','keydown'].forEach(t=>addEventListener(t,()=>{navPin=null;},{passive:true}));
-// The save bar is fixed to the bottom edge; keep the page end clear of it.
-const bar=$('savebar');if(bar&&typeof ResizeObserver==='function')new ResizeObserver(()=>{document.body.style.paddingBottom=bar.offsetHeight+'px';}).observe(bar);
-for(const a of links)a.addEventListener('click',e=>{const t=document.querySelector(a.getAttribute('href'));if(!t)return;e.preventDefault();navPin={target:t,until:performance.now()+1000};setNav(t);t.scrollIntoView({behavior:ui.reduced.matches?'auto':'smooth',block:'start'});history.replaceState(null,'',a.getAttribute('href'));});
-// Opening or closing 高级 changes the page height under a still viewport.
-for(const d of document.querySelectorAll('details.adv'))d.addEventListener('toggle',navSoon);
+const sizes=new ResizeObserver(entries=>{
+ if(entries.some(e=>e.target===bar))document.body.style.paddingBottom=bar.offsetHeight+'px';
+ invalidateNav();
+});
+for(const node of [bar,toc,document.body,...targets])sizes.observe(node,{box:'border-box'});
+for(const a of links)a.addEventListener('click',e=>{
+ const t=document.getElementById(a.hash.slice(1));
+ if(!t)return;
+ e.preventDefault();
+ navPin={target:t,until:performance.now()+1300};
+ setNav(t);
+ t.scrollIntoView({behavior:ui.reduced.matches?'auto':'smooth',block:'start'});
+ history.replaceState(null,'',a.hash);
+});
+for(const d of document.querySelectorAll('details.adv'))d.addEventListener('toggle',invalidateNav);
 navUpdate();
 
 /* ---------- search: filter rows by label, description and option text; highlight the hits ---------- */
@@ -491,13 +524,13 @@ function applySearch(){
  }
  $('noHit').hidden=!q||hits>0;$('noHit').querySelector('b').textContent=`没有找到「${raw}」`;
  $('searchCount').textContent=q?(hits?`${hits} 项`:''):'';
- highlight(raw.toLowerCase());navSoon();
+ highlight(raw.toLowerCase());invalidateNav();
 }
-search.addEventListener('input',applySearch);
-search.addEventListener('keydown',e=>{if(e.key==='Escape'&&search.value){e.preventDefault();search.value='';applySearch();}});
+search.addEventListener('input',e=>{if(!e.isComposing)applySearch();});
+search.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.isComposing&&search.value){e.preventDefault();search.value='';applySearch();}});
 $('searchClear').onclick=()=>{search.value='';applySearch();search.focus();};
 // "/" jumps to the search box, like most settings pages.
-addEventListener('keydown',e=>{if(e.key!=='/'||e.ctrlKey||e.metaKey||e.altKey||dialogOpen)return;const t=e.target;if(t?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName))return;e.preventDefault();search.focus();search.select();});
+addEventListener('keydown',e=>{if(e.key!=='/'||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||dialogOpen)return;const t=e.composedPath()[0];if(t?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName))return;e.preventDefault();search.focus();search.select();});
 
 /* ---------- 快捷键: shown as bound in the browser; changed on the browser's own shortcuts page ---------- */
 async function showHotkey(){

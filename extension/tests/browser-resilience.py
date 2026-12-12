@@ -73,7 +73,13 @@ with sync_playwright() as p:
  for code in ['412','352']:
   ctx,page,st,errors=open_page(FIXTURE,[code]*20)
   page.wait_for_function("[...document.querySelectorAll('[data-btr-toast]')].some(h=>h.dataset.btrToast==='btr-feed')",timeout=15000)
-  n=st['calls'];time.sleep(3);assert st['calls']==n,(n,st['calls']);assert n<=2,n
+  # A countdown tick must preserve a keyboard user's focus and the expanded technical details.
+  page.evaluate('''() => {const f=document.querySelector('#btr-flow-feed .btr-feed-ui').shadowRoot.querySelector('.foot');
+    const b=f.querySelector('button'); b.focus({preventScroll:true}); f.querySelector('details').open=true;
+    window.waitState={f,b,before:f.querySelector('.wait').textContent};}''')
+  n=st['calls'];page.wait_for_timeout(3000);assert st['calls']==n,(n,st['calls']);assert n<=2,n
+  assert page.evaluate('''() => {const {f,b,before}=window.waitState;
+    return f.querySelector('details').open && f.getRootNode().activeElement===b && f.querySelector('.wait').textContent!==before;}''')
   foot=page.evaluate("document.querySelector('#btr-flow-feed .btr-feed-ui').shadowRoot.querySelector('.foot').textContent");assert '秒后自动继续' in foot,foot
   saved=page.evaluate("fixtureStorage.all.local.flowAdaptive");assert saved['openUntil']>time.time()*1000+20000,saved
   st['script']=[]

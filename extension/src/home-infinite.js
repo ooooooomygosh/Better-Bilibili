@@ -66,6 +66,7 @@
   // The feed's shadow sheet changes theme in the same frame as the page: under <html data-btr-theme-flip> (slate-boot.js,
   // a frame or two) its transitions are off, as slate.css does for the light DOM, which cannot reach in here.
   const FLIP_ON = ':host-context(html[data-btr-theme-flip])', FLIP_N = `${FLIP_ON} :not(#btr-n#btr-n#btr-n)`;
+  const HOME = ':host-context(html[data-btr-slate~=home])';
   const CSS = `
 :host{display:block;box-sizing:border-box;font:13px/1.5 ${FONT};color:var(--btr-text,#18191c)}
 *{box-sizing:border-box}[hidden]{display:none!important}
@@ -97,20 +98,27 @@
 @keyframes btr-dot{0%,100%{opacity:.3;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:900px){.side{right:8px;min-width:54px;padding:8px 7px}.side b{font-size:18px}}
-/* 场记: no floating indicator (the capsule carries 「第 N 批」), and the footer is one meta line in ink, shown only for an
-   error or the end of a found feed: while loading there is nothing to say, the next batch is already in place. */
-:host-context(html[data-btr-slate~=home]) .side{display:none!important}
-:host-context(html[data-btr-slate~=home]) .foot{min-height:0;padding:var(--sl-s-6,24px) 0 0;gap:var(--sl-s-3,12px);font:var(--sl-t-meta);color:var(--sl-ink-3);justify-content:center;align-items:baseline}
-:host-context(html[data-btr-slate~=home]) .foot:is([data-kind=idle],[data-kind=loading]){display:none}
-:host-context(html[data-btr-slate~=home]) .foot .msg{flex-basis:auto}
-:host-context(html[data-btr-slate~=home]) .foot .msg b{display:inline;margin:0 var(--sl-s-2,8px) 0 0;font:500 13px/20px var(--sl-sans);color:var(--sl-ink-2)}
-:host-context(html[data-btr-slate~=home]) .foot :is(button,button.primary){min-height:0;padding:0;border:0;border-radius:var(--sl-r-xs);background:none;color:var(--sl-ink-2);font:inherit;
-  text-decoration:underline;text-decoration-thickness:1px;text-decoration-color:var(--sl-rule-2);text-underline-offset:3px}
-:host-context(html[data-btr-slate~=home]) .foot :is(button,button.primary):hover{background:none;color:var(--sl-ink);text-decoration-color:var(--sl-ink)}
-:host-context(html[data-btr-slate~=home]) .foot button:focus-visible{outline:var(--sl-focus-ring);outline-offset:var(--sl-focus-offset)}
-:host-context(html[data-btr-slate~=home]) .foot details{flex-basis:auto;font:inherit}
-:host-context(html[data-btr-slate~=home]) .foot summary{color:var(--sl-ink-3)}
-:host-context(html[data-btr-slate~=home]) .foot code{background:var(--sl-fill-tag);color:var(--sl-ink-2);font:var(--sl-t-code)}
+/* The capsule already carries the batch number. Inside the sheet only errors and the end of a theme need a footer. */
+${HOME} .side,${HOME} .foot:is([data-kind=idle],[data-kind=loading]){display:none!important}
+${HOME} .foot{margin:36px auto 16px;min-height:0;max-width:840px;gap:10px;padding:24px 0;border-top:1px solid var(--sl-rule);
+  color:var(--sl-ink-3);font:var(--sl-t-meta);text-wrap:pretty}
+${HOME} .foot .msg{margin-bottom:4px}
+${HOME} .foot .msg b{margin:0 0 4px;color:var(--sl-ink);font:600 16px/24px var(--sl-sans)}
+${HOME} .foot :is(button,button.primary){border:1px solid transparent;min-height:38px;padding:6px 17px;color:var(--sl-ink);background:var(--sl-fill-tag);font:var(--sl-t-control)}
+${HOME} .foot button:hover{background:var(--sl-state-press)}
+${HOME} .foot button.primary{color:var(--sl-paper);background:var(--sl-ink)}
+${HOME} .foot button.primary:hover{color:var(--sl-paper);background:var(--sl-ink-2)}
+${HOME} .foot :is(button,summary):focus-visible{outline:var(--sl-focus-ring);outline-offset:var(--sl-focus-offset)}
+${HOME} .foot summary{padding:8px 12px;color:var(--sl-ink-3);border-radius:var(--sl-r-xs)}
+${HOME} .foot summary:hover{color:var(--sl-ink)}
+${HOME} .foot code{display:block;margin:0 auto;max-width:100%;width:fit-content;padding:6px 10px;background:var(--sl-fill-tag);color:var(--sl-ink-2);font:var(--sl-t-code)}
+.wait{display:inline-block;font-variant-numeric:tabular-nums}
+@media (pointer:coarse){${HOME} .foot :is(button,button.primary,summary){min-height:44px}}
+@media (forced-colors:active){${HOME} .foot :is(button,button.primary){border-color:ButtonText}}
+@media (prefers-reduced-motion:no-preference){
+  :host-context([data-btr-slate~=home][data-btr-slate~=motion]) .foot button{transition:transform .25s var(--sl-ease-out),background-color .15s}
+  :host-context([data-btr-slate~=home][data-btr-slate~=motion]) .foot button:active{transform:translateY(1px) scale(.97)}
+}
 ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!important}
 `;
 
@@ -130,6 +138,7 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
 :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .btr-divider::before,:is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .btr-divider::after{content:"";flex:1;height:1px;background:var(--btr-line,rgba(128,128,128,.22))}
 :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .btr-chip{display:inline-flex;align-items:center;gap:7px;padding:3px 10px;border-radius:8px;background:var(--btr-chip,rgba(251,114,153,.1));color:var(--btr-feed-accent,#fb7299);font-weight:650;font-variant-numeric:tabular-nums}
 :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .btr-take{display:none}
+#btr-flow-feed .btr-pending{display:flow-root}
 :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .btr-chip small{font-weight:400;font-size:12px;color:var(--btr-muted,#61666d)}
 :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .btr-grid{display:grid;grid-template-columns:repeat(var(--btr-columns,5),minmax(0,1fr));column-gap:var(--btr-gap,20px);row-gap:var(--btr-row-gap,20px)}
 :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .btr-grid>.feed-card{min-width:0;margin:0!important;display:block}
@@ -138,7 +147,10 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
 :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .bili-video-card__cover img{opacity:0;transition:opacity .3s ease}
 :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .bili-video-card__cover img.btr-loaded{opacity:1}
 /* Watch later & not interested: shown on hover, like the native card. */
-:is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .bili-watch-later{display:none;cursor:pointer}
+/* A lazy-loaded site stylesheet may not know these buttons yet. Revealing
+   the 32px clock must never push the picture down or move the next row. */
+:is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .bili-watch-later--wrap{position:absolute;inset:6px 6px auto auto;z-index:6}
+:is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .bili-watch-later{display:none;cursor:pointer;position:relative;inset:auto}
 :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .bili-video-card:not([data-btr-hover-hold] *):hover .bili-watch-later,:is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .bili-video-card:focus-within .bili-watch-later,:is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .bili-watch-later.btr-done{display:flex}
 :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .bili-watch-later__tip--lab{display:none}
 :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .bili-watch-later:hover .bili-watch-later__tip--lab,:is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .bili-watch-later.btr-done .bili-watch-later__tip--lab{display:block}
@@ -223,7 +235,7 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
      page listener, the press is claimed at the very top of the capture phase and dispatched here. */
   // A control is either bound to its own function (menu items, 撤销, …) or names a card action
   // (data-btr-act="later" / "more"), which is looked up from the card it sits in: cards hold no closures.
-  const BOUND = new WeakMap(), ACTIONS = {};
+  const BOUND = new WeakMap(), ACTIONS = Object.create(null);
   let guarding = false; // Only while the feed is on the page; elsewhere these listeners return at once.
   function bind(node, fn) { node.dataset.btrAct = ''; BOUND.set(node, fn); }
   const ACT = '#btr-flow-feed [data-btr-act],#btr-flow-fill [data-btr-act],[data-btr-fill] [data-btr-act],[data-btr-fill][data-btr-act]';
@@ -265,6 +277,9 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
     // Batches are a whole number of grid rows: 24 in a 5-column grid becomes 25, leftovers wait for the next batch.
     const cols = () => {
       const n = Number(host.columns()?.count), count = n >= 1 && n <= 10 ? Math.floor(n) : 5;
+      // The active topic hides the native toolbar. Its cached column count
+      // can belong to the previous window width. Slate's actual grid is CSS.
+      if (source && slateHome() && globalThis.__BTR_SLATE_HOME__?.columns) return globalThis.__BTR_SLATE_HOME__.columns();
       return source && box?.clientWidth ? Math.max(1, Math.min(count, Math.floor((box.clientWidth + 20) / 194))) : count;
     };
     // Under the 场记 redesign each batch leads with a 2×2 card (slate-home.js), which takes three more cells: ask for
@@ -381,7 +396,8 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
       return out.filter(Boolean);
     }
 
-    const isNear = () => !!sentinel?.isConnected && sentinel.getBoundingClientRect().top < innerHeight * 2.5;
+    // A placeholder waiting for enough cards to complete its rows must not push the trigger out of reach.
+    const isNear = () => !!sentinel?.isConnected && (skel || sentinel).getBoundingClientRect().top < innerHeight * 2.5;
     /* One batch ready below the reader: a round also runs when no batch starts below the viewport, so the next one is
        in place (built, content-visibility-skipped) before the reader reaches the end, without fetching further ahead
        than that: a visit that never scrolls asks for the one batch it always did (plan: one infinite batch ahead). */
@@ -405,11 +421,22 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
     const nativeGrid = () => { const g = document.querySelector('[data-btr-grid]'); return g && !g.closest('[data-btr-flow-owned]') ? g : null; };
     function markFill(n, data) { n.setAttribute('data-btr-fill', ''); n.dataset.btrFlowOwned = ''; n.__btrCard = data; }
     function lastRow(g) {
-      const items = [...g.children].filter(n => getComputedStyle(n).display !== 'none');
-      if (!items.length) return null;
-      const top = n => Math.round(n.getBoundingClientRect().top - (parseFloat(getComputedStyle(n).marginTop) || 0));
-      const tops = items.map(top), last = Math.max(...tops);
-      return items.filter((n, i) => Math.abs(tops[i] - last) < 6);
+      // 场记 fixes auto-placement to row order. Stop one card into the preceding row even on a very long
+      // native feed. A loader, a toolbar or an absolute anchor never occupies a grid cell.
+      const ordered = slateHome() && getComputedStyle(g).gridAutoFlow === 'row';
+      const row = [];
+      let last = -Infinity;
+      for (let n = g.lastElementChild; n; n = n.previousElementSibling) {
+        const s = getComputedStyle(n);
+        if (s.display === 'none' || s.position === 'absolute' || s.position === 'fixed' || n.matches('.load-more-anchor')) continue;
+        const y = Math.round(n.getBoundingClientRect().top - (parseFloat(s.marginTop) || 0));
+        // A hero is painted first via order:-1 even when it is last in the DOM.
+        if (ordered && y <= last - 6 && !n.hasAttribute('data-btr-hero')) break;
+        if (y >= last + 6) row.length = 0;
+        if (y > last - 6) row.push(n);
+        last = Math.max(y, last);
+      }
+      return row.length ? row.reverse() : null;
     }
     function holes() {
       if (source) return 0;
@@ -454,7 +481,10 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
         if (current()) { paused = true; status(source ? 'source-error' : 'stalled', error); }
       }
       finally {
-        if (box === mounted) { loading = false; side?.classList.remove('loading'); skeleton(false, true); }
+        if (box === mounted) {
+          loading = false;
+          if (foot.dataset.kind !== 'loading') { side?.classList.remove('loading'); skeleton(false); }
+        }
       }
     }
 
@@ -502,7 +532,8 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
         if (buffer.length) append(buffer.splice(0));
         paused = true; status('stalled', error); return;
       }
-      status('idle');
+      // A full batch can take several short responses. Keep its placeholder throughout.
+      if (added) status('idle');
       timer = setTimeout(round, added || !usable ? ctl.plan().gap || 700 : 120);
     }
 
@@ -551,7 +582,7 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
         status(r.error ? 'source-error' : 'end', r.error);
         return;
       }
-      status('idle');
+      if (r.cards.length) status('idle');
       timer = setTimeout(round, r.cards.length ? 400 : 150);
     }
     function setSource(src, first) {
@@ -582,30 +613,61 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
       round(true);
     }
 
-    let lastError = null, toast = null;
+    let lastError = null, toast = null, toastIO = null;
     /* Circuit open: no requests until the cooldown ends; a live countdown in the footer plus a toast in our
        style, both with 重试 (one probe request). When the cooldown is over, loading resumes by itself. */
     function cooling(ms, why) {
       clearTimeout(cooldownT); clearInterval(tickT);
       const kind = why || (lastError?.kind === 'risk' ? 'risk' : 'error');
       const until = Date.now() + ms;
-      const paint = () => status(kind, lastError, Math.max(0, Math.ceil((until - Date.now()) / 1000)));
-      paint(); tickT = setInterval(() => { if (!foot) { clearInterval(tickT); return; } paint(); }, 1000);
+      const left = () => Math.max(0, Math.ceil((until - Date.now()) / 1000));
+      status(kind, lastError, left());
+      // Keep the same buttons, focus, and expanded technical details for the entire cooldown.
+      tickT = setInterval(() => {
+        const wait = foot?.querySelector('.wait');
+        if (!wait) { clearInterval(tickT); return; }
+        const next = waiting(left());
+        if (wait.textContent === next) return;
+        wait.textContent = next;
+        if (!document.hidden && !still()) wait.animate?.([{transform: 'translateY(-2px)', opacity: .7}, {transform: 'none', opacity: 1}], {duration: 190, easing: EASE});
+      }, 1000);
       cooldownT = setTimeout(() => { clearInterval(tickT); hideToast(); status('idle'); round(); }, ms + 50);
       showToast(kind, Math.ceil(ms / 1000));
     }
     function showToast(kind, secs) {
       if (!ui?.toast) return;
       hideToast();
-      toast = ui.toast({kind: kind === 'risk' ? 'warn' : 'error', key: 'btr-feed',
+      const show = () => { toast = ui.toast({kind: kind === 'risk' ? 'warn' : 'error', key: 'btr-feed',
         title: kind === 'risk' ? '刷得有点快，B 站让我们歇一会儿' : '推荐暂时没加载出来',
         text: `已自动放慢加载速度，${secs > 60 ? Math.round(secs / 60) + ' 分钟' : secs + ' 秒'}后自动继续。`,
-        actions: [{label: '现在重试', primary: true, fn: retry}], timeout: 8000});
+        actions: [{label: '现在重试', primary: true, fn: retry}], timeout: 8000}); };
+      // A reader already looking at the footer needs only one recovery prompt. If it comes into
+      // view while the toast is up, dismiss the duplicate and leave the persistent actions in place.
+      if (!slateHome() || !foot) { show(); return; }
+      toastIO = new IntersectionObserver((entries, observer) => {
+        if (observer !== toastIO) return;
+        if (entries.some(e => e.isIntersecting)) hideToast();
+        else if (!toast) show();
+      }, {rootMargin: '0px 0px -64px'});
+      toastIO.observe(foot);
     }
-    function hideToast() { toast?.close?.(); toast = null; }
+    function hideToast() { toastIO?.disconnect(); toastIO = null; toast?.close?.(); toast = null; }
     function retry() { clearTimeout(cooldownT); clearInterval(tickT); hideToast(); paused = false; fails = 0; ctl.force(); saveAdapt(); round(true); }
+    function waiting(secs) {
+      if (secs <= 0) return '马上自动继续';
+      return (secs >= 60 ? `${Math.floor(secs / 60)} 分 ${String(secs % 60).padStart(2, '0')}` : String(secs)) + ' 秒后自动继续';
+    }
     function status(kind, err, secs) {
       if (!foot) return;
+      if (kind === 'loading' && foot.dataset.kind === kind) {
+        const stage = source?.stage?.();
+        if (stage) {
+          foot.lastElementChild.textContent = stage;
+          const info = skel?.querySelector('.btr-take-info');
+          if (info) info.textContent = stage;
+        }
+        return;
+      }
       foot.replaceChildren();
       foot.dataset.kind = kind || 'idle'; // 场记 shows the footer only for an error or the end (see CSS)
       const exitBtn = () => { const b = el('button', null, '回到推荐'); b.type = 'button'; b.onclick = () => source?.exit?.(); return b; };
@@ -628,8 +690,8 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
       } else if (kind === 'risk' || kind === 'error') {
         // Plain words first; B 站's raw answer is one click away for bug reports.
         const msg = el('div', 'msg'), b = el('b', null, kind === 'risk' ? '刷得有点快，B 站让我们先歇一会儿' : '暂时没取到新的推荐');
-        const wait = secs > 0 ? `${secs >= 60 ? `${Math.floor(secs / 60)} 分 ${secs % 60} 秒` : `${secs} 秒`}后自动继续` : '马上自动继续';
-        msg.append(b, el('span', null, kind === 'risk' ? `已自动放慢请求，${wait}。也可以换成更稳的加载速度。` : `已重试过几次，${wait}。可能是网络波动。`));
+        const wait = el('span', 'wait', waiting(secs)); wait.setAttribute('aria-live', 'off');
+        msg.append(b, document.createTextNode(kind === 'risk' ? '已放慢加载速度，' : '已保留当前批次，'), wait, document.createTextNode('。'));
         foot.append(msg);
         const again = el('button', null, '重试'); again.type = 'button'; again.onclick = retry;
         const threads = host.settings().homeInfiniteThreads;
@@ -652,9 +714,9 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
     }
 
     /* ---------- native look: borrow B 站's markup details from a real card ---------- */
-    let hints = null;
+    let hints = null, fallback = null;
     function nativeHints() {
-      if (hints) return hints;
+      if (hints || fallback) return hints || fallback;
       const native = [...document.querySelectorAll('.feed-card')].find(n => !n.closest('#btr-flow-feed,[data-btr-fill]') && n.querySelector('.bili-video-card__image--link[href*="/video/"]'));
       const pick = sel => { const n = native?.querySelector(sel); return n ? n.cloneNode(true) : null; };
       const attrs = el => el ? [...el.attributes].filter(a => a.name.startsWith('data-v-')).map(a => a.name) : [];
@@ -665,7 +727,10 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
         more: pick('.bili-video-card__info--no-interest svg'), sad: pick('.bili-video-card__no-interest--left svg'), undo: pick('.revert-btn svg'),
         radio: native?.querySelector('.bili-video-card')?.style.getPropertyValue('--cover-radio') || '56.25%'
       };
-      if (native) hints = h; // Cache only a real reading; retry while the page is still rendering.
+      if (native) hints = h;
+      // A pre-hydration restore can build dozens of cards in one turn. Share its fallback prototype,
+      // then check for B 站's own markup again as soon as the page can have changed.
+      else { fallback = h; queueMicrotask(() => { fallback = null; }); }
       return h;
     }
     const icon = (h, name, cls, box) => { const n = h[name] ? h[name].cloneNode(true) : svg(GLYPH[name], cls, box); if (cls) n.setAttribute('class', cls); return n; };
@@ -1026,17 +1091,26 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
     function refill(nodes, animate) {
       nodes = nodes.filter(n => n.isConnected);
       if (!nodes.length) return;
-      const grids = [...new Set(nodes.map(n => n.parentElement).filter(Boolean))];
+      const removals = new Set(nodes);
       const apply = () => {
-        const cells = grids.flatMap(g => [...g.children]).filter(n => !nodes.includes(n));
-        const before = new Map(animate ? cells.map(n => [n, n.getBoundingClientRect()]) : []);
-        for (const n of nodes) { dropHover(n); n.__btrFold?.(); n.remove(); }
+        const groups = new Map();
+        for (const node of removals) {
+          const g = node.parentElement;
+          if (g && node.isConnected) groups.set(g, (groups.get(g) || 0) + 1);
+        }
+        if (!groups.size) return;
+        const motion = animate && !still() && performance.now() >= fastUntil;
+        const before = new Map();
+        if (motion) for (const g of groups.keys()) {
+          const rect = g.getBoundingClientRect();
+          if (rect.bottom <= -200 || rect.top >= innerHeight + 200) continue;
+          for (const n of g.children) if (!removals.has(n)) before.set(n, n.getBoundingClientRect());
+        }
+        for (const n of removals) { dropHover(n); n.__btrFold?.(); revealer?.unobserve(n); n.remove(); }
         const added = [];
-        for (const g of grids) {
-          if (!g.isConnected) continue; // Its batch was emptied while the cards were fading out.
+        for (const [g, missing] of groups) {
           const native = g.hasAttribute('data-btr-grid');
           if (native && isLite()) natives(g);
-          const missing = nodes.filter(n => n.__grid === g).length;
           for (let k = 0; k < missing; k++) {
             const spare = buffer.findIndex(c => !hidden(c));
             if (spare < 0) break;
@@ -1045,15 +1119,20 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
             g.append(next); added.push(next);
           }
         }
-        if (!animate || still()) return;
-        for (const [n, r] of before) {
-          const r2 = n.getBoundingClientRect(), dx = r.left - r2.left, dy = r.top - r2.top;
-          if ((dx || dy) && r2.bottom > -200 && r2.top < innerHeight + 200) n.animate([{transform: `translate(${dx}px,${dy}px)`}, {transform: 'none'}], {duration: 320, easing: EASE});
-        }
-        for (const n of added) reveal(n, 0);
+        if (!motion) return;
+        // Let the grid pick its new lead first. Measure all final positions before starting any animation.
+        queueMicrotask(() => {
+          const moving = [];
+          for (const [n, r] of before) {
+            if (!n.isConnected) continue;
+            const r2 = n.getBoundingClientRect(), dx = r.left - r2.left, dy = r.top - r2.top;
+            if ((dx || dy) && r2.bottom > -200 && r2.top < innerHeight + 200) moving.push({n, dx, dy});
+          }
+          revealAll(added);
+          for (const {n, dx, dy} of moving) n.animate([{transform: `translate(${dx}px,${dy}px)`}, {transform: 'none'}], {duration: 320, easing: EASE});
+        });
       };
-      for (const n of nodes) n.__grid = n.parentElement;
-      if (!animate || !ui || still()) { apply(); return; }
+      if (!animate || !ui || still() || performance.now() < fastUntil) { apply(); return; }
       let left = nodes.length;
       for (const n of nodes) {
         const a = n.animate([{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'scale(.94)'}], {duration: 200, easing: EASE, fill: 'forwards'});
@@ -1189,62 +1268,93 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
 
     /* ---------- skeletons while a batch is on its way ---------- */
     let skel = null;
-    function skeleton(on, instant) {
+    function skeleton(on) {
       if (!list) return;
-      if (!on) { const s = skel; skel = null; if (s) { if (ui && !instant) ui.fadeOut(s, 140); else s.remove(); } return; }
-      if (skel) return;
-      skel = el('div', 'btr-grid btr-skeletons'); skel.setAttribute('aria-hidden', 'true');
-      const n = cols() * 2; // Two rows: enough to cover the gap below the fold while the batch is on its way.
-      for (let i = 0; i < n; i++) {
+      if (!on) { skel?.remove(); skel = null; return; }
+      const c = cols(), lead = slateLead() && c >= 3 && target(host.settings().homeInfiniteSize) >= 2 * c;
+      if (skel && skel.dataset.columns === String(c) && skel.hasAttribute('data-lead') === lead) return;
+      skel?.remove();
+      skel = el('div', 'btr-pending'); skel.dataset.columns = String(c); skel.toggleAttribute('data-lead', lead);
+      const head = batchTitle(batches + base() + 1, source?.label, source?.stage?.() || '正在加载');
+      head.setAttribute('role', 'status');
+      const grid = el('div', 'btr-grid btr-skeletons'); grid.setAttribute('aria-hidden', 'true');
+      for (let i = 0; i < 2 * c - (lead ? 3 : 0); i++) {
         const v = el('div', 'bili-video-card btr-skel'), sk = el('div', 'bili-video-card__skeleton'), info = el('div', 'bili-video-card__skeleton--info'), r = el('div', 'bili-video-card__skeleton--right');
         r.append(el('p', 'bili-video-card__skeleton--text'), el('p', 'bili-video-card__skeleton--text short'), el('p', 'bili-video-card__skeleton--light'));
         info.append(r); sk.append(el('div', 'bili-video-card__skeleton--cover'), info); v.append(sk);
-        if (i) v.style.animationDelay = `${(i % cols()) * 90}ms`;
-        skel.append(v);
+        if (i) v.style.animationDelay = `${(i % c) * 90}ms`;
+        grid.append(v);
       }
-      skel.style.marginTop = '24px';
-      list.after(skel);
+      grid.style.marginTop = '24px'; skel.append(head, grid); list.after(skel);
     }
 
-    /* ---------- reveal: cards are always visible; the fade-up plays only for cards on screen ----------
-       Cards already in view animate immediately (staggered); cards below the fold animate the moment
-       they cross into view. Nothing ever waits at opacity 0 for an observer, so there are no blank holes. */
-    const animateIn = (n, i) => n.animate?.([{opacity: 0, transform: 'translateY(12px)'}, {opacity: 1, transform: 'none'}], {duration: 320, delay: Math.min(i, 11) * 30, easing: EASE, fill: 'backwards'});
+    /* A newly arrived card stays legible through its entire stagger. A fast swipe skips the entrance.
+       The observer already supplies geometry, so there are no layout reads inside the sort. */
+    let fastUntil = 0;
+    const animateIn = (node, i) => {
+      if (performance.now() < fastUntil) return;
+      node.animate?.([{opacity: .68, transform: 'translateY(6px)'}, {opacity: 1, transform: 'none'}],
+        {duration: 260, delay: Math.min(i, 5) * 15, easing: EASE, fill: 'backwards'});
+    };
     const revealer = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
-      const shown = entries.filter(e => e.isIntersecting).map(e => e.target);
-      shown.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top || a.getBoundingClientRect().left - b.getBoundingClientRect().left);
-      shown.forEach((n, i) => { revealer.unobserve(n); animateIn(n, i); });
+      const shown = entries.filter(e => e.isIntersecting && e.target.isConnected);
+      const motion = !still() && performance.now() >= fastUntil;
+      if (motion) shown.sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top || a.boundingClientRect.left - b.boundingClientRect.left);
+      shown.forEach((e, i) => {
+        revealer.unobserve(e.target);
+        if (motion && e.boundingClientRect.top >= innerHeight * .9) animateIn(e.target, i);
+      });
     }) : null;
-    function reveal(node, i) {
-      if (still()) return;
-      const r = node.getBoundingClientRect();
-      if (r.top < innerHeight && r.bottom > 0) animateIn(node, i);
-      else if (r.top >= innerHeight) revealer?.observe(node);
-    }
-    /** reveal() for several cards: every position is read first (one layout), then the animations start. */
+    /** Read geometry once. Choreograph the visible cards in visual order, including a 2×2 lead
+     * whose DOM position can be anywhere in the batch. */
     function revealAll(nodes) {
-      if (still() || !nodes.length) return;
-      const rects = nodes.map(n => n.getBoundingClientRect());
-      let i = 0;
-      nodes.forEach((n, k) => { const r = rects[k]; if (r.top < innerHeight && r.bottom > 0) animateIn(n, i++); else if (r.top >= innerHeight) revealer?.observe(n); });
+      if (still() || !nodes.length || performance.now() < fastUntil) return;
+      const shown = [];
+      for (const n of nodes) {
+        if (!n.isConnected) continue;
+        const r = n.getBoundingClientRect();
+        if (r.top < innerHeight && r.bottom > 0) shown.push({n, r});
+        else if (r.top >= innerHeight) revealer?.observe(n);
+      }
+      shown.sort((a, b) => a.r.top - b.r.top || a.r.left - b.r.left);
+      shown.forEach(({n}, i) => animateIn(n, i));
     }
 
     /* ---------- batches ---------- */
-    /** A batch's divider, grid and cards, built and touching nothing else (fillBatch puts them in a record; stageSections
-     * draws them before the feed exists). */
+    function batchTitle(n, theme, note) {
+      const take = el('div', 'btr-take'), no = el('span', 'btr-take-no');
+      const digits = el('b'); digits.setAttribute('aria-label', String(n));
+      for (const d of String(n).padStart(2, '0')) { const f = el('span', 'btr-flip'); f.append(el('i', null, d)); digits.append(f); }
+      no.append(el('small', null, '第'), digits, el('small', null, '批'));
+      take.append(no);
+      if (theme) take.append(el('span', 'btr-take-theme', theme));
+      take.append(el('span', 'btr-take-info', note));
+      return take;
+    }
+    function batchButton(previous) {
+      const name = previous ? '上一批' : '下一批';
+      const b = el('button', previous ? 'btr-prev' : 'btr-next');
+      b.type = 'button'; b.title = name; b.setAttribute('aria-label', name); b.dataset.btrAct = 'batch';
+      const arrow = svg(previous ? 'M5 12 12 5l7 7M12 5v14' : 'M5 12l7 7 7-7M12 5v14');
+      arrow.setAttribute('aria-hidden', 'true'); b.append(arrow);
+      return b;
+    }
+    /** One set of delegated controls for all batches, including a restored batch drawn before hydration. */
     function batchParts(rec, cards, instant, priority) {
       const div = el('div', 'btr-divider'), chip = el('span', 'btr-chip', `第 ${rec.n} 批`);
-      chip.append(el('small', null, rec.note)); if (rec.tip) chip.title = rec.tip;
-      // The same batch drawn as a take in the 场记 redesign (slate-home.css shows it and hides the chip).
-      const take = el('span', 'btr-take'), no = el('span', 'btr-take-no');
-      const digits = el('b'); digits.setAttribute('aria-label', String(rec.n));
-      for (const d of String(rec.n).padStart(2, '0')) { const f = el('span', 'btr-flip'); f.append(el('i', null, d)); digits.append(f); }
-      no.append(el('small', null, '批次'), digits);
-      take.append(no);
-      if (rec.theme) { take.append(el('span', 'btr-take-theme', rec.theme)); div.dataset.theme = ''; }
-      take.append(el('span', 'btr-take-info', rec.note), el('i', 'btr-reg l'), el('i', 'btr-reg r'));
+      chip.append(el('small', null, rec.note));
+      const take = batchTitle(rec.n, rec.theme, rec.note);
+      const number = take.firstElementChild;
+      number.tabIndex = -1; number.setAttribute('role', 'heading'); number.setAttribute('aria-level', '2');
+      number.setAttribute('aria-label', `第 ${rec.n} 批${rec.theme ? ' · ' + rec.theme : ''}`);
+      if (rec.theme) div.dataset.theme = '';
+      if (rec.tip) { chip.title = rec.tip; take.lastElementChild.title = rec.tip; }
+      const nav = el('span', 'btr-batch-nav');
+      nav.setAttribute('role', 'group'); nav.setAttribute('aria-label', '浏览批次');
+      if (rec.n > 1) nav.append(batchButton(true));
+      nav.append(batchButton(false)); take.append(nav);
       div.append(chip, take);
-      const grid = el('div', 'btr-grid'); grid.setAttribute('role', 'list');
+      const grid = el('div', 'btr-grid'); grid.setAttribute('role', 'list'); grid.setAttribute('aria-label', `第 ${rec.n} 批视频`);
       const nodes = cards.map(c => { const node = card(c, instant, priority); node.setAttribute('role', 'listitem'); return node; });
       grid.append(...nodes);
       return {div, grid, nodes};
@@ -1277,9 +1387,13 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
         // Already drawn and decoded: the same nodes, no animation, nothing changes on screen.
         nodes = drawn.nodes; rec.grid = drawn.grid; rec.size = nodes.length;
         document.dispatchEvent(new CustomEvent('btr-flow-batch', {detail: {grid: rec.grid}}));
-      } else nodes = fillBatch(rec, cards, false);
+      } else nodes = fillBatch(rec, cards, restoring);
       list.append(sec); records.push(rec);
-      if (!below && !drawn) revealAll(nodes);
+      // The detached grid's lead is assigned by slate-home in a microtask. Read the finished
+      // geometry just after that, still before paint, without forcing its pre-lead layout as well.
+      // A restored batch is already on screen underneath the flying cover.
+      // A second entrance would measure its destination 6px too low.
+      if (!restoring && !below && !drawn && !still()) queueMicrotask(() => revealAll(nodes));
       current?.observe(sec); nearIO?.observe(sec); farIO?.observe(sec);
       trim();
       updateSide();
@@ -1301,10 +1415,8 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
        A batch far from the viewport (farIO) gives up its cards: the section stays as an empty box of exactly the
        same height, so nothing moves, and the card data waits in memory. Coming back within reach (nearIO)
        renders it again, minus whatever the rules hide by now. */
-    function park(rec) {
-      if (!rec || rec.parked || !box || box.hasAttribute('hidden') || !rec.sec.isConnected) return;
-      const h = rec.sec.getBoundingClientRect().height;
-      if (!h) return;
+    function park(rec, h) {
+      if (!h || !rec || rec.parked || !box || box.hasAttribute('hidden') || !rec.sec.isConnected) return;
       for (const ph of rec.grid.querySelectorAll('.btr-gone-card')) ph.__btrFold?.(); // A hidden card's 撤销 offer ends here.
       dropHover(rec.sec);
       if (openMenu && rec.sec.contains(openMenu.more)) closeMenu();
@@ -1312,18 +1424,24 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
       rec.lead = !!rec.grid.querySelector(':scope > [data-btr-hero]'); // a 2×2 lead: three more cells (reflow)
       rec.sec.style.height = `${h}px`; rec.sec.classList.add('btr-parked'); rec.sec.replaceChildren();
       rec.grid = null; rec.parked = true;
-      trim();
+    }
+    /** When several parked batches arrive together, take one scroll anchor below the whole group.
+     * Each card can change size after a resize or a change of rules. Compensate once, after all writes. */
+    function restoreNear(candidates) {
+      const pending = candidates.filter(r => r?.parked && r.sec.isConnected);
+      if (!pending.length) return;
+      let ref = null;
+      for (const r of pending) if (r.sec.getBoundingClientRect().bottom <= 0) ref = r.sec.nextElementSibling || sentinel;
+      const y = ref?.getBoundingClientRect().top;
+      for (const r of pending) unpark(r);
+      if (ref) { const d = ref.getBoundingClientRect().top - y; if (Math.abs(d) >= 1) scrollBy({top: d, behavior: 'instant'}); }
     }
     function unpark(rec) {
-      if (!rec || !rec.parked || !rec.sec.isConnected) return;
       const cards = rec.cards.filter(c => undone.has(c) || !hidden(c));
       // Cards hidden since then leave gaps; spare ones complete the batch, like a live batch is topped up.
       while (cards.length < rec.size) { const i = buffer.findIndex(c => !hidden(c)); if (i < 0) break; cards.push(buffer.splice(i, 1)[0]); }
-      const above = rec.sec.getBoundingClientRect().top < 0, ref = above ? rec.sec.nextElementSibling || sentinel : null, y = ref ? ref.getBoundingClientRect().top : 0;
       fillBatch(rec, cards, true);
       rec.sec.style.height = ''; rec.sec.classList.remove('btr-parked'); rec.parked = false; rec.cards = null;
-      // The height can differ from the box it replaces (cards hidden meanwhile, window resized): what the reader sees stays put.
-      if (ref) { const d = ref.getBoundingClientRect().top - y; if (Math.abs(d) >= 1) scrollBy(0, d); }
       // Facts a rule needs (tags, portrait) that were never looked up for these cards: look them up now.
       if (needsFacts()) enrich(cards).then(() => { const out = rendered().filter(n => !undone.has(n.__btrCard) && hidden(n.__btrCard)); if (out.length) refill(out, true); }).catch(() => {});
     }
@@ -1345,7 +1463,7 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
     }
     function olderNote() {
       if (!older) { older = el('div', 'btr-older'); older.setAttribute('role', 'note'); }
-      older.replaceChildren(el('b', null, `更早的 ${dropped} 批已收起`), document.createTextNode('一直往下刷，最前面的就不留着了，页面才不会越刷越卡。回到顶部还能看到第 1 批。'));
+      older.replaceChildren(el('b', null, `更早的 ${dropped} 批已收起`), document.createTextNode(source ? '已保留最近浏览的内容。' : '回到顶部仍可查看第 1 批。'));
       if (older.parentNode !== list || list.firstChild !== older) list.prepend(older);
     }
 
@@ -1357,17 +1475,35 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
        home-enhancer.js (btrFlowBatchBack, restoreCards), before this feed mounts. The page can write that storage too, so only plain fields of a
        valid BV card are read back and every address is rebuilt from the id. */
     const BACK_KEY = 'btrFlowBack', BACK_TTL = 30 * 60000, BACK_BATCHES = 8;
+    function keptBatches() {
+      const at = Math.max(0, records.findIndex(r => r.n === shown)), end = Math.min(records.length, at + 2);
+      return records.slice(Math.max(0, end - BACK_BATCHES), end);
+    }
+    // Measure before the outgoing cover is lifted out of the grid. Reading
+    // the same rows after pagehide has unmounted it forces a second layout.
+    let departure = null;
+    function measureBack(keep) {
+      const top = keep[0].sec.getBoundingClientRect().top;
+      const g0 = nativeGrid()?.getBoundingClientRect();
+      const geo = g0 ? {hs: keep.map(r => Math.round(r.sec.getBoundingClientRect().height)), rel: Math.round(top - g0.top), iw: innerWidth} : {};
+      return {keep, top, geo, y: Math.round(scrollY), at: performance.now()};
+    }
+    function prepareBack(e) {
+      departure = null;
+      if (e.viewTransition && box && !isLite() && !source && records.length) departure = measureBack(keptBatches());
+    }
     function saveBack() {
+      const saved = departure;
+      departure = null;
       try {
         if (!box || isLite() || source || !records.length) { sessionStorage.removeItem(BACK_KEY); return; }
-        const at = Math.max(0, records.findIndex(r => r.n === shown)), end = Math.min(records.length, at + 2), keep = records.slice(Math.max(0, end - BACK_BATCHES), end);
+        const keep = keptBatches();
         const out = keep.map(r => ({n: r.n, note: r.note, tip: r.tip, theme: r.theme, cards: (r.parked ? r.cards || [] : [...(r.grid?.children || [])].map(n => n.__btrCard)).filter(Boolean).map(backCard).filter(Boolean)}));
-        const top = keep[0].sec.getBoundingClientRect().top;
-        // The geometry the next load draws before the feed exists (stageSections): each kept batch's height, where the first
-        // one starts below the top of B 站's own grid, and the window width those were measured at.
-        const g0 = nativeGrid()?.getBoundingClientRect();
-        const geo = g0 ? {hs: keep.map(r => Math.round(r.sec.getBoundingClientRect().height)), rel: Math.round(top - g0.top), iw: innerWidth} : {};
-        sessionStorage.setItem(BACK_KEY, JSON.stringify({at: Date.now(), path: location.pathname, y: Math.round(scrollY), off: Math.round(-top), ...geo, batches: out}));
+        const slate = globalThis.__BTR_SLATE__, pos = slate?.feedPosition;
+        const same = saved && performance.now() - saved.at < 800 && saved.y === pos?.y &&
+          saved.keep.length === keep.length && keep.every((r, i) => saved.keep[i] === r);
+        const {top, geo, y} = same ? saved : measureBack(keep);
+        sessionStorage.setItem(BACK_KEY, JSON.stringify({at: Date.now(), path: location.pathname, y, off: Math.round(-top), ...geo, pin: pos?.pin, batches: out}));
       } catch (_) {}
     }
     const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
@@ -1468,7 +1604,10 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
       dropDeep();
       restored();
       if (!first) return;
-      const land = () => scrollTo({top: snap.off >= 0 ? first.getBoundingClientRect().top + scrollY + snap.off : Math.max(0, num(snap.y)), behavior: 'instant'});
+      const land = () => {
+        if (snap.pin && globalThis.__BTR_SLATE__?.alignCard?.(snap.pin, box, true)) return;
+        scrollTo({top: snap.off >= 0 ? first.getBoundingClientRect().top + scrollY + snap.off : Math.max(0, num(snap.y)), behavior: 'instant'});
+      };
       land();
       const asked = performance.now();
       requestAnimationFrame(() => { if (lastUserInput < asked) land(); }); // B 站's grid may still settle above us
@@ -1497,42 +1636,90 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
       told = sig;
       document.dispatchEvent(new CustomEvent('btr-feed-batch', {detail: {mode: 'infinite', n: shown, total, theme: source?.label || ''}}));
     }
-    /** Scroll to the start of batch n (1 = B 站's own first screen). An emptied batch keeps its place, so this works. */
-    function jump(n) {
-      const s = records.find(r => r.n === n)?.sec;
-      (s || host.anchor() || box)?.scrollIntoView({behavior: reduced.matches ? 'auto' : 'smooth', block: 'start'});
+    /** Hydrate the target before keyboard navigation or an explicit jump. The native scroll can be
+     * interrupted by the reader, and respects both the system and extension motion preferences. */
+    function jump(n, keyboard = false) {
+      const target = records.find(r => r.n === n);
+      const behavior = still() ? 'instant' : 'smooth';
+      if (target) {
+        restoreNear([target]);
+        if (keyboard) target.sec.querySelector('.btr-take-no')?.focus({preventScroll: true});
+        target.sec.scrollIntoView({behavior, block: 'start'});
+      } else if (!source && slateHome()) {
+        if (keyboard) nativeGrid()?.querySelector('[data-btr-hero] a[href],.feed-card:not([data-btr-filtered],[data-btr-dup],[data-btr-ad],[hidden]) a[href]')?.focus({preventScroll: true});
+        scrollTo({top: 0, behavior});
+      } else (host.anchor() || box)?.scrollIntoView({behavior, block: 'start'});
     }
+    ACTIONS.batch = (e, button) => {
+      const section = button.closest('.btr-batch');
+      if (!section) return;
+      const prev = button.classList.contains('btr-prev');
+      const next = prev ? section.previousElementSibling : section.nextElementSibling;
+      const n = next?.__btrRec?.n || (prev && !source ? 1 : 0);
+      if (n) jump(n, !e?.detail);
+    };
     function updateSide(n) {
       if (!side) return;
+      if (told && (n == null || n === shown) && total === batches + base()) return;
       if (n != null && n !== shown) {
         shown = n; const b = side.querySelector('b'); b.textContent = String(n);
         if (!reduced.matches && !slateHome()) b.animate([{transform: 'translateY(5px)', opacity: .3}, {transform: 'none', opacity: 1}], {duration: 220, easing: EASE});
       }
-      total = batches + base();
-      tell();
-      side.hidden = !!source && (total < 2 || innerWidth <= 640);
-      side.querySelector('.total').textContent = `共 ${total} 批`;
+      const count = batches + base();
+      if (!told || count !== total) {
+        total = count;
+        side.hidden = !!source && (total < 2 || innerWidth <= 640);
+        side.querySelector('.total').textContent = `共 ${total} 批`;
+      }
       side.setAttribute('aria-label', `当前第 ${shown} 批，共 ${total} 批。按回车回到这一批开头`);
+      tell();
+    }
+
+    /** Find the last section starting at or above y. Sections never overlap, including parked ones. */
+    function sectionAt(y) {
+      let lo = 0, hi = records.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (records[mid].sec.getBoundingClientRect().top <= y) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo - 1;
+    }
+    let lastY = 0;
+    function scrolled() {
+      closeMenu();
+      if (!records.length) return;
+      const delta = Math.abs(scrollY - lastY);
+      lastY = scrollY;
+      if (delta < innerHeight * .18) return;
+      fastUntil = performance.now() + 130;
+      // A scrollbar drag or Page jump can outrun the intersection callbacks. Hydrate just the
+      // destination before the next paint. Ordinary scrolling does no geometry reads here.
+      if (delta < innerHeight || !records.some(r => r.parked)) return;
+      const from = Math.max(0, sectionAt(0)), to = sectionAt(innerHeight);
+      if (to >= from) restoreNear(records.slice(from, to + 1));
     }
 
     // The batch crossing the middle of the viewport is "current"; above the feed the native grid is batch 1.
     const visible = new Set();
     function track(entries) {
-      for (const e of entries) { if (e.isIntersecting) visible.add(e.target); else visible.delete(e.target); }
-      const nums = [...visible].map(s => Number(s.dataset.batch)).filter(Boolean);
-      const top = box.getBoundingClientRect().top;
-      // Middle of the screen on a divider or the skeleton row: stay on the last batch that started above it.
-      let n = nums.length ? Math.max(...nums) : 1;
-      if (!nums.length) for (const r of records) { if (r.sec.getBoundingClientRect().top < innerHeight / 2) n = r.n; else break; }
+      if (!box || !side) return;
+      for (const e of entries) { if (e.isIntersecting && e.target.isConnected) visible.add(e.target); else visible.delete(e.target); }
+      let n = 0;
+      for (const s of visible) n = Math.max(n, s.__btrRec?.n || 0);
+      // Middle of the screen on a divider or skeleton: stay on the last batch that started above it.
+      if (!n) n = records[sectionAt(innerHeight / 2)]?.n || 1;
+      const classic = !slateHome();
+      const off = classic && !visible.size && box.getBoundingClientRect().top > innerHeight * .6;
       updateSide(n);
-      if (!slateHome()) place();
-      const off = top > innerHeight * .6 && !nums.length;
-      side.classList.toggle('off', off); side.tabIndex = off ? -1 : 0; // invisible must also mean unreachable by Tab
+      if (!classic) return;
+      place();
+      side.classList.toggle('off', off); side.tabIndex = off ? -1 : 0;
     }
 
     // Sit in the page gutter beside the feed when there is room; otherwise shrink against the edge.
     function place() {
-      if (!side || !box) return;
+      if (!side || !box || slateHome()) return;
       const right = box.getBoundingClientRect().right, room = innerWidth - right;
       side.classList.toggle('tight', room < 84);
       side.hidden = !!source && (total < 2 || innerWidth <= 640);
@@ -1548,6 +1735,20 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
       bottomIO = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) round(); },
         {rootMargin: `0px 0px ${Math.ceil(bottomHeight * 1.5)}px 0px`});
       bottomIO.observe(sentinel);
+      // All three thresholds are vertical distances. Percent margins depend on the root's width
+      // and can leave portrait layouts underfilled, or retain too many cards on a wide display.
+      for (const io of [current, nearIO, farIO]) io?.disconnect();
+      visible.clear();
+      const margin = factor => `${Math.round(bottomHeight * factor)}px 0px`;
+      current = new IntersectionObserver(track, {rootMargin: margin(-.45)});
+      nearIO = new IntersectionObserver(es => restoreNear(es.filter(e => e.isIntersecting).map(e => e.target.__btrRec)),
+        {rootMargin: margin(NEAR)});
+      farIO = new IntersectionObserver(es => {
+        // Observer heights are from one layout pass. Never measure one batch after emptying another.
+        for (const e of es) if (!e.isIntersecting) park(e.target.__btrRec, e.boundingClientRect.height);
+        trim();
+      }, {rootMargin: margin(FAR)});
+      for (const r of records) { current.observe(r.sec); nearIO.observe(r.sec); farIO.observe(r.sec); }
     }
     function mount() {
       const anchor = host.anchor();
@@ -1571,13 +1772,11 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
         box.append(style, list, uiHost, sentinel);
 
         observeBottom();
-        current = new IntersectionObserver(track, {rootMargin: '-45% 0px -45% 0px'});
-        nearIO = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) unpark(e.target.__btrRec); }, {rootMargin: `${NEAR * 100}% 0px`});
-        farIO = new IntersectionObserver(es => { for (const e of es) if (!e.isIntersecting) park(e.target.__btrRec); }, {rootMargin: `${FAR * 100}% 0px`});
+        lastY = scrollY;
         // Everything the cards need from the page, in one place; nothing is attached per card.
         guarding = true; loadState();
         listen(document, 'pointerdown', menuAway, true);
-        listen(window, 'scroll', () => closeMenu(), {passive: true});
+        listen(window, 'scroll', scrolled, {passive: true});
         for (const t of ['wheel', 'touchmove', 'keydown', 'pointerdown']) listen(window, t, userInput, {capture: true, passive: true});
         listen(window, 'resize', () => { theme(); place(); observeBottom(); }, {passive: true});
         listen(document, 'pointerover', onOver, {passive: true});
@@ -1587,6 +1786,7 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
         listen(document, 'visibilitychange', () => { if (document.hidden) leave(true); else round(); });
         listen(document, 'load', onImage, true);
         listen(document, 'error', onImage, true);
+        listen(window, 'pageswap', prepareBack, true);
         listen(window, 'pagehide', saveBack);
         status('idle');
         if (box.previousElementSibling !== anchor || !box.isConnected) anchor.after(box);
@@ -1776,6 +1976,7 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
       themed = v; themedGrid = g;
       const scheme = slateHome() ? '' : t.dark ? 'dark' : 'light';
       if (box.style.colorScheme !== scheme) box.style.colorScheme = scheme;
+      if (skel) skeleton(true);
       const w = box.clientWidth;
       if ((w !== lastWidth || count !== lastCols) && w) { const first = !lastWidth; lastWidth = w; lastCols = count; if (!first && !reflowFrame) reflowFrame = requestAnimationFrame(reflow); }
     }
@@ -1802,7 +2003,7 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
       for (const io of [current, nearIO, farIO, bottomIO]) io?.disconnect();
       bottomHeight = 0;
       current = nearIO = farIO = bottomIO = null; cancelAnimationFrame(reflowFrame); reflowFrame = lastWidth = lastCols = 0;
-      records = []; dropped = 0; shown = 1; visible.clear(); seen.clear(); buffer = []; batches = 0; paused = false; fails = 0; loading = false; stockJob = null;
+      records = []; dropped = 0; shown = total = 1; fastUntil = 0; visible.clear(); seen.clear(); buffer = []; batches = 0; paused = false; fails = 0; loading = false; stockJob = null;
       warmCards = []; warmAt = 0; themed = themedGrid = null; told = '';
       if (idleT) { (typeof cancelIdleCallback === 'function' ? cancelIdleCallback : clearTimeout)(idleT); idleT = 0; }
       clearTimeout(cooldownT); clearInterval(tickT); hideToast();

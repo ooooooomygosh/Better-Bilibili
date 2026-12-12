@@ -1,107 +1,73 @@
 <div align="center">
 
+<sub>3.3　 /　LIGHT & SHADOW　　·　　Chrome & Edge 114+</sub>
+
 <h1>BiliThrottle</h1>
 
-<p><b>3.0 · Slate (场记)</b><br>The bilibili.com home page, video page and header, redrawn in paper and ink.<br>A throttle and a brake for Bilibili.</p>
+<p>Open a video from your feed. Come back to the very same card.</p>
 
-<p>
-<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/latest"><img src="https://img.shields.io/github/v/release/ooooooomygosh/Better-Bilibili?label=Download&style=for-the-badge&color=141416&labelColor=f3f0ea" alt="Download the latest release"></a>
-</p>
-<p>
-<a href="https://github.com/ooooooomygosh/Better-Bilibili/actions/workflows/ci.yml"><img src="https://github.com/ooooooomygosh/Better-Bilibili/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-<img src="https://img.shields.io/badge/Chrome%20%2F%20Edge-114%2B-4285f4?labelColor=1a1b20" alt="Chrome / Edge 114+">
-<img src="https://img.shields.io/badge/install%20permission-storage%20only-43a047?labelColor=1a1b20" alt="Install permission: storage only">
-<a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-lightgrey?labelColor=1a1b20" alt="GPL-3.0"></a>
-</p>
+<p><strong><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0.zip">Download 3.3.0</a>　·　<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4">19 s demo ↗</a>　·　<a href="#install">Install & update</a>　·　<a href="README.md">简体中文</a></strong></p>
 
-<p align="center">
-<img src="docs/media/slate-home.png" width="49%" alt="Slate home page: warm paper, the first card of each batch enlarged">
-<img src="docs/media/slate-video.png" width="49%" alt="Slate video page: the player large on one side, outline, episodes and danmaku list on the other">
-</p>
-<p align="center">
-<img src="docs/media/slate-home-dark.png" width="49%" alt="Slate home page, dark">
-<img src="docs/media/slate-video-dark.png" width="49%" alt="Slate video page, dark">
-</p>
-<p align="center"><sub>Covers and titles are blurred.</sub></p>
+<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4"><img src="docs/media/guangying-player.jpg" width="100%" alt="Sunset on the player and toolbar. Download the demo video"></a>
 
-<p>
-<a href="#design">Design</a> ·
-<a href="#journey">The journey</a> ·
-<a href="#speed">Speed</a> ·
-<a href="#clean">Block and clean</a> ·
-<a href="#sponsor">Segment skipping</a> ·
-<a href="#ai">AI assistant</a> ·
-<a href="#play">Playback</a> ·
-<a href="#brake">Watch limits</a> ·
-<a href="#install">Install</a> ·
-<a href="extension/CHANGELOG.md">Changelog (Chinese)</a> ·
-<a href="README.md">中文</a>
-</p>
+<sub>A browser extension for bilibili.com in mainland China　·　Captured with sample content</sub>
+
+<p><a href="#design">Cinema</a>　·　<a href="#journey">Home</a>　·　<a href="#speed">Performance</a>　·　<a href="#clean">Filters</a>　·　<a href="#sponsor">Skip</a>　·　<a href="#ai">AI</a>　·　<a href="#play">Player</a>　·　<a href="#brake">Limits</a>　·　<a href="extension/CHANGELOG.md">Changelog</a></p>
 
 </div>
 
-3.0 is the first major version. BiliThrottle began as a set of tools for faster loading, blocking and limits. Now the bilibili.com home page, video page and header are one interface, called Slate: a layout in paper and ink, with the whole path from the home page into a video and back drawn again. Every earlier feature is still here, in a new place. One switch, "场记界面" under "外观与快捷键" in settings, brings back Bilibili's own look. The extension's interface is in Chinese; the switch names below are given as they appear on screen.
-
 <a id="design"></a>
 
-## Design
+## One cinema, two ways in
 
-A slate is the clapperboard on a film set. The interface borrows a few things from it: a paper-like ground, monospaced numerals and timecodes, a clapper bar between batches, and the slate above the side column that fills stripe by stripe while a page loads.
+Leave a playing video alone for about **three seconds**. The toolbar and recommendations recede as the picture expands. Move the pointer to bring them back. To keep the picture large while using the controls, click **Widescreen**. Press <kbd>Esc</kbd> to leave.
 
-### Paper and ink
+| Original widescreen | Cinema · Auto |
+| :---: | :---: |
+| ![Black bars on either side of the original player](docs/media/guangying-wide.jpg) | ![The same frame fitted to the window](docs/media/guangying-cinema.jpg) |
 
-The ground is warm paper, near-black in dark mode. Text, icons and buttons are ink only: one layer of paper, one of ink, nothing in between. **Covers and video are the only colour on the page**, so however much is on screen, the eye lands on the content first.
+Cinema fits the entire frame to the window and fills the remaining space with ambient colour. It preserves the aspect ratio of portrait videos and wide films. Black bars encoded into the video stay intact.
 
-<img src="docs/media/slate-lead.webp" alt="Top of the home page: capsule header, the heading 推荐, the 2×2 lead card and the rest" width="100%">
-<img src="docs/media/slate-lead-dark.webp" alt="The same screen in dark" width="100%">
-
-- A card sits one step lighter than the paper, a well one step darker. Two hairlines: the light one separates content, the heavier one outlines controls.
-- Hover, selected and pressed are one more layer of ink over whatever is below, never a new hue.
-- Content casts no shadow. Only a hovered card lifting and the layers that float over content have one.
-- Pink is kept for what needs you: the unread badge, the keyboard focus ring, the small crosses at the ends of the batch rule, the marks in layout editing. Pink is never used for text.
-- Numerals and timecodes are monospaced, so they line up and compare at a glance.
-
-### The capsule
-
-The header is one floating capsule. The back button is at its left. Deep in the feed, a "第 N 批 ↑" chip appears on the right and takes you back to the start of that batch. The `/` keycap in the search box is clickable, and so is <kbd>/</kbd> on the keyboard. The watch-limit ring sits at the right end of the capsule, and the quick panel opens from there. There is no floating button in the Slate interface.
-
-<img src="docs/media/slate-header.webp" alt="The capsule header, light and dark: back button, home, search, messages, updates, favourites, history, sign-in, quick panel entry" width="820">
-
-Translucent glass is used only for controls that float over content: the capsule, the player control bar, panels and pop-ups. No page has more than two blurred layers open at once.
-
-<img src="docs/media/slate-quick.webp" alt="The quick panel opened from the right end of the capsule, light and dark" width="100%">
-
-The quick panel has five tabs: 额度 (limits), 首页 (home), 净化 (cleanup), 播放 (playback) and 加速 (speed). <kbd>Alt</kbd>+<kbd>T</kbd> and the extension icon in the browser toolbar open it too.
-
-### One theme everywhere
-
-Bilibili's page, the capsule, the quick panel, pop-ups, the settings page and the AI panel share one light/dark theme. It follows the system by default; the sun/moon button in the capsule switches between light and dark and locks it, so Bilibili's own theme setting no longer matters (its 主题 entry in the avatar menu is hidden). The 配色 setting offers the same three choices. Bilibili's own player, comments and pop-ups follow along, so a dark page never carries a light panel.
-
-<img src="docs/media/slate-popup.webp" alt="The extension pop-up, light and dark" width="640">
-
-### Motion
-
-Motion has one job: to show where things went.
-
-- Click a video on the home page and its cover flies from the card to the player, with the capsule moving along.
-- While a video page loads, everything except the video sits on blank paper. Hairlines and pale wells mark where the byline, danmaku bar, side column and comments will land. Content fades in on the spot. Nothing moves, and nothing shimmers.
-- At the top of the side column is the slate: six stripes fill as real steps of the page finish, then leave with the blank wells once the page is ready.
-
-<img src="docs/media/slate-loading.webp" alt="A video page while loading: paper with blank wells for the video, byline, danmaku bar and side column, the slate half filled at the top right" width="100%">
-<img src="docs/media/slate-board.webp" alt="The slate above the side column: six stripes filling one by one" width="560">
-
-- Opened directly from somewhere other than the home page, the page looks the same from the first frame.
-- With the system's "reduce motion" on, or "转场和入场动画" off, nothing animates; things just arrive.
+- **Size**　Press <kbd>⌘ K</kbd> or <kbd>Ctrl K</kbd> and search for 影院大小. Choose Auto, 90% or 80%. Search for 自动沉浸 to turn off automatic entry.
+- **Light**　The default uses the cover without reading video frames. For light that follows the scene, choose 播放 → 取色方式 → 画面 in the quick panel. The extension falls back to the cover above the pixel count of 1080p or when playback struggles.
+- **Danmaku**　The input bar sits below the picture with room to breathe. Automatic cinema waits while you compose a comment.
 
 <a id="journey"></a>
 
-## The journey
+## Start on the home page
+
+Browse one batch at a time or scroll continuously. Distant batches collapse and return as you approach. Hovering over a cover prepares its video page. Open it in the same tab and the cover expands into the player. Go back and the feed returns to your place.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/guangying-home-dark.jpg">
+  <img src="docs/media/guangying-home.jpg" width="100%" alt="The home feed with a featured video and smaller cards">
+</picture>
+
+<details>
+<summary><b>Home to player and back · 5 s animation</b></summary>
+
+<p align="center"><img src="docs/media/guangying-flight.gif" width="640" alt="A cover expands into a player and returns to the same card"></p>
+
+The extension skips this transition when Reduce Motion is enabled.
+</details>
+
+### Keyboard and assistant
+
+Press <kbd>/</kbd>, <kbd>⌘ K</kbd> or <kbd>Ctrl K</kbd> to search videos and creators, change themes or enter cinema. With the [AI assistant](#ai), describe what you want to watch on the home page, read an outline beside the player, search subtitles and jump to a timestamp. AI is off by default and requires your own provider.
+
+<p align="center">
+<img src="docs/media/guangying-palette.jpg" width="49%" alt="The command palette in dark mode">
+<img src="docs/media/guangying-ai.jpg" width="49%" alt="A sample AI overview beside the video">
+</p>
+
+Search, categories, series, live streams, favourites and settings share the same design. Choose 用回原版 in the palette to restore the original site while keeping acceleration, filters, segment skipping and watch limits.
+
+<details>
+<summary><b>Feed and player layout controls</b></summary>
 
 ### Home page
 
 **One enlarged per batch.** In every batch, the most-watched or most-discussed video takes a 2×2 slot as the first card, with its play and danmaku counts underneath. Ads, live streams, videos under a minute and blocked videos are never picked. A clapper bar between batches names the batch number; batches found by AI use a dotted line and carry the topic name.
-
-<img src="docs/media/slate-batch.webp" alt="The clapper bar between batches: a large monospaced batch number 02, a dashed rule, the next batch with its enlarged first card" width="100%">
 
 **No repeats.** Bilibili's first screen, the endless feed, AI topics and the batches after returning to recommendations are checked against each other. A video appears once per page.
 
@@ -125,13 +91,7 @@ With "在当前标签页打开视频" off, videos from the home page open in a n
 
 **The outline (脉络).** At the top of the column, the danmaku-heat curve is replaced by the outline: the uploader's chapters if there are any, otherwise an AI outline that has already been generated, otherwise an "用 AI 梳理" button that asks only when you press it. With none of these the block is absent. When you resume, it stops at the part you are in; click a part to jump there.
 
-<img src="docs/media/slate-rail.webp" alt="The side column: the outline lists the uploader's chapters, episodes below, light and dark" width="100%">
-
 Episodes, collections and up-next switch in one tab strip.
-
-<img src="docs/media/slate-collection.webp" alt="A collection's video page: the column lists the episodes and their lengths" width="100%">
-
-**Opens without jumping.** The first frame of the video page is the final position: player, title, like bar and side column no longer appear and then shift. The column arrives as one piece. When you open a video you have seen before, the outline and episodes are laid out at the heights remembered locally.
 
 **Adjust the layout.** A small card explains it the first time you open a video page. Press the layout icon at the right end of the column's tab strip to start:
 
@@ -142,26 +102,16 @@ Episodes, collections and up-next switch in one tab strip.
 
 The command palette and the quick panel's 播放 tab have an entry too.
 
-<img src="docs/media/slate-editor.webp" alt="Layout editing: every block with its name, drag handle and eye, and the bar at the bottom for video position, title and column width" width="100%">
-
-### Command palette
-
-Press <kbd>/</kbd> or <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd> to search videos, search uploaders, return to a video you watched recently, or run an extension command: switch light/dark, open Watch Later, favourites or history, open the quick panel, go back to Bilibili's own look. <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>↵</kbd> opens in a new tab.
-
-<img src="docs/media/slate-palette.webp" alt="The command palette: search field, command list and key hints, light and dark" width="100%">
-
-### Back
-
-The back button at the top left of the capsule returns you to the same batch at the same scroll position, and the cards are not replaced.
-
-- If the browser kept the home page in its cache, the return is instant.
-- If it dropped the page (common under memory pressure), the last recommendations are painted on the first frame and the scroll position is already restored. The transition waits for them, so there is no blank flash and no jump from the top. The same holds deep in the endless feed.
-- Pressing back gives feedback at once, so a slow page never feels stuck.
-- Bilibili opens new tabs from header search, ads and reservation links with a bare `window.open`, which ties the new tab to the home page and stops the browser caching it. The extension makes those tabs let go of the home page, so you can search once and still return from cache. Windows that report back, such as sign-in and payment, are left alone.
+</details>
 
 <a id="speed"></a>
 
 ## Speed
+
+Version 3.3 focuses on feed filtering, rule imports and the cost of ambient light. The [offline benchmark](scripts/speed/filter-bench.py) compares rule processing against 3.2. It measures matching a batch of 36 cards and merging rules separately from page load, networking and decoding.
+
+<details>
+<summary>Earlier measurements · 2.x vs 3.0</summary>
 
 Same machine, same measurement, 2.x against 3.0:
 
@@ -179,6 +129,8 @@ Where it comes from:
 - The cover is fetched at the player's size as soon as the pointer rests on a card, so the flight is sharp.
 - The AI panel loads when first used. Comments are fetched while the page is idle and are there when you scroll to them.
 - The code injected into the home page went from 1.6 MB to 1.0 MB.
+
+</details>
 
 <a id="clean"></a>
 
@@ -299,8 +251,6 @@ All in the "场记界面" group under "外观与快捷键" in settings:
 
 "视频放一侧，另一侧放工具和推荐" is under 播放, and light/dark is on the same page.
 
-<img src="docs/media/slate-options.webp" alt="The 外观与快捷键 settings page: the six Slate switches and the light/dark choice" width="100%">
-
 <a id="brake"></a>
 
 ## Watch limits
@@ -330,17 +280,11 @@ Only real playback in the main player counts, across all tabs. When the limit is
 
 ## Install
 
-<!-- Uncomment and fill in once the store listings are live
-[Chrome Web Store](https://chromewebstore.google.com/detail/…) · [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/…)
--->
+1. [Download the standard ZIP](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0.zip) and extract it. The `-store.zip` package is for store submissions.
+2. Open `edge://extensions/` or `chrome://extensions/` and enable Developer mode.
+3. Select **Load unpacked** and choose the folder containing `manifest.json`.
 
-Store listings are under review. Until then, a manual install takes a minute:
-
-1. Download `BiliThrottle-3.0.0.zip` from [Releases](https://github.com/ooooooomygosh/Better-Bilibili/releases/latest) and unzip it.
-2. Open `chrome://extensions/` (`edge://extensions/` on Edge) and turn on Developer mode at the top right.
-3. Click "Load unpacked" and pick the unzipped folder.
-
-A guide page opens after installation. To upgrade from 2.x, copy the new files over the old folder and press "Reload" on the extensions page; settings and records are kept. Manually installed copies show a notice in the pop-up when a new version is out.
+**Upgrading**　Overwrite the files in the original directory, click **Reload** on the extensions page and refresh open Bilibili tabs. Keep the directory and installation in place to retain your extension ID, settings and local history.
 
 | Browser | Support |
 |---|---|

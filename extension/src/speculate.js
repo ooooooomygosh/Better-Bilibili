@@ -1,26 +1,12 @@
-/* BiliThrottle speculate — isolated world, document_start: www homepage, video and playlist pages, and search. A card
- * click starts from a page the browser already has.
- * 1. Prefetch (not with Save-Data). Homepage: one list rule of the URLs clicks open (predictUrl: B 站 adds
- *    spm_id_from during the click; aimClick points it at the copy or the slash form B 站 serves without a 301): the
- *    last two cards hovered 60 ms or pressed and, with speculatePrerender, four cards in view, the lead first.
- *    Elsewhere: document rules for /video/* and /list/*, minus a card whose button has the pointer; on the video page
- *    none while playing, and only on a press until a click there loaded a page (B 站 often switches in place).
- * 2. Prerender (speculatePrerender, on), homepage only: one at a time, on a 200 ms hover (1 s in a tab whose hovers
- *    rarely become clicks) or a press, throttled (prerenderBlocked); off for the session after three presses never
- *    shown (Chrome refusing under memory pressure). Hits count through sessionStorage or, in a new tab, a
- *    localStorage blip.
- * 3. Hover preconnects the two best CDN mirrors of the kernel's scoreboard (BTR.cdnScore, C2).
- * 4. commentsEarly goes to comments-early.js (page world) as a 'btr-comments-early' event.
- * 5. Back/forward cache: every rule leaves with the page; after a return nothing starts until real input.
- * 6. B 站 draws the theme (theme_style) and the signed-in state into its HTML, and Chrome serves a same-site copy
- *    made before they changed (Chrome 159). A change of either, here or in another tab, drops every copy to refetch.
- * Nothing starts before a prerendered page is shown, or in the document_start pass itself.
- */
+/* BiliThrottle • navigation intent, isolated world. A homepage card gets a prefetch after 60 ms
+ * and one bounded prerender after 200–1000 ms. On other pages, document rules follow the
+ * browser's own prediction. Invalidate copies on sign-in/theme changes. After a BFCache
+ * restore wait for real input. No video or analytics request is made by this script. */
 (function (root) {
   'use strict';
 
   /* ---------------- pure decisions (also loaded by node tests) ---------------- */
-  const EXCLUDE = '[data-btr-act],.bili-watch-later,.bili-video-card__info--no-interest';
+  const EXCLUDE = '[data-btr-act],.bili-watch-later,.bili-video-card__info--no-interest,.v-inline-player button,.v-inline-player [class*="mute"],.btr-inline-mute';
   // Set on a card link while the pointer is on one of the EXCLUDE buttons inside it (the rules see only the link).
   const NOSPEC = 'data-btr-nospec';
   const VIDEO_MATCH = 'https://www.bilibili.com/video/*', LIST_MATCH = 'https://www.bilibili.com/list/*';
@@ -238,7 +224,7 @@
     return how === 'inplace' ? '' : how === 'full' ? 'moderate' : 'conservative';
   }
   function wantedRules() {
-    if (!supported || held || saveData() || !doc.head) return '';
+    if (!supported || held || saveData() || !doc.head || doc.hidden) return '';
     if (kind === 'home') return listed().length ? JSON.stringify(prefetchListRules(listed().map(x => x.url))) : '';
     const mode = eagerness();
     if (!mode || (kind === 'watch' && playing())) return '';
@@ -353,6 +339,7 @@
   }
   // how: 'press' (pointerdown, a navigation usually follows) or 'dwell' (hover).
   function startPrerender(a, url, how) {
+    if (held || doc.hidden || !a.isConnected || !VIDEO_URL.test(url)) return;
     // A press on the card a hover started is the same page, also after the inline preview moved its t= on.
     if (url === prerenderUrl || (how === 'press' && prerenderUrl && sameNavigation(url, prerenderUrl, driftFor(Date.now() - prerenderAt)))) {
       if (how === 'press') {
@@ -454,17 +441,23 @@
   // 60 ms on a link (not a pointer crossing it): prefetch and preconnect; at 200 ms (dwellFor) a prerender may start.
   const HOVER_AT = LIMITS.hoverAt;
   function onHover(a) {
+    const url = a.href;
+    // A virtual feed can replace the card without a pointerout. A dwell belongs to
+    // that video, including when its inline preview advances the resume time.
+    const current = () => dwellLink === a && a.isConnected && !held && !doc.hidden && !saveData()
+      && VIDEO_URL.test(a.href) && (a.href === url || sameNavigation(a.href, url, LIMITS.maxDrift));
+    if (!current()) return;
     preconnect();
     if (kind === 'home') prefetchLink(a, predicted(a));
     if (!env.flag || !env.supported) return;
     dwellTimer = setTimeout(() => {
-      if (dwellLink !== a) return;
+      if (!current()) return;
       const s = load();
       const wait = dwellFor(s.hovers) - LIMITS.dwell; // read before this hover counts
       hoverLink = a;
       s.hovers = s.hovers.concat(0).slice(-LIMITS.hovers);
       save(s);
-      const go = () => { if (dwellLink === a) startPrerender(a, predicted(a), 'dwell'); };
+      const go = () => { if (current()) startPrerender(a, predicted(a), 'dwell'); };
       if (wait > 0) dwellTimer = setTimeout(go, wait);
       else go();
     }, LIMITS.dwell - HOVER_AT);
@@ -475,7 +468,10 @@
     if (a === dwellLink) return;
     clearTimeout(dwellTimer);
     dwellLink = a;
-    if (a) dwellTimer = setTimeout(() => { if (dwellLink === a) onHover(a); }, HOVER_AT);
+    if (a) {
+      const path = a.pathname;
+      dwellTimer = setTimeout(() => { if (dwellLink === a && a.pathname === path) onHover(a); }, HOVER_AT);
+    }
   }
   function release() {
     if (!held) return;
@@ -529,6 +525,12 @@
       root.addEventListener('click', e => learnNavigation(e), {passive: true});
     }
     root.addEventListener('storage', creditNewTab);
+    doc.addEventListener('visibilitychange', () => {
+      if (!doc.hidden) return syncPrefetch();
+      clearTimeout(dwellTimer);
+      hoverLink = dwellLink = null;
+      markControl(null);
+    });
     // A rule left in place would match on return the card Chrome still counts as hovered; pageshow covers a page
     // that left unseen.
     const park = e => {
@@ -587,7 +589,12 @@
       chrome.storage.sync.get(DEFAULTS).then(v => { settings = {...settings, ...v}; apply(); }).catch(apply);
       chrome.storage.onChanged.addListener((changes, area) => {
         if (area !== 'sync' || !Object.keys(changes).some(k => k in DEFAULTS)) return;
+        const same = blankSameTab();
         for (const k of Object.keys(changes)) if (k in DEFAULTS) settings[k] = changes[k].newValue ?? DEFAULTS[k];
+        if (same !== blankSameTab()) {
+          intent = []; inView = [];
+          refetch();
+        }
         apply();
       });
     } catch (_) { apply(); } // extension reloaded underneath this page: defaults

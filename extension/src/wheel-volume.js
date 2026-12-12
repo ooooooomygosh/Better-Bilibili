@@ -119,7 +119,12 @@
     const shown = muted || !volume ? 0 : Math.round(volume * 100);
     hud.querySelector('svg').innerHTML = ICON[muted || !volume ? 'mute' : volume < 0.5 ? 'low' : 'high'];
     hud.querySelector('.fill').style.setProperty('--v', shown + '%');
-    hud.querySelector('.n').textContent = muted ? '静音' : String(shown);
+    const number = hud.querySelector('.n'), was = number.textContent;
+    const value = muted ? '静音' : String(shown);
+    if (value !== was) {
+      number.textContent = value;
+      if (host.hasAttribute('data-on')) root.__BTR_UI__?.effects?.roll?.(number, was, value);
+    }
     host.setAttribute('data-on', '');
     clearTimeout(hideT);
     hideT = setTimeout(() => host && host.removeAttribute('data-on'), 1100);

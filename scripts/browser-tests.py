@@ -19,7 +19,7 @@ if os.name == 'posix':
     wrapper.chmod(0o755)
     executable = str(wrapper)
 env = {**os.environ, 'CHROMIUM_PATH': executable}
-for name in ['browser-upstream.py', 'browser-experience.py', 'browser-report.py', 'engine-browser.py', 'engine-slowstart.py', 'browser-sponsorblock-fixture.py', 'browser-preview-settings.py', 'browser-tweaks.py', 'browser-ai-feed.py', 'browser-ai-video.py', 'browser-ai-settings.py', 'browser-studio.py', 'browser-slate-home.py', 'browser-slate-watch.py', 'browser-nav.py', 'engine-startup.py']:
+for name in ['browser-upstream.py', 'browser-experience.py', 'browser-report.py', 'engine-browser.py', 'engine-slowstart.py', 'browser-sponsorblock-fixture.py', 'browser-preview-settings.py', 'browser-tweaks.py', 'browser-ai-feed.py', 'browser-ai-video.py', 'browser-ai-settings.py', 'browser-studio.py', 'browser-slate-home.py', 'browser-slate-watch.py', 'browser-slate-experience.py', 'browser-nav.py', 'engine-startup.py']:
     print(f'Running {name}', flush=True)
     subprocess.run([sys.executable, str(ROOT / 'extension/tests' / name)], cwd=ROOT, env=env, check=True)
     # Upload only results produced by this run, never historical JSON checked into Git.

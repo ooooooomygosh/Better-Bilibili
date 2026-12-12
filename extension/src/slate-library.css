@@ -1,0 +1,283 @@
+/*
+ * The personal library uses native Bilibili controls. Keep sticky positions,
+ * card measurements, the creator's artwork and all hit areas owned by the site.
+ */
+@scope (:root:is([data-btr-surface=space],[data-btr-surface=follow],[data-btr-surface=fav],
+                 [data-btr-surface=history],[data-btr-surface=later],[data-btr-surface=activity])) {
+  #app {
+    --lib-tint:color-mix(in srgb,var(--btr-page-tint) 11%,var(--btr-page-bg));
+    --lib-hover:color-mix(in srgb,var(--btr-page-ink) 6%,transparent);
+    --lib-edge:0 0 0 .5px var(--btr-page-rule);
+    --lib-drop:0 1px 2px rgb(9 16 35 / .07),0 3px 9px -3px rgb(9 16 35 / .16);
+    --lib-cover:clamp(12px,1.05vw,17px);
+    --lib-pill:999px;
+    --lib-button-ink:var(--btr-page-card);
+    --history-brand-color:var(--btr-page-tint);
+    --history-brand-color-thin:var(--lib-tint);
+    --bili-card-theme-brand-color:var(--btr-page-tint);
+    --graph_bg_thin:var(--btr-page-well);
+    --graph_bg_thick:var(--btr-page-well);
+    --graph_weak:var(--btr-page-sub);
+    --graph_icon:var(--btr-page-sub);
+    --line_bold:var(--btr-page-rule);
+    --bg1_float:var(--btr-page-card);
+    --bg2_float:var(--btr-page-rule);
+    --v_graph_icon:var(--btr-page-sub);
+    font-family:var(--btr-page-font);
+    font-optical-sizing:auto;
+    color:var(--btr-page-ink);
+  }
+  :scope[data-btr-surface-dark] #app {
+    --lib-button-ink:var(--btr-page-bg);
+    --lib-drop:0 1px 2px rgb(0 0 0 / .32),0 4px 12px -4px rgb(0 0 0 / .42);
+  }
+
+  /* Keep the creator's cover in its own stacking context above the paper.
+     The avatar menu and the edit popover must extend beyond the banner. */
+  #app .space-header {isolation:isolate;background-color:#3c4354}
+  #app .space-header .formal-toutu {background-color:#3c4354}
+  #app .space-header .header-upinfo-bg-shadow .bottom {
+    background:linear-gradient(0deg,rgb(8 11 22 / .63),rgb(9 12 23 / .32) 51%,transparent);
+  }
+  #app .header-upinfo .nickname {
+    color:white;font-weight:665;letter-spacing:-.015em;text-shadow:0 1px 6px rgb(0 0 0 / .35);
+  }
+  #app .header-upinfo .header-sign {text-shadow:0 1px 3px rgb(0 0 0 / .42)}
+  #app .header-upinfo :is(.space-follow-btn,.message-btn,.more-actions__trigger,.view-switcher,.toutu-editor-trigger) {
+    border-radius:var(--lib-pill);font-family:var(--btr-page-font);font-weight:560;
+  }
+  #app .header-upinfo :is(.message-btn,.more-actions__trigger,.space-follow-btn.gray,.view-switcher,.toutu-editor-trigger) {
+    color:#fff;background:rgb(22 26 40 / .38);border-color:rgb(255 255 255 / .3);
+    box-shadow:inset 0 1px 0 rgb(255 255 255 / .15);backdrop-filter:var(--btr-page-lens);
+  }
+  #app .header-upinfo :is(.message-btn,.more-actions__trigger,.space-follow-btn.gray,.view-switcher,.toutu-editor-trigger):hover {
+    background-color:rgb(22 26 40 / .58);
+  }
+  #app .header-upinfo .space-follow-btn:not(.gray,.oldfan),
+  #app :is(.to-login .login-btn,.bili-dyn-login-register__login-btn,.bili-dyn-publishing__action.launcher:not(.disabled)) {
+    color:var(--lib-button-ink);background-color:var(--btr-page-tint);border-color:transparent;
+    border-radius:var(--lib-pill);font-weight:600;box-shadow:var(--lib-drop);
+  }
+  #app :is(.header-upinfo .space-follow-btn:not(.gray,.oldfan),.to-login .login-btn,.bili-dyn-login-register__login-btn):hover {
+    background-color:color-mix(in srgb,var(--btr-page-tint) 85%,var(--btr-page-ink));
+  }
+
+  /* The tab cursor is positioned by Bilibili when labels or counts change.
+     Enlarge its paint area without affecting the measured tab widths. */
+  #app .space-navbar,
+  #app .history-record.fixed .main-breadcrumbs,
+  #app .watchlater-list-nav.fixed {
+    background:var(--btr-page-glass);backdrop-filter:var(--btr-page-lens);
+    box-shadow:inset 0 -1px 0 var(--btr-page-rule),0 8px 20px -15px rgb(8 15 34 / .2);
+  }
+  #app .space-navbar .nav-tab {isolation:isolate}
+  #app .space-navbar .nav-tab-cursor {
+    z-index:-1;bottom:13px;height:38px;box-sizing:content-box;
+    margin-left:-9px;padding-inline:9px;border-radius:var(--lib-pill);
+    background:var(--lib-tint);pointer-events:none;
+  }
+  #app .space-navbar :is(.nav-tab__item-text,.nav-tab__item-icon,.nav-statistics__item-num) {
+    font-weight:550;color:var(--btr-page-ink);
+  }
+  #app .space-navbar .nav-tab__item-icon {color:var(--btr-page-sub)!important;font-weight:400}
+  #app .space-navbar .nav-search .actions :is(.search,.clear) {color:var(--btr-page-sub)}
+  #app .space-navbar .nav-search .actions :is(.search,.clear):hover {color:var(--btr-page-tint)}
+  #app .space-navbar :is(.nav-tab__item-num,.nav-statistics__item-num) {font-variant-numeric:tabular-nums}
+  #app .space-navbar :is(.nav-tab__item.active,.nav-tab__item:hover,.nav-statistics__item.active,.nav-statistics__item.jumpable:hover)
+      :is(.nav-tab__item-text,.nav-tab__item-icon,.nav-tab__item-num,.nav-statistics__item-num,.nav-statistics__item-text) {
+    color:var(--btr-page-tint)!important;
+  }
+  #app .space-navbar .nav-search-input,
+  #app :is(.history-record,.watchlater-list) .search-bar:not(.folded) {
+    --search-bar-radius:var(--lib-pill);
+    border-radius:var(--lib-pill);border-color:transparent;background:var(--lib-hover);
+    color:var(--btr-page-ink);font:450 13px/1.3 var(--btr-page-font);
+  }
+  #app .space-navbar .nav-search-input:focus,
+  #app :is(.history-record,.watchlater-list) .search-bar:focus-within {
+    background:var(--btr-page-card);border-color:var(--btr-page-tint);
+  }
+
+  /* A quiet content column, with separate paper for the short reference
+     panels in the right rail. Avoid filters on repeated and recycled rows. */
+  #app :is(.home-aside-section,.dynamic-aside-section) > :is(.auth-section,.ann-section,.info-section,.game-section,.living-section,.elec-section,.aside-card),
+  #app .space-dynamic__right .aside-card,
+  #app .relation-content .relation-card,
+  #app :is(.bili-dyn-my-info,.bili-dyn-live-users,.bili-dyn-search-trendings,.bili-dyn-login-register,
+           .bili-dyn-list-empty,.bili-dyn-banner,.bili-dyn-up-list,.bili-dyn-list-tabs,.bili-dyn-publishing:not(.no-padding)),
+  #app .bili-dyn-list__item > .bili-dyn-item {
+    --bg1:var(--btr-page-card);--bg2:var(--btr-page-well);
+    background-color:var(--btr-page-card);border-radius:var(--btr-page-radius);
+    border-color:transparent;box-shadow:var(--lib-edge),var(--btr-page-shadow);
+  }
+  #app .space-main :is(.section-wrap__title,.video-header__top .title,.lists-header .title,.follow-main-title,.favlist-info-detail__title-row) {
+    color:var(--btr-page-ink);font-family:var(--btr-page-font);font-weight:650;
+    letter-spacing:-.02em;font-size:clamp(20px,1.56vw,24px);
+  }
+  #app .space-main :is(.section-wrap__title:hover,.bili-video-card__title a:hover) {color:var(--btr-page-tint)!important}
+  #app .space-main :is(.section-wrap__desc,.video-list__desc,.favlist-info-detail__data,.relation-card-info__sign) {
+    color:var(--btr-page-sub);font-variant-numeric:tabular-nums;
+  }
+  #app .space-main :is(.auth-title p:first-child,.info-section__header,.ann-section__header,.aside-card__title,.game-section__title) {
+    color:var(--btr-page-ink);font-family:var(--btr-page-font);font-weight:620;
+  }
+  #app .space-main :is(.ann-section .show-text,.auth-title,.info-section__content) {line-height:1.55}
+  #app .space-main .video-list__title {color:var(--btr-page-ink);font:620 20px/1 var(--btr-page-font);letter-spacing:-.015em}
+  #app .space-main .relation-card-info__uname:not(.vip) {color:var(--btr-page-ink);font-weight:600}
+  #app .space-main .relation-card-info-option .follow-btn {border-radius:var(--lib-pill)}
+  #app .space-main :is(.folder-cover-card__cover,.fav-card-cover) {border-radius:var(--lib-cover)}
+  #app .space-main .folder-cover-card__back1 {background:color-mix(in srgb,var(--btr-page-tint) 20%,var(--btr-page-well))}
+  #app .space-main .folder-cover-card__back2 {background:var(--btr-page-well)}
+
+  /* The site's segmented controls keep their widths and native event targets. */
+  #app .space-main .radio-filter {
+    background:var(--btr-page-well);border-radius:13px;box-shadow:0 0 0 3px var(--btr-page-well);gap:4px;
+  }
+  #app .space-main .radio-filter__item {
+    background:transparent;color:var(--btr-page-sub);font-weight:500;border-radius:11px;
+  }
+  #app .space-main .radio-filter__item:hover {color:var(--btr-page-ink);background:var(--lib-hover)}
+  #app .space-main .radio-filter__item.radio-filter__item--active {
+    background:var(--btr-page-card);color:var(--btr-page-ink);box-shadow:var(--lib-edge),var(--lib-drop);
+  }
+  #app .space-main .side-nav__item {border-radius:15px;color:var(--btr-page-ink)}
+  #app .space-main .side-nav__item:hover {background:var(--lib-hover)}
+  #app .space-main .side-nav__item.active {background:var(--lib-tint);color:var(--btr-page-tint)}
+  #app .space-main .side-nav__item.active :is(.side-nav__item__main,.side-nav__item__sub) {color:inherit}
+  #app .space-main :is(.section-wrap__header,.video-header__top,.video-list__header,.favlist-info-detail__actions)
+      .vui_button:not(.vui_button--active,:disabled,.vui_button--pink,.vui_button--blue) {
+    border-color:transparent;border-radius:var(--lib-pill);background:var(--btr-page-card);
+    color:var(--btr-page-ink);box-shadow:var(--lib-edge),var(--lib-drop);font-weight:540;
+  }
+  #app .space-main .vui_pagenation--btn {border-radius:12px}
+  #app .space-main .vui_pagenation--btn.vui_button--active {color:var(--lib-button-ink);background:var(--btr-page-tint)}
+
+  /* Popovers are teleported outside #app. Keep their native coordinates. */
+  .menu-popover__panel {
+    --bg1_float:var(--btr-page-card);--text2:var(--btr-page-ink);--graph_medium:var(--btr-page-sub);
+    border-radius:17px!important;background-color:var(--btr-page-card)!important;
+    box-shadow:var(--btr-page-rim),0 16px 38px -12px rgb(9 14 33 / .26);
+  }
+  .menu-popover__panel .menu-popover__panel-item {background-color:transparent}
+  .menu-popover__panel .menu-popover__panel-item::before {inset-inline:6px;width:auto;border-radius:10px}
+
+  /* Native grid and list modes share the same cover. Keep image, hover
+     preview, progress line and selection overlays inside one clipping edge. */
+  #app :is(.space-main,.history-record,.watchlater-list) .bili-video-card {
+    --bili-video-card-border-radius:var(--lib-cover);
+    --bili-video-card-theme-brand-color:var(--btr-page-tint);
+    --bili-video-card-title-line-height:22px!important;
+    --bili-video-card-subtitle-line-height:20px!important;
+  }
+  #app :is(.space-main,.history-record,.watchlater-list) .bili-video-card__cover {
+    border-radius:var(--lib-cover)!important;overflow:hidden!important;
+    background:var(--btr-page-well);box-shadow:var(--lib-edge),0 4px 12px -8px rgb(9 16 35 / .18);
+  }
+  #app .masterpiece-block .bili-video-card__cover {border-radius:var(--btr-page-radius)!important}
+  #app .bili-video-card__cover :is(.bili-cover-card,.bili-cover-card__thumbnail,.bili-card-inline-player) {
+    border-radius:inherit!important;box-shadow:none;translate:none;
+  }
+  #app .bili-video-card__cover .bili-cover-card:focus-visible {outline-offset:-3px}
+  #app .bili-video-card__cover .bili-cover-card:active {scale:none}
+  #app .bili-cover-card__progress::after {background-color:var(--sl-amb-accent,#ff6699)}
+  #app .bili-card-watch-later__btn {border-radius:10px}
+  #app .bili-video-card :is(.bili-card-aside-action,.bili-card-dropdown) {color:var(--btr-page-sub)}
+  #app .bili-video-card .bili-card-aside-action:hover,
+  #app .watchlater-list .video-card__delete:hover {color:var(--btr-page-tint)}
+
+  /* Watch history and the queue preserve their fixed anchor offsets. */
+  #app :is(.history-record,.watchlater-list) :is(.main-title,.watchlater-list-title-left) {
+    font:660 clamp(25px,2vw,30px)/40px var(--btr-page-font);letter-spacing:-.025em;color:var(--btr-page-ink);
+  }
+  #app :is(.main-title__icon,.history-record .radio-tabs__item--active,.history-record .radio-tabs__item:hover) {
+    color:var(--btr-page-tint);
+  }
+  #app .history-record .radio-tabs__cursor {background:var(--btr-page-tint);border-radius:var(--lib-pill);height:3px}
+  #app .history-record .section-label .section-title {color:var(--btr-page-ink);font-weight:600}
+  #app .history-record .history-timeline .section-anchor-icon {
+    border-color:var(--btr-page-tint);background-color:var(--btr-page-card);
+  }
+  #app .watchlater-list .watchlater-list-title__count {font:500 17px/1.2 var(--btr-page-font);font-variant-numeric:tabular-nums;color:var(--btr-page-sub)}
+  #app .watchlater-list .watchlater-list-nav.fixed .breadcrums-nav {background:transparent}
+  #app :is(.watchlater-list .list-header-filter__btn,.history-record .radio-filter__item) {border-radius:var(--lib-pill)}
+  #app :is(.watchlater-list .list-header-filter__btn.active,.history-record .radio-filter__item--active) {
+    color:var(--btr-page-tint);background-color:var(--lib-tint);
+  }
+  #app :is(.video-card__right,.history-card__right) .info__top .title {color:var(--btr-page-ink);font-weight:570}
+  #app :is(.video-card__right,.history-card__right) .info__top .title:hover {color:var(--btr-page-tint)}
+  #app :is(.history-record,.watchlater-list) .fixed-side-menu :is(.to-top,.feed_back) {
+    border-radius:15px;background:var(--btr-page-card);border-color:transparent;
+    color:var(--btr-page-sub);box-shadow:var(--lib-edge),var(--btr-page-shadow);
+  }
+  #app :is(.history-record,.watchlater-list) .to-login {margin-inline:auto;max-width:360px}
+  #app :is(.history-record,.watchlater-list) .to-login .tips {font-size:15px;color:var(--btr-page-sub)}
+
+  /* Feed. The ambient illustration is decorative and remains non-interactive.
+     Only the sticky chrome gets a backdrop. Feed cards use solid surfaces. */
+  :scope[data-btr-surface=activity] #app > .bgc {background:var(--btr-page-bg)!important}
+  :scope[data-btr-surface=activity] #app > .bg {opacity:.075;mask-image:linear-gradient(transparent,black 28%,black);pointer-events:none}
+  :scope[data-btr-surface=activity] #app > :is(.bili-dyn-home--member,.bili-dyn-home--visitor) {padding-top:15px}
+  #app .bili-dyn-my-info--skeleton {background-color:var(--btr-page-card);border-radius:var(--btr-page-radius)}
+  #app :is(.bili-dyn-list-loading__text,.bili-dyn-list-empty__text,.empty-content__tips) {color:var(--btr-page-sub)}
+  #app .bili-dyn-login-register__register-btn {
+    background:var(--btr-page-well);border-color:transparent;border-radius:var(--lib-pill);color:var(--btr-page-ink);font-weight:540;
+  }
+  #app .bili-dyn-up-list__nav {border-radius:inherit;overflow:hidden}
+  #app .bili-dyn-up-list__item.active .bili-dyn-up-list__item__name,
+  #app .bili-dyn-list-tabs__item:is(:hover,.active) {color:var(--btr-page-tint)}
+  #app .bili-dyn-list-tabs__highlight {height:3px;border-radius:var(--lib-pill);background:var(--btr-page-tint)}
+  #app .bili-dyn-list__item {margin-bottom:16px}
+  #app .bili-dyn-list__item .bili-dyn-item__action {color:var(--btr-page-sub)}
+  #app .bili-dyn-item .bili-dyn-item__body {color:var(--btr-page-ink);line-break:strict}
+  #app .bili-dyn-item :is(.bili-dyn-time,.bili-dyn-item__desc) {color:var(--btr-page-sub);font-variant-numeric:tabular-nums}
+  #app .bili-dyn-item :is(.dyn-card-opus__title,.bili-dyn-card-video__title,.bili-dyn-card-ugc__title) {
+    font-family:var(--btr-page-font);font-weight:610;letter-spacing:-.01em;
+  }
+  #app .bili-dyn-item :is(.bili-dyn-card-video,.bili-dyn-card-ugc,.bili-dyn-card-article,.bili-dyn-card-live,.bili-album__preview__picture) {
+    border-radius:15px;overflow:hidden;
+  }
+  #app .bili-dyn-banner :is(.bili-dyn-banner__img,.b-img) {border-radius:inherit;overflow:hidden;background-color:var(--btr-page-well)}
+  #app :is(.bili-dyn-my-info .item-num,.bili-dyn-live-users__title,.bili-dyn-search-trendings .title) {
+    color:var(--btr-page-ink);font-weight:620;font-variant-numeric:tabular-nums;
+  }
+  #app .bili-dyn-search-trendings .trending {border-radius:11px}
+
+  :scope[data-btr-surface-motion] #app {
+    @media (hover:hover) {
+      & .bili-video-card__wrap > .bili-video-card__cover {
+        transition:translate 300ms var(--btr-page-spring),scale 280ms var(--btr-page-spring),box-shadow 190ms var(--btr-page-ease);
+      }
+      & .bili-video-card:hover .bili-video-card__cover {
+        translate:0 -2px;box-shadow:var(--lib-edge),var(--btr-page-shadow);
+      }
+      & .bili-video-card__wrap > .bili-video-card__cover:active {
+        scale:.985;translate:none;transition-duration:90ms;
+      }
+    }
+    & .space-navbar .nav-tab-cursor {
+      transition:left 300ms var(--btr-page-spring),width 300ms var(--btr-page-spring),transform 300ms var(--btr-page-spring);
+    }
+    & :is(.nav-tab__item,.side-nav__item,.radio-filter__item,.list-header-filter__btn,.bili-dyn-up-list__item,
+           .header-upinfo .space-follow-btn,.header-upinfo .message-btn,.bili-dyn-login-register button) {
+      transition:background-color 180ms var(--btr-page-ease),color 180ms var(--btr-page-ease),
+                 box-shadow 220ms var(--btr-page-ease),scale 250ms var(--btr-page-spring);
+    }
+    & :is(.nav-tab__item,.side-nav__item,.radio-filter__item,.list-header-filter__btn,.bili-dyn-up-list__item,
+           .header-upinfo .space-follow-btn,.header-upinfo .message-btn,.bili-dyn-login-register button):active:not(.disabled,:disabled) {
+      scale:.966;transition-duration:85ms;
+    }
+  }
+  :scope:not([data-btr-surface-motion]) #app :is(.nav-tab-cursor,.nav-tab__item-text,.nav-tab__item-num,.radio-filter__item,.radio-tabs__cursor) {
+    transition:none;
+  }
+
+  @media (prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active) {
+    #app .header-upinfo :is(.message-btn,.more-actions__trigger,.space-follow-btn.gray,.view-switcher,.toutu-editor-trigger) {
+      background-color:#222737;backdrop-filter:none;
+    }
+    #app .space-navbar .nav-tab__item.active {text-decoration:underline;text-underline-offset:5px}
+    #app :is(.side-nav__item.active,.radio-filter__item--active,.list-header-filter__btn.active) {
+      outline:1px solid currentColor;outline-offset:-1px;
+    }
+  }
+}

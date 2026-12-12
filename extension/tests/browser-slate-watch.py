@@ -12,7 +12,7 @@ import re, datetime, json, math, os, pathlib, shutil, struct, tempfile, zlib
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-DESIGN_IMG = pathlib.Path('/Users/yanghongming/Downloads/Better-Bilibili-design/img')
+DESIGN_IMG = ROOT.parent.parent / 'Better-Bilibili-design' / 'img'
 PREVIEW = os.environ.get('BTR_SLATE_WATCH_PREVIEW')
 results = []
 
@@ -313,7 +313,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     expect(rows.nth(2)).to_have_class('on')
     expect(rows.nth(1)).to_have_class('done')
     page.wait_for_timeout(400)  # the marks move on the same nodes, with their colour transition
-    assert rows.nth(2).evaluate("b => getComputedStyle(b).color") == 'rgb(20, 20, 22)', ('the current chapter in ink', rows.nth(2).evaluate("b => getComputedStyle(b).color"), page.evaluate("document.documentElement.hasAttribute('data-btr-slate-dark')"))
+    assert rows.nth(2).evaluate("b => getComputedStyle(b).color") == 'rgb(20, 22, 32)', ('the current chapter in ink', rows.nth(2).evaluate("b => getComputedStyle(b).color"), page.evaluate("document.documentElement.hasAttribute('data-btr-slate-dark')"))
     assert rows.nth(2).evaluate("b => getComputedStyle(b, '::after').width") == '2px', 'the current chapter carries the ink bar, as in 选集'
     assert rows.nth(1).locator('.nm').evaluate("n => getComputedStyle(n).color") == 'rgb(127, 128, 133)', 'played chapters recede (ink-4)'
     assert rows.nth(2).locator('.nm').evaluate("n => getComputedStyle(n).fontWeight") == '500'
@@ -367,8 +367,31 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     assert moved == [], ('switching tabs must not move B 站 nodes', moved)
     ok('侧栏标签：纯文字加下划线；有选集时多一个「选集」并默认选中；「接下来」带连播开关，转给 B 站自己的开关；切换只改属性和 CSS，B 站的节点一个都没挪；指示条滑到选中的标签下；弹幕列表折叠时自动展开')
 
-    # ---------- a long 合集 in sections ----------
+    # A refreshed toolbar or episode list must inherit its last measured size
+    # before the next frame. Restore both original nodes and their listeners.
     tab('选集').click()
+    page.wait_for_function("document.documentElement.getAttribute('data-btr-rail-tab') === 'pod'")
+    page.wait_for_timeout(400)
+    before, after = page.evaluate("""() => {
+      const nodes = ['#arc_toolbar_report', '.video-pod__body'].map(s => document.querySelector(s));
+      const mark = () => {
+        const q = s => document.querySelector(s), rect = s => q(s).getBoundingClientRect();
+        return [rect('.video-toolbar-left-main').left - rect('.up-panel-container').right,
+          rect('.video-pod__body').height, getComputedStyle(q('.video-pod__body')).maxHeight];
+      };
+      const initial = mark(), clones = nodes.map(n => n.cloneNode(true));
+      clones.forEach((n, i) => {
+        n.style.removeProperty('--btr-sl-up-w'); n.style.removeProperty('--btr-sl-pod-room');
+        nodes[i].replaceWith(n);
+      });
+      const fresh = mark();
+      clones.forEach((n, i) => n.replaceWith(nodes[i]));
+      return [initial, fresh];
+    }""")
+    assert abs(before[0] - 24) < 1.5 and before[1] > 0 and before == after, (before, after)
+    ok('替换工具栏和选集容器，首帧保留 UP 主与点赞区的间距、选集高度和可用空间')
+
+    # ---------- a long 合集 in sections ----------
     saved = page.evaluate('''() => { const pod = document.querySelector('.video-pod'); const was = pod.innerHTML;
       const rows = Array.from({length: 40}, (_, i) => `<div class="simple-base-item video-pod__item normal${i === 29 ? ' active' : ''}"><div class="title"><div class="title-txt">第 ${i + 8} 集</div></div><div class="stats"><div class="stat-item duration">0${i % 10}:12</div></div></div>`).join('');
       pod.innerHTML = `<div class="video-pod__header"><div class="header-top"><div class="left"><a class="title">城市的剖面</a><div class="amt">（37/60）</div></div></div></div>`
@@ -448,7 +471,10 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     page.evaluate('scrollTo(0, 0)')
     wrap = page.locator('.bpx-player-control-wrap')
     glass = "() => getComputedStyle(document.querySelector('.bpx-player-control-wrap'), '::before').backdropFilter"
-    assert 'blur(20px)' in page.evaluate(glass)
+    page.wait_for_function("() => getComputedStyle(document.querySelector('.bpx-player-control-wrap'),'::before').backdropFilter.includes('btr-transport-lens')")
+    assert 'btr-transport-lens' in page.evaluate(glass)
+    assert page.locator('#btr-transport-lens feDisplacementMap').count() == 1
+    assert page.locator('#btr-transport-lens feGaussianBlur').get_attribute('stdDeviation') == '12'
     wb, pb = rect('.bpx-player-control-wrap'), rect('.bpx-player-video-area')
     assert abs(wb['x'] - pb['x'] - 12) < 1 and abs(pb['bottom'] - wb['bottom'] - 12) < 1, 'a floating strip 12px inside the picture'
     heat = page.locator('.btr-sl-heat')
@@ -493,10 +519,12 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     page.wait_for_function("!document.querySelector('.btr-sl-heat')")
     assert page.evaluate(glass) == 'none'
     assert page.evaluate("getComputedStyle(document.querySelector('.bpx-player-pbp')).visibility") == 'visible'
+    expect(page.locator('.bpx-player-ctrl-wide')).to_have_attribute('aria-label', '宽屏')
+    assert page.locator('.bpx-player-ctrl-wide').get_attribute('tabindex') is None
     assert not shown('#btr-sl-ambient')
     page.evaluate("setScreen('wide')")
     page.wait_for_function("!!document.querySelector('.btr-sl-heat')")
-    assert 'blur' in page.evaluate(glass)
+    page.wait_for_function("() => getComputedStyle(document.querySelector('.bpx-player-control-wrap'),'::before').backdropFilter.includes('btr-transport-lens')")
     page.evaluate("setScreen('normal')")
     page.wait_for_function("document.documentElement.getAttribute('data-btr-rail-tab')")
     # 网页全屏 and back (RG1-2): the strip and 脉络 stay the same nodes, in place, and nothing fades in again.
@@ -510,23 +538,37 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     # B 站 switches on the button's click; the click starts one view transition of type btr-wide and reaches B 站's
     # button inside it (once the old frame is taken), which holds that frame until data-screen has changed, then fades.
     page.evaluate("""() => { document.querySelector('.bpx-player-ctrl-wide').onclick = () => setScreen(isWide ? 'normal' : 'wide');
-      window.vtLog = []; window.vtPic = [];
+      window.vtLog = []; window.vtPic = []; window.vtTiming = [];
       window.vtTick = setInterval(() => {
         const on = document.documentElement.matches(':active-view-transition-type(btr-wide)');
         vtLog.push(on);
         // R2-5: while it runs, the picture is captured on its own and only its live new image is drawn.
+        if (on && !vtTiming.length) {
+          const group = document.getAnimations().find(a => a.effect?.pseudoElement === '::view-transition-group(btr-wide-picture)' &&
+            a.effect.getTiming().duration === 330);
+          if (group) vtTiming.push(...group.effect.getKeyframes().map(k => [k.easing, !!k.transform, !!(k.width || k.height)]));
+        }
         if (on) vtPic.push([getComputedStyle(document.querySelector('.bpx-player-video-area')).viewTransitionName,
           getComputedStyle(document.documentElement, '::view-transition-old(btr-wide-picture)').opacity,
           document.getAnimations().filter(a => /btr-wide-picture/.test(a.effect?.pseudoElement || '')).map(a => a.effect.pseudoElement).sort().join()]);
       }, 10); }""")
-    for want in ('wide', 'normal'):
-        page.evaluate('vtLog.length = 0; vtPic.length = 0')
-        page.locator('.bpx-player-ctrl-wide').click(force=True)
+    # Some native overlays keep their open/expanded marker when hidden.
+    # Only a visible overlay can own Escape.
+    page.evaluate("""() => { const d = document.createElement('dialog'); d.id = 'hidden-dialog';
+      d.open = true; d.style.display = 'none'; document.body.append(d); }""")
+    for want, esc in (('wide', False), ('normal', False), ('wide', False), ('normal', True)):
+        page.evaluate('vtLog.length = 0; vtPic.length = 0; vtTiming.length = 0')
+        if esc:
+            page.keyboard.press('Escape')
+        else:
+            page.locator('.bpx-player-ctrl-wide').click(force=True)
         page.wait_for_function(f"document.querySelector('.bpx-player-container').dataset.screen === '{want}'")
         page.wait_for_timeout(700)
         log = page.evaluate('vtLog')
         assert any(log) and not log[-1], (want, 'one view transition of type btr-wide ran and ended', log[:5], log[-5:])
         assert sum(1 for a, b in zip(log, log[1:]) if b and not a) <= 1, ('one transition per press', want)
+        timing = page.evaluate('vtTiming')
+        assert timing == [['linear', True, False]] * 2, ('no second easing or layout track', want, timing)
         pic = page.evaluate('vtPic')
         assert pic and all(n == 'btr-wide-picture' for n, _, _ in pic), ('the picture is its own capture', want, pic[:3])
         assert all(o == '0' for _, o, _ in pic), ('the old picture is never drawn', want, pic[:3])
@@ -542,9 +584,61 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     page.wait_for_timeout(700)
     log = page.evaluate('vtLog')
     assert sum(1 for a, b in zip([False] + log, log) if b and not a) == 1, ('only the reader click fades', log[:8])
-    page.evaluate('clearInterval(vtTick)')
+    page.evaluate("clearInterval(vtTick); document.querySelector('#hidden-dialog').remove()")
     assert page.evaluate("document.documentElement.getAttribute('data-btr-rail-tab')"), 'back to the two columns'
-    ok('宽屏开关：点击时起一次同文档视图过渡（类型 btr-wide），点击在旧画面截下后再交给 B 站的按钮，旧画面停住直到 B 站换好布局，再过渡到新布局，不是硬切；画面是单独截取的一张，只画新画面、从旧位置移动缩放过去，不出现新旧两张叠在一起；开和关各一次')
+    ok('宽屏开关：点击时起一次同文档视图过渡（类型 btr-wide），点击在旧画面截下后再交给 B 站的按钮，旧画面停住直到 B 站换好布局，再过渡到新布局，不是硬切；画面是单独截取的一张，只画新画面、从旧位置移动缩放过去，不出现新旧两张叠在一起；鼠标进出和 Esc 退出都走同一条路径')
+
+    # B 站's wide control can arrive before its tooltip area. There must only
+    # be one hint, anchored to the same control even inside the cinema transform.
+    wide = page.locator('.bpx-player-ctrl-wide')
+    expect(wide).to_have_attribute('aria-label', '影院模式 · 宽屏')
+    wide.hover()
+    assert wide.evaluate("b => getComputedStyle(b, '::after').content") == '"影院模式 · 宽屏"'
+    page.mouse.move(8, 160)
+    wide.evaluate("""b => {
+      const p = b.closest('.bpx-player-container'), area = document.createElement('div');
+      area.className = 'bpx-player-tooltip-area';
+      area.innerHTML = '<div class="bpx-player-tooltip-item" data-name="ctrl:widescreen" style="position:fixed;left:5px;top:5px;visibility:hidden;opacity:0"><div class="bpx-player-tooltip-title">宽屏模式</div></div>';
+      area.insertAdjacentHTML('beforeend', '<div class="bpx-player-tooltip-item" data-name="ctrl:fullscreen">全屏</div>');
+      p.append(area); p.dataset.ctrlHidden = 'true';
+      b.previousElementSibling.tabIndex = 0; b.previousElementSibling.focus();
+      window.wideClicks = 0; b.addEventListener('click', window.countWide = () => wideClicks++);
+    }""")
+    tip = page.locator('.bpx-player-tooltip-item[data-name="ctrl:widescreen"]')
+    page.keyboard.press('Tab')
+    expect(wide).to_be_focused()
+    expect(wide).to_have_css('outline-width', '2px')
+    expect(tip).to_be_visible()
+    other_tip = page.locator('.bpx-player-tooltip-item[data-name="ctrl:fullscreen"]')
+    expect(other_tip).to_be_hidden()
+    expect(tip).to_have_css('pointer-events', 'none')
+    expect(tip.locator('.bpx-player-tooltip-title')).to_be_hidden()
+    assert wide.evaluate("b => getComputedStyle(b, '::after').content") == 'none'
+    for presses, label in enumerate(('影院模式 · 宽屏', '退出影院模式 · 宽屏', '影院模式 · 宽屏')):
+        if presses:
+            # On a visible Edge window moving the pointer can dismiss a hint
+            # without blurring this control. Enter must still work exactly once.
+            page.mouse.move(22 + presses, 152)
+            expect(wide).to_be_focused()
+            expect(tip).to_be_hidden()
+            page.keyboard.press('Enter')
+            expect(tip).to_be_visible()
+            expect(wide).to_have_attribute('aria-label', label)
+            page.wait_for_function("!document.documentElement.matches(':active-view-transition-type(btr-wide)')")
+        assert page.evaluate('wideClicks') == presses
+        assert tip.evaluate("t => getComputedStyle(t, '::before').content") == f'"{label}"'
+        b, t = wide.bounding_box(), tip.bounding_box()
+        assert abs(t['x'] + t['width'] / 2 - b['x'] - b['width'] / 2) < 1 and t['y'] + t['height'] < b['y'] - 20, (t, b)
+    page.keyboard.press('Tab')
+    expect(tip).to_be_hidden()
+    expect(other_tip).to_be_visible()
+    page.wait_for_function("getComputedStyle(document.querySelector('.bpx-player-control-wrap'),'::before').opacity === '0'")
+    wide.evaluate("""b => {
+      const p = b.closest('.bpx-player-container');
+      p.querySelector('.bpx-player-tooltip-area').remove(); p.dataset.ctrlHidden = 'false';
+      b.previousElementSibling.removeAttribute('tabindex'); b.removeEventListener('click', window.countWide);
+    }""")
+    ok('宽屏按钮提示影院模式，原生提示和后备文字互斥。Tab 显示焦点，Enter 各进出一次，离焦后控制栏恢复收起')
 
     # ---------- ambient light ----------
     amb = page.locator('#btr-sl-ambient')
@@ -560,6 +654,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     page.wait_for_function("!document.documentElement.hasAttribute('data-btr-studio-wide')", timeout=1000)
     page.wait_for_function("""() => { const a = document.querySelector('#btr-sl-ambient img')?.getBoundingClientRect(), p = document.getElementById('bilibili-player')?.getBoundingClientRect();
       return !!a && !!p && Math.abs(a.left + a.width / 2 - (p.left + p.width / 2)) < 2; }""", timeout=1000)
+    assert amb.evaluate('el => el.getBoundingClientRect().top + scrollY <= 0'), 'no bright seam above the light'
     ab, pl = amb.locator('img').bounding_box(), rect('#bilibili-player')
     assert abs(ab['x'] + ab['width'] / 2 - (pl['x'] + pl['w'] / 2)) < 2, (ab, pl)
     page.wait_for_timeout(1700)
@@ -791,6 +886,8 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     assert shown('.video-pod') and shown('.recommend-list-v1') and shown('#danmukuBox')
     assert rect('.video-info-container')['y'] < rect('#playerWrap')['y'], 'the title goes back above the player'
     assert page.evaluate("getComputedStyle(document.querySelector('.bpx-player-pbp')).visibility") == 'visible'
+    expect(page.locator('.bpx-player-ctrl-wide')).to_have_attribute('aria-label', '宽屏')
+    assert page.locator('.bpx-player-ctrl-wide').get_attribute('tabindex') is None
     cfg(slateEnabled=True)
     page.wait_for_function("document.documentElement.getAttribute('data-btr-rail-tab') && document.querySelector('.btr-sl-heat')")
     ok('关掉场记：标签、脉络、速览行、展开、环境光、高能曲线和属性全部撤掉，日期和 UP 主卡片回到 B 站原样；再打开立刻回来')
@@ -936,6 +1033,188 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     page.evaluate("document.querySelector('#bilibili-player video').pause()")
     ok('从往返缓存前进回到视频页：离开时在播就接着播，离开时暂停就保持暂停')
 
+    # A live media stream exercises real metadata, resize, idle and playback
+    # events without needing a network video or an authenticated account.
+    cfg(slateEnabled=True, slateMotion=True, slateLight=True, slateLiveLight=False, slateImmersive=True,
+        studioEnabled=True, studioSide='right', slateCinemaSize='auto')
+    local(slateCinemaTip=True, slateCinemaPinTip=True)
+    page.set_viewport_size({'width': 1672, 'height': 937})
+    page.goto(VIDEO)
+    page.wait_for_function("document.documentElement.dataset.btrCinema === 'normal'")
+    page.evaluate("""async () => {
+      const f = q => document.querySelector(q), c = document.createElement('canvas');
+      c.width = 960; c.height = 540;
+      const pen = c.getContext('2d');
+      window.paintFilm = setInterval(() => pen.fillRect(0,0,c.width,c.height), 125);
+      const v = f('video'); v.srcObject = c.captureStream(8); v.muted = true;
+      f('.bpx-player-ctrl-wide').onclick = () => setScreen(isWide ? 'normal' : 'wide');
+      f('.bpx-player-sending-bar').innerHTML = '<div class="bpx-player-video-inputbar"><input class="bpx-player-dm-input"></div>';
+      await v.play();
+    }""")
+    idle = "document.documentElement.hasAttribute('data-btr-quiet')"
+    page.mouse.move(680, 292)
+    page.wait_for_function(idle, timeout=6500)
+    page.wait_for_timeout(790)
+    def fitted(scale=1, ratio=16/9):
+        shape = page.evaluate("""() => {
+          const a = document.querySelector('.bpx-player-video-area'), p = a.getBoundingClientRect();
+          const r = document.documentElement;
+          // Narrow and portrait modes keep a wider transparent plane for controls.
+          const w = a.closest('#playerWrap');
+          const inset = w.dataset.btrFit === 'portrait' ? parseFloat(getComputedStyle(w).getPropertyValue('--btr-cin-inset')) : 0;
+          if (inset && getComputedStyle(a.querySelector('.bpx-player-video-wrap')).clipPath === 'none') throw Error('unmasked player matte');
+          return [r.clientWidth,innerHeight,p.x+inset,p.y,p.width-2*inset,p.height,r.scrollWidth-r.clientWidth];
+        }""")
+        w,h,x,y,a,b,extra = shape
+        edge = min(16, math.floor(min(w,h)/80 + .5))
+        height = min((w-2*edge)/ratio,h-2*edge)*scale
+        assert abs(2*x+a-w) < 1 and abs(2*y+b-h) < 1, shape
+        assert abs(b-height) < 1 and abs(a-height*ratio) < 1 and extra == 0, shape
+        return shape
+    auto = fitted()
+    for width,height in [(1360,918),(1420,833),(1672,937)]:
+        page.set_viewport_size({'width':width,'height':height})
+        page.wait_for_timeout(98)
+        assert page.evaluate(idle)
+        fitted()
+    ok('静置放大后改变窗口大小，画面直接跟随新窗口，不重播入场动画')
+    page.evaluate("""() => {
+      document.querySelector('video').dispatchEvent(new Event('waiting'));
+      document.querySelector('.right-container').dispatchEvent(new Event('scroll'));
+    }""")
+    page.wait_for_timeout(160)
+    assert page.evaluate(idle), 'a rebuffer and internal scroll must leave the picture centred'
+    page.evaluate("document.querySelector('video').dispatchEvent(new Event('playing'))")
+    page.mouse.move(650, 346)
+    page.wait_for_function('!'+idle)
+    page.wait_for_timeout(490)
+    ok('静置后自动适配内屏比例，缓冲和侧栏滚动保持居中，移动鼠标回到正常大小')
+
+    wide = page.locator('.bpx-player-ctrl-wide')
+    wide.click()
+    page.wait_for_function("document.documentElement.dataset.btrCinema === 'wide'")
+    page.wait_for_timeout(780)
+    pinned = fitted()
+    assert max(abs(a-b) for a,b in zip(auto,pinned)) < 1, (auto,pinned)
+    page.locator('#btr-cinema-compose').click()
+    editor = page.locator('.bpx-player-dm-input')
+    expect(editor).to_be_focused()
+    editor.fill('保留草稿')
+    page.keyboard.press('Escape')
+    expect(page.locator('#btr-cinema-compose')).to_have_attribute('aria-expanded','false')
+    expect(editor).to_have_value('保留草稿')
+    assert page.evaluate("document.documentElement.dataset.btrCinema === 'wide'")
+    # The actual layer should move smoothly, with no layout loop or
+    # snap back to the start while the preference changes direction.
+    page.evaluate("""() => {
+      const a = document.querySelector('.bpx-player-video-area');
+      window.presetFrames = [];
+      window.tracePreset = () => {
+        const r=a.getBoundingClientRect();
+        presetFrames.push([r.width, r.x+r.width/2-innerWidth/2, r.y+r.height/2-innerHeight/2,
+          document.documentElement.scrollWidth-innerWidth]);
+        window.traceId=requestAnimationFrame(tracePreset);
+      };
+      tracePreset();
+    }""")
+    cfg(slateCinemaSize='80')
+    page.wait_for_function("presetFrames.some(([w])=>w<1600 && w>1302)", timeout=1800)
+    cfg(slateCinemaSize='auto')
+    page.wait_for_timeout(110)
+    cfg(slateCinemaSize='90')
+    page.wait_for_timeout(590)
+    samples = page.evaluate("() => {cancelAnimationFrame(traceId);return presetFrames}")
+    assert len({round(w) for w, x, y, extra in samples}) > 4, samples[:5]
+    assert all(max(abs(x),abs(y),extra)<1 for w,x,y,extra in samples), samples[:5]
+    ok('影院画面尺寸可连续反向切换，放大和缩小时画面始终居中')
+
+    fitted(.9)
+    page.set_viewport_size({'width': 970, 'height': 886})
+    page.wait_for_timeout(790)
+    fitted(.9)
+    # On Edge's narrowest desktop window the native layout hides the
+    # whole row. Check hit testing in addition to the video geometry.
+    compact = page.add_style_tag(content='@media(width <= 500px){.bpx-player-control-entity{display:none}}')
+    page.set_viewport_size({'width': 492, 'height': 883})
+    page.mouse.move(111, 350)
+    page.wait_for_timeout(680)
+    fitted(.9)
+    for selector in ['.bpx-player-ctrl-wide', '.bpx-player-ctrl-full', '#btr-cinema-compose', '.bpx-player-progress-area']:
+        assert page.locator(selector).first.evaluate("""el => {
+          const r=el.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
+          return r.width>0 && r.height>0 && r.x>=0 && r.right<=innerWidth && el.contains(document.elementFromPoint(x,y));
+        }"""), selector
+    page.locator('#btr-cinema-compose').click()
+    expect(editor).to_be_focused()
+    expect(editor).to_have_value('保留草稿')
+    page.keyboard.press('Escape')
+    expect(page.locator('#btr-cinema-compose')).to_have_attribute('aria-expanded','false')
+    compact.evaluate('node=>node.remove()')
+    page.keyboard.press('Escape')
+    page.wait_for_function("document.documentElement.dataset.btrCinema === 'normal'")
+    expect(page.locator('#btr-cinema-compose')).to_have_count(0)
+    ok('手动影院与自动影院共用尺寸，窄窗继续等比适配，Esc 先收起弹幕并保留草稿，再退出影院')
+
+    # Unlike the draft test, leave focus on B 站's native button.
+    page.set_viewport_size({'width': 1672, 'height': 937})
+    cfg(slateCinemaSize='auto')
+    page.wait_for_timeout(520)
+    wide.click()
+    page.wait_for_function("document.documentElement.dataset.btrCinema === 'wide'")
+    page.wait_for_timeout(690)
+    for w,h in [(1342,808),(970,886),(1672,937)]:
+        page.set_viewport_size({'width': w, 'height': h})
+        page.wait_for_timeout(450)
+        fitted()
+    wide.focus()
+    page.mouse.move(692,329)
+    page.wait_for_function(idle, timeout=6700)
+    page.mouse.move(333,653)
+    page.wait_for_function('!' + idle)
+    page.wait_for_timeout(480)
+    page.evaluate("""() => {
+      const btn = document.querySelector('.bpx-player-ctrl-wide');
+      window.switches = 0;
+      btn.onclick = () => { ++switches; setScreen(isWide ? 'normal' : 'wide'); };
+      // Some players handle Escape on the same window after the extension.
+      window.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && isWide && e.isTrusted) btn.click();
+      }, {once:true});
+    }""")
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(900)
+    assert page.evaluate('[isWide, switches]') == [False,1], 'a single Escape must never toggle cinema twice'
+    ok('连续改变三次窗口大小后，静置再唤醒，播放器和扩展同时监听 Esc 也只退出一次')
+
+    page.evaluate("""() => {
+      setScreen('wide');
+      window.switches = 0;
+      const button = document.querySelector('.bpx-player-ctrl-wide');
+      const esc = (n, extra={}) => n.dispatchEvent(new KeyboardEvent('keydown',
+          {key:'Escape',bubbles:true,composed:true,cancelable:true,...extra}));
+      const insert = tag => {
+        const n = document.createElement(tag); n.style.cssText='position:fixed;top:0;left:0;width:100px;height:40px';
+        document.body.append(n); return n;
+      };
+      const input=insert('input'); input.focus(); esc(input); input.remove();
+      button.focus();
+      for(const extra of [{isComposing:true},{keyCode:229},{repeat:true}]) esc(button,extra);
+      const dialog=insert('dialog'); dialog.open=true; esc(button); dialog.remove();
+      const menu=insert('button'); menu.setAttribute('aria-expanded','true');
+      menu.setAttribute('aria-haspopup','menu'); esc(button); menu.remove();
+    }""")
+    page.wait_for_timeout(650)
+    assert page.evaluate('[isWide, switches]') == [True,0], 'keep IME, editor, menu and dialog Escape out of cinema'
+    page.evaluate("""() => {
+      const more = document.createElement('button'); more.setAttribute('aria-expanded','true');
+      more.style.cssText='position:absolute;top:3000px'; document.body.append(more);
+    }""")
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(780)
+    assert page.evaluate('[isWide, switches]') == [False,1], 'a chapter expanded below the fold is not a dialog'
+    ok('保留输入法、文本框、菜单和弹窗的退出键，屏外展开的章节不会拦截影院退出')
+    page.evaluate("""() => { const v = document.querySelector('video'); v.pause();
+      clearInterval(paintFilm); v.srcObject.getTracks().forEach(track=>track.stop()); }""")
     real = [e for e in errors if 'Failed to load resource' not in e]
     assert not real, real
     ok('全程无未捕获异常和控制台错误')

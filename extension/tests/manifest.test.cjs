@@ -129,9 +129,9 @@ test('same-document moves stay within one page kind (content scripts are not inj
 });
 
 test('场记 stylesheets cascade in order: slate.css, then the page kind\'s own sheet', () => {
-  assert.deepEqual(load(URLS.home).css, ['src/slate.css', 'src/slate-home.css']);
+  assert.deepEqual(load(URLS.home).css, ['src/slate.css', 'src/slate-home.css', 'src/slate-stream.css']);
   assert.deepEqual(load(URLS.video).css, ['src/slate.css', 'src/slate-watch.css']);
-  assert.deepEqual(load(URLS.popular).css, ['src/slate.css', 'src/slate-home.css']);
+  assert.deepEqual(load(URLS.popular).css, ['src/slate.css', 'src/slate-home.css', 'src/slate-stream.css']);
   // The video page's cores precede slate-boot.js at document_start; lifecycle precedes every feature script.
   const v = isolated(URLS.video);
   for (const f of ['src/slate-watch-core.js', 'src/slate-outline-core.js', 'src/studio-core.js', 'src/slate-core.js', 'src/ui-kit.js', 'src/bilibili-site.js'])
@@ -155,9 +155,16 @@ test('lazily loaded bundles: web-accessible with dynamic URLs only, where they a
   assert.deepEqual(where('src/quick-panel-body.js'), ['https://*.bilibili.com/*']);
   for (const url of Object.values(URLS)) if (isolated(url).includes('src/quick-panel.js')) assert.ok(isolated(url).indexOf('src/need.js') < isolated(url).indexOf('src/quick-panel.js'), url);
   const files = new Set(Object.values(need.bundles).flat());
-  assert.deepEqual([...new Set(war.flatMap(w => w.resources))].sort(), [...files].sort(), 'exactly the files need.js may load');
+  const surfaces = require('../src/slate-surface.js');
+  for (const f of surfaces.styles) {
+    assert.ok(fs.existsSync(path.join(EXT, f)), f);
+    assert.match(read(f), /data-btr-surface/);
+    files.add(f);
+  }
+  assert.deepEqual([...new Set(war.flatMap(w => w.resources))].sort(), [...files].sort(), 'exactly the scripts and scoped styles loaded on demand');
   for (const f of files) {
     assert.ok(fs.existsSync(path.join(EXT, f)), f);
+    if (f.endsWith('.css')) continue;
     // need() imports them as modules, which are strict: code only sloppy mode accepts fails here.
     assert.doesNotThrow(() => new Function('"use strict";' + read(f)), f);
   }

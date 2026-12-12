@@ -116,14 +116,19 @@
     if (!el || reduced.matches || typeof el.animate !== 'function') return null;
     return el.animate(frames, {easing: EASE, ...opts});
   }
+  // Respect the animation clock, even during slow-motion inspection.
+  function finishOnHide(animation) {
+    const hidden = () => { if (document.hidden) animation.finish(); };
+    document.addEventListener('visibilitychange', hidden);
+    hidden();
+    return animation.finished.catch(() => {}).finally(() => document.removeEventListener('visibilitychange', hidden));
+  }
   /** Fade an element out and remove it. */
   function fadeOut(el, ms = MOTION.mid, frames) {
     if (!el) return Promise.resolve();
     const a = animate(el, frames || [{opacity: 1}, {opacity: 0}], {duration: ms, easing: EASE_IN, fill: 'forwards'});
     if (!a) { el.remove(); return Promise.resolve(); }
-    // Background tabs may never tick the animation: remove on a timer as well.
-    const t = setTimeout(() => el.remove(), ms + 120);
-    return a.finished.then(() => { clearTimeout(t); el.remove(); }, () => { clearTimeout(t); el.remove(); });
+    return finishOnHide(a).then(() => el.remove());
   }
   /** Replace a status line's text and replay its entrance, even if the text is unchanged. */
   function flash(el, text, kind) {
@@ -165,18 +170,9 @@
     return `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" ${a11y}>${body}</svg>`;
   }
 
-  /* ---------- the theme: one answer for every surface and every page (T1) ----------
-     深浅色 (uiTheme) is ours alone: 跟随系统 (the default, the OS decides) or a lock to 浅色 / 深色 (the capsule's sun / moon
-     button, or the options page). B 站's own theme setting is not consulted and its menu entry is hidden: what B 站
-     draws (html.bili_dark, the bili-theme/ (空间: laputa-css/) light|dark.css sheet) is brought in line with our
-     answer, and put back whenever a B 站 script moves it. The notes below on B 站's cookie and markers describe what is
-     still read to know what B 站 drew on a page (plain pages, the no-dark-look check). First frame: this origin's last record of the choice (btr-theme); the cookie (by name only)
-     is asked right after without blocking (a synchronous read costs 2–6 ms). The cookie is what moves when the choice
-     changed elsewhere: another tab (cookieStore 'change'), or this page while cached or prerendered, where it is read
-     synchronously inside pageshow / prerenderingchange (lifecycle.onShown) to answer before the first frame shown.
-     Never on a timer. A disagreeing page is brought in line as B 站's switch would (class, sheet href); the cookie is
-     never written; snapshots carry no theme. The records (btr-theme, biliTheme) come from the cookie only: B 站's
-     markers can echo our own class. B 站's 主题 switch used while 深浅色 names a theme sets 深浅色 back to 跟随 B 站. */
+  /* Theme is shared by the page and shadow roots. T1 uses either an explicit
+     lock (light/dark) or the OS. Markers and cookie reads tell us what B 站 drew
+     so we can restore it. A cached origin snapshot seeds the first paint. */
   const MODES = ['system', 'light', 'dark'];
   const PREF_KEY = 'btr-ui-theme-pref', THEME_KEY = 'btr-theme';
   const lsGet = k => { try { return localStorage.getItem(k); } catch (_) { return null; } };
@@ -590,13 +586,16 @@ button:focus-visible{outline:2px solid var(--btr-brand);outline-offset:2px}
    as one line (a status, not a card with an empty title). */
 .root.slate{align-items:center;gap:var(--sl-s-3,12px);padding:10px 8px 10px 16px;border:var(--btr-g-border);border-radius:var(--btr-r-lg);background:var(--btr-g4-tint);
   -webkit-backdrop-filter:var(--btr-g4-filter);backdrop-filter:var(--btr-g4-filter);box-shadow:var(--btr-g-edge),var(--btr-g-shadow-4);font:400 14px/22px var(--btr-font)}
+.root.slate:not(.player){top:calc(var(--sl-dock-top,16px) + var(--sl-dock-h,56px) + 12px);bottom:auto;border-radius:25px;padding-block:8px;width:max-content;box-sizing:border-box}
+.root.slate:not(.player) .body{overflow-wrap:anywhere}
+.root.slate.ok:not(.player) .dot{display:block;margin:0;box-shadow:0 0 0 4px color-mix(in srgb,currentColor 7%,transparent)}
 .root.slate .dot{display:none}.root.slate.error .dot,.root.slate.warn .dot{display:block;margin:0;background:var(--btr-danger)}
 .root.slate .body b{font:500 14px/22px var(--btr-font)}.root.slate .body span{font:400 13px/20px var(--btr-font);color:var(--btr-text2);margin:0}
 .root.slate .body span:only-child{color:var(--btr-text1);font:400 14px/22px var(--btr-font)}
 .root.slate .acts{gap:var(--sl-s-1,4px);margin:0}
 .root.slate button{height:32px;padding:0 12px;border:0;border-radius:var(--btr-r-pill);font:500 13px/20px var(--btr-font);color:var(--btr-text1)}
 .root.slate button:hover{background:var(--btr-state-hover);color:var(--btr-text1)}
-.root.slate button:active{background:var(--btr-state-press)}
+.root.slate button:active{background:var(--btr-state-press);scale:.96}
 .root.slate button.primary{background:var(--btr-brand-fill);color:var(--btr-on-brand)}.root.slate button.primary:hover{background:var(--btr-brand-fill-hover)}
 .root.slate button.x{width:32px;padding:0;display:grid;place-items:center;color:var(--btr-text2)}
 .root.slate button:focus-visible{outline:var(--btr-focus-ring);outline-offset:2px}
@@ -634,13 +633,13 @@ button:focus-visible{outline:2px solid var(--btr-brand);outline-offset:2px}
     if (variant === 'player') host.style.cssText = 'all:initial;position:absolute;inset:0;pointer-events:none;z-index:100000';
     const sh = host.attachShadow({mode: 'open'}), style = document.createElement('style'); style.textContent = TOAST_CSS;
     const box = document.createElement('div');
-    box.setAttribute('role', kind === 'error' || kind === 'warn' ? 'alert' : 'status');
     const unskin = skin(box);
     sh.append(style, box);
     (area || document.body || document.documentElement).append(host);
     let timer = 0, armed = timeout;
     const t = {key, variant, host, closed: false};
     const draw = ({title = '', text = '', kind: k = kind, actions: acts = []}) => {
+      box.setAttribute('role', k === 'error' || k === 'warn' ? 'alert' : 'status');
       box.className = `root ${k}${variant === 'player' ? ' player' : ''}${box.classList.contains('dark') ? ' dark' : ''}${box.classList.contains('slate') ? ' slate' : ''}`;
       const dot = document.createElement('i'); dot.className = 'dot';
       const body = document.createElement('div'); body.className = 'body';
@@ -658,24 +657,41 @@ button:focus-visible{outline:2px solid var(--btr-brand);outline-offset:2px}
       }
       box.replaceChildren(dot, body, row);
     };
-    const arm = () => { clearTimeout(timer); if (armed > 0) timer = setTimeout(() => t.close(), armed); };
+    const island = variant === 'page' && box.classList.contains('slate') && api.effects.island;
+    const arm = () => {
+      clearTimeout(timer);
+      if (!t.closed && armed > 0 && !box.matches(':hover,:focus-within')) timer = setTimeout(() => t.close(), armed);
+    };
     t.close = instant => {
       if (t.closed) return; t.closed = true; clearTimeout(timer); unskin();
       if (current === t) current = null;
       if (instant) { host.remove(); return; }
+      if (island) { island(box, false).then(() => host.remove()); return; }
       const slate = box.classList.contains('slate'), centred = variant === 'page' || !slate;
       const frames = centred && variant === 'page' ? [{opacity: 1, transform: 'translateX(-50%)'}, {opacity: 0, transform: 'translate(-50%,8px)'}]
         : variant === 'player' && !slate ? [{opacity: 1}, {opacity: 0}] : [{opacity: 1}, {opacity: 0, transform: 'translateY(4px)'}];
       fadeOut(box, MOTION.fast, frames).then(() => host.remove());
     };
-    t.update = next => { armed = next.timeout != null ? next.timeout : armed; draw(next); arm(); };
+    t.update = next => {
+      if (t.closed) return;
+      const index = [...box.querySelectorAll('button')].indexOf(sh.activeElement);
+      armed = next.timeout != null ? next.timeout : armed;
+      draw(next);
+      if (index >= 0) (box.querySelectorAll('button')[index] || box.querySelector('.x'))?.focus({preventScroll: true});
+      if (island) island(box, true, true);
+      arm();
+    };
     t.handle = {close: () => t.close(), host, update: next => t.update({kind, actions: [], ...next})};
     draw({...o, kind, actions});
     const slate = box.classList.contains('slate');
     const enter = variant === 'page' ? [{opacity: 0, transform: 'translate(-50%,10px)'}, {opacity: 1, transform: 'translateX(-50%)'}]
       : slate ? [{opacity: 0, transform: 'translateY(6px)'}, {opacity: 1, transform: 'none'}] : [{opacity: 0}, {opacity: 1}];
-    animate(box, enter, {duration: variant === 'player' && !slate ? 160 : MOTION.mid});
-    box.addEventListener('pointerenter', () => clearTimeout(timer)); box.addEventListener('pointerleave', arm); arm();
+    if (island) island(box, true);
+    else animate(box, enter, {duration: variant === 'player' && !slate ? 160 : MOTION.mid});
+    for (const event of ['pointerenter', 'focusin']) box.addEventListener(event, () => clearTimeout(timer));
+    box.addEventListener('pointerleave', arm);
+    box.addEventListener('focusout', () => queueMicrotask(arm));
+    arm();
     current = t;
     return t.handle;
   }
@@ -687,16 +703,9 @@ button:focus-visible{outline:2px solid var(--btr-brand);outline-offset:2px}
     return () => { if (current === t) current = null; t.closed = true; };
   }
 
-  /* ---------- the capsule's trailing slot (场记 homepage and video page) ----------
-     The quick panel's entry, its 5-hour quota ring and on 无限下滑 「第 N 批 ↑」, at the capsule's end. Nothing of ours
-     goes inside B 站's header (its late-mounting Vue tree breaks), so the slot is our own fixed box over the capsule,
-     following the bar's top, height, left and width from its first frame, and on the homepage its centring and scroll
-     settle. The bar keeps the room free (wider right padding) while html[data-btr-quick-slot] is set. First frame: drawn
-     at document_start from a small snapshot (on or off, the ring's fraction); quick-panel.js takes over at idle.
-     Flights: a capsule part. Without dock offsets the morph carries it on the capsule's end; with them
-     (html[data-btr-vt-dock]) it follows the pill in btr-dock-part, the leaving picture anchored left (anchored right,
-     the old ring would land on the old avatar) and gone with the old contents (MO1-1, JR-4/5). On a video page it is
-     unseen until there is a capsule (html[data-btr-slate-back]). */
+  /* The capsule slot is an independent fixed layer. Never add children to the
+     late-mounting Vue header. Seed its width from the snapshot so the avatar
+     and quota ring retain their anchors through view transitions. */
   const SLOT_KEY = 'btr-quick-slot';
   const SLOT_DOC_CSS = `
 html:is([data-btr-slate~=home],[data-btr-slate~=watch])[data-btr-quick-slot][data-btr-quick-slot] .bili-header__bar:not(#btr-none){padding-right:calc(var(--sl-dock-pad) + (var(--sl-dock-item) + var(--sl-s-1)) * 3)!important}
@@ -771,6 +780,7 @@ ${FLIP}
       try {
         html.toggleAttribute('data-btr-theme-vt', true);
         const turn = document.startViewTransition(() => { setThemeMode(to); });
+        api.effects.stageView?.(turn);
         const end = () => html.toggleAttribute('data-btr-theme-vt', false);
         turn.finished.then(end, end);
         return;
@@ -937,7 +947,14 @@ ${FLIP}
         if (n !== undefined) {
           const want = n > 1;
           batch.hidden = !want;
-          if (want) { batch.firstChild.textContent = `第 ${n} 批`; batch.setAttribute('aria-label', `回到第 ${n} 批开头`); }
+          if (want) {
+            const label = batch.firstChild, text = `第 ${n} 批`, previous = label.textContent;
+            if (previous !== text) {
+              label.textContent = text;
+              api.effects.roll?.(label, previous, text);
+              batch.setAttribute('aria-label', `回到第 ${n} 批开头`);
+            }
+          }
           const tokens = new Set((html.getAttribute('data-btr-quick-slot') || '').split(/\s+/).filter(Boolean));
           tokens.add('ring'); if (want) tokens.add('batch'); else tokens.delete('batch');
           const v = [...tokens].join(' ');
@@ -999,7 +1016,7 @@ ${FLIP}
   }
 
   const api = Object.freeze({LIGHT, DARK, TYPE, RADIUS, MOTION, EASE, EASE_IN, FONT, SLATE, scoped, inkScoped, page, reduced, animate, fadeOut, flash, whenActive,
-    icon, isDark, onTheme, themeMode, setThemeMode, isSlate, onSlate, slateKind, skin, toast, claimToast, capsuleSlot, slotSnapshot, saveSlotSnapshot});
+    effects: {switchTheme, finishOnHide}, icon, isDark, onTheme, themeMode, setThemeMode, isSlate, onSlate, slateKind, skin, toast, claimToast, capsuleSlot, slotSnapshot, saveSlotSnapshot});
   root.__BTR_UI__ = api;
   // A top B 站 page answers from the start: an explicit 深浅色 must reach B 站's page before its theme sheet loads.
   if (inPage && TOP) { try { start(); } catch (_) {} }

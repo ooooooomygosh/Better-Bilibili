@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" fill="none">
+  <title>向下浏览新一批视频</title>
+  <style>
+    svg{--paper:#e9eefb;--base:#f6f8ff;--ink:#21354b;--glass:#fff;--rim:#fff}
+    @media(prefers-color-scheme:dark){svg{--paper:#222d43;--base:#121925;--ink:#fff;--glass:#25324a;--rim:#bcd4fe}}
+  </style>
+  <defs>
+    <radialGradient id="paper" r=".72">
+      <stop stop-color="var(--paper)"/><stop offset="1" stop-color="var(--base)"/>
+    </radialGradient>
+    <linearGradient id="sea" x2=".8" y2="1">
+      <stop stop-color="#7be6de"/><stop offset="1" stop-color="#3a73c2"/>
+    </linearGradient>
+    <linearGradient id="coral" x2=".2" y2="1">
+      <stop stop-color="#ffd5a6"/><stop offset="1" stop-color="#f1728c"/>
+    </linearGradient>
+    <linearGradient id="night" x2="1" y2="1">
+      <stop stop-color="#aab0ff"/><stop offset="1" stop-color="#6155ac"/>
+    </linearGradient>
+    <linearGradient id="fade" x2="0" y2="1">
+      <stop stop-color="var(--base)"/><stop offset=".42" stop-color="var(--base)" stop-opacity=".04"/>
+      <stop offset=".58" stop-color="var(--base)" stop-opacity=".04"/><stop offset="1" stop-color="var(--base)"/>
+    </linearGradient>
+    <filter id="lift" x="-60%" y="-60%" width="220%" height="240%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#112245" flood-opacity=".3"/>
+    </filter>
+    <clipPath id="frame"><rect width="102" height="61" rx="11"/></clipPath>
+    <g id="screen" clip-path="url(#frame)">
+      <rect width="102" height="61" fill="url(#sea)"/>
+      <circle cx="80" cy="17" r="9" fill="#fffad9"/>
+      <path d="M-8 54L24 22Q30 16 37 24L61 50L84 32L114 57V68H-8Z" fill="#357cb3"/>
+      <path d="M-7 35L28 52Q38 56 52 49L89 33Q100 28 111 31V68H-7Z" fill="#204b87"/>
+    </g>
+    <g id="sunset" clip-path="url(#frame)">
+      <rect width="102" height="61" fill="url(#coral)"/>
+      <circle cx="51" cy="34" r="21" fill="#fff5cd"/>
+      <path d="M-4 29Q12 25 34 39T76 40Q95 26 108 30V68H-4Z" fill="#ee6c7c"/>
+      <path d="M-3 54Q26 57 52 49T107 39V67H-3Z" fill="#9e3b70"/>
+    </g>
+    <g id="moon" clip-path="url(#frame)">
+      <rect width="102" height="61" fill="url(#night)"/>
+      <path d="M24 10A15 15 0 1 0 43 27A16 16 0 0 1 24 10Z" fill="#fff4ec"/>
+      <path d="M0 46L22 38L41 45L73 30L87 34L102 27V66H0Z" fill="#51469d"/>
+      <path d="M0 53L26 47L64 52L92 40L102 43V62H0Z" fill="#2c3571"/>
+      <path d="M62 14h5m-2-2.5v5M82 21h3m-1.5-1.5v3" stroke="#fff" stroke-linecap="round" opacity=".8"/>
+    </g>
+    <g id="row">
+      <use href="#sunset"/><use href="#screen" x="111"/><use href="#moon" x="222"/>
+    </g>
+  </defs>
+  <rect width="320" height="200" fill="url(#paper)"/>
+  <g transform="translate(-2 0) rotate(-7 162 100)">
+    <use href="#row" y="-1"/>
+    <use href="#screen" y="69"/><use href="#moon" x="111" y="69"/><use href="#sunset" x="222" y="69"/>
+    <use href="#moon" y="139"/><use href="#sunset" x="111" y="139"/><use href="#screen" x="222" y="139"/>
+  </g>
+  <rect width="320" height="200" fill="url(#fade)"/>
+  <circle cx="160" cy="100" r="28" fill="var(--glass)" fill-opacity=".96" stroke="var(--rim)" stroke-opacity=".45" filter="url(#lift)"/>
+  <path d="M160 88v23m-10-10 10 10 10-10" stroke="var(--ink)" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"/>
+</svg>

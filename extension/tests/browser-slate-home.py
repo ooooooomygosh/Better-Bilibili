@@ -130,7 +130,7 @@ def overseas(html):
             .replace('<div class="load-more-anchor"></div></div></div></main>', '</div></div></main>' + OVERSEAS_LOADER))
 
 
-def open_home(browser, *, infinite, viewport=(1920, 1080), slate=True, before=None, hydrated=True, first=None, url=HOME):
+def open_home(browser, *, infinite, viewport=(1920, 1080), slate=True, before=None, hydrated=True, first=None, url=HOME, hold_feed=None):
     ctx = browser.new_context(viewport={'width': viewport[0], 'height': viewport[1]}, reduced_motion='reduce', locale='zh-CN')
     ctx.route('**/*', lambda r: r.abort())
     body = PAGE.replace('CARDS', native_cards(first or FIRST))
@@ -149,7 +149,16 @@ def open_home(browser, *, infinite, viewport=(1920, 1080), slate=True, before=No
         items = [{'goto': 'av', 'id': 1 + n, 'bvid': b, 'title': f'推荐 {b}', 'pic': f'https://i0.hdslb.com/bfs/archive/r{n}.jpg', 'duration': 300 + n,
                   'pubdate': int(time.time()) - 3600 * (3 + n % 40), 'owner': {'name': f'UP {n}', 'mid': 2000 + n},
                   'stat': {'view': 4000 + 1500 * ((n * 7) % 13), 'danmaku': 20 + n}} for n, b in enumerate(ids)]
-        reply(r, {'code': 0, 'data': {'item': items}})
+        def release(code=0):
+            reply(r, {'code': code, 'data': {'item': items}})
+
+        # check_stream explicitly releases two responses. A prefetch for
+        # the next batch can arrive during teardown. Answer it immediately
+        # so Playwright has no unresolved route when the context closes.
+        if hold_feed is not None and i <= 2:
+            hold_feed.append(release)
+        else:
+            release()
     ctx.route('https://api.bilibili.com/x/web-interface/wbi/index/top/feed/rcmd*', rcmd)
 
     # The theme search answers with what the page already showed (first screen, feed batches) plus new videos.
@@ -176,7 +185,7 @@ def open_home(browser, *, infinite, viewport=(1920, 1080), slate=True, before=No
     if url != HOME:  # the overseas loader's pages: 10 new videos each
         page.evaluate('cards => { window.PAGE_HTML = n => cards[(n - 1) % cards.length]; }',
                       [native_cards([bv(60000 + 100 * n + k) for k in range(10)]).replace('<div class="feed-card">', '<div class="bili-feed-card">') for n in range(1, 9)])
-    for css in ['src/slate.css', 'src/slate-home.css']:
+    for css in ['src/slate.css', 'src/slate-home.css', 'src/slate-stream.css']:
         page.add_style_tag(content=(ROOT / css).read_text())
     for name in ['tests/browser-shim.js', 'src/ui-kit.js', 'src/bilibili-site.js', 'src/home-core.js', 'src/filter-core.js', 'src/feed-core.js',
                  'src/adaptive-core.js', 'src/ai-core.js', 'src/slate-core.js']:
@@ -242,9 +251,265 @@ def lead_spans(page, columns):
     return hero
 
 
+def check_stream(browser):
+    """Keep the two-row placeholder stable across short responses, including a full 2×2 poster."""
+    pending = []
+    ctx, page, errors, calls = open_home(browser, infinite=True, viewport=(1680, 931), hold_feed=pending)
+    page.wait_for_function("!!document.querySelector('#btr-flow-feed .btr-pending')")
+    page.evaluate("""() => {
+        window.loadingBatch = document.querySelector('.btr-pending');
+        loadingBatch.scrollIntoView({behavior: 'instant', block: 'center'});
+    }""")
+    places = """() => {
+      const batch = document.querySelector('#btr-flow-feed .btr-batch') || loadingBatch;
+      return ['.btr-take', '.btr-skel:first-child, [data-btr-hero]'].map(s => {
+        const r = batch.querySelector(s).getBoundingClientRect();
+        return [r.left, r.top, r.width, r.height].map(Math.round);
+      });
+    }"""
+
+    def wait_request():
+        for _ in range(100):
+            if pending:
+                return pending.pop(0)
+            page.wait_for_timeout(40)
+        raise AssertionError(('feed request not received', calls, errors))
+
+    release = wait_request()
+    before = page.evaluate(places)
+    assert before[1][2] > 550 and before[1][3] > 450, before
+    release()
+    release = wait_request()
+    assert page.evaluate('loadingBatch.isConnected') and page.evaluate(places) == before
+    release()
+    page.wait_for_function("!!document.querySelector('.btr-batch [data-btr-hero]')")
+    assert page.evaluate(places) == before, (before, page.evaluate(places))
+    assert not page.evaluate('loadingBatch.isConnected')
+    assert not errors, errors
+    ctx.close()
+    ok('无限下滑 keeps the same skeleton between short answers and lands the batch heading and poster without a shift')
+
+
+def check_command_entry(page):
+    """The native field keeps its own submit, clear control, keyboard order and text."""
+    form = page.locator('#nav-searchform')
+    native, submit = form.locator('input'), form.locator('.nav-search-btn')
+    command = form.get_by_role('button', name='指令面板')
+    dialog = page.locator('#btr-slate-palette dialog[open]')
+    form.evaluate("""form => {
+      const input = form.querySelector('input'), content = input.parentNode, clear = document.createElement('button');
+      input.placeholder = '搜索视频';
+      form.querySelector('.nav-search-btn').type = 'submit';
+      window.nativeSubmits = 0;
+      form.addEventListener('submit', e => { e.preventDefault(); nativeSubmits++; });
+      clear.type = 'button'; clear.textContent = '清空';
+      content.style.display = 'flex'; content.style.minWidth = '0'; input.style.minWidth = '0';
+      clear.style.cssText = 'flex:none;width:32px;padding:0';
+      const sync = () => { clear.hidden = !input.value; };
+      clear.onclick = () => { input.value = ''; sync(); input.focus(); };
+      input.oninput = sync; sync(); content.append(clear);
+    }""")
+    expect(command).to_have_attribute('type', 'button')
+    expect(command).to_have_attribute('aria-haspopup', 'dialog')
+    for width in (1440, 390):
+        page.set_viewport_size({'width': width, 'height': 844})
+        native.evaluate('n => n.blur()')
+        expect(command).to_be_visible()
+        assert command.evaluate("n => getComputedStyle(n, '::before').content") == ('"指令"' if width == 1440 else 'none')
+        ready = native.bounding_box()
+        if width == 1440:
+            assert ready['width'] == 236, ready
+        command.click()
+        expect(dialog.locator('input')).to_be_focused()
+        page.keyboard.press('Escape')
+        expect(command).to_be_focused()
+        native.click()
+        editing = native.bounding_box()
+        assert editing['x'] == ready['x'] and editing['width'] > ready['width'], (ready, editing)
+        if width == 1440:
+            assert editing['width'] == 260, editing
+        native.fill('纪录片')
+        native.press('/')
+        native.dispatch_event('keydown', {'key': 'k', 'keyCode': 229, 'metaKey': True, 'isComposing': True})
+        expect(native).to_have_value('纪录片/')
+        expect(dialog).to_have_count(0)
+        page.keyboard.press('ControlOrMeta+k')
+        expect(dialog.locator('input')).to_be_focused()
+        page.keyboard.press('Escape')
+        expect(native).to_be_focused()
+        clear = form.get_by_role('button', name='清空')
+        for control in (clear, submit, command):
+            page.keyboard.press('Tab')
+            expect(control).to_be_focused()
+        assert command.evaluate("n => n.matches(':focus-visible') && getComputedStyle(n).outlineStyle !== 'none'")
+        for key in ('Enter', 'Space'):
+            command.press(key)
+            expect(dialog.locator('input')).to_be_focused()
+            expect(command).to_have_attribute('aria-expanded', 'true')
+            page.keyboard.press('Escape')
+            expect(command).to_be_focused()
+            expect(command).to_have_attribute('aria-expanded', 'false')
+        expect(native).to_have_value('纪录片/')
+        assert page.evaluate('nativeSubmits') == (0 if width == 1440 else 1)
+        clear.click()
+        expect(native).to_have_value('')
+        native.press('Enter')
+        assert page.evaluate('nativeSubmits') == (1 if width == 1440 else 2)
+        expect(dialog).to_have_count(0)
+    ok('Command button: keyboard and pointer open it and restore focus without intercepting native typing, IME, clear or submit')
+
+
+
+def check_lead_cancel(browser):
+    """Keep the homepage alive while the cover is moving. Escape must reverse both layers."""
+    before = "() => { Object.defineProperty(navigator, 'deviceMemory', {value: 8});\n" + (ROOT / 'src/studio-core.js').read_text() + "\n}"
+    ctx, page, errors, _ = open_home(browser, infinite=False, before=before)
+    page.emulate_media(reduced_motion='no-preference')
+    card = page.locator('[data-btr-hero] .bili-video-card').first
+    expect(card).to_be_visible()
+    page.evaluate("""() => {
+      addEventListener('click', e => e.preventDefault(), {once: true});
+      document.querySelector('[data-btr-hero] .bili-video-card__image--link').click();
+    }""")
+    page.wait_for_function("!!document.querySelector('[data-btr-lifted]')", timeout=2500)
+    rates = card.evaluate("""card => {
+      const find = n => n.getAnimations().find(a => a.effect.getTiming().duration === 520);
+      const pic = find(document.querySelector('#btr-slate-held')), label = find(card);
+      if (!pic || !label) return null;
+      pic.currentTime = 240;
+      dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+      return [pic.playbackRate, label.playbackRate, pic.currentTime, label.currentTime];
+    }""")
+    assert rates and rates[0] < 0 and rates[0] == rates[1] and abs(rates[2] - rates[3]) < 1, rates
+    expect(page.locator('#btr-slate-held,#btr-slate-scrim,[data-btr-lifted]')).to_have_count(0)
+    expect(card).to_have_css('opacity', '1')
+    assert not errors, errors
+    ctx.close()
+    ok('Escape reverses the lead caption and cover from the same time at the same rate and restores the original card')
+
+
+def check_palette_restore(page):
+    """The first list is staged, and a previous open cannot replace the active one."""
+    panel = page.locator('#btr-slate-palette')
+    dialog = panel.locator('dialog[open]')
+    command = page.locator('#nav-searchform').get_by_role('button', name='指令面板')
+    viewport = page.viewport_size
+    page.locator('#nav-searchform input').evaluate('field => field.blur()')
+    page.set_viewport_size({'width': 1440, 'height': 900})
+    page.evaluate("""() => {
+      const store = chromeMock.storage.local, get = store.get;
+      window.paletteReads = 0;
+      store.get = keys => {
+        if (!keys?.slateQueries) return get(keys);
+        const n = ++paletteReads;
+        const answer = {slateQueries: [n === 1 ? '先前的结果' : '当前的结果'], slateRecent: []};
+        if (n === 1) return new Promise(resolve => { window.finishOldRead = () => resolve(answer); });
+        return Promise.resolve(answer);
+      };
+      window.restoreReader = () => { store.get = get; };
+      window.heightTweens = 0;
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (frames, options) {
+        if (this.localName === 'dialog' && frames?.[0]?.height) ++heightTweens;
+        return animate.call(this, frames, options);
+      };
+      window.restoreAnimate = () => { Element.prototype.animate = animate; };
+    }""")
+    command.click()
+    expect(dialog.locator('input')).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(command).to_be_focused()
+    command.click()
+    expect(dialog.get_by_text('当前的结果', exact=True)).to_be_visible()
+    page.evaluate('finishOldRead()')
+    page.evaluate('() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+    expect(dialog.get_by_text('当前的结果', exact=True)).to_be_visible()
+    expect(dialog.get_by_text('先前的结果', exact=True)).to_have_count(0)
+    assert page.evaluate('[paletteReads, heightTweens]') == [2, 0]
+    page.evaluate('restoreAnimate()')
+    page.evaluate('restoreReader()')
+    dialog.locator('input').fill('临时输入')
+    page.keyboard.press('Escape')
+    expect(command).to_be_focused()
+    expect(panel.locator('.row')).to_have_count(0)
+    expect(panel.locator('input')).to_have_value('')
+    page.set_viewport_size(viewport)
+    ok('First results skip the height tween, ignore a stale reply and leave no local history or typed text after close')
+
+
+def check_split_home(browser):
+    """Domestic header with native width floors, then an AI topic started from deep in the feed."""
+    before = """() => {
+      document.body.style.minWidth = '1060px';
+      const header = document.querySelector('.bili-header');
+      header.style.minWidth = '1100px';
+      header.insertAdjacentHTML('beforeend', '<div class="bili-header__banner" style="min-width:1000px"></div>');
+      header.querySelector('.bili-header__bar').innerHTML = `
+        <div class="left-entry"><div class="left-entry-main"><a class="left-entry__item-trigger" href="#"><svg width="24"></svg><span class="trigger-text">首页</span></a></div></div>
+        <div class="center-search-container"><div class="center-search__bar" style="min-width:181px">
+          <form id="nav-searchform" style="display:flex"><div class="nav-search-content" style="flex:1"><input class="nav-search-input" style="width:100%"></div><button class="nav-search-btn" type="button">搜</button></form>
+        </div></div>
+        <div class="right-entry"><div class="right-entry__main"><div class="header-avatar-wrap"><a class="header-entry-avatar" href="#">我</a></div>
+          ${['会员', '消息', '动态', '收藏', '历史'].map(s => '<div class="right-entry__item"><a class="right-entry__item-trigger" href="#">'+s+'</a></div>').join('')}
+        </div></div>`;
+    }"""
+    ctx, page, errors, _ = open_home(browser, infinite=False, viewport=(390, 844), before=before)
+    for name in ['slate-palette-core', 'slate-palette']:
+        page.evaluate("code => new Function('chrome', code)(chromeMock)", (ROOT / f'src/{name}.js').read_text())
+    ask = page.locator('#btr-flow-toolbar form.ask input')
+    expect(ask).to_be_visible()
+    page.wait_for_function("!!document.querySelector('#btr-quick-slot[data-ready]')")
+    for width in [390, 430, 512, 640, 768, 1024, 390]:
+        page.set_viewport_size({'width': width, 'height': 844})
+        ask.focus()
+        page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done())))")
+        layout = page.evaluate("""() => {
+          const mast = document.querySelector('#btr-flow-toolbar').shadowRoot, bar = document.querySelector('.bili-header__bar');
+          const controls = [...bar.querySelectorAll('a,input,button'), ...mast.querySelectorAll('.ask input,.modes button')];
+          const missed = controls.filter(n => {
+            const r = n.getBoundingClientRect();
+            return !n.contains(n.getRootNode().elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+          });
+          return [document.documentElement.scrollWidth, __BTR_SLATE_HOME__.columns(), missed.map(n => n.className),
+                  bar.querySelector('.nav-search-input').clientWidth > 50,
+                  mast.querySelector('h1').getBoundingClientRect().right <= mast.querySelector('.modes').getBoundingClientRect().left];
+        }""")
+        assert layout == [width, 2 if width < 680 else 3, [], True, True], layout
+    check_command_entry(page)
+    check_palette_restore(page)
+    ask.fill('夜市小吃探店')
+    ask.press('Enter')
+    field = page.locator('#btr-ai-feed form input').first
+    page.wait_for_function("__BTR_AI_FEED__.label === '夜市小吃探店'")
+    field.focus()
+    dialog = page.locator('#btr-slate-palette dialog[open]')
+    page.keyboard.press('ControlOrMeta+k')
+    expect(dialog.locator('input')).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(field).to_be_focused()
+    page.evaluate("scrollTo(0, 700)")
+    assert page.evaluate("scrollY") > 250
+    page.keyboard.press('ControlOrMeta+k')
+    dialog.locator('input').fill('想看一群人在南极科考')
+    expect(dialog.locator('[aria-selected=true] b')).to_contain_text('找一批')
+    page.keyboard.press('Enter')
+    page.wait_for_function("__BTR_AI_FEED__.label === '想看一群人在' && scrollY === 0")
+    nav = page.locator('.bili-header__bar').bounding_box()
+    assert field.bounding_box()['y'] >= nav['y'] + nav['height'] + 8
+    page.get_by_role('button', name='回到推荐', exact=True).click()
+    expect(ask).to_be_focused()
+    assert not errors, errors
+    ok('Split window: domestic links, search and AI remain usable, Escape restores focus, and a command from a deep scroll brings the new topic into view')
+    ctx.close()
+
+
+
 with sync_playwright() as p:
     exe = os.environ.get('CHROMIUM_PATH') or None
     browser = p.chromium.launch(executable_path=exe, headless=True)
+    check_stream(browser)
+    check_lead_cancel(browser)
+    check_split_home(browser)
 
     # ---------- the lead card, the masthead, no repeats from the first screen to a found batch and back ----------
     ctx, page, errors, calls = open_home(browser, infinite=True)
@@ -286,7 +551,7 @@ with sync_playwright() as p:
 
     # Card text and tags as home-v4: title 15/22 weight 500, meta 13/20, 已关注 the one pink tag, plays and danmaku in one tag.
     card = '[data-btr-grid] > .feed-card:not([data-btr-hero]) '
-    assert page.evaluate(f"getComputedStyle(document.querySelector('{card}.bili-video-card__info--tit')).font").startswith('500 15px / 22px'), page.evaluate(f"getComputedStyle(document.querySelector('{card}.bili-video-card__info--tit')).font")
+    assert page.evaluate(f"getComputedStyle(document.querySelector('{card}.bili-video-card__info--tit')).font").startswith('540 15px / 22px'), page.evaluate(f"getComputedStyle(document.querySelector('{card}.bili-video-card__info--tit')).font")
     assert page.evaluate(f"getComputedStyle(document.querySelector('{card}.bili-video-card__info--bottom')).fontSize") == '13px'
     tag = page.evaluate(f"""(() => {{ const l = document.querySelector('{card}.bili-video-card__stats--left'), i = [...l.querySelectorAll('.bili-video-card__stats--item')];
       const r = l.getBoundingClientRect(), a = i[0].getBoundingClientRect(), b = i[1].getBoundingClientRect(), cs = getComputedStyle(l);
@@ -345,25 +610,33 @@ with sync_playwright() as p:
     assert take.locator('.btr-flip').count() == 2 and take.locator('.btr-take-no b').inner_text().replace('\n', '') == '02'
     expect(take.locator('.btr-take-info')).to_have_text(re.compile(r'^\d+ 个视频( · 已屏蔽 \d+ 个)? · \d\d:\d\d$'))
     assert page.locator('#btr-flow-feed .btr-batch').first.locator('.btr-divider').get_attribute('data-theme') is None
-    stripe = page.evaluate("getComputedStyle(document.querySelector('#btr-flow-feed .btr-divider'), '::after').backgroundImage")
-    assert stripe.startswith('repeating-linear-gradient'), stripe
-    # The strip's registration marks are centred on the grid's edges, as the masthead's are.
-    regs = page.evaluate("""() => { const t = document.querySelector('#btr-flow-feed .btr-divider'), g = document.querySelector('#btr-flow-feed .btr-grid').getBoundingClientRect();
-      const c = s => { const r = t.querySelector(s).getBoundingClientRect(); return r.left + r.width / 2; }; return [c('.btr-reg.l') - g.left, c('.btr-reg.r') - g.right]; }""")
-    assert all(abs(d) < 1 for d in regs), regs
+    # Both ends of the header align with the grid. Reduced motion jumps directly below the fixed dock
+    # and keyboard navigation moves focus to the destination's heading.
+    bounds = take.evaluate("""t => { const g = t.closest('.btr-batch').querySelector('.btr-grid').getBoundingClientRect();
+      const n = t.querySelector('.btr-take-no').getBoundingClientRect(), b = t.querySelector('.btr-next').getBoundingClientRect();
+      return [n.left - g.left, b.right - g.right, b.width, b.height]; }""")
+    assert max(abs(v) for v in bounds[:2]) < 1 and min(bounds[2:]) >= 36, bounds
+    take.get_by_role('button', name='下一批').press('Enter')
+    batch3 = page.locator('#btr-flow-feed .btr-batch[data-batch="3"]')
+    expect(batch3.get_by_role('heading', name='第 3 批')).to_be_focused()
+    y = batch3.locator('.btr-take').bounding_box()['y']
+    assert 70 <= y <= 120, y
+    batch3.get_by_role('button', name='上一批').press('Space')
+    expect(take.get_by_role('heading', name='第 2 批')).to_be_focused()
+    assert abs(take.bounding_box()['y'] - y) < 1
     page.wait_for_function("[...document.querySelectorAll('#btr-flow-feed .btr-batch .btr-grid')].every(g => g.querySelector(':scope > [data-btr-hero]'))")
     page.locator('#btr-flow-feed .btr-batch [data-btr-hero]').first.scroll_into_view_if_needed()
     page.wait_for_timeout(600)
     t = page.evaluate(TALLY, '#btr-flow-feed .btr-batch [data-btr-hero] .bili-video-card__info--owner')
     assert t and re.fullmatch(r'· \S+播放( · \S+弹幕)?', t['text'] or '') and t['inside'], t
-    # The skeleton row home-infinite.js shows while a batch is on its way: a card's exact footprint (cover + 12 + 44 + 4 + 20).
+    # The skeleton row home-infinite.js shows while a batch is on its way: a two-line card's footprint (cover + 11 + 44 + 4 + 20).
     skel = page.evaluate("""() => { const g = document.createElement('div'); g.className = 'btr-grid btr-skeletons';
       for (let i = 0; i < 5; i++) { const v = document.createElement('div'); v.className = 'bili-video-card btr-skel';
         v.innerHTML = '<div class="bili-video-card__skeleton"><div class="bili-video-card__skeleton--cover"></div><div class="bili-video-card__skeleton--info"><div class="bili-video-card__skeleton--right"><p class="bili-video-card__skeleton--text"></p><p class="bili-video-card__skeleton--text short"></p><p class="bili-video-card__skeleton--light"></p></div></div></div>';
         g.append(v); }
       document.querySelector('#btr-flow-feed .btr-feed-list').after(g); const r = g.firstChild.getBoundingClientRect(), c = g.firstChild.querySelector('.bili-video-card__skeleton--cover').getBoundingClientRect();
       const card = document.querySelector('#btr-flow-feed .btr-batch .feed-card:not([data-btr-hero])').getBoundingClientRect(); g.remove(); return [r.width, r.height, c.height, card.width]; }""")
-    assert abs(skel[0] - skel[3]) < 1 and abs(skel[1] - (skel[2] + 80)) < 1 and abs(skel[2] - skel[0] * 9 / 16) < 1, skel
+    assert abs(skel[0] - skel[3]) < 1 and abs(skel[1] - (skel[2] + 79)) < 1 and abs(skel[2] - skel[0] * 9 / 16) < 1, skel
     # With its 2×2 lead every batch still ends on a full row: three cards fewer than whole rows.
     fill = page.evaluate("[...document.querySelectorAll('#btr-flow-feed .btr-batch .btr-grid')].map(g => [g.querySelectorAll(':scope > .feed-card').length, !!g.querySelector(':scope > [data-btr-hero]')])")
     assert fill and all(h and (n + 3) % 5 == 0 for n, h in fill), fill
@@ -374,7 +647,7 @@ with sync_playwright() as p:
       return h && h !== window.__oldLead && h.querySelector('.bili-video-card__info--owner[data-btr-tally]') && g.querySelectorAll('[data-btr-tally]').length === 1; })()""", timeout=5000)
     t = page.evaluate(TALLY, '#btr-flow-feed .btr-batch [data-btr-hero] .bili-video-card__info--owner')
     assert t['inside'], t
-    ok('无限下滑: B 站\'s first screen and every batch after it share no video, though each feed page repeats some; each batch is a striped take with its own lead and full rows, a new lead when the old one is dismissed; the skeleton row has a card\'s exact size')
+    ok('无限下滑: B 站\'s first screen and every batch after it share no video, though each feed page repeats some; keyboard batch navigation lands below the dock, each batch has its own lead and full rows, a new lead when the old one is dismissed; the skeleton row has a card\'s exact size')
     # Under 场记 the takes are the feed's only chrome: no side counter, no footer unless there is something to say, and
     # the ⋮ menu is a glass popover in ink. Batches below the screen skip rendering until they come near.
     chrome = page.evaluate("""() => { const ui = document.querySelector('#btr-flow-feed .btr-feed-ui').shadowRoot, foot = ui.querySelector('.foot');
@@ -383,7 +656,7 @@ with sync_playwright() as p:
         foot: [foot.dataset.kind || '', getComputedStyle(foot).display], blur: cs.backdropFilter, radius: cs.borderRadius, ink: b.color};
       m.remove(); return out; }""")
     assert chrome['side'] == 'none' and (chrome['foot'][0] not in ('idle', 'loading', '') or chrome['foot'][1] == 'none'), chrome
-    # T3 (slate.css C6): the one filter is the 28px tier, the largest any surface may use.
+    # T3 (slate.css C6): the one filter is the 36px tier, the largest any surface may use.
     assert 'blur(36px)' in chrome['blur'] and chrome['radius'] == '16px' and chrome['ink'] == page.evaluate("(() => { const t = document.createElement('i'); t.style.color = 'var(--sl-ink)'; document.body.append(t); const c = getComputedStyle(t).color; t.remove(); return c; })()"), chrome
     page.evaluate('scrollTo(0, 0)')
     for _ in range(10):
@@ -402,8 +675,9 @@ with sync_playwright() as p:
     assert found and len(found) == len(set(found)), found
     assert not set(found) & before, set(found) & before
     expect(page.locator('#btr-flow-feed .btr-take-theme').first).to_have_text('夜市小吃探店')
-    dots = page.evaluate("getComputedStyle(document.querySelector('#btr-flow-feed .btr-divider[data-theme]'), '::after').backgroundImage")
-    assert dots.startswith('radial-gradient'), dots
+    first_theme = page.locator('#btr-flow-feed .btr-batch[data-batch="1"]')
+    expect(first_theme.get_by_role('heading', name='第 1 批 · 夜市小吃探店')).to_be_visible()
+    assert first_theme.locator('.btr-prev').count() == 0
     why_tag = page.evaluate(RECT, '#btr-flow-feed .btr-batch .feed-card:not([data-btr-hero]) .btr-why')
     owner_line = page.evaluate(RECT, '#btr-flow-feed .btr-batch .feed-card:not([data-btr-hero]) .bili-video-card__info--bottom')
     assert abs(why_tag['y'] - owner_line['y']) < 1 and why_tag['right'] <= owner_line['x'], (why_tag, owner_line)
@@ -411,7 +685,7 @@ with sync_playwright() as p:
     lead_line = page.evaluate(RECT, '#btr-flow-feed .btr-batch [data-btr-hero] .bili-video-card__info--bottom')
     lead_tit = page.evaluate(RECT, '#btr-flow-feed .btr-batch [data-btr-hero] .bili-video-card__info--tit')
     assert abs(lead_why['y'] - lead_line['y']) < 1 and lead_why['right'] <= lead_line['x'] and abs(lead_tit['x'] - lead_why['x']) < 1, (lead_why, lead_line, lead_tit)
-    ok('换个口味: the found batch skips every video already shown (first screen and 无限下滑), is drawn as a dotted take, its reason a tag at the front of the meta line')
+    ok('换个口味: the found batch skips every video already shown (first screen and 无限下滑), starts at batch 1 with the chosen theme, its reason a tag at the front of the meta line')
     shot(page, 'found-1920.png')
 
     # Back to B 站's recommendations: the feed starts again and repeats nothing the recommendations showed before.
@@ -510,12 +784,32 @@ with sync_playwright() as p:
     assert snap['lead'] and (snap['n'] + 3) % snap['col'] == 0, snap
     assert re.search(r'播放', snap['leadMeta']) and re.search(r'弹幕', snap['leadMeta']), snap
     assert re.fullmatch(r'[\d.]+万?播放[\d.]+万?弹幕', snap['tag'] or ''), snap
-    assert snap['tagBg'] != 'rgba(0, 0, 0, 0)' and snap['title'] == ink and snap['radius'] == '12px', (snap, ink)
+    assert snap['tagBg'] != 'rgba(0, 0, 0, 0)' and snap['title'] == ink and snap['radius'] == '16px', (snap, ink)
     shot(page, 'snapshot-1920.png')
+    # The hidden live grid is not resized by the browser. A saved grid must still follow
+    # split-window changes, with the same focused link and enough room for a long duration.
+    history = page.locator('#btr-flow-history .grid')
+    focused = history.locator('.card').first
+    focused.focus()
+    for width, count in [(390, 2), (680, 3), (1100, 4), (320, 2), (1920, 5)]:
+        page.set_viewport_size({'width': width, 'height': 1080})
+        layout = history.evaluate("""grid => {
+          const gaps = [...grid.querySelectorAll('.card:not(.lead) .cover')].map(cover => {
+            const time = cover.querySelector('.duration'), stats = cover.querySelector('.nums'), text = time.textContent;
+            time.textContent = '11:45:06';
+            const gap = time.getBoundingClientRect().left - stats.getBoundingClientRect().right;
+            time.textContent = text;
+            return gap;
+          });
+          return [getComputedStyle(grid).gridTemplateColumns.split(' ').length, gaps.length, Math.min(...gaps)];
+        }""")
+        assert layout[0] == count and layout[1] > 0 and layout[2] >= 4, (width, layout)
+        expect(focused).to_be_focused()
+    ok('Saved grid follows split-window changes without dropping focus or overlapping a long duration')
     page.keyboard.press('Escape')
     page.wait_for_function(f"!{MAST}.querySelector('#btr-flow-history')")
     assert re.fullmatch(r'\d\d:\d\d 更新', page.evaluate(f"{MAST}.querySelector('.note').textContent"))
-    ok('上一批: the saved batch has a lead, plays and danmaku in words on the picture, ink titles, 12px covers and only full rows')
+    ok('上一批: the saved batch has a lead, plays and danmaku in words on the picture, ink titles, 16px covers and only full rows')
 
     # The grid ends on a full row: 12 cards and a lead fill 15 cells, three rows at 5 columns; at 4 columns three cards
     # are cut off (data-btr-overflow, hidden; ours go first) so lead + 9 cards fill three rows; back at 5 columns they return.
@@ -565,6 +859,18 @@ with sync_playwright() as p:
     assert page.evaluate("window.__cls") < 0.01, page.evaluate("window.__cls")
     assert not errors, errors
     ok('换一批: B 站\'s skeleton row and load-more anchor take no cell and are never drawn; a page of cards that lands later, with far more danmaku, fills the cells below without moving a card or taking the 2×2 lead (layout shift 0)')
+    # Some loaders append regular .feed-card rows. Once those fill the two
+    # reserved rows, the skeleton and both positioning anchors should retire.
+    more = ''.join(CARD.format(bvid=bv(71000 + k), n=90 + k, views='3.2万', dm='1', dur='07:42',
+                               title=f'下一页 {k}', up='UP', mid=7100 + k, date='1小时前', tag='') for k in range(10))
+    page.evaluate("html=>document.querySelector('[data-btr-grid]').insertAdjacentHTML('beforeend',html)", more)
+    page.wait_for_function("document.querySelector('[data-btr-grid][data-btr-rows-ready]')", timeout=3000)
+    assert page.evaluate("""() => {const g = document.querySelector('[data-btr-grid]');
+      return getComputedStyle(document.documentElement,'::after').content === 'none' &&
+        getComputedStyle(g).anchorName === 'none' && getComputedStyle(g.parentElement).anchorName === 'none';}""")
+    assert page.evaluate(LEAD_BV) == lead0
+    assert {k: v for k, v in page.evaluate(POS).items() if k in pos1} == pos1
+    ok('a filled batch releases its offscreen placeholder and anchors without moving the rendered cards')
     ctx.close()
 
     # ---------- 换一批, three presses: B 站 and our request bring the same videos, B 站 draws a card late ----------
@@ -1073,7 +1379,7 @@ with sync_playwright() as p:
         skeletons: [...a.parentElement.querySelectorAll(':scope > .bili-video-card:not(.feed-card)')].filter(n => n.getClientRects().length).length}; }"""
     anchor = page.evaluate(ANCHOR)
     # The anchor keeps a box (B 站's loader reads it), takes no cell and is never drawn; the skeleton cells are not drawn.
-    assert anchor == {'display': 'block', 'visibility': 'hidden', 'h': 0, 'zero': False, 'empty': False, 'skeletons': 0}, anchor
+    assert anchor == {'display': 'block', 'visibility': 'hidden', 'h': 1, 'zero': False, 'empty': False, 'skeletons': 0}, anchor
     PLACES = """() => [...document.querySelectorAll('[data-btr-grid] > :is(.feed-card,.bili-feed-card)')].filter(n => n.getClientRects().length)
       .map(n => { const r = n.getBoundingClientRect(); return [(n.querySelector('a[href*="/video/BV"]').href.match(/BV\\w{10}/) || [''])[0], Math.round(r.x), Math.round(r.y + scrollY)]; })"""
     page.mouse.move(2, 2)
@@ -1105,6 +1411,23 @@ with sync_playwright() as p:
     assert not errors, errors
     ok('海外首页 /zh-Hans, 换一批: B 站\'s load-more anchor keeps its box (unseen, no cell), so its own loader keeps adding pages as the reader scrolls, with nothing above moving; Back without the page cache keeps the height only, with no restore mark')
     ctx.close()
+
+    # A short /zh-Hans response used to be trimmed to seven cards. Keep the third row on screen,
+    # leave B 站's anchor within its own loading threshold and let the next real scroll append a page.
+    for count in (10, 11):
+        ctx, page, errors, calls = open_home(browser, infinite=False, viewport=(1680, 931), url=ZH, first=FIRST[:count])
+        lead_spans(page, 5)
+        places = page.evaluate(PLACES)
+        assert len(places) == count and len({r[2] for r in places}) == 3, places
+        assert page.evaluate(ANCHOR) == anchor
+        assert page.evaluate("document.querySelector('[data-btr-grid] > .load-more-anchor').getBoundingClientRect().bottom + 200 <= innerHeight")
+        page.mouse.wheel(0, 920)
+        page.wait_for_function("window.pages >= 1")
+        page.wait_for_function(f"({PLACES})().length >= {count + 10}")
+        assert page.evaluate(PLACES)[:count] == places
+        assert calls['rcmd'] == 0 and not errors, (calls, errors)
+        ctx.close()
+    ok('海外首页 /zh-Hans shows all 10 or 11 native cards and appends the next ten on a single scroll')
 
     # ---------- the overseas homepage (/zh-Hans), 往下刷: Back puts the first screen back as on the mainland grid ----------
     ctx, page, errors, calls = open_home(browser, infinite=True, before=flags, viewport=(1440, 640), url=ZH)

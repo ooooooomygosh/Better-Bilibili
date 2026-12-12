@@ -21,7 +21,7 @@
  * puts the reader's batch back names the lead it had (hold()).
  *
  * No layout is read to decide any of this. The column count comes from the same breakpoints slate-home.css uses
- * (5 / 4 / 3 columns at 1400 / 1100 px) and a cell counts unless one of our marks or a known hidden class says
+ * (5 / 4 / 3 / 2 columns at 1400 / 1100 / 680 px) and a cell counts unless one of our marks or a known hidden class says
  * otherwise, so lead() and trim() are arithmetic and one write pass: they run in the same task as the change that
  * calls for them (B 站's cards or marks landing, before the browser draws that frame), and before B 站's hydration
  * (mark()). Either way only attributes are written, and only those that change.
@@ -84,9 +84,16 @@
    * lead mark, before or after hydration, so the lead never changes its look once painted, and no node is added. */
   const OWNER = '.bili-video-card__info--owner';
   const tallyOf = c => [[c.viewsText, '播放'], [c.danmakuText, '弹幕']].filter(([n]) => n).map(([n, unit]) => `· ${n}${unit}`).join(' ');
-  function tally(item, c) {
+  function tally(item, c, retained = false) {
+    // Reuse precisely the image URL already selected by the page. Only a
+    // decoded CDN poster can tint the caption, never a URL supplied as CSS.
+    const img = c && item.querySelector('.bili-video-card__cover img');
+    const url = img?.currentSrc || img?.src || '';
+    const style = item?.style;
+    const art = /^https:\/\/(?:[a-z0-9-]+\.)+hdslb\.com\//i.test(url) ? 'url(' + JSON.stringify(url) + ')' : '';
+    if (style && style.getPropertyValue('--btr-lead-art') !== art) style.setProperty('--btr-lead-art', art);
     const owner = item?.querySelector(OWNER);
-    for (const n of item?.parentElement?.querySelectorAll(`:scope > * ${OWNER}[data-btr-tally]`) || []) if (n !== owner) n.removeAttribute('data-btr-tally');
+    if (!retained) for (const n of item?.parentElement?.querySelectorAll(`:scope > * ${OWNER}[data-btr-tally]`) || []) if (n !== owner) n.removeAttribute('data-btr-tally');
     if (!owner) return;
     const t = c ? tallyOf(c) : '';
     if (!t) { if (owner.hasAttribute('data-btr-tally')) owner.removeAttribute('data-btr-tally'); }
@@ -101,10 +108,10 @@
     }
   }
 
-  /** Columns the grid lays out: under 场记 the breakpoints of slate-home.css (repeat(5|4|3) at 1400 / 1100 px), read
+  /** Columns the grid lays out: under 场记 the breakpoints of slate-home.css (repeat(5|4|3|2) at 1400 / 1100 / 680 px), read
    * from matchMedia, which needs no layout. Elsewhere (classic look) the computed style, as before. */
-  const narrow = matchMedia('(max-width:1099px)'), medium = matchMedia('(max-width:1399px)');
-  const breakpointColumns = () => narrow.matches ? 3 : medium.matches ? 4 : 5;
+  const compact = matchMedia('(max-width:679px)'), narrow = matchMedia('(max-width:1099px)'), medium = matchMedia('(max-width:1399px)');
+  const breakpointColumns = () => compact.matches ? 2 : narrow.matches ? 3 : medium.matches ? 4 : 5;
   const columns = grid => homeOn() ? breakpointColumns() : getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
   /* A grid child that takes no cell: our marks (home-enhancer.js hides these), B 站's pieces the 场记 grid hides or
    * positions outside the cells (carousel, floors, the 换一换 button). */
@@ -141,9 +148,10 @@
   /** B 站's own grid in 换一批 mode ends on a full row: the cards past it are marked data-btr-overflow. Our own
    * batches are sized for their lead, and in 无限下滑 mode home-infinite.js tops the native row up instead. */
   const CARD_ITEM = ITEM.replace(':scope > ', '');
-  const trims = grid => native(grid) && homeOn() && !html.hasAttribute('data-btr-infinite') && !html.hasAttribute('data-btr-ai-feed');
+  const trims = grid => native(grid) && !grid.closest('.recommended-container_overseas') && homeOn() && !html.hasAttribute('data-btr-infinite') && !html.hasAttribute('data-btr-ai-feed');
   function trim(grid) {
     const cut = new Set(), c = trims(grid) ? columns(grid) : 0;
+    let filled = false;
     if (c >= 2) {
       const kids = [...grid.children].filter(isSlot);
       const hero = kids.find(n => n.hasAttribute('data-btr-hero'));
@@ -152,7 +160,11 @@
       // grid too small to lose them stays.
       const cards = kids.filter(n => n !== hero && n.matches(CARD_ITEM) && (!n.hasAttribute('data-btr-flow-owned') || n.hasAttribute('data-btr-fill')));
       if (extra && cards.length - extra >= c) for (const n of cards.slice(-extra)) cut.add(n);
+      // The two reserved rows under the initial two are now real cards.
+      // Other feeds use .feed-card for every page, without .bili-feed-card.
+      filled = cards.length + (hero ? 4 : 0) - cut.size >= c * 4;
     }
+    if (grid.hasAttribute('data-btr-rows-ready') !== filled) grid.toggleAttribute('data-btr-rows-ready', filled);
     // Only what changes is written.
     for (const n of grid.querySelectorAll(':scope > [data-btr-overflow]')) if (!cut.has(n)) n.removeAttribute('data-btr-overflow');
     for (const n of cut) if (!n.hasAttribute('data-btr-overflow')) n.setAttribute('data-btr-overflow', '');
@@ -161,17 +173,53 @@
   /** Pick the lead and cut the grid to full rows. Attribute writes only, the same before B 站's hydration (mark()) and
    * after it, so nothing is ever inserted into B 站's Vue tree and the first painted lead is the final one. Nothing is
    * read from the layout in between, so the browser restyles once for the whole pass. */
-  function lead(grid) {
+  function lead(grid, changed) {
     if (!grid?.isConnected) return;
+    if (changed && pinned(grid, changed)) return;
+    // A synchronous full pass (including a warm swap) already covers all
+    // mutations so far. Future edits still notify both observers normally.
+    if (!changed && grid === watched) {
+      gridObserver?.takeRecords();
+      markObserver?.takeRecords();
+    }
     crown(grid);
     trim(grid);
   }
   /** The video each grid's lead was given to (bvid). It keeps the lead while it is in the grid and fits, whatever node
    * shows it (Vue may replace a card's node) and whatever lands after it. */
-  const leads = new WeakMap();
+  const leads = new WeakMap(), pinnedCards = new WeakMap();
+  // A growing feed has a stable lead. On append, follow marks only need to be
+  // calculated for the incoming nodes. Validate the actual lead and enough of the
+  // current cards to prove fits() before taking this path. A removal, filter
+  // change, replaced node or a full re-pick always goes through crown instead.
+  function pinned(grid, changed) {
+    const item = pinnedCards.get(grid);
+    if (!item || !FLOW || !on() || item.parentElement !== grid || !item.hasAttribute('data-btr-hero') ||
+        !isCell(item) || !native(grid) || trims(grid) || !leads.get(grid) || bvOf(item) !== leads.get(grid)) return false;
+    const selected = facts(item);
+    if (selected.skip) return false;
+    let valid = 0;
+    for (let n = grid.firstElementChild; n; n = n.nextElementSibling) {
+      if (n.matches(CARD_ITEM) && !facts(n).skip && ++valid >= 8) break;
+    }
+    if (valid < 8) return false;
+    const fresh = [];
+    for (const node of changed) {
+      if (node.parentElement !== grid) continue;
+      if (node !== item && (node.hasAttribute('data-btr-overflow') || node.hasAttribute('data-btr-hero'))) return false;
+      if (node.matches(CARD_ITEM)) fresh.push(node);
+    }
+    follows(fresh, true);
+    tally(item, selected, true);
+    return true;
+  }
   const bvOf = item => (item.querySelector('a[href*="/video/BV"]')?.getAttribute('href') || '').match(/BV[0-9A-Za-z]{10}/)?.[0] || '';
   function crown(grid) {
-    const items = [...grid.querySelectorAll(ITEM)];
+    // Under a warm batch B 站's old cards stay mounted, but none compete
+    // for the lead or need their descendant labels scanned on each swap.
+    const items = grid.hasAttribute('data-btr-own')
+      ? [...grid.children].filter(n => n.hasAttribute('data-btr-flow-owned') && n.matches(CARD_ITEM))
+      : [...grid.querySelectorAll(ITEM)];
     follows(items, homeOn());
     if (!on()) { for (const n of grid.querySelectorAll(':scope > [data-btr-hero]')) { n.removeAttribute('data-btr-hero'); tally(n, null); } leads.delete(grid); return; }
     const list = items.map(facts), eligible = list.filter(x => !x.skip).length, first = list.findIndex(x => !x.skip);
@@ -184,9 +232,10 @@
       if (pick.index >= 0 && !FLOW && pick.index !== first) pick = first >= 0 && Number.isFinite(list[first].views) ? {index: first, why: 'first'} : {index: -1, why: ''};
     }
     const item = items[pick.index];
-    if (item) leads.set(grid, bvOf(item)); else leads.delete(grid);
+    if (item) { leads.set(grid, bvOf(item)); pinnedCards.set(grid, item); }
+    else { leads.delete(grid); pinnedCards.delete(grid); }
     // The same video keeps the lead when Vue reuses or replaces its node; nothing else is touched then.
-    for (const n of grid.querySelectorAll(':scope > [data-btr-hero]')) if (n !== item) { n.removeAttribute('data-btr-hero'); if (!item) tally(n, null); }
+    for (const n of grid.querySelectorAll(':scope > [data-btr-hero]')) if (n !== item) { n.removeAttribute('data-btr-hero'); n.style.removeProperty('--btr-lead-art'); if (!item) tally(n, null); }
     if (!item) return;
     if (item.getAttribute('data-btr-hero') !== pick.why) item.setAttribute('data-btr-hero', pick.why);
     tally(item, list[pick.index]);
@@ -198,12 +247,28 @@
   }
   /** Lead and cut once the records of this task are in (a microtask: B 站's cards and the marks they get are drawn in
    * the same frame as the cut, so no card shows in a cell it then leaves). Several records in one task: one pass. */
-  const queued = new WeakSet();
-  function now(grid) {
-    if (!grid || queued.has(grid)) return;
-    queued.add(grid);
-    clearTimeout(timers.get(grid));
-    queueMicrotask(() => { queued.delete(grid); lead(grid); });
+  const queued = new WeakMap();
+  function now(grid, records) {
+    if (!grid) return;
+    let pending = queued.get(grid);
+    if (!pending) {
+      pending = {changed: new Set()};
+      queued.set(grid, pending);
+      clearTimeout(timers.get(grid));
+      queueMicrotask(() => { queued.delete(grid); lead(grid, pending.changed); });
+    }
+    if (!records) { pending.changed = null; return; }
+    if (!pending.changed) return;
+    for (const r of records) {
+      if (r.type === 'childList') {
+        for (const n of r.addedNodes) if (n.nodeType === 1) pending.changed.add(n);
+        for (const n of r.removedNodes) if (n.nodeType === 1 && n.hasAttribute('data-btr-hero')) { pending.changed = null; return; }
+      } else {
+        let node = r.target;
+        while (node && node.parentElement !== grid) node = node.parentElement;
+        if (node) pending.changed.add(node);
+      }
+    }
   }
   /** A childList record that is about cards. */
   const cardsMoved = records => records.some(r => [...r.addedNodes, ...r.removedNodes].some(n => n.nodeType === 1));
@@ -217,12 +282,22 @@
     if (grid === watched) return;
     gridObserver?.disconnect(); markObserver?.disconnect(); watched = grid;
     if (!grid) return;
-    gridObserver = new MutationObserver(records => { if (cardsMoved(records)) now(grid); });
+    gridObserver = new MutationObserver(records => { if (cardsMoved(records)) now(grid, records); });
     gridObserver.observe(grid, {childList: true});
     // Vue may also keep a card node and give it another video (its cover link changes): that is a new card too.
-    markObserver = new MutationObserver(records => { if (records.some(r => r.target.parentElement === grid || (r.attributeName === 'href' && r.target.matches?.('a.bili-video-card__image--link')))) now(grid); });
+    markObserver = new MutationObserver(records => { if (records.some(r => r.target.parentElement === grid || (r.attributeName === 'href' && r.target.matches?.('a.bili-video-card__image--link')))) now(grid, records); });
     markObserver.observe(grid, {subtree: true, attributes: true, attributeFilter: ['data-btr-ready', 'data-btr-filtered', 'data-btr-ad', 'data-btr-dup', 'data-btr-empty', 'href']});
     later(grid, 60);
+    if (grid.closest('.recommended-container_overseas')) {
+      // The native scroll listener has no initial event if the first response
+      // is shorter than the viewport. Let it make one check after hydration.
+      requestAnimationFrame(() => {
+        if (grid !== watched || !homeOn() || html.hasAttribute('data-btr-infinite') || document.prerendering) return;
+        const anchor = grid.querySelector(':scope > .load-more-anchor');
+        if (anchor && document.documentElement.scrollHeight <= innerHeight + 1 &&
+            anchor.getBoundingClientRect().height) dispatchEvent(new Event('scroll'));
+      });
+    }
   }
   // Our own batches announce themselves (home-infinite.js fillBatch). After that their cards still change in place:
   // 不感兴趣 swaps a card for a placeholder, a refill takes cards out and appends spares. Each grid is watched.

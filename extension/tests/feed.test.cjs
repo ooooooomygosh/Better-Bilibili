@@ -280,7 +280,7 @@ test('first paint is final and the hot paths stay cheap: early attribute pass, b
  // slate-home.js: no polling; under 场记 the column count is arithmetic from the stylesheet's breakpoints.
  assert.doesNotMatch(sh,/setInterval|setTimeout\(watchNative/); assert.match(sh,/narrow\.matches \? 3 : medium\.matches \? 4 : 5/);
  // B 站's server-rendered cards play no entrance; the masthead's height is held from the first paint.
- assert.doesNotMatch(css,/sl-card-in/); assert.match(css,/--btr-mast-h:93px/); assert.match(en,/height:var\(--btr-mast-h,93px\)/);
+ assert.doesNotMatch(css,/sl-card-in/); assert.match(css,/--btr-mast-h:62px/); assert.match(en,/height:var\(--btr-mast-h,62px\)/);
  // The hover shadow is a pseudo layer's opacity, never a transitioning box-shadow on the cover.
  assert.doesNotMatch(css,/transition:[^;}]*box-shadow[^;}]*\}[^\n]*\n[^\n]*:hover \.bili-video-card__image\{box-shadow/);
  assert.match(css,/\.bili-video-card:hover \.bili-video-card__image--link::before\{opacity:1\}/);
@@ -340,18 +340,22 @@ test('first paint, masthead and feed details from the review: gate, no restyle a
  const eb=en.slice(en.indexOf('function earlyBar()'),en.indexOf('const openQuick='));
  assert.match(eb,/if\(bar\|\|!active\(\)\|\|!slateOn\(\)\|\|hydrated\(\)\|\|!document\.body\)return;/);
  assert.match(eb,/bar\.setAttribute\('data-btr-early',''\);bar\.inert=true;/); assert.match(eb,/root\(\)\.append\(bar\);render\(\);theme\(\);/);
- assert.match(en,/if\(bar\.hasAttribute\('data-btr-early'\)\)\{bar\.removeAttribute\('data-btr-early'\);bar\.inert=false;\}\n    if\(bar\.parentNode!==grid\.parentNode/);
+ assert.match(en,/if\(bar\.hasAttribute\('data-btr-early'\)\)\{bar\.removeAttribute\('data-btr-early'\);bar\.inert=false;toggle\('data-btr-mast-early',false\);\}\n    if\(bar\.parentNode!==grid\.parentNode/);
  assert.match(en,/btr-toolbar\[data-btr-early\]\{position:absolute!important;position-anchor:--btr-mast;top:anchor\(top\);left:anchor\(left\);width:anchor-size\(width\);/);
- assert.match(en,/html:has\(>btr-toolbar\[data-btr-early\]\) \$\{AREA\}::before\{visibility:hidden!important\}/);
+ assert.match(eb,/toggle\('data-btr-mast-early',true\);/);
+ assert.match(en,/html\[data-btr-mast-early\] \$\{AREA\}::before\{visibility:hidden!important\}/);
+ assert.doesNotMatch(en,/html:has\(>btr-toolbar/);
  // The AI feed never places itself next to the masthead while it still hangs off <html>.
  assert.match(en,/place:\(\)=>\(bar\?\.isConnected&&!bar\.hasAttribute\('data-btr-early'\)\?bar:/);
  // The rows B 站's loader fills are held as cover boxes from the first paint (R2-3), as <html>'s ::after so the page
  // B 站 measures (document.body.scrollHeight) stays as short as it was, and only until its first .bili-feed-card is in.
  const rows=css.slice(css.indexOf('@supports (anchor-name:--btr-a) and (top:anchor(top)){\n  html[data-btr-slate~=home][data-btr-home-clean] :is(.recommended-container_floor-aside'),css.indexOf('@keyframes sl-rows-wait'));
  assert.ok(rows.length>200,'the row boxes block is there');
- assert.match(rows,/>\.container\{anchor-name:--btr-rows\}/);
+ assert.ok(rows.includes('>.container:where(:not([data-btr-rows-ready],[data-btr-own],:has(>.bili-feed-card),[data-btr-infinite] *)){anchor-name:--btr-rows}'));
+ assert.match(en,/html\[data-btr-mast-early\] \$\{AREA\}\{anchor-name:--btr-mast\}/);
+ assert.match(sh,/filled = cards\.length \+ \(hero \? 4 : 0\) - cut\.size >= c \* 4/);
  assert.match(rows,/:not\(\[data-btr-home-fallback\],\[data-btr-infinite\],\[data-btr-early-wait\],\[data-btr-history-open\],\[data-btr-ai-feed\]\)/);
- assert.ok(rows.includes(':not(:has(:is(.recommended-container_floor-aside,.recommended-container)>.container[data-btr-own],:is(.recommended-container_floor-aside,.recommended-container)>.container>.bili-feed-card))::after{'),'boxes only until B 站\'s page or an own screen');
+ assert.ok(rows.includes(':not(:has(:is(.recommended-container_floor-aside,.recommended-container)>.container:is([data-btr-own],[data-btr-rows-ready]),:is(.recommended-container_floor-aside,.recommended-container)>.container>.bili-feed-card))::after{'),'boxes only until B 站\'s page or an own screen');
  assert.match(rows,/top:calc\(anchor\(bottom\) \+ var\(--rg\)\);left:anchor\(left\);width:anchor-size\(width\);/);
  assert.match(rows,/auto space;/); assert.match(rows,/animation:sl-rows-wait 1ms 10s both/);
  // Nothing in <body> carries the boxes: a ::after of B 站's grid would make the page tall enough to stop its loader.
@@ -375,7 +379,13 @@ test('first paint, masthead and feed details from the review: gate, no restyle a
  // Our cards inside B 站's grid read the --sl-* tokens too (dark mode wells, placeholders).
  assert.match(css,/html\[data-btr-slate~=home\] :is\(#btr-flow-feed,#btr-flow-fill,\[data-btr-fill\]\)\{--btr-text:var\(--sl-ink\)/);
  // Under 场记 our cards move only with its motion flag, on the cold path as on the warm one.
- assert.match(inf,/function revealAll\(nodes\) \{\n      if \(still\(\) \|\| !nodes\.length\) return;/); assert.match(inf,/function reveal\(node, i\) \{\n      if \(still\(\)\) return;/);
+ assert.match(inf,/function revealAll\(nodes\) \{\n      if \(still\(\) \|\| !nodes\.length \|\| performance\.now\(\) < fastUntil\) return;/);
+ // A refill uses the same batched reveal. Observer-delivered cards consult both motion preferences and velocity again.
+ assert.match(inf,/revealAll\(added\)/);
+ const observer=inf.slice(inf.indexOf('const revealer ='),inf.indexOf('function revealAll(nodes)'));
+ assert.match(observer,/const motion = !still\(\) && performance\.now\(\) >= fastUntil/);
+ assert.match(observer,/if \(motion && e\.boundingClientRect\.top >= innerHeight \* \.9\) animateIn/);
+ assert.doesNotMatch(observer,/getBoundingClientRect/);
 });
 
 test('the way back to the homepage (journey J3): the batch, the scroll and the lead come back, and the flight back is not cut short',()=>{
@@ -383,13 +393,15 @@ test('the way back to the homepage (journey J3): the batch, the scroll and the l
  const save=en.slice(en.indexOf('function saveBatchBack()'),en.indexOf('function scanMount()'));
  // pagehide keeps where the reader was, and every card's length in seconds (slate-home.js skips shorts when it picks
  // the lead again from these fields, so a short must not become the lead after Back).
- assert.match(save,/y:Math\.round\(scrollY\)/); assert.match(save,/seconds:feed\?feed\.parseDuration\(c\.duration\):0/);
+ assert.match(save,/const pos=globalThis\.__BTR_SLATE__\?\.feedPosition;/);
+ assert.match(save,/const y=pos\?\.y\?\?Math\.round\(scrollY\),h=pos\?\.h\?\?Math\.round\(document\.documentElement\.scrollHeight\);/);
+ assert.equal((save.match(/holdScroll\(y\)/g)||[]).length,2); assert.match(save,/seconds:feed\?feed\.parseDuration\(c\.duration\):0/);
  // A back/forward load that has the batch: covers decoded from the cache at document_start, the reader's scroll taken
  // in the frame before the page is drawn (and again once the cards are in, unless the reader scrolled meanwhile).
  const start=en.slice(en.indexOf("const BATCH_BACK='btrFlowBatchBack'"),en.indexOf('function restoreBatch(g)'));
  assert.match(start,/if\(recordMode\(b\)\)\{restoreMark\('batch',true\);warmCovers\(b\.cards\);\}\n(?:.*\n){3}      if\(y>0&&h>y&&h<=60000\)\{root\(\)\?\.style\.setProperty\('--btr-restore-h',h\+'px'\);root\(\)\?\.style\.setProperty\('min-height',h\+'px'\);\}\n      backScroll=scrollBack\(y\);/);
  // The overseas grid keeps the reader's height only: no cards, no mark (no promise to returnTo).
- assert.match(save,/mode:'',y:Math\.round\(scrollY\),h,cards:\[\]/);
+ assert.match(save,/mode:'',y,h,cards:\[\]/);
  // A 换一批 screen left before B 站's loader page came (two server-rendered rows) keeps only the scroll: as an own screen
  // it would never be topped up (JY2-6).
  assert.match(save,/const early=mode==='batch'&&!ownGrid\(\)&&!grid\.querySelector\(':scope > \.bili-feed-card'\)&&!!sh\?\.cells\n\s*&&sh\.cells\(grid\)\+\(grid\.querySelector\(':scope > \[data-btr-hero\]'\)\?3:0\)<3\*cols;/);
@@ -397,7 +409,8 @@ test('the way back to the homepage (journey J3): the batch, the scroll and the l
  assert.match(start,/@672w_378h_1c_!web-home-common-cover\.avif/); assert.match(inf,/srcset = `\$\{c\.coverBase\}@672w_378h_1c_!web-home-common-cover\.\$\{ext\}`/);
  assert.match(start,/for\(const t of \['wheel','touchstart','keydown','mousedown'\]\)/);
  const restore=en.slice(en.indexOf('function restoreBatch(g)'),en.indexOf('function saveBatchBack()'));
- assert.match(restore,/backScroll\?\.again\(\);/);
+ assert.match(restore,/backScroll\?\.again\(b\.pin,g\);/);
+ assert.match(start,/if\(user\)return;[\s\S]*if\(pin\)\{done=true;stop\(\);if\(globalThis\.__BTR_SLATE__\?\.alignCard\?\.\(pin,g\)\)return;\}/);
  // html[data-btr-feed-restore] stays until pagereveal has been dispatched: slate-boot.js's returnTo() reads it there, and
  // the homepage can hydrate before its first frame on a Back. Both restores (换一批 and 无限下滑) keep to it.
  assert.match(restore,/afterReveal\(\(\)=>restoreMark\('batch',false\)\);/);
@@ -418,8 +431,8 @@ test('the way back to the homepage (journey J3): the batch, the scroll and the l
  const mode=en.slice(en.indexOf('function backMode()'),en.indexOf('function restoreBatch(g)'));
  assert.match(mode,/\|\|endless\(\)\|\|infinite\?\.source/); // the overseas grid outside 往下刷 (B 站's own endless grid)
  assert.match(mode,/return settings\.homeInfinite\?'feed':swapMode\(\)\?'batch':'';/);
- assert.match(save,/const mode=view\?'':backMode\(\);/); assert.match(save,/if\(!mode\)\{sessionStorage\.removeItem\(BATCH_BACK\);return;\}/);
- assert.match(save,/JSON\.stringify\(\{at:Date\.now\(\),path:location\.pathname,mode,y:/);
+ assert.match(save,/const mode=view\?'':backMode\(\);/); assert.match(save,/if\(!mode&&!height\)\{sessionStorage\.removeItem\(BATCH_BACK\);return;\}/);
+ assert.match(save,/JSON\.stringify\(\{at:Date\.now\(\),path:location\.pathname,mode,y,h,lead,cards:/);
  assert.match(restore,/if\(mode&&mode===recordMode\(b\)\)/);
  // 无限下滑: batch 1 comes back before the feed mounts, so the restored batches are deduplicated against the screen the
  // reader saw (nativeLinks reads only our cards under data-btr-own), and the feed lands the reader by its own record.
@@ -463,15 +476,15 @@ test('after the first paint (round-1 real-page audit): the lead keeps its video,
  // JR-9: B 站's loader skeletons and load-more anchor are no cells and are never drawn; the cut runs in the task the
  // cards land in (a microtask), not 180 ms later.
  assert.match(sh,/\.load-more-anchor,\.bili-video-card:not\(\.feed-card\):has\(>\.bili-video-card__skeleton\)/);
- assert.match(sh,/gridObserver = new MutationObserver\(records => \{ if \(cardsMoved\(records\)\) now\(grid\); \}\);/);
- assert.match(sh,/queueMicrotask\(\(\) => \{ queued\.delete\(grid\); lead\(grid\); \}\)/);
+ assert.match(sh,/gridObserver = new MutationObserver\(records => \{ if \(cardsMoved\(records\)\) now\(grid, records\); \}\);/);
+ assert.match(sh,/queueMicrotask\(\(\) => \{ queued\.delete\(grid\); lead\(grid, pending\.changed\); \}\)/);
  assert.match(css,/:is\(:is\(\.recommended-container_floor-aside,\.recommended-container\)>\.container>\.load-more-anchor,:is\(\.recommended-container_floor-aside,\.recommended-container,\.recommended-container_overseas\)>\.container>\.bili-video-card:not\(\.feed-card\):has\(>\.bili-video-card__skeleton\)\)\{display:none!important\}/);
  // JR-1: under a batch of ours B 站's hidden cards never cost the reader a card, and the restored screen keeps a
  // window's height so B 站's first-load filler stops; the reader's lead comes back by its video.
  assert.match(inf,/if \(!box \|\| !isLite\(\) \|\| !g\?\.isConnected \|\| g\.hasAttribute\('data-btr-own'\)\) return 0;/);
  assert.match(en,/if\(mode==='batch'\)\{g\.setAttribute\('data-btr-own','back'\);/);
  assert.match(en,/\[data-btr-grid\]\[data-btr-own=back\]\{min-height:100vh\}/);
- assert.match(en,/JSON\.stringify\(\{at:Date\.now\(\),path:location\.pathname,mode,y:Math\.round\(scrollY\),h,lead,cards:/);
+ assert.match(en,/JSON\.stringify\(\{at:Date\.now\(\),path:location\.pathname,mode,y,h,lead,cards:/);
  assert.match(en,/globalThis\.__BTR_SLATE_HOME__\?\.hold\?\.\(g,typeof b\.lead==='string'\?b\.lead:''\)/);
  // D1-3, JR-10, D1-7, F11, JR-14: nothing floats but the capsule, from document_start (no data-btr-home-ui gate). The
  // side 换一换 only goes unseen (findRefresh presses it by its box).
@@ -490,10 +503,10 @@ test('the overseas homepage (/zh-Hans): B 站\'s own loader keeps its anchor, an
  const en=fs.readFileSync(path.join(__dirname,'../src/home-enhancer.js'),'utf8');
  const css=fs.readFileSync(path.join(__dirname,'../src/slate-home.css'),'utf8');
  // B 站's scroll loader reads the load-more anchor's box and does nothing while it is all zeros: outside 往下刷 the
- // overseas grid's anchor is never marked empty, and under 场记 it is an unseen zero-height row, lifted a window up.
+ // overseas grid's anchor is never marked empty, and under 场记 it stays measurable and near the next row.
  assert.match(en,/const anchor=!infiniteMode\(\)&&!!g\.closest\('\.recommended-container_overseas'\);/);
  assert.match(en,/const empty=last>=0&&i>last&&!\(anchor&&n\.matches\('\.load-more-anchor'\)\);/);
- assert.match(css,/\.recommended-container_overseas>\.container>\.load-more-anchor\{grid-column:1\/-1!important;height:0!important;overflow:hidden!important;visibility:hidden!important;pointer-events:none;transform:translateY\(-100vh\)\}/);
+ assert.match(css,/\.recommended-container_overseas>\.container>\.load-more-anchor\{grid-column:1\/-1!important;height:1px!important;overflow:hidden!important;visibility:hidden!important;pointer-events:none;transform:translateY\(-320px\)\}/);
  assert.doesNotMatch(css,/\.recommended-container_overseas\)>\.container>:is\(\.load-more-anchor/);
  // 往下刷 parks that loader (html[data-btr-infinite]), so the overseas first screen is kept like the mainland one;
  // only 换一批 there (B 站's own endless grid) keeps the height alone.
@@ -525,10 +538,12 @@ test('one theme on the homepage (T1), the back/forward cache hit (B1) and a prer
  assert.match(css,/\.bili-video-card__mask\{background:none!important;border-radius:inherit;transition-property:opacity!important\}/);
  assert.doesNotMatch(inf,/prefers-color-scheme|isDark\(|onTheme/);
  // The Back records carry cards, scroll and lead only: never a colour or a theme.
- for(const rec of [en.match(/JSON\.stringify\(\{at:Date\.now\(\),path:location\.pathname,mode,y:[^)]*\)/)[0],inf.match(/JSON\.stringify\(\{at: Date\.now\(\), path: location\.pathname, y:[^;]*;/)[0]])assert.doesNotMatch(rec,/dark|theme|color|colour/i);
+ for(const rec of [en.match(/JSON\.stringify\(\{at:Date\.now\(\),path:location\.pathname,mode,y,h,lead,cards:[^;]*;/)[0],inf.match(/JSON\.stringify\(\{at: Date\.now\(\), path: location\.pathname, y, off:[^;]*;/)[0]])assert.doesNotMatch(rec,/dark|theme|color|colour/i);
  // B1: into the cache the hovered card hears the pointer leave; back from it every hover effect waits for a real move.
  assert.match(en,/if\(e\.persisted\)letGoHover\(\);/);
- assert.match(en,/window\.addEventListener\('pageshow',e=>\{if\(e\.persisted\)\{holdHover\(\);releaseScroll\(\);syncRoute\(\);\}\}\);/);
+ assert.match(en,/window\.addEventListener\('pageshow',e=>\{\s*if\(!e\.persisted\)return;\s*holdHover\(\);releaseScroll\(\);/);
+ // A cached page reuses the same grid and toolbar. A missing or detached mount still calls syncRoute.
+ assert.match(en,/if\(!active\(\)\|\|!grid\?\.isConnected\|\|!bar\?\.isConnected\|\|grid\.parentNode!==bar\.parentNode\)syncRoute\(\);/);
  assert.match(en,/HOLD_ENDS=\['pointermove','pointerdown','keydown','wheel','touchstart'\]/);
  assert.match(en,/if\(e\.type==='pointermove'&&!e\.movementX&&!e\.movementY\)return;/);
  // A preview that starts itself again while held is paused at once (a capturing 'play' listener), so it fetches nothing.
@@ -584,7 +599,7 @@ test('a Back the browser did not keep: the restored screen is drawn before hydra
  assert.match(inf,/const sec = drawn\?\.sec \|\| el\('section', 'btr-batch'\)/);
  assert.match(en,/html\[data-btr-feed-restore\]\[data-btr-home-clean\] :is\(\$\{SSR_GRID\}\)\{anchor-name:--btr-back\}/);
  // Leaving: the browser's own partial scroll restore is switched off ('manual') and given back after the restore.
- assert.match(en,/function holdScroll\(\)\{try\{if\(scrollY>0&&history\.scrollRestoration==='auto'\)\{history\.scrollRestoration='manual'/);
+ assert.match(en,/function holdScroll\(y\)\{try\{if\(y>0&&history\.scrollRestoration==='auto'\)\{history\.scrollRestoration='manual'/);
  assert.match(en,/history\.scrollRestoration='auto'/);
  // The cards keep rel=noopener (opener-guard: a tab B 站 opens must not share the homepage's browsing context group).
  assert.match(inf,/link\.target = '_blank'; link\.rel = 'noopener'/);

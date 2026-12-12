@@ -1,14 +1,6 @@
-/* BiliThrottle filters: the user's own rules for the homepage — block lists (title keywords, uploaders,
- * B 站 tags), numeric rules (duration, play count, age, portrait videos) and an allow list that beats them all.
- * Pure functions, shared by the home page, the infinite feed, the quick panel and the options page.
- * Everything lives in chrome.storage.sync, so it follows the user to other browsers.
- *
- * Storage layout. A list is one array under its own key ("filterUps") while it fits in one sync item
- * (8 KB each). A longer list continues in "filterUps~1", "filterUps~2", …; the first part stays a plain
- * array under the old key, so the 2.8 format is simply a list with one part and needs no conversion.
- * Read with load() / unpack(), write with save(): writing a list straight to its key would leave the
- * other parts behind.
- */
+/* BiliThrottle homepage filters, shared with the quick panel and options.
+ * Lists split across sync items (filterUps, filterUps~1, …) past 8 KB.
+ * Use load/unpack and save to include all shards and clear stale tails. */
 (function (root) {
   'use strict';
   const MAX_ITEMS = 500, MAX_LEN = 80, CHUNK_BYTES = 7600, MAX_SHARDS = 4, TOTAL_BYTES = 80000;
@@ -22,26 +14,25 @@
   const KEYS = Object.freeze(Object.keys(defaults));
   const shardKey = (key, i) => i ? `${key}~${i}` : key;
   const SHARD_KEYS = Object.freeze(LIST_KEYS.flatMap(k => Array.from({length: MAX_SHARDS - 1}, (_, i) => shardKey(k, i + 1))));
-  /** Every storage key a filter setting can live under (pass to chrome.storage.sync.get). */
   const SYNC_KEYS = Object.freeze([...KEYS, ...SHARD_KEYS]);
 
   const clean = s => String(s ?? '').replace(/[\u0000-\u001f​-‏⁠﻿]/g, '').trim();
   /** Comparable text: full-width → half-width (NFKC), case-folded, invisible characters removed. */
   const norm = s => clean(s).normalize('NFKC').toLowerCase();
 
-  function list(raw, fix = clean, max = MAX_ITEMS) {
+  function list(raw, fix = clean, max = MAX_ITEMS, rules) {
     const out = [], seen = new Set();
     for (const v of Array.isArray(raw) ? raw : []) {
       const t = fix(v).slice(0, MAX_LEN);
       const k = norm(t);
       if (!t || seen.has(k)) continue;
       seen.add(k); out.push(t);
+      if (rules) { const rule = keyword(t, k); if (rule) rules.push(rule); }
       if (out.length >= max) break;
     }
     return out;
   }
 
-  /** An uploader entry is either "uid:123" / "uid:123:名字" (blocked by account) or a plain name. */
   function parseUp(entry) {
     const t = clean(entry);
     const m = /^uid[:：]\s*(\d{1,20})(?:[:：](.*))?$/i.exec(t) || /^(\d{3,20})$/.exec(t);
@@ -53,7 +44,6 @@
   const fixer = kind => kind === 'ups' ? fixUp : kind === 'tags' ? fixTag : clean;
   const number = (v, max) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(0, Math.min(max, n)) : 0; };
 
-  /** Stored items → one object with whole lists: the parts of a split list are joined in order. */
   function unpack(raw = {}) {
     const out = {};
     for (const k of Object.keys(raw || {})) if (!SHARD_KEYS.includes(k)) out[k] = raw[k];
@@ -66,9 +56,10 @@
   }
 
   /** Clean values for every filter setting. Accepts stored items as they are (split lists included). */
-  function settings(raw = {}) {
+  const settings = raw => parse(raw);
+  function parse(raw = {}, rules) {
     const r = unpack(raw), out = {filterEnabled: r.filterEnabled !== false, filterDedupe: r.filterDedupe !== false};
-    for (const k of LIST_KEYS) out[k] = list(r[k], fixer(LIST_KIND[k]));
+    for (const k of LIST_KEYS) out[k] = list(r[k], fixer(LIST_KIND[k]), MAX_ITEMS, rules?.[k]);
     for (const k of Object.keys(NUMBERS)) out[k] = number(r[k], NUMBERS[k]);
     if (out.filterDurationMax && out.filterDurationMax < out.filterDurationMin) out.filterDurationMax = 0; // An empty range would hide everything.
     out.filterHideVertical = r.filterHideVertical === true;
@@ -76,26 +67,51 @@
   }
 
   /** "/正则/i" is a regular expression; anything else is a plain, case-insensitive substring. */
-  // A quantified group that itself contains a quantifier or an alternation ("(a+)+", "(a|aa)*", "(x{2,})+") can backtrack
-  // exponentially; such a rule (easily pasted in via 导入) would freeze every homepage tab, so it is refused.
+  // Avoid nested repetitions, repeated alternatives and backreferences in imported patterns.
   const RISKY = /\((?:\\.|[^()\\])*(?:[*+}]|\|)(?:\\.|[^()\\])*\)\s*(?:[*+]|\{\d*,)/;
   const safePattern = src => !RISKY.test(src) && !/\\[1-9]/.test(src);
-  /** Why a "/正则/" keyword cannot be used (shown when adding it), or null for a usable rule / plain keyword. */
   function regexProblem(k) {
     const m = /^\/(.+)\/([imsu]*)$/.exec(String(k ?? '').trim());
     if (!m) return null;
     if (!safePattern(m[1])) return '这条正则可能让页面卡死（重复的分组里又有重复或「|」），请简化，例如把 (抽奖|开箱)+ 写成 抽奖|开箱';
     try { new RegExp(m[1], m[2]); return null; } catch (e) { return '正则写法有误：' + String(e.message || e).slice(0, 60); }
   }
-  function keyword(k) {
+  function keyword(k, text) {
     const m = /^\/(.+)\/([imsu]*)$/.exec(k);
     if (m) {
       if (!safePattern(m[1])) return null;
-      try { const re = new RegExp(m[1], m[2].includes('i') ? m[2] : m[2] + 'i'); return {label: k, test: t => re.test(t)}; }
+      try { const re = new RegExp(m[1], m[2].includes('i') ? m[2] : m[2] + 'i'); return {label: k, re}; }
       catch (_) { return null; } // An invalid expression simply never matches.
     }
-    const n = norm(k);
-    return n ? {label: k, test: t => t.includes(n)} : null;
+    return text ? {label: k, text} : null;
+  }
+  // Large dictionaries: probe literal prefixes in the title, then test only
+  // earlier regexes. Order is the user's list order, not the first word in a title.
+  function lookup(rules) {
+    if (rules.length < 32 || rules.every(k => k.re)) return t => { for (const k of rules) if (k.re ? k.re.test(t) : t.includes(k.text)) return k; };
+    const byFirst = new Map(), patterns = [];
+    rules.forEach((k, i) => {
+      k.index = i;
+      if (!k.text) { patterns.push(k); return; }
+      const c = k.text.charCodeAt(0);
+      if (!byFirst.has(c)) byFirst.set(c, []);
+      byFirst.get(c).push(k);
+    });
+    return t => {
+      let best = rules.length;
+      for (let p = 0; best && p < t.length; p++) {
+        const group = byFirst.get(t.charCodeAt(p));
+        if (group) for (const k of group) {
+          if (k.index >= best) break;
+          if (t.startsWith(k.text, p)) { best = k.index; break; }
+        }
+      }
+      for (const k of patterns) {
+        if (k.index >= best) break;
+        if (k.re.test(t)) return k;
+      }
+      return rules[best];
+    };
   }
   function upMaps(entries) {
     const mids = new Map(), names = new Map();
@@ -110,56 +126,75 @@
 
   /** Precompile the rules once; `match` then runs per card. */
   function compile(raw) {
-    const s = settings(raw);
-    const kws = s.filterKeywords.map(keyword).filter(Boolean);
+    const kws = [], allowKws = [];
+    const s = parse(raw, {filterKeywords: kws, filterAllowKeywords: allowKws});
     const {mids, names} = upMaps(s.filterUps);
     const tags = new Map(s.filterTags.map(t => [norm(t), t]));
-    const allowKws = s.filterAllowKeywords.map(keyword).filter(Boolean), allow = upMaps(s.filterAllowUps);
+    const allow = upMaps(s.filterAllowUps);
     const min = s.filterDurationMin, max = s.filterDurationMax, views = s.filterViewsMin, days = s.filterMaxAgeDays, vertical = s.filterHideVertical;
     const size = kws.length + mids.size + names.size + tags.size + (min > 0) + (max > 0) + (views > 0) + (days > 0) + (vertical ? 1 : 0);
     const on = s.filterEnabled && size > 0;
-    /** Allow list: this uploader or this title is never filtered, whatever the other rules say. */
-    function allows(card) {
-      if (!card) return false;
-      const mid = String(card.mid || ''), au = norm(card.author), title = norm(card.title);
-      return !!(mid && allow.mids.has(mid)) || !!(au && allow.names.has(au)) || (!!title && allowKws.some(k => k.test(title)));
+    const blockedTitle = lookup(kws), allowedTitle = lookup(allowKws);
+    const hasAllow = allow.mids.size || allow.names.size || allowKws.length;
+    function allows(card, normalized) {
+      if (!hasAllow || !card) return false;
+      if (allow.mids.size && allow.mids.has(String(card.mid || ''))) return true;
+      if (allow.names.size && allow.names.has(norm(card.author))) return true;
+      const title = allowKws.length && (normalized ?? norm(card.title));
+      return !!title && !!allowedTitle(title);
     }
     return {
-      on, needsTags: on && tags.size > 0, needsShape: on && vertical, dedupe: s.filterDedupe, size, allows,
-      /** First rule a card breaks: {type, value, label} or null. A fact the card does not carry (no duration,
-       * tags not looked up yet, …) never counts against it.
-       * card: {title, author, mid, tags?, seconds?, viewCount?, pubdate?, vertical?} */
-      match(card, now = Date.now()) {
-        if (!on || !card || allows(card)) return null;
-        const mid = String(card.mid || '');
+      on, needsTags: on && tags.size > 0, needsShape: on && vertical, dedupe: s.filterDedupe, size, allows: card => allows(card),
+      // Only inspect fields used by enabled rules. Missing facts never reject a card.
+      match(card, now) {
+        if (!on || !card) return null;
+        const shared = allowKws.length && kws.length ? norm(card.title) : null;
+        if (hasAllow && allows(card, shared)) return null;
+        const mid = mids.size && String(card.mid || '');
         if (mid && mids.has(mid)) return {type: 'up', value: mids.get(mid), label: `UP 主「${card.author || mid}」`};
-        const au = norm(card.author);
+        const au = names.size && norm(card.author);
         if (au && names.has(au)) return {type: 'up', value: names.get(au), label: `UP 主「${card.author}」`};
-        const title = norm(card.title);
-        if (title) for (const k of kws) if (k.test(title)) return {type: 'keyword', value: k.label, label: `关键词「${k.label}」`};
-        if (Array.isArray(card.tags)) for (const t of card.tags) { const n = norm(t); if (tags.has(n)) return {type: 'tag', value: tags.get(n), label: `标签「${t}」`}; }
-        const sec = Number(card.seconds);
+        const title = kws.length && (shared ?? norm(card.title));
+        const k = title && blockedTitle(title);
+        if (k) return {type: 'keyword', value: k.label, label: `关键词「${k.label}」`};
+        if (tags.size && Array.isArray(card.tags)) for (const t of card.tags) { const n = norm(t); if (tags.has(n)) return {type: 'tag', value: tags.get(n), label: `标签「${t}」`}; }
+        const sec = (min || max) && Number(card.seconds);
         if (sec > 0) {
           if (min && sec < min) return {type: 'duration', value: min, label: `时长不到 ${spell(min)}`};
           if (max && sec > max) return {type: 'duration', value: max, label: `时长超过 ${spell(max)}`};
         }
         if (views && typeof card.viewCount === 'number' && card.viewCount >= 0 && card.viewCount < views) return {type: 'views', value: views, label: `播放量不到 ${views}`};
         if (vertical && card.vertical === true) return {type: 'vertical', value: true, label: '竖屏视频'};
-        if (days && Number(card.pubdate) > 0 && now - Number(card.pubdate) * 1000 > days * 86400000) return {type: 'age', value: days, label: `发布超过 ${days} 天`};
+        if (days && Number(card.pubdate) > 0 && (now === undefined ? Date.now() : now) - Number(card.pubdate) * 1000 > days * 86400000) return {type: 'age', value: days, label: `发布超过 ${days} 天`};
         return null;
       }
     };
   }
 
-  /** Add one entry to a list (cleaned, no duplicates); returns the new list or null if nothing changed.
-   * Limits are applied when the list is saved (see save), which also reports what did not fit. */
-  function add(listRaw, entry, kind) {
-    const fix = fixer(kind), before = list(listRaw, fix, Infinity), fixed = fix(entry).slice(0, MAX_LEN);
-    if (!fixed) return null;
-    const key = e => kind === 'ups' ? (parseUp(e).mid || norm(e)) : norm(e);
-    if (before.some(e => key(e) === key(fixed))) return null;
-    return [...before, fixed];
+  // The import path and the quick panel use exactly the same duplicate keys.
+  function appender(raw, kind) {
+    const fix = fixer(kind), key = e => kind === 'ups' ? (parseUp(e).mid || norm(e)) : norm(e);
+    let entries = raw, seen, texts, stable;
+    return entry => {
+      const fixed = fix(entry).slice(0, MAX_LEN);
+      if (!fixed) return null;
+      if (!seen) {
+        entries = list(entries, fix, Infinity);
+        seen = new Set(entries.map(key));
+        texts = kind === 'ups' ? new Set(entries.map(norm)) : null;
+        stable = entries.every(e => fix(e) === e);
+      }
+      const id = key(fixed);
+      if (seen.has(id)) return null;
+      // Rebuild on a non-canonical tail (trailing space at the length limit,
+      // nested tag prefixes, or a full-width name colliding with a UID).
+      if (!stable || fix(fixed) !== fixed || texts?.has(norm(fixed))) seen = null;
+      else { seen.add(id); texts?.add(norm(fixed)); }
+      entries.push(fixed);
+      return entries;
+    };
   }
+  const add = (raw, entry, kind) => appender(raw, kind)(entry);
   const remove = (listRaw, entry) => (Array.isArray(listRaw) ? listRaw : []).filter(e => e !== entry);
   /** Text for chips: "名字" for uid entries that carry one, "UID 123" otherwise. */
   const upLabel = e => { const p = parseUp(e); return p.mid ? (p.name || `UID ${p.mid}`) : p.name; };
@@ -170,9 +205,7 @@
   const cost = e => { const j = JSON.stringify(e); return encoder.encode(j).length + 5 * (j.split('<').length - 1) + 1; };
   const sizeOf = (key, value) => key.length + 2 + (value || []).reduce((n, e) => n + cost(e), 0);
 
-  /** Lay a list out over its storage items. Oldest entries go first when it is over a limit (entry count,
-   * MAX_SHARDS items, or `room` bytes); they come back in `dropped` so the caller can say so.
-   * → {items: {key: part, …} for all MAX_SHARDS keys, list, dropped, bytes} */
+  // Trim oldest entries until all shards and their key names fit.
   function pack(key, raw, room = MAX_SHARDS * CHUNK_BYTES) {
     const all = list(raw, fixer(LIST_KIND[key]), Infinity), dropped = all.splice(0, Math.max(0, all.length - MAX_ITEMS));
     const costs = all.map(cost);
@@ -193,13 +226,9 @@
     return {items, list: all.slice(start), dropped, bytes};
   }
 
-  /** All filter settings from a storage area (chrome.storage.sync), lists whole, values clean. */
   async function load(area) { return settings(await area.get([...SYNC_KEYS])); }
 
-  /** Write filter settings. `changes` holds whole values under their plain names, e.g. {filterUps: [...]} or
-   * {filterDurationMin: 60}; other keys are ignored. Lists are cleaned, split over as many items as they need
-   * and capped; entries that had to go (oldest first) are reported per list.
-   * → {ok, values, dropped: {filterUps: [...]}, error?} — `values` is what was stored; show `dropped` to the user. */
+  // Save only specified keys. Report dropped entries so the UI can warn the reader.
   async function save(area, changes = {}) {
     const values = {}, dropped = {}, set = {}, stale = [];
     try {
@@ -226,30 +255,27 @@
       return {ok: false, values: {}, dropped: {}, error: String(e?.message || e)};
     }
   }
-  /** True when a chrome.storage.onChanged record touches any filter setting (a split list's other parts included). */
   const touches = changes => !!changes && SYNC_KEYS.some(k => k in changes);
 
   /* ---------- import / export ---------- */
-  /** Everything worth carrying to another browser, as a plain object for JSON. */
   function exportData(raw) {
     const s = settings(raw), out = {bilithrottleFilters: 2};
     for (const k of KEYS) if (k !== 'filterEnabled' && k !== 'filterDedupe') out[k] = s[k];
     return out;
   }
-  /** Merge exported rules into the current ones: lists are joined (nothing already there is removed), a numeric
-   * rule or switch is taken over only when the import has it switched on. Works for 2.8 exports (lists only).
-   * → {changes, added, skipped: [{key, entry, why}]} or null when `data` is not an export; pass `changes` to save(). */
+  // Merge 2.8+ lists and enabled numeric rules. The caller passes changes to save().
   function importData(currentRaw, data) {
     if (!data || typeof data !== 'object' || Array.isArray(data) || !KEYS.some(k => k in data)) return null;
     const cur = settings(currentRaw), changes = {}, skipped = [];
     let added = 0;
     for (const k of LIST_KEYS) {
       if (!Array.isArray(data[k])) continue;
+      const append = appender(cur[k], LIST_KIND[k]);
       let next = cur[k];
       for (const e of data[k]) {
         const why = LIST_KIND[k] === 'keywords' ? regexProblem(e) : null;
         if (why) { skipped.push({key: k, entry: String(e).slice(0, MAX_LEN), why}); continue; }
-        const n = add(next, e, LIST_KIND[k]); if (n) { next = n; added++; }
+        const n = append(e); if (n) { next = n; added++; }
       }
       if (next !== cur[k]) changes[k] = next;
     }

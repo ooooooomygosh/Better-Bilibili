@@ -1,28 +1,8 @@
-/* BiliThrottle need — isolated world, every B 站 page, the first file of the document_idle pass (its callers,
- * quick-panel.js and slate-watch.js, run after it in that pass; nothing at document_start asks for code). Keeping it
- * out of the document_start pass keeps that pass, which the parser waits on, to what the first frame needs.
- * Code that most visits never run is not injected by the manifest: need(name) loads it the first time it is wanted,
- * as a module import of the extension's own file (web_accessible_resources with use_dynamic_url, so a page cannot
- * probe for the extension by a fixed URL). The files are the same classic scripts the manifest used to inject: each
- * sets its globalThis.__BTR_*__ and keeps its own load guard, and a module evaluates in this isolated world.
- *   need(name | 'src/file.js' | [files]) → Promise, resolved once every file of the bundle has run, in order; a file
- *   is fetched and run at most once per page.
- *
- * Bundles asked for by name or file: the AI panel and AI 换推荐 (below), the quick panel's body (quick-panel.js, the
- * first time its entry is hovered or focused), ai-core.js alone on video pages (slate-watch.js, when the AI cache has
- * answers to show in 脉络 and under the title).
- * Feature gates. The AI features are off by default (aiEnabled), and then their code is pure weight:
- *   video pages  'ai-video' (the AI panel) loads when aiEnabled is on, and at once whenever something asks for the
- *                panel: until then window.__BTR_AI__ is a small stand-in whose open() loads the panel and opens it,
- *                so every entry point (palette, quick panel, rail, workbench) behaves as before;
- *   homepage     'ai-feed' (AI 换推荐) loads when aiEnabled and aiFeed are on; with either off it would do nothing.
- * A gate arms after our document_idle scripts have run (lifecycle.afterIdle; the loaded code reads their globals as
- * the manifest order used to guarantee) and after a prerendered page is shown. Turning the setting on later loads the
- * bundle in open pages too.
- * Why not chrome.scripting.registerContentScripts: in Chrome for Testing 159 a script registered that way does not run
- * on hosts granted only through the manifest's content_scripts matches; it needs host_permissions and the scripting
- * permission, and a toggled setting would apply only from the next page load. need() asks for neither.
- */
+/* Optional isolated-world modules run once per page after document_idle.
+ * need(name | file | files) imports only extension URLs, in order, via dynamic
+ * web-accessible resources. No new scripting or host permissions are needed.
+ * The AI gates wait for activation, follow settings, and keep open() callable
+ * while the panel loads. Keep the bundle list in sync with manifest.json. */
 (function (root) {
   'use strict';
   if (root.__BTR_NEED__ || (root.document && root.top !== root)) return;
@@ -40,7 +20,11 @@
     // AI 模式 (the capsule's AI button, ui-kit.js): asked for when the button is hovered, focused or pressed.
     'ai-mode': Object.freeze(['src/ai-mode.js']),
     // 主题色 (the quick panel's 外观 row): the picker, asked for when the row's button is pressed.
-    'theme-picker': Object.freeze(['src/theme-picker.js'])
+    'theme-picker': Object.freeze(['src/theme-picker.js']),
+    'palette': Object.freeze(['src/slate-palette-core.js', 'src/slate-palette.js']),
+    'material': Object.freeze(['src/slate-material.js']),
+    'excerpts': Object.freeze(['src/slate-excerpts.js']),
+    'light': Object.freeze(['src/slate-light.js'])
   });
   const files = new Map(), bundles = new Map();
   // Called just before a bundle's files run: a stand-in that would trip the real script's load guard steps aside.

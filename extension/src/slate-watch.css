@@ -19,7 +19,7 @@ html[data-btr-slate~=watch][data-btr-studio] .video-container-v1>.right-containe
 /* 宽屏 (html[data-btr-studio-wide], studio.js): the player spans both columns and the columns follow under it at their
  * usual widths, so nothing in them reflows; the rail starts level with the title's first line (32px under the player,
  * the title block's padding) and sticks under the capsule as the page scrolls. */
-html[data-btr-slate~=watch][data-btr-studio-wide] .video-container-v1>.right-container{margin-top:calc(var(--btr-st-full-height) + var(--sl-s-8,32px))!important}
+html[data-btr-slate~=watch][data-btr-studio-wide] .video-container-v1>.right-container{margin-top:calc(var(--btr-cin-slot,var(--btr-st-full-height)) + var(--sl-s-8,32px))!important}
 /* 网页全屏: the player covers the window; the capsule header (fixed, z-index 1002) would sit on top of it. */
 html[data-btr-slate~=watch][data-btr-sl-webscreen] .bili-header__bar:not(#btr-none){visibility:hidden!important}
 /* 网页全屏 is immersive: the capsule and any first-visit note leave with B 站's header (round 5, logged-in pass 3). */
@@ -782,24 +782,195 @@ html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([da
  * The 64×36 cover stretched to the player and blurred 16px (the largest blur on the page stays at the glass's 28px):
  * one static layer, drawn once per cover, its fade on opacity and transform only. */
 #btr-sl-ambient{display:none}
-html[data-btr-slate~=watch][data-btr-studio] #btr-sl-ambient{display:block;position:absolute;left:var(--btr-sl-amb-bx,0px);top:calc(var(--btr-sl-amb-by,0px) - 80px);width:var(--btr-sl-amb-bw,100%);overflow:hidden;pointer-events:none;
-  height:calc(var(--btr-sl-amb-y,0px) + var(--btr-sl-amb-h,0px) + 380px);
-  -webkit-mask-image:radial-gradient(ellipse calc(var(--btr-sl-amb-w,0px) * .66) calc(var(--btr-sl-amb-h,0px) * .8) at calc(var(--btr-sl-amb-x,0px) + var(--btr-sl-amb-w,0px) / 2) calc(var(--btr-sl-amb-y,0px) + 80px + var(--btr-sl-amb-h,0px) * .45),#000 30%,transparent 100%);
-  mask-image:radial-gradient(ellipse calc(var(--btr-sl-amb-w,0px) * .66) calc(var(--btr-sl-amb-h,0px) * .8) at calc(var(--btr-sl-amb-x,0px) + var(--btr-sl-amb-w,0px) / 2) calc(var(--btr-sl-amb-y,0px) + 80px + var(--btr-sl-amb-h,0px) * .45),#000 30%,transparent 100%)}
+html[data-btr-slate~=watch]:is([data-btr-studio],[data-btr-cinema]) #btr-sl-ambient{display:block;position:absolute;left:var(--btr-sl-amb-bx,0px);top:calc(var(--btr-sl-amb-by,0px) - var(--btr-sl-amb-bleed,90px));width:var(--btr-sl-amb-bw,100%);overflow:hidden;pointer-events:none;
+  height:calc(var(--btr-sl-amb-y,0px) + var(--btr-sl-amb-h,0px) + var(--btr-sl-amb-bleed,90px) + 300px);
+  -webkit-mask-image:radial-gradient(ellipse calc(var(--btr-sl-amb-w,0px) * .66) calc(var(--btr-sl-amb-h,0px) * .8) at calc(var(--btr-sl-amb-x,0px) + var(--btr-sl-amb-w,0px) / 2) calc(var(--btr-sl-amb-y,0px) + var(--btr-sl-amb-bleed,90px) + var(--btr-sl-amb-h,0px) * .45),#000 30%,transparent 100%);
+  mask-image:radial-gradient(ellipse calc(var(--btr-sl-amb-w,0px) * .66) calc(var(--btr-sl-amb-h,0px) * .8) at calc(var(--btr-sl-amb-x,0px) + var(--btr-sl-amb-w,0px) / 2) calc(var(--btr-sl-amb-y,0px) + var(--btr-sl-amb-bleed,90px) + var(--btr-sl-amb-h,0px) * .45),#000 30%,transparent 100%)}
 html[data-btr-slate~=watch] #btr-sl-ambient[hidden]{display:none}
 /* Only with the layout on: then both columns are positioned and paint over the light. */
-html[data-btr-slate~=watch]:not([data-btr-studio]) #btr-sl-ambient{display:none}
-html[data-btr-slate~=watch] #btr-sl-ambient img{position:absolute;left:var(--btr-sl-amb-x,0px);top:calc(var(--btr-sl-amb-y,0px) + 80px);width:var(--btr-sl-amb-w,0px);height:var(--btr-sl-amb-h,0px);
+html[data-btr-slate~=watch]:not([data-btr-studio],[data-btr-cinema]) #btr-sl-ambient{display:none}
+html[data-btr-slate~=watch] #btr-sl-ambient img{position:absolute;left:var(--btr-sl-amb-x,0px);top:calc(var(--btr-sl-amb-y,0px) + var(--btr-sl-amb-bleed,90px));width:var(--btr-sl-amb-w,0px);height:var(--btr-sl-amb-h,0px);
   max-width:none;object-fit:cover;filter:blur(16px) saturate(1.3);transform:scale(1.25);opacity:0}
 html[data-btr-slate~=watch] #btr-sl-ambient img.in{opacity:.34}
 html[data-btr-slate~=watch][data-btr-slate-dark] #btr-sl-ambient img.in{opacity:.6}
-/* 影院: the light blooms wider and stronger around the slab (still the same static layer, its opacity only). */
-html[data-btr-slate~=watch][data-btr-studio-wide]:not([data-btr-cinema-rest]) #btr-sl-ambient img.in{opacity:.8}
-html[data-btr-slate~=watch][data-btr-slate-dark][data-btr-studio-wide]:not([data-btr-cinema-rest]) #btr-sl-ambient img.in{opacity:.8}
+/* The same low, soft luminance around a wide, vertical or square frame.
+   A cover can carry bright display type; blend its two sampled hues across
+   the margins instead of projecting the lettering onto the page. */
+@scope (html[data-btr-slate~=watch][data-btr-cinema]) {
+  :scope:is([data-btr-quiet],[data-btr-cinema=wide]:not([data-btr-cinema-rest])) #btr-sl-ambient:not([data-frame-light]) {
+    background:radial-gradient(ellipse 85% 80dvh at 7% 33dvh,color-mix(in oklab,var(--sl-amb-c1,#506080) 24%,transparent),transparent),
+      radial-gradient(ellipse 88% 90dvh at 95% 67dvh,color-mix(in oklab,var(--sl-amb-c2,#706384) 22%,transparent),transparent);
+    & img.in{opacity:.16}
+  }
+}
 @media (prefers-reduced-motion:no-preference){
   html[data-btr-slate~=watch][data-btr-slate~=motion] #btr-sl-ambient img.in{animation:btr-sl-amb 1s .36s var(--sl-ease-out) both}
 }
 @keyframes btr-sl-amb{from{opacity:0;transform:scale(1.06)}}
+
+/* This texture is 10 × 6, interpolated by the compositor. The existing radial mask
+   fades its perimeter into the page. No filter runs on a full-resolution video. */
+#btr-sl-ambient .btr-sl-light {
+  position:absolute;
+  left:var(--btr-sl-amb-x,0px);
+  top:calc(var(--btr-sl-amb-y,0px) + var(--btr-sl-amb-bleed,90px));
+  width:var(--btr-sl-amb-w,0px);
+  height:var(--btr-sl-amb-h,0px);
+  max-width:none;
+  transform:scale(1.39,1.58);
+  mask-image:linear-gradient(to right,transparent,#0003 5%,#000 17% 83%,#0003 95%,transparent),
+    linear-gradient(transparent,#0003 6%,#000 21% 79%,#0003 94%,transparent);
+  mask-composite:intersect;
+  will-change:opacity;
+  opacity:0;
+  transition:opacity 780ms ease-out,translate 360ms cubic-bezier(.24,.78,.18,1),scale 360ms cubic-bezier(.24,.78,.18,1);
+}
+html[data-btr-slate~=watch][data-btr-cinema] #btr-sl-ambient[data-frame-light] {mask:none!important}
+html[data-btr-slate~=watch][data-btr-studio] #btr-sl-ambient img {
+  transition:translate 360ms cubic-bezier(.24,.78,.18,1),opacity 460ms ease,scale 360ms cubic-bezier(.24,.78,.18,1);
+}
+/* Auto and pinned cinema share a viewport target. Idle changes only the
+   compositor pose so that waking never has to lay out the columns again. */
+@scope (html[data-btr-slate~=watch][data-btr-cinema]) {
+  #app {overflow-x:clip}
+  :scope:is([data-btr-quiet],[data-btr-cinema=wide]:not([data-btr-cinema-rest])) #btr-sl-ambient {
+    min-height:calc(100dvh + var(--btr-rest-scroll,0px) + 2px);
+    mask-image:radial-gradient(ellipse 76% 80dvh at 50% calc(50dvh + var(--btr-rest-scroll,0px)),#000 36%,transparent 100%);
+  }
+  #playerWrap {transform-origin:0 0}
+  #playerWrap[data-btr-sizing],#playerWrap[data-btr-sizing] .bpx-player-video-area {transition:none!important}
+  :scope[data-btr-quiet]:not([data-btr-cinema=wide]) {
+    & #playerWrap:is([data-btr-fit=picture],[data-btr-fit=matte]) {
+      position:relative;z-index:2;
+      translate:var(--btr-cin-center) calc(var(--btr-cin-rise) + var(--btr-rest-scroll,0px));
+      scale:var(--btr-cin-scale);
+    }
+    & #playerWrap[data-btr-fit=matte] .bpx-player-video-area {
+      clip-path:inset(var(--btr-cin-trim-y) var(--btr-cin-trim-x) round 14px);
+    }
+    & #btr-sl-ambient :is(.btr-sl-light,img) {
+      translate:var(--btr-sl-amb-center,0px) calc(var(--btr-sl-amb-rise,0px) + var(--btr-rest-scroll,0px));
+      scale:var(--btr-sl-amb-zoom,1);
+    }
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    :scope[data-btr-slate~=motion]:not([data-btr-cinema=wide]) {
+      & #playerWrap {
+        transition:translate 360ms cubic-bezier(.24,.78,.18,1),scale 360ms cubic-bezier(.24,.78,.18,1);
+      }
+      & #playerWrap[data-btr-fit=matte] .bpx-player-video-area {
+        transition:clip-path 360ms cubic-bezier(.24,.78,.18,1);
+        clip-path:inset(0 round 18px);
+      }
+      &[data-btr-quiet] #playerWrap[data-btr-fit=matte] .bpx-player-video-area {
+        clip-path:inset(var(--btr-cin-trim-y) var(--btr-cin-trim-x) round 14px);
+      }
+      &[data-btr-quiet] :is(#playerWrap,#playerWrap[data-btr-fit=matte] .bpx-player-video-area,#btr-sl-ambient .btr-sl-light,#btr-sl-ambient img) {
+        transition-duration:640ms;
+        transition-delay:50ms;
+      }
+    }
+  }
+}
+html[data-btr-slate~=watch][data-btr-cinema] .bpx-player-container[data-btr-lit]:is([data-screen=normal],[data-screen=wide]) .bpx-player-video-area {
+  box-shadow:0 0 0 1px rgb(255 255 255 / .095),var(--sl-slab-shadow)!important;
+}
+html[data-btr-slate~=watch][data-btr-cinema] .bpx-player-container[data-btr-lit] .bpx-player-control-wrap {
+  --sl-amb-accent:transparent;
+  --sl-amb-c2:transparent;
+}
+/* A fallback uses the existing image without restarting its .36s delay. */
+#btr-sl-ambient img.in[data-light-seen]{animation:none!important}
+#btr-sl-ambient[data-frame-light] img.in {
+  animation:none!important;
+  opacity:.10!important;
+  transition:opacity 440ms ease,translate 360ms cubic-bezier(.24,.78,.18,1),scale 360ms cubic-bezier(.24,.78,.18,1);
+}
+#btr-sl-ambient[data-frame-light=playing] .btr-sl-light {opacity:.58;transition-duration:460ms,360ms,360ms}
+#btr-sl-ambient[data-frame-light=paused] .btr-sl-light {opacity:.08;transition-duration:1300ms,360ms,360ms}
+html[data-btr-slate][data-btr-slate-dark] #btr-sl-ambient[data-frame-light=playing] .btr-sl-light,
+html[data-btr-slate][data-btr-cinema=wide] #btr-sl-ambient[data-frame-light=playing] .btr-sl-light {opacity:.77}
+/* Fade the whole static wash on a real pause. The cover's own entrance
+ * can finish independently. No recurring animation while playing. */
+@media (prefers-reduced-motion:no-preference) {
+  html[data-btr-slate~=watch][data-btr-slate~=motion] #btr-sl-ambient {transition:opacity 480ms ease-out}
+  html[data-btr-slate~=watch][data-btr-slate~=motion] #btr-sl-ambient[data-cover-paused] {opacity:.42;transition-duration:1280ms}
+}
+html[data-btr-slate~=watch][data-btr-slate] #btr-sl-ambient[data-disabled] {display:none}
+
+html[data-btr-slate~=watch][data-btr-cinema] #app.app-v1 {background:transparent!important}
+/* Once the player is alone, let the frame light determine the colour.
+   A fixed poster tint behind a night scene would paint the wrong edge. */
+html[data-btr-slate~=watch][data-btr-cinema]:is([data-btr-quiet],[data-btr-cinema=wide]:not([data-btr-cinema-rest]))::before {opacity:0}
+html[data-btr-slate~=watch][data-btr-cinema]:is([data-btr-quiet],[data-btr-cinema=wide]:not([data-btr-cinema-rest])) {
+  background-color:#08090d!important;
+}
+html[data-btr-slate~=watch][data-btr-cinema] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-video-area {
+  background-color:#000;
+}
+html[data-btr-slate~=watch][data-btr-cinema][data-btr-quiet] .bpx-player-container:is([data-screen=normal],[data-screen=wide])
+  :is(.bpx-player-control-wrap,.bpx-player-shadow-progress-area) {
+  opacity:0!important;pointer-events:none!important;transition:opacity 380ms var(--sl-ease-out);
+}
+
+/* The reading plane recedes as one. Never transform a parent of the video or
+   a viewport anchor. A key, a scroll or a pointer wake it before the next paint. */
+html[data-btr-slate~=watch][data-btr-cinema]:not([data-btr-vt]) :is(
+  .bili-header__bar,#btr-quick-slot,#btr-slate-back,#btr-slate-ghost,
+  .video-container-v1>.right-container,.left-container>:not(#playerWrap),
+  .bpx-player-sending-area,.up-panel-container) {
+  transition:opacity 260ms var(--sl-ease-out)!important;
+}
+html[data-btr-slate~=watch][data-btr-cinema][data-btr-quiet]:not([data-btr-vt]) :is(
+  .bili-header__bar,#btr-quick-slot,#btr-slate-back,#btr-slate-ghost,
+  .video-container-v1>.right-container,.left-container>:not(#playerWrap),
+  .bpx-player-sending-area,.up-panel-container):not(:focus-within) {
+  opacity:0!important;
+  pointer-events:none!important;
+  transition-duration:620ms!important;
+}
+/* At split-screen widths B 站 hides the entire control row. Restore
+   it only inside the fitted player, including the original seek bar. */
+@media (width <= 610px) {
+  @scope (html[data-btr-slate~=watch][data-btr-cinema]) {
+    #playerWrap[data-btr-fit] {
+      & .bpx-player-control-entity {display:block!important}
+      & .bpx-player-control-bottom {white-space:nowrap}
+      & .bpx-player-ctrl-viewpoint {min-width:0!important;flex-shrink:1}
+      :scope[data-btr-cinema=wide] & .bpx-player-video-info {display:none!important}
+      @media (width <= 552px) {
+        & .bpx-player-control-bottom-right .bpx-player-ctrl-btn:not(.bpx-player-ctrl-quality,.bpx-player-ctrl-playbackrate) {max-width:28px!important}
+        & .bpx-player-ctrl-viewpoint {display:none!important}
+      }
+    }
+  }
+}
+#btr-cinema-compose {display:none}
+@scope (html[data-btr-slate~=watch][data-btr-cinema=wide]) {
+  :scope:not([data-btr-cinema-rest]) .bpx-player-sending-area:not([data-btr-writing],:hover,:focus-within) {opacity:0}
+  :scope:not([data-btr-cinema-rest]) #btr-cinema-compose {
+    display:grid;place-items:center;flex:none;width:34px;height:30px;align-self:center;
+    margin:0 3px;padding:0;color:white;background:transparent;border:0;border-radius:12px;cursor:pointer;
+    &:is(:hover,[aria-expanded=true]) {background:rgb(255 255 255 / .17)}
+    &:focus-visible {outline:2px solid white;outline-offset:1px}
+    &:active {scale:.94}
+  }
+  :scope:not([data-btr-cinema-rest]) #playerWrap:has(#btr-cinema-compose) .bpx-player-sending-area {
+    translate:0 calc(-100% - 92px);z-index:101;
+    &:not([data-btr-writing],:focus-within) {opacity:0;pointer-events:none}
+    & .bpx-player-sending-bar {
+      --sl-dm-offset:0px;
+      width:min(844px,100% - 28px)!important;height:46px!important;box-sizing:border-box;
+      margin-inline:auto!important;inset-inline:0!important;padding-inline:14px!important;
+      border-radius:24px;background:var(--sl-g-tint-4)!important;
+      backdrop-filter:var(--sl-g-filter-4);box-shadow:var(--sl-g-edge-dark),var(--sl-g-shadow-3)!important;
+    }
+  }
+}
+@media (prefers-reduced-motion:reduce),(prefers-contrast:more),(forced-colors:active) {
+  #btr-sl-ambient .btr-sl-light {display:none}
+}
+
 
 /* The clicked related video's cover in the player box until the next video has a frame (slate-watch.js); on the page,
  * at the picture's place, under the capsule header. */
@@ -810,10 +981,8 @@ html[data-btr-slate~=watch] #btr-sl-poster.out{opacity:0}
 @media (prefers-reduced-motion:reduce){html[data-btr-slate~=watch] #btr-sl-poster{transition:none}}
 
 /* ---------- the player ---------- */
-/* 宽屏 on and off (slate-watch.js, a same-document view transition of type btr-wide): the picture is one picture that
- * changes size, not two crossfading (the old frame and the new one at another scale showed the logo and the subtitles
- * twice). It is captured on its own, so only the page around it crossfades; its old image is not drawn, and the live
- * new one moves and scales from the old box to the new. */
+/* Animate only the new picture between the two frames. Crossfading
+   video snapshots duplicates subtitles and the watermark. */
 html[data-btr-slate~=watch]:active-view-transition-type(btr-wide) .bpx-player-container .bpx-player-video-area{view-transition-name:btr-wide-picture}
 html:active-view-transition-type(btr-wide)::view-transition-old(btr-wide-picture){animation:none;opacity:0}
 html:active-view-transition-type(btr-wide)::view-transition-new(btr-wide-picture){animation:none;opacity:1}
@@ -835,54 +1004,191 @@ html[data-btr-slate~=watch][data-btr-studio] .bpx-player-container:where(:not([d
 html[data-btr-slate~=watch][data-btr-studio] .bpx-player-container:where(:not([data-screen=web],[data-screen=full],[data-screen=mini])) .bpx-player-video-area::after{content:"";position:absolute;inset:0;z-index:100;border-radius:inherit;pointer-events:none;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 0 .5px rgba(255,255,255,.12)}
 
-/* ---------- 影院 (cinema): B 站's 宽屏, with the page dimmed around a floating slab ----------
- * B 站's own button and its remembered 宽屏 choice drive it (html[data-btr-studio-wide], studio.js); the morph in and out
- * is the existing btr-wide view transition. The page around goes to the veil colour through the paper token (one
- * restyle on the switch, nothing per frame), the capsule recedes until the pointer comes to it or focus lands in it,
- * and scrolling down past the slab (data-btr-cinema-rest, slate-watch.js) gives the page its paper back. */
-html[data-btr-slate~=watch][data-btr-slate][data-btr-studio-wide][data-btr-studio-wide]:not([data-btr-cinema-rest]){--sl-paper:var(--sl-cinema-veil);
+/* B 站 owns the tooltip and its hover delay. The player becomes a containing
+ * block in cinema, so a viewport coordinate from the page would land too low. */
+@scope (html[data-btr-slate~=watch]) {
+  :where(.bpx-player-container):is([data-screen=normal],[data-screen=wide]) {
+    .bpx-player-ctrl-wide {anchor-name:--btr-sl-cinema}
+    &[data-btr-cinema-key] .bpx-player-ctrl-wide:focus-visible {outline:2px solid white!important;outline-offset:2px;border-radius:6px}
+    .bpx-player-tooltip-item[data-name="ctrl:widescreen"],
+    &:not(:has(>.bpx-player-tooltip-area)) .bpx-player-ctrl-wide::after {
+      box-sizing:border-box;width:max-content!important;max-width:none!important;white-space:nowrap;
+      color:white;background:rgb(22 23 29 / .94);border-radius:10px;padding:6px 11px;
+      font:520 13px/18px var(--sl-sans,system-ui);box-shadow:inset 0 1px 0 #ffffff24,0 3px 12px #0003;pointer-events:none;
+    }
+    .bpx-player-tooltip-item[data-name="ctrl:widescreen"] {
+      &>.bpx-player-tooltip-title {display:none}
+      &::before {content:"影院模式 · 宽屏"}
+      @supports (position-anchor:--btr-sl-cinema) and (left:anchor(center)) {
+        position-anchor:--btr-sl-cinema;left:anchor(center)!important;top:anchor(top)!important;
+        translate:-50% calc(-100% - 34px);
+      }
+    }
+    &[data-screen=wide] .bpx-player-tooltip-item[data-name="ctrl:widescreen"]::before {content:"退出影院模式 · 宽屏"}
+    &[data-ctrl-hidden=true]:not([data-btr-cinema-key]) .bpx-player-tooltip-item[data-name="ctrl:widescreen"] {visibility:hidden!important}
+    &[data-btr-cinema-key] {
+      & .bpx-player-tooltip-item[data-name^="ctrl:"]:not([data-name="ctrl:widescreen"]) {visibility:hidden!important}
+      & .bpx-player-control-bottom,& .bpx-player-control-wrap::before {opacity:1!important;visibility:visible!important}
+      @supports (position-anchor:--btr-sl-cinema) and (left:anchor(center)) {
+        & .bpx-player-tooltip-item[data-name="ctrl:widescreen"] {opacity:1!important;visibility:visible!important;transform:none!important}
+      }
+    }
+    &:not(:has(>.bpx-player-tooltip-area)) .bpx-player-ctrl-wide {position:relative}
+    &:not(:has(>.bpx-player-tooltip-area)) .bpx-player-ctrl-wide:hover::after,
+    &[data-btr-cinema-key]:not(:has(>.bpx-player-tooltip-area)) .bpx-player-ctrl-wide::after {
+      content:attr(aria-label);position:absolute;left:50%;bottom:calc(100% + 34px);translate:-50%;
+    }
+  }
+}
+
+/* 影院 uses B 站's remembered wide mode. Dim once at entry. Scrolling
+   into the discussion restores the page palette. */
+html[data-btr-slate~=watch][data-btr-slate][data-btr-cinema=wide][data-btr-cinema=wide]:not([data-btr-cinema-rest]){--sl-paper:var(--sl-cinema-veil);
   --sl-paper-2:#1a1a1e;--sl-card:#202024;--sl-sunk:#0c0c0e;--sl-ink:#eeebe5;--sl-ink-2:#b0afaa;--sl-ink-3:#939398;--sl-ink-4:#6c6c71;--sl-rule:rgba(238,235,229,.1);--sl-rule-2:rgba(238,235,229,.18);
-  --sl-scheme:dark;--sl-bloom-a:62%}
-html[data-btr-slate~=watch][data-btr-studio]:not(#btr-n){transition:background-color var(--sl-dur-4) var(--sl-spring-smooth)}
-html[data-btr-slate~=watch][data-btr-studio] body:not(#btr-n){transition:background-color var(--sl-dur-4) var(--sl-spring-smooth)}
-html[data-btr-slate~=watch][data-btr-studio-wide]:not([data-btr-cinema-rest]):not([data-btr-cinema-peek]) :is(.bili-header__bar:not(#btr-none):not(:focus-within),#btr-quick-slot:not(:focus-within),#btr-slate-back,#btr-slate-face,#btr-slate-dock):not(#btr-n){opacity:0!important}
-html[data-btr-slate~=watch][data-btr-studio] :is(.bili-header__bar:not(#btr-none),#btr-quick-slot,#btr-slate-back,#btr-slate-face,#btr-slate-dock):not(#btr-n){transition:opacity var(--sl-dur-3) var(--sl-spring-smooth)!important}
-html[data-btr-slate~=watch][data-btr-studio-wide]:not([data-btr-cinema-rest]) :is(.video-container-v1>.right-container,.left-container>:not(#playerWrap)){opacity:.06;transition:opacity var(--sl-dur-4) var(--sl-spring-smooth)}
-html[data-btr-slate~=watch][data-btr-studio] :is(.video-container-v1>.right-container,.left-container>:not(#playerWrap)){transition:opacity var(--sl-dur-4) var(--sl-spring-smooth)}
-html[data-btr-slate~=watch][data-btr-studio-wide] .bpx-player-container[data-screen=wide] .bpx-player-video-area{border-radius:20px}
-html[data-btr-slate~=watch][data-btr-studio-wide]:not([data-btr-cinema-rest]) #playerWrap[style*="--btr-cin-s"]{transform:translate(var(--btr-cin-x,0px),var(--btr-cin-y,0px)) scale(var(--btr-cin-s,1));transform-origin:0 0;
-  transition:transform var(--sl-dur-slab,620ms) var(--sl-spring-bouncy);position:relative;z-index:2}
-html[data-btr-slate~=watch][data-btr-studio] #playerWrap{transition:transform var(--sl-dur-slab,620ms) var(--sl-spring-bouncy)}
-@media (prefers-reduced-motion:reduce){html[data-btr-slate~=watch][data-btr-studio] #playerWrap:not(#btr-n){transition:none}}
+  --sl-scheme:dark;--sl-bloom-a:62%;--sl-glass-solid:#1d1d21;--sl-g-edge:var(--sl-g-edge-dark)}
+@media (prefers-contrast:no-preference) and (not (prefers-reduced-transparency:reduce)){
+  html[data-btr-slate~=watch][data-btr-cinema=wide]:not([data-btr-cinema-rest]){
+    --sl-g-tint-1:rgb(26 29 37 / .67);--sl-g-tint-1-settled:rgb(29 31 39 / .82);
+    --sl-g-tint-3:rgb(29 31 39 / .81);--sl-g-tint-4:rgb(29 31 39 / .88)
+  }
+}
+html[data-btr-slate~=watch][data-btr-cinema]:not(#btr-n){transition:background-color var(--sl-dur-4) var(--sl-spring-smooth)}
+html[data-btr-slate~=watch][data-btr-cinema] body:not(#btr-n){transition:background-color var(--sl-dur-4) var(--sl-spring-smooth)}
+html[data-btr-slate~=watch][data-btr-cinema=wide]:not([data-btr-cinema-rest]):not([data-btr-cinema-peek]) :is(.bili-header__bar:not(#btr-none):not(:focus-within),#btr-quick-slot:not(:focus-within),#btr-slate-back,#btr-slate-face,#btr-slate-dock):not(#btr-n){opacity:0!important;pointer-events:none!important}
+html[data-btr-slate~=watch][data-btr-cinema] :is(.bili-header__bar:not(#btr-none),#btr-quick-slot,#btr-slate-back,#btr-slate-face,#btr-slate-dock):not(#btr-n){transition:opacity var(--sl-dur-3) var(--sl-spring-smooth)!important}
+html[data-btr-slate~=watch][data-btr-cinema=wide]:not([data-btr-cinema-rest]) :is(.video-container-v1>.right-container,.left-container>:not(#playerWrap)):not(:focus-within){opacity:0;pointer-events:none;transition:opacity var(--sl-dur-4) var(--sl-spring-smooth)}
+html[data-btr-slate~=watch][data-btr-cinema] :is(.video-container-v1>.right-container,.left-container>:not(#playerWrap)){transition:opacity var(--sl-dur-4) var(--sl-spring-smooth)}
+/* Size the actual native picture. The sending row remains underneath,
+   outside the fitted rectangle. Its live height can be 46 or 56 px.
+   The wrapper still owns the page position when the reader scrolls down. */
+@scope (html[data-btr-slate~=watch][data-btr-cinema=wide]) {
+  #playerWrap[data-btr-fit]:is([data-btr-fit=wide],[data-btr-fit=portrait]) {
+    position:relative;z-index:2;
+    height:var(--btr-cin-slot)!important;
+    & #bilibili-player {
+      position:relative!important;margin:0!important;
+      left:var(--btr-cin-x)!important;top:var(--btr-cin-y)!important;
+      width:var(--btr-cin-w)!important;height:var(--btr-cin-h)!important;
+    }
+    & .bpx-player-container[data-screen=wide] .bpx-player-video-area {border-radius:18px}
+  }
+  #playerWrap[data-btr-fit=portrait] {
+    & :is(#bilibili-player,.bpx-docker,.bpx-player-container,.bpx-player-primary-area,.bpx-player-video-area,.bpx-player-video-perch) {
+      background:transparent!important;box-shadow:none!important;
+    }
+    & .bpx-player-video-wrap {clip-path:inset(0 var(--btr-cin-inset) round 18px)}
+    & .bpx-player-video-area::after {inset-inline:var(--btr-cin-inset)}
+  }
+}
 @media (prefers-reduced-motion:reduce){
-  html[data-btr-slate~=watch][data-btr-studio]:not(#btr-n),html[data-btr-slate~=watch][data-btr-studio] body:not(#btr-n),
-  html[data-btr-slate~=watch][data-btr-studio] :is(.video-container-v1>.right-container,.left-container>:not(#playerWrap)){transition-duration:var(--sl-dur-2)}
+  html[data-btr-slate~=watch][data-btr-cinema]:not(#btr-n),html[data-btr-slate~=watch][data-btr-cinema] body:not(#btr-n),
+  html[data-btr-slate~=watch][data-btr-cinema] :is(.video-container-v1>.right-container,.left-container>:not(#playerWrap)){transition-duration:var(--sl-dur-2)}
 }
 html[data-btr-slate~=watch][data-btr-studio] #bilibili-player-placeholder{box-shadow:none!important}
 html[data-btr-slate~=watch][data-btr-studio] #bilibili-player-placeholder-bottom{background:transparent!important}
 /* B 站's grey skeleton blocks under the picture stay painted after the player mounts; on the transparent bar they would
  * show through as a chip behind 「N人正在看」. */
 html[data-btr-slate~=watch][data-btr-studio] #bilibili-player-placeholder-bottom>*{visibility:hidden!important}
-/* The danmaku bar under the picture sits on the paper, quiet: a count, the switch and an input well. */
-html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) :is(.bpx-player-sending-area,.bpx-player-sending-bar){background:transparent!important;color:var(--sl-ink-3)!important;box-shadow:none!important;border:0!important}
-html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-sending-area::before{content:none!important}
-html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-sending-bar{padding:0 var(--sl-s-1,4px)!important}
-/* In the layout every block under the player sits on its edges (the title, the byline, 更多, the card, the comments):
- * the viewer count starts on the left one and 发送 ends on the right one. */
-html[data-btr-slate~=watch][data-btr-studio] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-sending-bar{padding:0!important}
-html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-video-info{font:var(--sl-t-label)!important;font-weight:400!important;color:var(--sl-ink-3)!important;text-autospace:no-autospace}
-html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-video-info :is(span,div){color:inherit!important;font:inherit!important}
-html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-sending-bar :is(.bpx-player-dm-switch,.bpx-player-dm-setting){color:var(--sl-ink-3)!important;fill:currentColor}
-/* The switch's 'on' badge is B 站 blue in B 站's sheet; on the paper bar it takes the ink of the bar's own text. */
-html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-sending-bar .bpx-player-dm-switch .bui-danmaku-switch-on path:not(:first-child){fill:var(--sl-ink)!important}
-html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-video-inputbar{height:36px!important;border-radius:var(--sl-r-l)!important;background:var(--sl-fill-well)!important;border:0!important;overflow:hidden}
-html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-video-inputbar-wrap{background:none!important;border:0!important;height:36px!important}
-html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) :is(.bpx-player-dm-input,.bpx-player-dm-wrap,.bpx-player-dm-hint){font:var(--sl-t-meta)!important;color:var(--sl-ink-3)!important;background:none!important}
-html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-dm-wrap :is(a,span[class*=link]),
-html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-dm-wrap .bpx-player-dm-login{color:var(--sl-ink-2)!important;text-decoration:underline;text-decoration-color:var(--sl-rule-2);text-underline-offset:3px}
-html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-dm-btn-send{height:36px!important;border-radius:0 var(--sl-r-l) var(--sl-r-l) 0!important;overflow:hidden}
-html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-dm-btn-send .bui-button-blue{height:36px!important;line-height:36px!important;border-radius:0!important;background:var(--sl-state-hover)!important;color:var(--sl-ink-2)!important;font:var(--sl-t-control)!important}
-html[data-btr-slate~=watch] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-dm-btn-send .bui-button-blue:hover{background:var(--sl-state-press)!important;color:var(--sl-ink)!important}
+/* One native bar for normal videos, playlists and series. The 46px player
+ * slot stays unchanged, so the picture, comments and menu anchors keep their
+ * measurements. A transparent gap leaves the bottom edge of the video intact. */
+@scope (html[data-btr-slate~=watch],html[data-btr-surface=playlist],html[data-btr-surface=episode]) {
+  #bilibili-player-placeholder-bottom {background:transparent!important;box-shadow:none!important;visibility:hidden}
+  .bpx-player-container:is([data-screen=normal],[data-screen=wide]):not(.bpx-state-light-off) .bpx-player-sending-area {
+    --dm-ink:var(--btr-page-ink,var(--sl-ink,#1e232e));
+    --dm-soft:var(--btr-page-sub,var(--sl-ink-3,#555e6c));
+    --dm-face:var(--btr-page-card,var(--sl-card,#fff));
+    --dm-well:color-mix(in srgb,var(--dm-face) 76%,transparent);
+    --dm-line:color-mix(in srgb,var(--dm-ink) 10%,transparent);
+    --dm-rim:0 0 0 .75px var(--dm-line),0 2px 5px rgb(11 16 31 / .035);
+    --bpx-dmsend-main-bg:transparent;
+    --bpx-dmsend-input-bg:transparent;
+    --bpx-dmsend-input-font:var(--dm-ink);
+    --bpx-dmsend-info-font:var(--dm-soft);
+    --bpx-dmsend-hint-font:var(--dm-soft);
+    --bpx-dmsend-hint-icon:var(--dm-soft);
+    --bpx-dmsend-border:transparent;
+    --bpx-fn-color:var(--dm-ink);
+    --bpx-fn-hover-color:var(--dm-ink);
+    background:transparent!important;border:0!important;box-shadow:none!important;
+    color:var(--dm-soft)!important;
+    &::before {content:none!important}
+    & .bpx-player-sending-bar {
+      background:transparent!important;border:0!important;box-shadow:none!important;
+      top:var(--sl-dm-offset)!important;align-items:center!important;padding:0 2px!important;color:inherit!important;
+      font:460 13px/20px var(--btr-page-font,var(--sl-sans,system-ui))!important;
+    }
+    /* Leave room for a live count to grow by a digit without nudging
+       either icon or the input. Narrow compact players keep their space. */
+    & .bpx-player-video-info {min-inline-size:min(8.4em,22%);margin-right:12px!important;white-space:nowrap}
+    & .bpx-player-video-info,& .bpx-player-video-info :is(span,div) {
+      color:inherit!important;font:inherit!important;font-variant-numeric:tabular-nums!important;
+    }
+    & .bpx-player-video-info .bpx-player-video-info-online-num {
+      display:inline-block;position:relative;vertical-align:baseline;min-inline-size:5.65ch;margin-inline-end:3px;text-align:end;
+      font-weight:570!important;color:var(--dm-ink)!important;
+    }
+    & .bpx-player-dm-root {min-width:0;align-items:center!important;height:36px!important}
+    & :is(.bpx-player-dm-switch,.bpx-player-dm-setting) {
+      color:var(--dm-soft)!important;fill:currentColor;flex-shrink:0;border-radius:9px;
+    }
+    & :is(.bpx-player-dm-switch,.bpx-player-dm-setting):hover {color:var(--dm-ink)!important;background:var(--dm-line)}
+    & .bpx-player-dm-switch .bui-danmaku-switch-on path:not(:first-child) {fill:var(--dm-ink)!important}
+    & .bpx-player-video-inputbar {
+      flex:1 1 0%;min-width:0;max-width:var(--sl-dm-limit);margin-left:auto!important;
+      height:36px!important;align-items:center!important;box-sizing:border-box!important;
+      padding:0 3px 0 8px!important;border:0!important;border-radius:20px!important;
+      background:var(--dm-well)!important;box-shadow:var(--dm-rim)!important;color:var(--dm-soft)!important;
+    }
+    & .bpx-player-video-inputbar:hover {background:var(--dm-face)!important}
+    & .bpx-player-video-inputbar:focus-within {
+      background:var(--dm-face)!important;
+      box-shadow:0 0 0 1.5px color-mix(in srgb,var(--dm-ink) 40%,transparent),0 4px 14px rgb(13 24 46 / .08)!important;
+    }
+    & .bpx-player-video-inputbar-wrap {
+      min-width:0;height:32px!important;background:none!important;border:0!important;box-shadow:none!important;
+    }
+    & :is(.bpx-player-dm-input,.bpx-player-dm-wrap,.bpx-player-dm-hint) {
+      --bpx-fn-color:var(--dm-ink);--bpx-fn-hover-color:var(--dm-ink);
+      color:var(--dm-soft)!important;font:440 13px/20px var(--btr-page-font,var(--sl-sans,system-ui))!important;
+    }
+    & .bpx-player-dm-input {color:var(--dm-ink)!important;caret-color:var(--dm-ink)}
+    & .bpx-player-dm-input::placeholder {color:var(--dm-soft)!important}
+    & .bpx-player-dm-wrap :is(a,.bpx-player-dm-login) {font-weight:550;color:var(--dm-ink)!important;text-decoration:none!important}
+    & .bpx-player-dm-wrap a:hover {text-decoration:underline!important;text-underline-offset:3px}
+    & .bpx-player-dm-hint {margin-right:10px!important;font-size:12px!important}
+    & .bpx-player-dm-hint a {color:var(--dm-soft)!important}
+    & .bpx-player-dm-hint a:hover {color:var(--dm-ink)!important}
+    & .bpx-player-dm-btn-send {
+      flex:0 0 54px!important;width:54px!important;height:30px!important;border-radius:18px!important;
+      background:transparent!important;padding:0!important;overflow:hidden;
+    }
+    & .bpx-player-dm-btn-send .bui-button-blue {
+      width:100%!important;height:30px!important;padding:0!important;border-radius:inherit!important;border:none!important;
+      font:550 13px/30px var(--btr-page-font,var(--sl-sans,system-ui))!important;
+      background:var(--dm-ink)!important;color:var(--dm-face)!important;
+    }
+    & .bpx-player-dm-btn-send:is(.bui-disabled,[aria-disabled=true]) .bui-button-blue {
+      background:color-mix(in srgb,var(--dm-ink) 6%,transparent)!important;
+      color:var(--dm-soft)!important;font-weight:480!important;
+    }
+  }
+  .playlist-container #playlistToolbar {margin-top:12px!important}
+  @media (prefers-reduced-motion:no-preference) {
+    :scope:is([data-btr-slate~=motion],[data-btr-surface-motion]) .bpx-player-sending-bar {
+      & :is(.bpx-player-video-inputbar,.bpx-player-dm-switch,.bpx-player-dm-setting,.bpx-player-dm-btn-send) {
+        transition:background-color .2s ease,color .18s ease,box-shadow .23s ease,scale .18s ease;
+      }
+      & :is(.bpx-player-dm-switch,.bpx-player-dm-setting,.bpx-player-dm-btn-send:not(.bui-disabled)):active {scale:.96}
+    }
+  }
+  @media (prefers-reduced-transparency:reduce),(prefers-contrast:more) {
+    .bpx-player-container .bpx-player-sending-area .bpx-player-video-inputbar {background:var(--dm-face)!important;outline:1px solid var(--dm-soft)}
+  }
+  @media (forced-colors:active) {
+    .bpx-player-video-inputbar,.bpx-player-dm-btn-send {outline:1px solid ButtonText}
+  }
+}
 
 /* B 站's notices on the picture (「登录免费享高清视频」 and the like) as small dark chips above the control bar. */
 html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-toast-wrap{left:var(--sl-s-3,12px)!important;bottom:96px!important}
@@ -924,15 +1230,22 @@ html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([dat
   left:12px!important;right:12px!important;bottom:12px!important;top:auto!important;width:auto!important;height:auto!important;padding:0 0 6px!important}
 html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-control-wrap::before{
   content:"";position:absolute;inset:0;z-index:-1;border-radius:var(--sl-r-l);pointer-events:none;box-sizing:border-box;
-  background:linear-gradient(180deg,color-mix(in oklab,var(--sl-amb-accent,transparent) 26%,transparent),color-mix(in oklab,var(--sl-amb-c2,var(--sl-amb-accent,transparent)) 16%,transparent)),var(--sl-g-media-tint,rgba(16,16,20,.4));border:var(--sl-g-border,0);
-  -webkit-backdrop-filter:var(--sl-g-filter-2,blur(20px) saturate(160%) brightness(.9));backdrop-filter:var(--sl-g-filter-2,blur(20px) saturate(160%) brightness(.9));
+  background:radial-gradient(ellipse 145px 70px at var(--btr-ray,-450px -100px),rgb(255 255 255 / .155),transparent),linear-gradient(180deg,color-mix(in oklab,var(--sl-amb-accent,transparent) 26%,transparent),color-mix(in oklab,var(--sl-amb-c2,var(--sl-amb-accent,transparent)) 16%,transparent)),var(--sl-g-media-tint,rgba(16,16,20,.4));border:var(--sl-g-border,0);
+  -webkit-backdrop-filter:var(--sl-g-filter-2,blur(20px) saturate(160%) brightness(.9));backdrop-filter:var(--btr-optics,var(--sl-g-filter-2,blur(20px) saturate(160%) brightness(.9)));
   box-shadow:var(--sl-g-edge-dark,inset 0 0 0 1px rgba(255,255,255,.1)),var(--sl-g-shadow-2,0 8px 24px -12px rgba(0,0,0,.5));
   transition:opacity var(--sl-dur-2) var(--sl-ease-out),top var(--sl-dur-3) var(--sl-ease-out),visibility 0s}
 html[data-btr-slate~=watch][data-btr-slate~=glass][data-btr-sl-heat][data-btr-sl-scrub] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-control-wrap::before{top:-60px}
 html[data-btr-slate~=watch][data-btr-slate~=glass][data-btr-sl-heat=lane][data-btr-sl-scrub] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-control-wrap::before{top:-20px}
-html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-control-mask{opacity:0!important}
+html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-control-mask{opacity:0!important;pointer-events:none!important}
 html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-control-top{top:8px!important;padding:0 12px!important}
 html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-control-bottom{margin-top:22px!important;padding:0 6px!important}
+@media (prefers-reduced-transparency:no-preference) and (prefers-contrast:no-preference) and (forced-colors:none) {
+  html[data-btr-slate~=watch][data-btr-slate~=glass][data-btr-studio] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-control-wrap::before {
+    background-color:rgb(12 15 23 / var(--btr-light-veil,.55));
+    transition-property:opacity,top,visibility,background-color;
+    transition-duration:var(--sl-dur-2),var(--sl-dur-3),0s,360ms;
+  }
+}
 /* When the controls hide, the glass goes with them; B 站's hairline progress stays on the picture's bottom edge. */
 /* Once faded it is also visibility:hidden, so a hidden bar is no backdrop surface (nothing is filtered under it). */
 html[data-btr-slate~=watch][data-btr-slate~=glass] .bpx-player-container:is([data-screen=normal],[data-screen=wide])[data-ctrl-hidden=true] .bpx-player-control-wrap::before{opacity:0;visibility:hidden;
@@ -948,7 +1261,7 @@ html[data-btr-slate~=watch] :is(.bpx-player-progress-schedule-current,.bpx-playe
 /* Round 11: the video's colour (slate-watch.js paintAccent) on the watch page: the keyboard ring, a faint wash in the
  * capsule glass, the slab's glow in cinema. Text never uses the mark colour; --sl-amb-ink is the text-safe one. */
 html[data-btr-slate~=watch][data-btr-slate]{--sl-focus:var(--sl-amb-ink,var(--sl-pink-ink));--sl-g-wash:color-mix(in oklab,var(--sl-amb-accent,transparent) 9%,transparent)}
-html[data-btr-slate~=watch]:not([data-btr-slate~=other]) .bili-header__bar:not(#btr-none)::before{background:var(--sl-grain) 0 0/64px 64px,var(--sl-g-sheen),linear-gradient(var(--sl-g-wash),var(--sl-g-wash)),var(--sl-g-tint-1)}
+html[data-btr-slate~=watch]:not([data-btr-slate~=other]) .bili-header__bar:not(#btr-none)::before{background:radial-gradient(ellipse 124px 60px at var(--btr-ray,-450px -100px),rgb(255 255 255 / .28),transparent),var(--sl-grain) 0 0/64px 64px,var(--sl-g-sheen),linear-gradient(var(--sl-g-wash),var(--sl-g-wash)),var(--sl-g-tint-1)}
 html[data-btr-slate~=watch][data-btr-studio-wide]:not([data-btr-cinema-rest]) .bpx-player-container[data-screen=wide] .bpx-player-video-area{box-shadow:0 0 0 1px rgba(255,255,255,.08),var(--sl-slab-shadow),0 0 160px 10px color-mix(in oklab,var(--sl-amb-accent,transparent) 50%,transparent),0 40px 120px -20px color-mix(in oklab,var(--sl-amb-c2,var(--sl-amb-accent,transparent)) 55%,transparent)}
 /* The preview frame B 站 shows over the bar moves above the unfolded curve. */
 html[data-btr-slate~=watch][data-btr-slate~=glass][data-btr-sl-heat] .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-progress-popup{bottom:72px!important}
@@ -1075,7 +1388,7 @@ html[data-btr-slate~=watch][data-btr-slate~=glass][data-btr-sl-heat] .bpx-player
 .btr-sl-lane .chn{position:absolute;top:0;font:var(--sl-t-label);color:rgba(255,255,255,.56);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;transform:translateY(4px);
   transition:opacity var(--sl-dur-2) var(--sl-ease-out),transform var(--sl-dur-3) var(--sl-ease-out),color var(--sl-dur-1)}
 .btr-sl-lane .chn.on{color:#fff}
-.btr-sl-lane .chn.one{color:#fff;max-width:240px;transform:translate(-50%,4px)}
+.btr-sl-lane .chn.one{left:0;color:#fff;max-width:240px;transform:translate(-50%,4px)}
 html[data-btr-slate~=watch][data-btr-sl-heat=lane] .btr-sl-lane{top:24px}
 html[data-btr-slate~=watch][data-btr-sl-scrub] .btr-sl-heat :is(.btr-sl-heat-box,.btr-sl-lane .chn){opacity:1;transform:none}
 html[data-btr-slate~=watch][data-btr-sl-scrub] .btr-sl-heat .btr-sl-lane .chn.one{transform:translateX(-50%)}
@@ -1131,6 +1444,15 @@ html[data-btr-slate~=watch]:not([data-btr-slate~=motion]) :is(.btr-sl-heat-box,.
   @media (min-width:1600px){html[data-btr-slate~=watch] #btr-sl-blank{--btr-fb-by:calc(var(--btr-st-top) + var(--btr-st-height) + 24px + 100px)}}
   html[data-btr-slate~=watch] #btr-sl-blank>.bk-send{position-anchor:--btr-sl-playerwrap;left:anchor(left,var(--btr-fb-p));width:anchor-size(width,var(--btr-st-player));
     top:calc(anchor(top,var(--btr-st-top)) + var(--btr-st-player) * 9 / 16);height:calc(var(--btr-st-height) - var(--btr-st-player) * 9 / 16);animation-delay:6s}
+  /* The late danmaku placeholder belongs to the resting column. Reuse
+     the loading geometry so a moving picture cannot relayout this strip.
+     Fade its marks during the 80ms lead-in. Keep the parent's normal
+     timeout and exit animation intact if the pointer wakes the UI early. */
+  html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-wide]) #btr-sl-blank>.bk-send{position-anchor:auto}
+  html[data-btr-slate~=watch][data-btr-studio][data-btr-quiet] #btr-sl-blank>.bk-send>i{opacity:0}
+  @media(prefers-reduced-motion:no-preference){
+    html[data-btr-slate~=watch][data-btr-slate~=motion] #btr-sl-blank>.bk-send>*{animation-fill-mode:backwards;transition:opacity 80ms ease}
+  }
   html[data-btr-slate~=watch] #btr-sl-blank>.bk-by{position-anchor:--btr-sl-byline;left:anchor(left,var(--btr-fb-p));top:anchor(top,var(--btr-fb-by));
     width:anchor-size(width,var(--btr-st-player));height:anchor-size(height,64px)}
   /* the rail: from the held place (脉络 + strip, --btr-sl-reserve, 2px inside the column) down to the window's foot */
@@ -1167,10 +1489,83 @@ html[data-btr-slate~=watch]:not([data-btr-slate~=motion]) :is(.btr-sl-heat-box,.
  * runs (<html data-btr-vt=open>, slate-boot.js, gone when it has finished) the byline's fade and its blank's exit stand
  * at their first frame; they play from there the moment the cover has landed. Only the play state is held: the
  * attribute's removal is all it waits for. */
-html[data-btr-slate~=watch][data-btr-vt=open] :is(#arc_toolbar_report,.right-container .up-panel-container,#btr-sl-blank>*){animation-play-state:paused!important}
+html[data-btr-slate~=watch][data-btr-vt=open] :is(#arc_toolbar_report,.right-container .up-panel-container,#btr-sl-blank>:is(.bk-send,.bk-by,.bk-rail,.bk-cmt)){animation-play-state:paused!important}
 /* B 站's bar under the picture while the player boots (a white shell for ~1.4s, a grey one, then the real bar with
  * 「n人正在看」 and the input) is not drawn until it is the real bar (data-btr-sl-sendin); the blank stands there. If
  * the signal never comes the bar shows after 6s (the blank goes with it). */
 html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-edit]):not([data-btr-sl-sendin]) #playerWrap .bpx-player-sending-area{visibility:hidden;animation:sl-ld-unhide 0s 6s both}
 /* avatars wait as wells, not as an empty frame or B 站's default face */
 html[data-btr-slate~=watch] :is(.up-panel-container,#arc_toolbar_report) .bili-avatar{border-radius:50%;background:var(--sl-fill-well)}
+
+/* Below Studio's 1080px cutoff, let the picture use the whole row.
+   Leave the native player in charge of all fixed and fullscreen modes. */
+@media (width < 1080px) {
+  @scope (html[data-btr-slate~=watch]) {
+    #app, #biliMainHeader .bili-header {min-width:0!important}
+    /* A saved dock width can come from a different window. Only the
+       search field yields space to the real account and quick actions. */
+    #biliMainHeader .bili-header__bar:not(#btr-none) {
+      min-width:min(var(--sl-dock-min,0px),100vw - 48px)!important;
+      max-width:calc(100vw - 48px)!important;
+    }
+    #biliMainHeader .bili-header__bar .center-search-container {flex:1 1 auto!important;min-width:0!important}
+    #biliMainHeader .bili-header__bar .center-search__bar{min-width:0!important}
+    #biliMainHeader .bili-header__bar .right-entry{--sl-dock-item:clamp(36px,5vw - 2px,44px)}
+    #biliMainHeader .bili-header__bar .right-entry__loading{max-width:31vw}
+    #btr-quick-slot,#btr-slate-dock,#btr-slate-face {max-width:calc(100vw - 48px)}
+    #btr-slate-dock .btr-sl-find {flex-shrink:1;min-width:0}
+    /* Let the title, actions and description share the picture's edges.
+       Comments and recommendations occupy the following row side by side. */
+    #mirror-vdcon.video-container-v1 {
+      --btr-watch-inset:24px;
+      box-sizing:border-box!important;min-width:0!important;width:100%!important;
+      display:grid!important;grid-template-columns:minmax(0,1fr) clamp(286px,33vw,350px);
+      column-gap:20px;align-items:start;
+      padding:0 var(--btr-watch-inset)!important;margin:16px auto 0!important;
+    }
+    #mirror-vdcon>.left-container {display:contents!important}
+    #mirror-vdcon>.left-container>* {grid-column:1/-1;min-width:0;order:4}
+    #mirror-vdcon>.left-container>#playerWrap {order:1}
+    #mirror-vdcon>.left-container>.video-info-container {order:2;height:auto!important;padding-block:24px 0!important}
+    #mirror-vdcon>.left-container>#arc_toolbar_report {order:3;margin-block:14px 12px!important}
+    #mirror-vdcon>.left-container>#commentapp {grid-column:1;order:7;padding-top:24px}
+    #mirror-vdcon>.left-container>:is(#bgm-entry,#qa-dialog).pos-in-wide {
+      position:relative;inset:auto;width:100%;
+    }
+    #mirror-vdcon>.right-container {
+      grid-column:2;order:7;width:100%!important;min-width:0;margin:0!important;
+      position:relative!important;top:auto!important;padding-top:24px;
+    }
+    #mirror-vdcon>.right-container>.right-container-inner {
+      position:static!important;width:100%!important;min-width:0;padding:0!important;
+    }
+    #mirror-vdcon #danmukuBox {margin-top:0!important}
+    /* Keep the 46px danmaku slot and picture ratio in the page when
+       Bpx floats a mini player. Never size the floating element itself. */
+    #mirror-vdcon #playerWrap:has(>#bilibili-player>.bpx-docker>.bpx-player-container:is([data-screen=normal],[data-screen=wide],[data-screen=mini],:not([data-screen]))) {
+      --btr-watch-bleed:0px;
+      position:relative;box-sizing:content-box;aspect-ratio:16/9;
+      width:calc(100% + 2 * var(--btr-watch-bleed));height:auto!important;
+      max-width:max(620px,calc((100dvh - 154px) * 16 / 9));
+      padding-bottom:46px;justify-self:center;flex:none;
+      border-radius:18px;box-shadow:none;
+      &:has(.bpx-player-container[data-screen=wide]){--btr-watch-bleed:calc(var(--btr-watch-inset) - 6px)}
+      :scope[data-btr-cinema=wide] &[data-btr-fit]:is([data-btr-fit=wide],[data-btr-fit=portrait]) {
+        height:var(--btr-cin-slot)!important;padding-bottom:0;aspect-ratio:auto;
+        &>#bilibili-player {
+          width:var(--btr-cin-w)!important;height:var(--btr-cin-h)!important;
+          left:var(--btr-cin-x)!important;top:var(--btr-cin-y)!important;
+        }
+      }
+      &>#bilibili-player, &>#bilibili-player-placeholder {
+        position:absolute!important;inset:0;width:100%!important;height:100%!important;
+      }
+      &>#bilibili-player-placeholder {pointer-events:none;box-shadow:none!important}
+      & #bilibili-player-placeholder-top{border-radius:18px}
+      & .bpx-player-container:is([data-screen=normal],[data-screen=wide]) {
+        box-shadow:none!important;
+        & .bpx-player-video-area {border-radius:18px;box-shadow:var(--sl-slab-shadow)}
+      }
+    }
+  }
+}

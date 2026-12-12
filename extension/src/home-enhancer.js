@@ -164,9 +164,9 @@ html[data-btr-home-clean][data-btr-hide-banner] .bili-header .bili-header__bar :
 html[data-btr-home-ui] [data-btr-native-refresh],html[data-btr-home-ui] #__bilibili_thread_ripper_launcher__{display:none!important}
 html[data-btr-history-open] [data-btr-grid]{display:none!important}
 /* 场记 before hydration (earlyBar): the masthead stands over the box kept for it until it is mounted in its place. */
-${AREA}{anchor-name:--btr-mast}
+html[data-btr-mast-early] ${AREA}{anchor-name:--btr-mast}
 btr-toolbar[data-btr-early]{position:absolute!important;position-anchor:--btr-mast;top:anchor(top);left:anchor(left);width:anchor-size(width);margin:0!important}
-html:has(>btr-toolbar[data-btr-early]) ${AREA}::before{visibility:hidden!important}
+html[data-btr-mast-early] ${AREA}::before{visibility:hidden!important}
 /* Back from the back/forward cache, until the reader moves (holdHover): no hover preview in the card left behind. */
 html[data-btr-hover-hold] :is(.v-inline-player,.btr-inline,.btr-shot){visibility:hidden!important}
 /* Infinite feed replaces the site's own lazy loader, so content never shifts above the reader. */
@@ -217,16 +217,22 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
 .mast{display:none}
 :host([data-slate]) .toolbar{display:none}
 :host([data-slate]) .chooser{display:none}
-:host([data-slate]) .mast{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:last baseline;column-gap:var(--sl-s-8,32px);padding:var(--sl-s-6,24px) 0 0;margin:0 0 var(--sl-s-6,24px);border-bottom:var(--sl-hair,1px) solid var(--sl-rule);font-family:var(--sl-sans);color:var(--sl-ink);
-  box-sizing:border-box;height:var(--btr-mast-h,93px);align-content:start}
+:host([data-slate]) .mast{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:26px;padding:18px 0 0;margin:0 0 20px;font-family:var(--sl-sans);color:var(--sl-ink);
+  box-sizing:border-box;height:var(--btr-mast-h,62px);align-content:center}
 /* 「推荐」 has been on screen since the first paint (slate-home.css draws it in this exact place until the masthead mounts),
    so it does not rise in again. */
 .mast h1{margin:0;font:var(--sl-t-display);letter-spacing:var(--sl-track-display);display:inline-flex}
 .mast h1 span{display:inline-block}
 .mast h1 i{display:inline-block;font-style:normal}
-.chan{display:flex;flex-wrap:wrap;gap:2px;min-width:0;max-height:40px;padding:4px;margin:-4px;overflow:hidden;align-self:last baseline}
-.chan a{height:32px;padding:0 10px;display:inline-flex;align-items:center;font:400 15px/20px var(--sl-sans);color:var(--sl-ink-3);text-decoration:none;border-radius:var(--sl-r-xs);transition:color var(--sl-dur-2) var(--sl-ease-out),box-shadow var(--sl-dur-2) var(--sl-ease-out)}
-.chan a:hover{color:var(--sl-ink)}
+.chan{display:flex;flex-wrap:wrap;gap:2px;min-width:0;max-height:40px;padding:4px;margin:-4px;overflow:hidden;align-self:center}
+.chan a{height:32px;padding:0 11px;display:inline-flex;align-items:center;font:500 14px/20px var(--sl-sans);color:var(--sl-ink-3);text-decoration:none;border-radius:999px;transition:color .18s,background .18s,scale .26s var(--sl-ease-glass)}
+.chan a:hover{color:var(--sl-ink);background:var(--sl-state-hover)}
+:host([data-motion]) .chan a:active{scale:.95;transition-duration:.06s}
+.mast h1{font-optical-sizing:auto}
+.mast .modes{border-radius:999px;position:relative}
+.mast .modes button{border-radius:999px;padding-inline:14px}
+.mast .ask{border-radius:22px}
+.mast .mr{min-width:0;justify-content:flex-end}
 .mr{display:flex;align-items:center;gap:var(--sl-s-3,12px);align-self:center}
 :host([data-slate]) button:focus-visible,:host([data-slate]) a:focus-visible{outline:var(--sl-focus-ring,2px solid var(--sl-ink));outline-offset:var(--sl-focus-offset,2px)}
 .note{display:flex;align-items:baseline;gap:6px;font:400 12px/16px var(--sl-sans);color:var(--sl-ink-3);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;text-autospace:no-autospace}
@@ -272,16 +278,44 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
 .ask button{flex:none;min-height:0;height:28px;padding:0 var(--sl-s-3,12px);border:0;border-radius:var(--sl-r-s);background:var(--sl-ink);color:var(--sl-paper);font:600 12px/1 var(--sl-sans);display:none}
 .ask:focus-within button{display:grid;place-items:center}
 .ask button:hover{background:var(--sl-ink);color:var(--sl-paper)}
-.reg{position:absolute;bottom:-5px;width:9px;height:9px;pointer-events:none}
-.reg::before,.reg::after{content:"";position:absolute;background:var(--sl-pink)}
-.reg::before{left:4px;top:0;width:1px;height:9px}.reg::after{top:4px;left:0;height:1px;width:9px}
-.reg.l{left:-4px}.reg.r{right:-4px}
 @media(max-width:1599px){.chan a:nth-child(n+9):not(:last-child){display:none}.ask{width:200px}.ask:focus-within{width:340px}}
 @media(max-width:1439px){.chan a:nth-child(n+7):not(:last-child){display:none}}
 @media(max-width:1279px){.chan{display:none}:host([data-slate]) .mast{grid-template-columns:auto 1fr}}
+/* In a split window the topic field gets a row of its own. Keep both
+   browsing modes and the batch history available while the field is active. */
+@media(max-width:759px){
+  :host([data-slate]) .mast{grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:40px 40px;gap:10px}
+  .mast .mr{display:contents}
+  .mast h1{font-size:26px;line-height:34px;grid-column:1;grid-row:1}
+  .mast .modes{grid-area:1/3}
+  .mast .note{grid-area:1/2;justify-content:flex-start;min-width:0;gap:4px;flex-wrap:wrap;line-height:14px;text-align:left}
+  .mast .note .live{overflow:hidden;text-overflow:ellipsis;display:block;max-width:100%}
+  .mast .hist{grid-area:2/1/3/-1;justify-self:start}
+  .mast .hist .tk{min-width:48px}
+  .mast .ask,.mast .ask:focus-within{grid-area:2/1/3/-1;width:auto;min-width:0}
+  .mast .hist:not(.empty,[hidden])~.ask{margin-left:124px}
+  .mast:has(.ask[hidden]) .note{grid-area:2/1/3/-1;justify-self:end}
+  .mast:has(.ask[hidden]) .hist:not(.empty,[hidden])+.note{margin-left:120px}
+  .mast .modes button{padding-inline:9px;gap:4px}
+}
+@media(max-width:429px){
+  .mast h1{font-size:24px}
+  .mast .modes button{padding-inline:7px;font-size:12px}
+  .mast .ask:focus-within svg{display:none}
+  .mast .hist button{width:28px}
+  .mast .hist .tk{min-width:46px}
+  .mast .hist:not(.empty,[hidden])~.ask{margin-left:116px}
+}
 /* 场记: a saved batch looks like the live grid (slate-home.css): 12px covers, plays and danmaku in one dark tag on the
    picture, the title in ink at 15/22, the UP name under it; the lead spans 2×2 with its numbers after the UP name. */
-:host([data-slate]) .grid{column-gap:var(--btr-gap,24px);row-gap:var(--btr-row-gap,40px);padding-bottom:0}
+/* The native grid is display:none while reading a saved batch. Its resize
+   observer cannot track a split-window resize. Match the live grid directly
+   so the cards reflow without remounting or disturbing keyboard focus. */
+:host([data-slate]) .grid{--btr-columns:5;column-gap:24px;row-gap:40px;padding-bottom:0}
+@media(max-width:1599px){:host([data-slate]) .grid{column-gap:20px;row-gap:32px}}
+@media(max-width:1399px){:host([data-slate]) .grid{--btr-columns:4}}
+@media(max-width:1099px){:host([data-slate]) .grid{--btr-columns:3}}
+@media(max-width:679px){:host([data-slate]) .grid{--btr-columns:2}}
 :host([data-slate]) .card{color:var(--sl-ink);font-family:var(--sl-sans)}
 :host([data-slate]) .cover{border-radius:var(--sl-r-cover);background:var(--sl-sunk);transition:transform var(--sl-dur-3) var(--sl-ease-out),box-shadow var(--sl-dur-3) var(--sl-ease-out)}
 :host([data-slate]) .cover::after{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 1px var(--sl-cover-edge)}
@@ -293,7 +327,16 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
 :host([data-slate]) .nums{left:6px;gap:8px}
 :host([data-slate]) .nums b{font-weight:500}
 :host([data-slate]) .nums i{color:rgba(255,255,255,.86)}
+/* Match the live badges at the narrowest point of each column layout.
+   Keep the full counts in the accessible name, clear of long timecodes. */
+@media(max-width:539px),(min-width:680px) and (max-width:799px){
+  :host([data-slate]) .nums span+span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+}
 :host([data-slate]) .duration{right:6px;font:var(--sl-t-code);letter-spacing:.01em}
+@media(max-width:389px){
+  :host([data-slate]) .nums i{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  :host([data-slate]) :is(.nums,.duration){padding-inline:4px;font-size:11px}
+}
 :host([data-slate]) .title{margin-top:12px;min-height:0;max-height:44px;padding-right:24px;font:var(--sl-t-title);letter-spacing:-.005em;color:var(--sl-ink);transition:none;line-break:strict}
 :host([data-slate]) .card:hover .title{color:var(--sl-ink)}
 :host([data-slate]) .meta{display:flex;flex-wrap:wrap;align-items:center;margin-top:4px;height:20px;overflow:hidden;opacity:1;font:var(--sl-t-meta);color:var(--sl-ink-2);font-variant-numeric:tabular-nums;text-autospace:no-autospace}
@@ -519,16 +562,17 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     const v=value===true?'':String(value);if(node.getAttribute(name)!==v)node.setAttribute(name,v);
   }
   /** A card of ours as a stored snapshot card (the shape B 站's cards are read into). */
-  const ownCard=d=>core.card({url:d.url,title:d.title,image:d.coverBase?`${d.coverBase}@672w_378h_1c_!web-home-common-cover.avif`:d.cover,author:d.author,duration:d.duration,stats:statsText([d.views,d.danmaku],d.pubdate)});
+  // collect() normalises the complete batch with core.cards once.
+  const ownCard=d=>({url:d.url,title:d.title,image:d.coverBase?`${d.coverBase}@672w_378h_1c_!web-home-common-cover.avif`:d.cover,author:d.author,duration:d.duration,stats:statsText([d.views,d.danmaku],d.pubdate)});
   const ownGrid=()=>!!grid?.hasAttribute('data-btr-own');
   function collect() {
     if(!grid?.isConnected)return [];
     // After a warm swap the batch on screen is ours: B 站's hidden cards are not read, marked or counted.
     if(ownGrid()) {
       filtered=[];repeats=0;
-      const own=[...grid.querySelectorAll(':scope > [data-btr-fill]')].filter(n=>n.__btrCard&&!n.hasAttribute('data-btr-overflow')).map(n=>ownCard(n.__btrCard)).filter(Boolean);
+      const own=core.cards([...grid.querySelectorAll(':scope > [data-btr-fill]:not([data-btr-overflow])')].filter(n=>n.__btrCard).map(n=>ownCard(n.__btrCard)));
       readyCount=own.length;
-      return core.cards(own);
+      return own;
     }
     markEmpty();
     const nodes=[...grid.querySelectorAll(CARD)].filter(n=>!owns(n)&&!n.closest('.recommended-swipe')).slice(0,144);
@@ -582,8 +626,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     // repeats are held the cards at the end are still the previous batch's, so they are left out until the swap.
     if(!hold)for(const n of grid.querySelectorAll(':scope > .feed-card[data-btr-fill]')) {
       const d=n.__btrCard;if(!d)continue;
-      const c=ownCard(d);
-      if(c)result.push(c);
+      result.push(ownCard(d));
     }
     // The cold press has painted (repeats gone, fresh cards in): the control is free again; bookkeeping goes on.
     if(t&&t.done&&transaction&&!transaction.painted)painted();
@@ -605,6 +648,11 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     if(!document.prerendering)return fn();
     if(life)life.whenActive(fn);else document.addEventListener('prerenderingchange',fn,{once:true});
   }
+  // The two storage readers validate every card with core.history. New
+  // batches come from collect() through core.cards. Only expiry can change
+  // for a snapshot already in this private array. Don't rebuild up to 900
+  // URLs (and their image URLs) on every press and again on every save.
+  const freshSnapshots=now=>snapshots.filter(s=>s.at<=now+60000&&now-s.at<core.TTL);
   let shownWait=false;
   function scheduleSave(now) {
     clearTimeout(saveTimer);saveTimer=0;
@@ -613,7 +661,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     const token=saveGeneration, epoch=clearEpoch;
     const run=()=>{
       saveTimer=0;
-      const keep=core.history(snapshots), ats=keep.map(x=>x.at), at=Date.now();
+      const at=Date.now(), keep=freshSnapshots(at), ats=keep.map(x=>x.at);
       const write={[storageKey]:{v:2,at,epoch,snaps:ats}};
       for(const x of keep)if(migrating||dirty.has(x.at))write[snapKey(x.at)]={at:x.at,epoch,cards:x.cards};
       const gone=stored.filter(a=>!ats.includes(a)).map(snapKey);
@@ -796,7 +844,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     // ai-feed.js hands focus back here when the control it was on goes (回到推荐, 取消搜索, Esc).
     document.addEventListener('btr-ai-ask-focus',e=>{if(!ask.isConnected||ask.hidden)return;const t=e.detail?.text;if(t){ai.value=t;ai.scrollIntoView({block:'center'});}ai.focus({preventScroll:true});if(t)ai.setSelectionRange(t.length,t.length);});
     right.append(hist,note,modes,ask);
-    m.append(h1,chan,right,el('i','reg l'),el('i','reg r'));
+    m.append(h1,chan,right);
     Object.assign(refs,{mast:m,mChan:chan,mNote:note,mLive:live,mNoteSig:'',mHist:hist,mCnt:cnt,mBack:back,mNext:next,mModeB:mb,mModeI:mi,mAsk:ask});
     shadow.append(m);
   }
@@ -902,7 +950,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     let next;
     const sh=globalThis.__BTR_SLATE_HOME__;
     if(slateOn()&&root().hasAttribute('data-btr-home-clean')&&sh?.columns) {
-      // 场记: the breakpoints of slate-home.css (5 / 4 / 3 columns, gaps 24 × 40 from 1600 px, 20 × 32 below): no style read.
+      // 场记: the breakpoints of slate-home.css (5 / 4 / 3 / 2 columns, gaps 24 × 40 from 1600 px, 20 × 32 below): no style read.
       const wide=innerWidth>=1600;
       next={count:sh.columns(),gap:wide?'24px':'20px',rowGap:wide?'40px':'32px'};
     } else {
@@ -924,7 +972,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     if(!grid?.parentElement)return;
     makeBar();
     // The masthead drawn before hydration (earlyBar) takes its place in the flow, over the same box, in this task.
-    if(bar.hasAttribute('data-btr-early')){bar.removeAttribute('data-btr-early');bar.inert=false;}
+    if(bar.hasAttribute('data-btr-early')){bar.removeAttribute('data-btr-early');bar.inert=false;toggle('data-btr-mast-early',false);}
     if(bar.parentNode!==grid.parentNode||(bar.nextElementSibling!==grid&&!(bar.nextElementSibling?.id==='btr-ai-feed'&&bar.nextElementSibling.nextElementSibling===grid)))grid.before(bar); // the 场记 AI strip (ai-feed.js) may sit between
     toggle('data-btr-home-ui',true); columnCount();render();theme();infinite?.sync();
   }
@@ -937,7 +985,10 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
   function earlyBar() {
     if(bar||!active()||!slateOn()||hydrated()||!document.body)return;
     mountSkin();makeBar();
+    // A root :has(>btr-toolbar) invalidates every card on unrelated DOM
+    // insertions (dialogs, notices, previews). Only this flag changes twice.
     bar.setAttribute('data-btr-early','');bar.inert=true;
+    toggle('data-btr-mast-early',true);
     if(!firstAt)firstAt=Date.now();
     root().append(bar);render();theme();
   }
@@ -973,7 +1024,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
    * full rows. → {list, lead}: lead is the index in list, -1 for none. */
   function snapshotLayout(cards) {
     let list=cards.slice(),lead=-1;
-    const cols=Math.max(1,lastColumns.count||5),flags=` ${root().getAttribute('data-btr-slate')||''} `,pick=globalThis.__BTR_SLATE_HOME__?.pick;
+    const cols=Math.max(1,(slateOn()&&globalThis.__BTR_SLATE_HOME__?.columns?.())||lastColumns.count||5),flags=` ${root().getAttribute('data-btr-slate')||''} `,pick=globalThis.__BTR_SLATE_HOME__?.pick;
     if(slateOn()&&flags.includes(' hero ')&&pick&&list.length+3>=2*cols) {
       const num=t=>{const v=feed?feed.parseCount(t):-1;return v>=0?v:NaN;};
       const i=pick(list.map(c=>{const n=snapshotNums(c);return {views:num(n.views),danmaku:num(n.danmaku),seconds:feed?feed.parseDuration(c.duration):0};}),4).index;
@@ -1042,13 +1093,19 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     liveReady=true; render();
   }
   function keepSnapshot(items,replaceLatest) {
-    const atLatest=index>=snapshots.length-1, old=snapshots[index], prev=snapshots.at(-1)?.at;
+    const atLatest=index>=snapshots.length-1, old=snapshots[index];
     if(replaceLatest&&snapshots.length){snapshots=[...snapshots.slice(0,-1),{...snapshots.at(-1),cards:items}];dirty.add(snapshots.at(-1).at);}
     else {
-      snapshots=core.append(snapshots,items);
+      const now=Date.now();
+      snapshots=freshSnapshots(now);
       const last=snapshots.at(-1);
-      // A new snapshot gets its own key: never the same millisecond as the one before it.
-      if(last&&last.at!==prev){if(prev&&last.at<=prev)last.at=prev+1;dirty.add(last.at);}
+      if(!last||core.key(last.cards)!==core.key(items)) {
+        // Consecutive batches need distinct keys even in the same millisecond.
+        const at=last?Math.max(now,last.at+1):now;
+        snapshots.push({at,cards:items});
+        if(snapshots.length>core.MAX_SNAPSHOTS)snapshots.shift();
+        dirty.add(at);
+      }
     }
     if(atLatest||index<0)index=snapshots.length-1;
     else index=Math.max(0,snapshots.findIndex(x=>x.at===old?.at));
@@ -1224,7 +1281,9 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     const t0=ev?.timeStamp||performance.now();
     if(!liveReady)accept(collect()); // the first screen is a batch too, so ‹ can go back to it
     const fromHistory=!!view;
-    index=snapshots.length-1;closeHistory();
+    // A live grid is already mounted. Re-syncing it here forces a width
+    // read between the button press and the swap.
+    index=snapshots.length-1;if(fromHistory)closeHistory();
     topTarget=n;
     // B 站's cards stay mounted under ours. Should its own 换一换 come back over them later (a cold press), the ones on
     // screen before this swap are repeats: marked now, they stay hidden while its new cards land (collect holds marks).
@@ -1234,8 +1293,8 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     for(const h of under)mark(h,'data-btr-dup',true);
     slateLead(true);
     candidateKey='';clearTimeout(settleTimer);
+    status='';statusError=false;
     accept(collect(),false);index=snapshots.length-1;
-    notify('');
     if(fromHistory)window.scrollTo({top:liveScroll,behavior:'instant'});
     if(motionOn())enter(nodes,c);
     pressed();
@@ -1328,7 +1387,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     if(transaction){finishTransaction();notify('推荐区域已重建，正在读取当前内容。');}
     grid=next;candidateKey='';
     if(mountObserver)watchMount();
-    if(!grid){bar?.remove();toggle('data-btr-home-ui',false);infinite?.sync();restoreBatch(null);return;}
+    if(!grid){bar?.remove();toggle('data-btr-mast-early',false);toggle('data-btr-home-ui',false);infinite?.sync();restoreBatch(null);return;}
     // A Back's first screen goes in before the feed mounts (ensureBar → infinite.sync): 无限下滑's restored batches are
     // then deduplicated against the screen the reader saw, not against B 站's new one hidden under it.
     grid.setAttribute('data-btr-grid','');restoreBatch(grid);ensureBar();tagRefresh();collect();slateLead(); // the lead is set with the first marks
@@ -1422,7 +1481,13 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     };
     const obs=new MutationObserver(()=>{if(!frame)frame=requestAnimationFrame(look);});
     if(!done){obs.observe(document.documentElement,{childList:true,subtree:true});document.addEventListener('DOMContentLoaded',look,{once:true});frame=requestAnimationFrame(look);}
-    return {again(){if(!user&&y&&Math.abs(scrollY-y)>=1)scrollTo({top:y,behavior:'instant'});},end:stop};
+    return {again(pin,g){
+      if(user)return;
+      // Once a card has been restored the parser must not reapply the old
+      // pixel offset over the feed's own placement on DOMContentLoaded.
+      if(pin){done=true;stop();if(globalThis.__BTR_SLATE__?.alignCard?.(pin,g))return;}
+      if(y&&Math.abs(scrollY-y)>=1)scrollTo({top:y,behavior:'instant'});
+    },end:stop};
   }
   /** Where a first screen of ours can stand in for B 站's: 'batch' (换一批, swapped in like a warm screen), 'feed'
    * (往下刷's batch 1), or '' (the overseas grid outside 往下刷, a theme feed, the classic look). */
@@ -1487,7 +1552,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
         if(mode==='batch'){g.setAttribute('data-btr-own','back');topTarget=nodes.length;slateLead();accept(collect(),false);index=snapshots.length-1;}
         else{slateLead();feedBack=true;}
         // B 站's page may have moved the scroll while it hydrated: the reader's place again, now that the cards are in.
-        backScroll?.again();
+        backScroll?.again(b.pin,g);
       }
     }
     dropStage();
@@ -1511,7 +1576,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
   addEventListener('pagereveal',()=>{revealed=true;},{once:true});
   function afterReveal(fn){if(revealed)fn();else requestAnimationFrame(fn);}
   /** Leaving with a place to come back to: the browser must not restore the scroll on that Back (we do, before the first frame). */
-  function holdScroll(){try{if(scrollY>0&&history.scrollRestoration==='auto'){history.scrollRestoration='manual';sessionStorage.setItem('btrFlowManual','1');}}catch(_){}}
+  function holdScroll(y){try{if(y>0&&history.scrollRestoration==='auto'){history.scrollRestoration='manual';sessionStorage.setItem('btrFlowManual','1');}}catch(_){}}
   function saveBatchBack() {
     try {
       const mode=view?'':backMode();
@@ -1524,9 +1589,12 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
       const sh=globalThis.__BTR_SLATE_HOME__, cols=sh?.columns?.()||5;
       const early=mode==='batch'&&!ownGrid()&&!grid.querySelector(':scope > .bili-feed-card')&&!!sh?.cells
         &&sh.cells(grid)+(grid.querySelector(':scope > [data-btr-hero]')?3:0)<3*cols;
-      const h=Math.round(document.documentElement.scrollHeight);
-      if(height||early){sessionStorage.setItem(BATCH_BACK,JSON.stringify({at:Date.now(),path:location.pathname,mode:'',y:Math.round(scrollY),h,cards:[]}));holdScroll();return;}
-      if(!mode){sessionStorage.removeItem(BATCH_BACK);return;}
+      if(!mode&&!height){sessionStorage.removeItem(BATCH_BACK);return;}
+      // pageswap already measured this viewport, before it removed the
+      // travelling cover. A second scrollHeight read forces layout on exit.
+      const pos=globalThis.__BTR_SLATE__?.feedPosition;
+      const y=pos?.y??Math.round(scrollY),h=pos?.h??Math.round(document.documentElement.scrollHeight);
+      if(height||early){sessionStorage.setItem(BATCH_BACK,JSON.stringify({at:Date.now(),path:location.pathname,mode:'',y,h,cards:[]}));holdScroll(y);return;}
       const own=ownGrid(), cards=[];
       for(const n of grid.children) {
         if(n.matches('[data-btr-ad],[data-btr-filtered],[data-btr-dup],[data-btr-empty],[data-btr-overflow]')||(own&&!n.hasAttribute('data-btr-flow-owned')))continue;
@@ -1543,8 +1611,8 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
       if(cards.length<2){sessionStorage.removeItem(BATCH_BACK);return;}
       // The 2×2 lead by its video: the restored screen is laid out as the reader left it, not picked again.
       const hero=grid.querySelector(':scope > [data-btr-hero]'),lead=(hero?.querySelector('a[href*="/video/BV"]')?.getAttribute('href')||'').match(/BV[0-9A-Za-z]{10}/)?.[0]||'';
-      sessionStorage.setItem(BATCH_BACK,JSON.stringify({at:Date.now(),path:location.pathname,mode,y:Math.round(scrollY),h,lead,cards:cards.slice(0,core.MAX_CARDS)}));
-      holdScroll();
+      sessionStorage.setItem(BATCH_BACK,JSON.stringify({at:Date.now(),path:location.pathname,mode,y,h,lead,cards:cards.slice(0,core.MAX_CARDS),pin:pos?.pin}));
+      holdScroll(y);
     } catch(_){}
   }
   function scanMount() {
@@ -1612,7 +1680,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     infinite?.ownOut?.(grid);
     gridObserver=mountObserver=resizeObserver=null;closeHistory();bar?.remove();bar=shadow=null;refs={};grid=null;topping=null;topTarget=0;
     nativeRefresh?.removeAttribute('data-btr-native-refresh');nativeRefresh=nativeTarget=null;clearMarks();
-    toggle('data-btr-home-ui',false);infinite?.setSource(null);infinite?.stop();
+    toggle('data-btr-mast-early',false);toggle('data-btr-home-ui',false);infinite?.setSource(null);infinite?.stop();
     // Before the settings are read the mirror stands for 纯黑 (oledWanted), so the black first frame stays black.
     if(ready)toggle('data-btr-oled',false);
   }
@@ -1770,7 +1838,13 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
       saveBatchBack();
       if(e.persisted)letGoHover();
     });
-    window.addEventListener('pageshow',e=>{if(e.persisted){holdHover();releaseScroll();syncRoute();}});
+    window.addEventListener('pageshow',e=>{
+      if(!e.persisted)return;
+      holdHover();releaseScroll();
+      // A cached toolbar and grid remain mounted with their observers.
+      // Rebuilding the same masthead here blocks the first frame of Back.
+      if(!active()||!grid?.isConnected||!bar?.isConnected||grid.parentNode!==bar.parentNode)syncRoute();
+    });
     document.addEventListener('btr-slate-change',()=>{if(bar)render();});
   }
   boot();

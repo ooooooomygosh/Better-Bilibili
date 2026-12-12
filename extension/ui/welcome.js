@@ -9,10 +9,33 @@ const PRESETS = [
 const keys = {sbEnabled: true, sbChosen: false, ...globalThis.__BTR_HOME_CORE__.defaults, ...globalThis.__BTR_FOCUS_CORE__.defaults};
 
 const ui = globalThis.__BTR_UI__;
+if (/mac/i.test(navigator.userAgentData?.platform || navigator.platform)) {
+  document.querySelector('.key-alt').textContent = '⌥';
+  document.querySelector('.key-primary').textContent = '⌘';
+}
+// An unanswered question has one keyboard entry, just like a selected one.
+for (const group of document.querySelectorAll('[role=radiogroup]')) {
+  group.addEventListener('keydown', event => {
+    if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+    const buttons = [...group.querySelectorAll('button')];
+    const current = buttons.indexOf(event.target);
+    if (current < 0) return;
+    const indexes = {ArrowLeft:current-1, ArrowRight:current+1, ArrowUp:current-1, ArrowDown:current+1, Home:0, End:buttons.length-1};
+    if (!Object.hasOwn(indexes,event.key)) return;
+    event.preventDefault();
+    const next = buttons[(indexes[event.key]+buttons.length)%buttons.length];
+    next.focus({preventScroll:true});
+    next.click();
+  });
+}
 function said(text, kind) { ui.flash($('saved'), text, kind); }
 function show(s) {
   for (const b of document.querySelectorAll('#modes button')) b.setAttribute('aria-checked', String(s.homeModeChosen && (b.dataset.mode === 'infinite') === (s.homeInfinite === true)));
   for (const b of document.querySelectorAll('#sbChoice button')) b.setAttribute('aria-checked', String(!!s.sbChosen && (b.dataset.sb === '1') === s.sbEnabled));
+  for (const group of document.querySelectorAll('[role=radiogroup]')) {
+    const chosen = group.querySelector('[aria-checked=true]') || group.querySelector('button');
+    for (const button of group.querySelectorAll('button')) button.tabIndex = button === chosen ? 0 : -1;
+  }
   const active = PRESETS.findIndex(p => Object.entries(p).every(([k, v]) => s[k] === v));
   document.querySelectorAll('#presets button').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.p) === (s.focusEnabled ? active : 0))));
 }
@@ -20,7 +43,8 @@ async function load() { show(await chrome.storage.sync.get(keys)); }
 
 document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', async () => {
   const inf = b.dataset.mode === 'infinite';
-  await chrome.storage.sync.set({homeInfinite: inf, homeModeChosen: true});
+  try { await chrome.storage.sync.set({homeInfinite: inf, homeModeChosen: true}); }
+  catch(e) { said(e.message,'error'); return; }
   said(inf ? '已选「往下刷」：打开 B 站首页，一直往下刷就行。' : '已选「换一批」：一屏一屏挑，换过的每一批都能翻回去。', 'ok');
   load();
 }));
@@ -37,7 +61,8 @@ document.querySelectorAll('#presets button').forEach(b => b.addEventListener('cl
 }));
 document.querySelectorAll('#sbChoice button').forEach(b => b.addEventListener('click', async () => {
   const on = b.dataset.sb === '1';
-  await chrome.storage.sync.set({sbEnabled: on, sbChosen: true});
+  try { await chrome.storage.sync.set({sbEnabled: on, sbChosen: true}); }
+  catch(e) { said(e.message,'error'); return; }
   said(on ? '已开启空降助手：打开任意视频即可，弹窗里有一键开关。' : '好的，空降助手先关着。想用时在弹窗里打开就行。', 'ok');
   load();
 }));

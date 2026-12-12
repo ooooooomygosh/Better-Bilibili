@@ -161,6 +161,18 @@
 
   const api = Object.freeze({broadcastShim, idbPark, mediaPark, isHome, isWatch, wanted});
   if (typeof module === 'object' && module.exports) { module.exports = api; return; }
+  // Chromium creates a separate ready promise in the page and in the isolated
+  // world. When Slate opts out of a cross-document transition (e.g. Forward),
+  // skipTransition() rejects both. Handle only our navigation's ready promise.
+  function onSwap(event) {
+    if (event.isTrusted && event.viewTransition && root.document.getElementById('btr-slate-vt')) {
+      event.viewTransition.ready.catch(() => {});
+    }
+  }
+  if (root.top === root) {
+    root.addEventListener('pageswap', onSwap, true);
+    root.addEventListener('pagereveal', onSwap, true);
+  }
   const home = isHome(root.location?.pathname);
   if (root.top !== root || !(home || isWatch(root.location?.pathname))) return;
   let raw = null;

@@ -1,5 +1,19 @@
 # 哔哩节流阀 BiliThrottle 更新日志
 
+## 3.3.0 · 光影 — 2026-12-12
+
+[下载手动安装包](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0.zip) · [观看 19 秒演示](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4) · [安装与升级](https://github.com/ooooooomygosh/Better-Bilibili/blob/v3.3.0/README.md#install)
+
+![光影 · 播放页示例](https://raw.githubusercontent.com/ooooooomygosh/Better-Bilibili/v3.3.0/docs/media/guangying-player.jpg)
+
+- **从首页到播放，再回原位。** 同标签页打开视频时，封面展开成播放器。返回时恢复列表位置。改进了无限下滑、快速返回和中途取消的表现。
+- **宽屏与沉浸合为影院。** 播放时静置约 3 秒自动放大，移动鼠标恢复。点击宽屏可锁定影院，按 Esc 退出。窗口大小变了，播放器按原片比例重算尺寸。用 ⌘ K 或 Ctrl K 搜「影院大小」可选择自动、90% 或 80%。
+- **取色默认用封面。** 想让氛围光跟随视频，可在快捷面板的「播放 → 取色方式」选择「画面」。超过 1080p 像素量或播放吃力时自动退回封面。
+- **弹幕栏独立留白。** 输入弹幕时保留草稿，避免自动沉浸打断输入。同步更新搜索、分区、番剧、直播、收藏和设置等页面。
+- **AI 助手与视频联动。** 可从字幕和章节找到要回看的片段，再继续追问。默认关闭，启用后使用自己配置的模型服务。
+
+**升级**　解压普通 ZIP，覆盖原扩展目录，在扩展管理页点「重新加载」，再刷新已打开的 B 站标签页。请保留原目录和扩展 ID。`-store.zip` 供商店提交使用。
+
 ## 3.2.0 — 2026-12-12
 
 - **更强的液体玻璃和视频氛围色**。整个视频页跟着视频的颜色走：顶栏、右栏、评论区、弹层都染上同一团柔和的主色，玻璃的折光、高光和景深更足；浅色和深色各调了一遍。

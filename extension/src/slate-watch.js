@@ -1,58 +1,22 @@
 /* BiliThrottle 场记 (Slate) — the video page. Isolated world, document_idle, after studio.js and watch-layout.js
- * (ai-panel.js comes on demand through need.js, and so does ai-core.js where the manifest does not inject it). Everything here is extension-owned: B 站's nodes are only restyled (slate-watch.css) and never moved.
+ * slate-boot.js and slate-watch.css reserve the final geometry. Before
+ * hydration, read the server markup and keep our layers outside #app. Move
+ * the rail labels and 脉络 into their real slots once Vue owns the tree.
+ * Set data-btr-sl-railready after the visible covers are ready to paint.
  *
- * The page is drawn in its final arrangement from the first frame and nothing moves after it: slate-boot.js and
- * slate-watch.css decide the layout before anything is painted (the rail's reserved top, the tab's blocks, the UP card
- * on the byline, the description cut to three lines), and this script only fills what is already reserved. Before Vue
- * has hydrated nothing of ours goes into B 站's tree: it writes <html> attributes and variables read off the
- * server-rendered markup (the short date, no description, the byline's measured room, the 选集 list's room and scroll)
- * and draws 脉络 and the strip's labels in a layer of their own over the place held for them (#btr-sl-railtop, outside
- * #app); once Vue owns its tree the same nodes move into the rail at the same spot. The rail comes in as one, in
- * slate.css's single fade: nothing of ours has an entrance of its own until that fade is over, and once everything it
- * draws there is final this script says so (html[data-btr-sl-railready]).
- * Nothing changes under the reader's pointer: a move to another video does not fade anything, 脉络 keeps its height
- * while the pointer is in the rail after a move to another part, and the 选集 list under the pointer does not scroll
- * unless the reader scrolls it.
+ * - 脉络, 选集, 接下来, 速览 and 弹幕 share the rail. Hold the reader's
+ *   selection and scroll anchor during part changes. AI text is read from
+ *   the local index. Only an explicit request starts analysis.
+ * - The byline shares the toolbar when it fits. Keep the short date, the
+ *   description cut and the expansion control aligned with that row.
+ * - Reuse B 站's SVG for the heat curve and the small poster for the wash.
+ *   Camera geometry comes from video metadata. The optional low-rate
+ *   sampler and the idle timer live in slate-light.js.
+ * - The native player keeps its controls, wide mode, fullscreen and mini
+ *   player. Cinema fits the decoded picture, excluding the sending row.
  *
- * - 脉络 at the top of the rail (#btr-sl-outline): the video's chapters with timecodes (a click seeks). The UP主's own,
- *   else an AI outline already cached for this video, else, while AI is set up, one quiet 「用 AI 梳理」 that runs only
- *   on a click. slate-boot.js decides what it holds and how tall it is (slate-outline-core.js plan(), with the window
- *   height known at document_start); the block is drawn at exactly that height, and eases to a new one only once the
- *   rail is on screen (全部 / 收起, or a height held under the pointer let go); a move to another video takes its new
- *   rows and height in one frame, with B 站's content; another part takes its rows at once and its height once the
- *   pointer has left the rail. It never shows another video's rows under a new title. Its current row is where B 站 resumes from the first frame the rail shows (the rail waits a moment for
- *   that place when the decision came before the player's answer). Its rows lie on the 选集 rows' grid (one lead
- *   column for the timecode and the number, html[data-btr-sl-lead]). Its window of rows stays put while
- *   the playing chapter moves inside it and while the pointer is in the rail; after a move to another video it turns
- *   over with B 站's title. The AI flag and the outline index it decides from are mirrored into localStorage here.
- * - Rail tabs (选集 / 接下来 / 速览 / 弹幕): plain text with an underline. No 接下来 tab while a short 选集 list has the
- *   recommendations under it (one home for them). Switching only sets
- *   html[data-btr-rail-tab] and html[data-btr-rail-show]; the CSS hides the blocks the tab does not show. Only while
- *   the layout (studio.js) is active and its editor is closed; otherwise every block shows as before. A tab clicked
- *   on the strip drawn before Vue has hydrated is remembered and shown at once (html[data-btr-sl-memtab]).
- * - 速览: the AI panel docks in the workbench card, so the tab shows that card with the panel open, or a starter.
- * - The 速览 line under the title: its label leads to the tab; only the timecodes of a cached 速览 result (read only,
- *   never a request); its row is
- *   held from the first pass when the cache has one for this video (html[data-btr-sl-vwait]). The cache is parsed with
- *   ai-core.js, loaded only when the cache has answers in it.
- * - The byline: B 站's UP card is laid over the left end of the toolbar row with CSS anchor positioning
- *   (html[data-btr-sl-byline], set by slate-boot.js before the first frame; taken off here when it does not fit); the
- *   like pill starts 24px after it (--btr-sl-up-w, measured here), so it is drawn with the row and never waits for
- *   the icons B 站 adds at the row's other end.
- * - The rail is shown in one step (html[data-btr-sl-railready]) once 脉络, the strip and the shown tab's list are final,
- *   the first 接下来 cards in view filled in by B 站 (cover and duration) and their covers loaded (not lazily, which a
- *   prerendered page would only start once shown) and decoded included (waited for a moment at most).
- * - The description card: 展开 / 收起 (#btr-sl-more) in its bottom-right corner once the text or the tags are cut.
- * - The publish time in the data line, written short ("12月4日 20:00", --btr-sl-date), in the reader's time zone.
- * - The 选集 list: sized to the column, its playing row in view, shown once both are done (html[data-btr-sl-podready]).
- * - The heat curve in the glass control bar, which unfolds while the pointer is on the progress bar, with the
- *   chapter names above it. Read from B 站's 高能进度条 SVG (no requests).
- * - Ambient light behind the player.
- * - B 站's scroll mini player docked in the video column's corner, above B 站's fixed reply bar while it shows.
- *
- * Every pass runs in the frame pass shared with slate-boot.js, studio.js and watch-layout.js (studio-core frame()):
- * after the browser has laid the page out, all reads first, then all writes, so none of them lays B 站's page out
- * again; work nothing on screen waits for (the comments' stylesheets, the heat curve) runs when the page is idle.
+ * Use the shared read/write pass with studio.js and slate-boot.js. Leave
+ * nonessential work (comment styles, heat data) for idle time.
  */
 (function () {
   'use strict';
@@ -67,7 +31,7 @@
   const AUTOPLAY = '.next-play .switch-btn';
   const VIDEO = '#bilibili-player video, .bpx-player-video-wrap video, #bilibili-player bwp-video, .bpx-player-video-wrap bwp-video';
   // data-btr-sl-byline is slate-boot.js's from the first frame; this script takes it off (and puts it back) only.
-  const ATTRS = ['data-btr-rail-tab', 'data-btr-rail-show', 'data-btr-sl-heat', 'data-btr-sl-notabs',
+  const ATTRS = ['data-btr-cinema-peek', 'data-btr-cinema-rest', 'data-btr-cinema', 'data-btr-rail-tab', 'data-btr-rail-show', 'data-btr-sl-heat', 'data-btr-sl-notabs',
     'data-btr-sl-byline', 'data-btr-sl-nodesc', 'data-btr-sl-descopen', 'data-btr-sl-date', 'data-btr-sl-vwait', 'data-btr-sl-auto',
     'data-btr-sl-scrub', 'data-btr-sl-webscreen', 'data-btr-sl-minidock', 'data-btr-sl-podcount', 'data-btr-sl-podscroll', 'data-btr-sl-podready',
     'data-btr-sl-podnum', 'data-btr-sl-lead', 'data-btr-sl-railready', 'data-btr-sl-podshort', 'data-btr-sl-tbdone', 'data-btr-sl-cmcv', 'data-btr-sl-upw'];
@@ -735,7 +699,9 @@ ${FLIP}
   }
 
   /** The control bar: the curve and the chapter names, both shown by the CSS while the progress bar is hovered. */
+  function afterCover() { if (on) schedule(false); }
   function syncHeat() {
+    if (!heatEl && globalThis.__BTR_SLATE__?.afterFlight?.(afterCover)) return;
     const wrap = document.querySelector('.bpx-player-control-wrap');
     const want = !!((heatData || chapters.length) && wrap && flags().includes('glass') && embedded());
     bindScrub(); // the subtitles step aside on [data-btr-sl-scrub] with or without the curve
@@ -800,11 +766,19 @@ ${FLIP}
     if (!r || !(r.width > 0)) return;
     const x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
     const i = core.chapterAt(chapters, x);
-    if (lane.dataset.mode === 'all') [...lane.children].forEach((c, k) => c.classList.toggle('on', k === i));
-    else if (lane.dataset.mode === 'one' && lane.firstChild) {
+    if (lane.dataset.mode === 'all') {
+      // Scrubbing yields many pointer events within the same chapter. Only
+      // the two labels at a boundary need to change, even on a long lecture.
+      const next = lane.children[i];
+      if (!next?.classList.contains('on')) {
+        lane.querySelector('.on')?.classList.remove('on');
+        next?.classList.add('on');
+      }
+    } else if (lane.dataset.mode === 'one' && lane.firstChild) {
       const c = lane.firstChild, half = Math.min(120, r.width / 2);
       if (c.textContent !== chapters[i].title) c.textContent = chapters[i].title;
-      c.style.left = `${Math.round(Math.max(half, Math.min(r.width - half, x * r.width)) + (r.left - r.lane))}px`;
+      const at = `${Math.round(Math.max(half, Math.min(r.width - half, x * r.width)) + (r.left - r.lane))}px`;
+      if (c.style.translate !== at) c.style.translate = at;
     }
   }
   // While the pointer is on the progress bar the glass grows and the curve unfolds (slate-watch.css). Keyed on an
@@ -986,6 +960,7 @@ ${FLIP}
     if (coversMissing && waited < CARD_WAIT) { later(Math.min(COVER_POLL, CARD_WAIT - waited)); return; }
     const coverWaited = performance.now() - Math.max(readyAt, coversAt);
     if (coversDue.length && coverWaited < COVER_WAIT) { later(COVER_WAIT - coverWaited); return; }
+    if (!on || globalThis.__BTR_SLATE__?.afterFlight?.(railReady)) return;
     html.setAttribute('data-btr-sl-railready', '');
   }
   const PLACE_WAIT = 600, COVER_WAIT = 450, CARD_WAIT = 1200, COVER_POLL = 80;
@@ -1254,7 +1229,12 @@ ${FLIP}
     if (!outlineEl || !moving()) return;
     outlineEl.classList.add('ease');
     clearTimeout(easeTimer);
-    easeTimer = setTimeout(() => outlineEl?.classList.remove('ease'), 600);
+    const active = outlineEl;
+    easeTimer = setTimeout(() => {
+      const id = easeTimer;
+      const done = active.getAnimations().map(a => a.finished);
+      Promise.allSettled(done).then(() => { if (easeTimer === id) active.classList.remove('ease'); });
+    }, 600);
   }
   function onOutlineClick(e) {
     const b = e.target.closest?.('button');
@@ -1369,12 +1349,12 @@ ${FLIP}
     if (!ready) {
       if (!html.hasAttribute('data-btr-sl-byline') || !st?.active() || st.editing() || !up || !bar || !shown(bar)) return null;
       const room = core.bylineRoom({bar: bar.getBoundingClientRect().width, used: toolbarUsed(bar), card: cardMin(up)});
-      return {want: room.fits ? null : false, max: room.max, w: cardWidth(up, room.max)};
+      return {want: room.fits ? null : false, max: room.max, w: cardWidth(up, room.max), bar};
     }
     const want = ANCHORS && !!st?.active() && !st.editing() && placed && !!up && !!bar && !hidden.has('up') && !hidden.has('toolbar') && shown(bar);
     if (!want) return {want: false};
     const room = core.bylineRoom({bar: bar.getBoundingClientRect().width, used: toolbarUsed(bar), card: cardMin(up)});
-    return {want: room.fits, max: room.max, w: cardWidth(up, room.max)};
+    return {want: room.fits, max: room.max, w: cardWidth(up, room.max), bar};
   }
   /**
    * How wide the card is drawn on the byline once its room is `max`: its own width with the name uncut (a name cut by
@@ -1407,7 +1387,23 @@ ${FLIP}
     if (!g) return;
     if (g.want !== false) setVar('--btr-sl-up-max', `${g.max}px`);
     if (g.want != null) setAttr('data-btr-sl-byline', g.want ? '' : null);
-    if (g.want !== false && g.w > 0) { setVar('--btr-sl-up-w', `${g.w}px`); setAttr('data-btr-sl-upw', ''); }
+    if (g.want !== false && g.w > 0) {
+      localSize(g.bar.parentElement, '--btr-sl-up-w', g.w);
+      setAttr('data-btr-sl-upw', '');
+    }
+  }
+  // Hydration owns the server markup. Once it hands over, keep frequently
+  // measured dimensions local so a new width never restyles the whole film.
+  const sizeNodes = new Map();
+  function localSize(node, key, n) {
+    const value = n + 'px';
+    if (!ready || !node) return setVar(key, value);
+    const old = sizeNodes.get(key);
+    if (old !== node) {
+      old?.style.removeProperty(key);
+      sizeNodes.set(key, node);
+    }
+    if (node.style.getPropertyValue(key) !== value) node.style.setProperty(key, value);
   }
   /** A custom property on <html>: staged in the frame pass's one root write (C10), applied with every script's at the
    * end of the pass; '' or null removes it. */
@@ -1644,16 +1640,14 @@ ${FLIP}
     // A short list has the recommendations under it: said before Vue has hydrated too, so slate-watch.css shows them
     // under the held strip and the rail comes in with them (core.railShow decides the same once the strip is live).
     setAttr('data-btr-sl-podshort', short ? '' : null);
-    setVar('--btr-sl-pod-room', `${g.room}px`);
+    localSize(body.closest(RIGHT), '--btr-sl-pod-room', g.room);
     // The list is final once the playing row is in it (B 站's script may render it only as it hydrates), or after a
     // while without one; and once it is scrolled to that row.
     // Never from a room measured under slate-boot.js's stand-in layout: the list would be shown at that size and then
     // grow when studio.js takes over (the pass after that is asked for below, in the wiring).
     const final = !g.early && (!!g.active || podTouched || (ready && performance.now() - hydratedAt > 4000));
-    // The current row near the middle, on the row grid (B 站 scrolls it to an arbitrary offset); worked out for the
-    // height just written, so nothing is read again. The scroll itself is set at the start of the next frame pass,
-    // after the browser has laid the list out at that height (setting it now would lay the page out in the middle of
-    // this pass's writes); the list is shown in that pass, already in place.
+    // Compute the centre on the row grid. Scroll on the next frame once
+    // the new height has taken effect, then show the list.
     if (!short && g.row && !podTouched) {
       const h = core.podFit({room: g.room, outline, row: POD_ROW, pad: 2 * POD_PAD});
       const to = core.podScroll({rowTop: g.row.top, rowH: g.row.h, view: h - 2 * POD_PAD, max: g.full - h, row: POD_ROW});
@@ -1767,10 +1761,23 @@ ${FLIP}
   // The reply bar comes and goes with scrolling: only while the mini player is docked is it looked at again. B 站 puts
   // the bar in (and takes it out) in a task of its own after the scroll; its insertion asks for a pass in the coming
   // frame, so the player rises in the frame the bar is first drawn in, not one after.
-  addEventListener('scroll', () => { if (on && html.hasAttribute('data-btr-sl-minidock') && screenMode() === 'mini') schedule(false); }, {passive: true});
-  const barWatch = new MutationObserver(() => { if (on && html.hasAttribute('data-btr-sl-minidock') && screenMode() === 'mini') schedule(false); });
-  let barRoot = null;
+  // A scroll moves only the reply bar. A pending full pass already reads
+  // it. In between, leave the rail, description, ambient light and player alone.
+  function scheduleMini() {
+    if (!on || frame || !trackingMini) return;
+    pass.request('slate-watch-mini', {
+      read: () => on && !frame && trackingMini && dockedMini() ? readMini() : null,
+      write: lift => { if (lift !== null && on && !frame && trackingMini && dockedMini()) syncMini(lift); }
+    });
+  }
+  const barWatch = new MutationObserver(scheduleMini);
+  let barRoot = null, trackingMini = false;
   function watchBar(dock) {
+    if (trackingMini !== dock) {
+      trackingMini = dock;
+      if (dock) addEventListener('scroll', scheduleMini, {passive: true});
+      else removeEventListener('scroll', scheduleMini);
+    }
     const root = dock ? document.querySelector('#commentapp bili-comments')?.shadowRoot?.querySelector('bili-comments-header-renderer')?.shadowRoot || null : null;
     if (root === barRoot) return;
     barWatch.disconnect();
@@ -1944,10 +1951,20 @@ ${FLIP}
     // light as a large one blurred a lot, at a fraction of the bytes and of the filter's cost.
     return /^https:\/\/[^/]*hdslb\.com\//.test(base) ? `${base}@64w_36h_1c.webp` : base;
   }
+  // Media and its light can mount in either order. Keep the old image as the fallback for
+  // protected media and the first decoded frame. Never read layout from a video callback.
+  let mediaListener = null;
+  function notifyMedia() {
+    mediaListener?.(on && embedded() ? video : null, ambient?.hidden ? null : ambient, videoKey);
+  }
   function syncAmbient(box, g) {
     const player = document.querySelector('#bilibili-player');
     const src = coverUrl();
-    if (!box || !player || !src || !embedded()) { if (ambient) hide(ambient, true); return; }
+    if (!box || !player || !embedded() || (!src && !video)) {
+      if (ambient) hide(ambient, true);
+      notifyMedia();
+      return;
+    }
     if (!ambient) {
       ambient = el('div');
       ambient.id = 'btr-sl-ambient';
@@ -1957,9 +1974,19 @@ ${FLIP}
       img.alt = ''; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
       // The light fades in afresh for each cover: the class goes, and comes back two frames later (a forced reflow to
       // restart the animation would lay B 站's whole page out inside the load event).
-      img.addEventListener('load', () => { img.classList.remove('in'); requestAnimationFrame(() => requestAnimationFrame(() => img.classList.add('in'))); paintAccent(img); });
+      img.addEventListener('load', () => {
+        const url = cover;
+        const current = () => img.isConnected && ambient?.firstElementChild === img && url && url === cover &&
+          img.getAttribute('src') === url && img.complete && img.naturalWidth;
+        if (!current()) return;
+        img.classList.remove('in');
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (current()) img.classList.add('in');
+        }));
+        paintAccent(img);
+      });
       // 自己配色 → 跟随视频 (accent.js): the cover's colours come back at once, not at the next video.
-      document.addEventListener('btr-accent-auto', () => { if (img.complete && img.naturalWidth) paintAccent(img); });
+      document.addEventListener('btr-accent-auto', restoreAccent);
       ambient.append(img);
     }
     // A layer of its own at the start of <body>, outside #app: Vue never meets it, not even while it is still
@@ -1971,17 +1998,32 @@ ${FLIP}
     hide(ambient, false);
     const img = ambient.firstChild;
     // hdslb answers with Access-Control-Allow-Origin: *, so the 64x36 cover can be read for its colour (paintAccent).
-    if (src !== cover) { cover = src; img.classList.remove('in'); img.crossOrigin = /^https:\/\/[^/]*hdslb\.com\//.test(src) ? 'anonymous' : null; img.src = src; }
+    if (src !== cover) {
+      cancelPalette();
+      cover = src;
+      img.classList.remove('in');
+      img.removeAttribute('data-light-seen');
+      img.crossOrigin = /^https:\/\/[^/]*hdslb\.com\//.test(src) ? 'anonymous' : null;
+      if (src) img.src = src;
+      else img.removeAttribute('src');
+    }
+    notifyMedia();
     // Not measured on this pass: a new layer gets its place on the next one.
     if (!g) { if (!ambient.style.getPropertyValue('--btr-sl-amb-w')) schedule(); return; }
-    const set = (k, v) => { const s = `${Math.round(v)}px`; if (ambient.style.getPropertyValue(k) !== s) ambient.style.setProperty(k, s); };
-    for (const [k, v] of Object.entries(g)) set(`--btr-sl-amb-${k}`, v);
+    const {pose, ...light} = g;
+    placeCinema(pose);
+    for (const [axis, amount] of Object.entries(light)) {
+      const prop = '--btr-sl-amb-' + axis;
+      const value = axis === 'zoom' ? amount.toFixed(6) : px(amount);
+      if (ambient.style.getPropertyValue(prop) !== value) ambient.style.setProperty(prop, value);
+    }
   }
-  /* The video's colour: the 64x36 cover (already loaded for the light) read once, its most colourful well-lit pixels
-   * averaged, then clamped in OKLCH so a grey, a near-black or a blown-out cover still gives a tasteful accent. Two
-   * custom properties on <html>, written once per cover (never per frame): --sl-amb-accent (marks: the progress bar,
-   * focus, the slab's glow) and --sl-amb-ink (text-safe: L .48 on light paper, .8 on dark, 4.5:1 or more). Nothing is
-   * written when the cover cannot be read or is grey; the pink stays. */
+  // The 64×36 cover supplies one accessible OKLCH accent per theme,
+  // written once per cover. Unreadable or grey covers keep the pink.
+  function restoreAccent() {
+    const img = ambient?.firstElementChild;
+    if (img?.complete && img.naturalWidth) paintAccent(img);
+  }
   function paintAccent(img) {
     // The reader's own colours (theme picker, ui-kit.js) win over the video's.
     if (!img.crossOrigin || html.getAttribute('data-btr-accent') === 'custom') return;
@@ -1994,22 +2036,37 @@ ${FLIP}
     const acc = accentOf(data), dark = html.hasAttribute('data-btr-slate-dark');
     // Three lights for the bloom: the whole cover, its left half and its right half (each falls back to the whole).
     const half = side => { const out = []; for (let y = 0; y < 9; y++) for (let x = side ? 8 : 0; x < (side ? 16 : 8); x++) { const i = (y * 16 + x) * 4; out.push(data[i], data[i + 1], data[i + 2], 255); } return accentOf(out) || acc; };
-    const ok = (a, L) => a ? 'oklch(' + L + ' ' + a.c.toFixed(3) + ' ' + a.h.toFixed(1) + ')' : '';
-    const want = {'--sl-amb-accent': ok(acc, dark ? .74 : .64), '--sl-amb-ink': acc ? ok({c: Math.min(acc.c, .14), h: acc.h}, dark ? .8 : .48) : '',
-      '--sl-amb-c1': ok(acc, .7), '--sl-amb-c2': ok(acc && half(1), .72), '--sl-amb-c3': ok(acc && half(0), .66)};
-    swapPalette(want);
-    globalThis.__BTR_SLATE_CORE__.ambRemember(location.pathname, acc, acc && half(1), acc && half(0));
+    // Use the same precision and formatting as the hover cache. A fractional
+    // hue difference used to restart the entire backdrop on every visit.
+    const palette = globalThis.__BTR_SLATE_CORE__;
+    const colours = palette.ambRemember(location.pathname, acc, acc && half(1), acc && half(0));
+    swapPalette(palette.ambPalette(colours, dark) || {
+      '--sl-amb-accent': '', '--sl-amb-ink': '', '--sl-amb-c1': '', '--sl-amb-c2': '', '--sl-amb-c3': ''
+    });
   }
   /** Writes a palette on <html> without a snap: the bloom fades out (200ms), the colours change, it fades back in on the
    * spring; the paper and the accent marks follow with their own colour transitions. Once per cover (the budget counts
    * this one root write). */
   let swapT = 0;
+  function cancelPalette() {
+    clearTimeout(swapT);
+    swapT = 0;
+    html.removeAttribute('data-btr-amb-swap');
+  }
   function swapPalette(want) {
+    // A → B → A before the fade completes must cancel B even if the
+    // requested colour is already on the page.
+    cancelPalette();
     const same = Object.entries(want).every(([k, v]) => html.style.getPropertyValue(k) === v);
     if (same) return;
-    const write = () => { swapT = 0; for (const [k, v] of Object.entries(want)) if (html.style.getPropertyValue(k) !== v) html.style.setProperty(k, v); html.removeAttribute('data-btr-amb-swap'); };
+    const url = cover, key = videoKey;
+    const write = () => {
+      swapT = 0;
+      html.removeAttribute('data-btr-amb-swap');
+      if (!on || key !== videoKey || url !== cover || html.getAttribute('data-btr-accent') === 'custom') return;
+      for (const [k, v] of Object.entries(want)) if (html.style.getPropertyValue(k) !== v) html.style.setProperty(k, v);
+    };
     const first = !html.style.getPropertyValue('--sl-amb-c1');
-    clearTimeout(swapT);
     if (first || matchMedia('(prefers-reduced-motion: reduce)').matches) return write();
     html.setAttribute('data-btr-amb-swap', '');
     swapT = setTimeout(write, 200);
@@ -2022,9 +2079,45 @@ ${FLIP}
   function readAmbient(box) {
     const player = document.querySelector('#bilibili-player'), body = document.body;
     if (!box || !player || !body || !embedded()) return null;
-    const b = box.getBoundingClientRect(), p = player.getBoundingClientRect();
+    const wrap = player.closest('#playerWrap');
+    const area = player.querySelector('.bpx-player-video-area') || player;
+    const b = box.getBoundingClientRect(), p = area.getBoundingClientRect();
+    // Undo the current compositor pose, even during an interrupted return.
+    const r = wrap?.getBoundingClientRect() || p;
+    const css = wrap?.hasAttribute('data-btr-fit') ? getComputedStyle(wrap) : null;
+    const [dx, dy] = css?.translate.split(' ').map(parseFloat) || [];
+    const scale = parseFloat(css?.scale) || 1;
+    const ox = r.left - (dx || 0), oy = r.top - (dy || 0);
+    const w = p.width / scale, h = p.height / scale;
+    const left = ox + (p.left - r.left) / scale, top = oy + (p.top - r.top) / scale;
+    const vw = html.clientWidth, vh = innerHeight;
+    const v = video?.isConnected ? video : findVideo();
+    const size = globalThis.__BTR_SLATE__?.settings.slateCinemaSize;
+    const target = core.cinemaFrame(vw, vh, v?.videoWidth, v?.videoHeight, size);
+    const fit = core.cinemaPose(target, w, h);
+    if (!fit) return null;
+    const center = (vw - w) / 2 - left;
+    const rise = (vh - h) / 2 - top - scrollY;
+    const {zoom, trimX, trimY} = fit;
+    const pose = {box, wrap, center: vw / 2 - ox - (left - ox + w / 2) * zoom,
+      rise: vh / 2 - oy - scrollY - (top - oy + h / 2) * zoom,
+      zoom, trimX, trimY};
+    // Prepare the alternate pose with the same layout read. The switch
+    // itself can then run in the native mutation task, before a second
+    // layout or capture of an intermediate letterboxed player.
+    const span = Math.max(target.w, Math.min(800, vw - 2 * target.edge));
+    const bar = Math.max(0, (player.getBoundingClientRect().height - p.height) / scale);
+    const wide = {x: (vw - span) / 2 - ox, y: target.y - oy - scrollY,
+      w: span, h: target.h + bar, slot: vh - oy - scrollY + bar, inset: (span - target.w) / 2};
+    if (screenMode() === 'wide') {
+      pose.wide = wide;
+      pose.fit = {v, wrap, size, vw, vh, h: target.h, scale, x: vw / 2 - ox, y: vh / 2 - oy - scrollY};
+    } else if (wrap) prepared.set(wrap, {box, wide, vw: innerWidth, vh, v, key: videoKey});
     const o = getComputedStyle(body).position === 'static' ? {left: -scrollX, top: -scrollY} : body.getBoundingClientRect();
-    return {bx: b.left - o.left - body.clientLeft, by: b.top - o.top - body.clientTop, bw: b.width, x: p.left - b.left, y: p.top - b.top, w: p.width, h: p.height};
+    // The top of this block can sit 88px or more below the viewport.
+    // Start the light above the page edge even when the body is positioned.
+    const bleed = Math.max(80, Math.ceil(b.top + scrollY) + 2);
+    return {bx: b.left - o.left - body.clientLeft, by: b.top - o.top - body.clientTop, bw: b.width, bleed, x: left - b.left, y: top - b.top, w, h, center, rise, zoom, pose};
   }
 
   /* ---------- playback position ---------- */
@@ -2042,11 +2135,11 @@ ${FLIP}
       progress = v;
       heatEl?.style.setProperty('--btr-sl-progress', v);
     }
-    if (e?.type === 'durationchange' || e?.type === 'loadedmetadata') { duration = d; schedule(); }
+    if (e?.type === 'durationchange' || e?.type === 'loadedmetadata' || e?.type === 'resize') { duration = d; schedule(); }
     // The current chapter in 脉络 (rows are redrawn only when it changes).
     drawOutline();
   }
-  const TIME_EVENTS = ['timeupdate', 'seeked', 'durationchange', 'loadedmetadata'];
+  const TIME_EVENTS = ['timeupdate', 'seeked', 'durationchange', 'loadedmetadata', 'resize'];
   function bindVideo() {
     const v = findVideo();
     if (v === video) return;
@@ -2059,10 +2152,44 @@ ${FLIP}
 
   /* ---------- the player's size and screen mode ---------- */
   // B 站 switches the player between normal, wide and web full screen with an attribute, and creates it late.
-  const screens = new MutationObserver(schedule);
-  const sizeWatch = new ResizeObserver(() => { laneSig = ''; laneWidth = 0; scrubRects = null; schedule(); });
+  const screens = new MutationObserver(changes => {
+    // Native, keyboard and scripted changes all use the same handoff.
+    if (changes.some(c => c.attributeName === 'data-screen')) fitCinema();
+    schedule();
+  });
+  let resizing = null, resizeEnd;
+  function endResize() {
+    resizing?.removeAttribute('data-btr-sizing');
+    resizing = null;
+  }
+  function startResize() {
+    if (!on || !sized || !(cinemaOn() || html.hasAttribute('data-btr-quiet'))) return;
+    const wrap = sized.closest('#playerWrap');
+    if (!wrap) return;
+    if (wrap !== resizing) {
+      endResize();
+      resizing = wrap;
+      wrap.setAttribute('data-btr-sizing', '');
+    }
+    clearTimeout(resizeEnd);
+    resizeEnd = setTimeout(endResize, 120);
+  }
+  const sizeWatch = new ResizeObserver(() => {
+    // Native and Studio layout can settle after the shared read pass.
+    if (resizing?.isConnected) placeCinema(readAmbient(document.querySelector(CONTAINER))?.pose);
+    laneSig = ''; laneWidth = 0; scrubRects = null; schedule();
+  });
   function watchPlayer() {
     const p = document.querySelector('.bpx-player-container');
+    syncCinemaButton(p);
+    // Below Studio's two-column cutoff the page uses the one-row player.
+    // Both layouts can host cinema; fullscreen and mini always belong to B 站.
+    const fits = p && embedded() && !html.hasAttribute('data-btr-studio-edit') &&
+      (html.hasAttribute('data-btr-studio') || (innerWidth < 1080 && studioPrefs.studioEnabled !== false));
+    setAttr('data-btr-cinema', fits ? screenMode() : null);
+    const pinned = fits && screenMode() === 'wide';
+    if (!pinned && lastFit) preset();
+    bindComposer(pinned ? p : null);
     if (p === sized) return;
     sized = p;
     screens.disconnect(); sizeWatch.disconnect();
@@ -2072,30 +2199,88 @@ ${FLIP}
   }
 
   /* ---------- 宽屏 on and off: one crossfade instead of a cut ----------
-   * B 站 swaps the layout between two frames, and on leaving 宽屏 its player draws a frame or two at the wide scale.
-   * A same-document view transition (type 'btr-wide', 0.25 s) keeps the old frame until B 站 has switched (data-screen)
-   * and re-measured, then moves into the new layout: the page around the player crossfades, the picture itself is one
-   * picture that moves and scales (slate-watch.css names it for the transition and draws only its live new image). While a transition captures, every
-   * pointer event goes to <html>, so the click is held at the window before B 站 sees it and handed to the same button
-   * inside the transition's update (button.click()), once the old frame is taken. Should B 站 not switch within
-   * WIDE_HOLD, the fade ends as it is and this page stops holding the button's clicks.
-   * Only the reader's own clicks are held. A scripted click (the default player size, another tool) goes straight to
-   * B 站, and so does any click that lands while a fade runs: holding it would either cut the running fade short
-   * (a new transition skips the old one) or lose the switch. */
-  const WIDE_BTN = '.bpx-player-ctrl-wide', WIDE_HOLD = 450, WIDE_SETTLE = 50;
+   * Hold one trusted click while the old picture is captured. Replay it
+   * inside the update, wait for the native screen change and fit the new
+   * frame before capture. Scripted clicks and interrupted presses always
+   * reach the native button. Stop intercepting if B 站 fails to switch. */
+  const WIDE_BTN = '.bpx-player-ctrl-wide', WIDE_HOLD = 450;
+  // The control stays B 站's. Keep its accessible name in step with the one
+  // native tooltip, including after a SPA rebuild or a return from fullscreen.
+  let cinemaButton = null, savedWideName = null, wideName = '', madeTabStop = false, keyPlayer = null;
+  function releaseCinemaHint() {
+    keyPlayer?.removeAttribute('data-btr-cinema-key');
+    keyPlayer = null;
+  }
+  // A div with role=button has no Enter activation of its own. The native
+  // Space shortcut remains the player's. A real button already handles Enter.
+  function showCinemaHint() {
+    if (sized && cinemaButton?.matches(':focus-visible')) {
+      keyPlayer = sized;
+      keyPlayer.setAttribute('data-btr-cinema-key', '');
+    }
+  }
+  function onCinemaEnter(e) {
+    // A pointer move dismisses the visual hint, but the button still owns
+    // keyboard focus. Do not gate its activation on the tooltip's lifetime.
+    if (e.key !== 'Enter' || e.target !== cinemaButton || document.activeElement !== cinemaButton ||
+        !cinemaButton.matches('div[role=button]') ||
+        e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat) {
+      showCinemaHint();
+      cinema();
+    }
+  }
+  function syncCinemaButton(player) {
+    const mode = player?.dataset.screen;
+    const active = (mode === 'normal' || mode === 'wide') && !document.fullscreenElement;
+    const btn = active ? (cinemaButton?.isConnected && player.contains(cinemaButton) ? cinemaButton : player.querySelector(WIDE_BTN)) : null;
+    if (btn !== cinemaButton) {
+      releaseCinemaHint();
+      if (cinemaButton) {
+        cinemaButton.removeEventListener('blur', releaseCinemaHint);
+        cinemaButton.removeEventListener('keydown', onCinemaEnter);
+        if (cinemaButton.getAttribute('aria-label') === wideName) setAttr('aria-label', savedWideName, cinemaButton);
+        if (madeTabStop && cinemaButton.getAttribute('tabindex') === '0') cinemaButton.removeAttribute('tabindex');
+      }
+      cinemaButton = btn;
+      if (btn) {
+        savedWideName = btn.getAttribute('aria-label');
+        madeTabStop = btn.getAttribute('role') === 'button' && !btn.hasAttribute('tabindex') && btn.tabIndex < 0;
+        if (madeTabStop) btn.tabIndex = 0;
+        btn.addEventListener('blur', releaseCinemaHint);
+        btn.addEventListener('keydown', onCinemaEnter);
+      }
+    }
+    if (!btn) return;
+    wideName = mode === 'wide' ? '退出影院模式 · 宽屏' : '影院模式 · 宽屏';
+    setAttr('aria-label', wideName, btn);
+  }
+
   let wideTurn = null, wideReplay = false, wideBroken = false;
   addEventListener('click', e => {
     if (wideReplay || wideBroken || wideTurn || !e.isTrusted || !on || e.button !== 0 || !moving() ||
       typeof document.startViewTransition !== 'function') return;
-    const btn = e.target.closest?.(WIDE_BTN), player = btn && document.querySelector('.bpx-player-container');
+    changeScreen(e.target.closest?.(WIDE_BTN), e);
+  }, true);
+  function changeScreen(btn, e) {
+    const player = btn && document.querySelector('.bpx-player-container');
     if (!player || !player.contains(btn) || !embedded()) return;
     const from = player.getAttribute('data-screen');
     const pass = () => { wideReplay = true; try { btn.click(); } finally { wideReplay = false; } };
     const update = () => new Promise(resolve => {
-      let settle = 0;
-      const done = switched => { watch.disconnect(); clearTimeout(cap); clearTimeout(settle); if (!switched) wideBroken = true; resolve(); };
+      // B 站 may already have handled Escape during the snapshot.
+      if (!btn.isConnected || !embedded() || (!e && player.dataset.screen !== from)) {
+        resolve(); return;
+      }
+      const done = switched => {
+        watch.disconnect(); clearTimeout(cap);
+        if (!switched) wideBroken = true;
+        resolve();
+      };
       const watch = new MutationObserver(() => {
-        if (player.getAttribute('data-screen') !== from && !settle) settle = setTimeout(() => done(true), WIDE_SETTLE);
+        if (player.getAttribute('data-screen') !== from) done(true);
       });
       watch.observe(player, {attributes: true, attributeFilter: ['data-screen']});
       const cap = setTimeout(() => done(player.getAttribute('data-screen') !== from), WIDE_HOLD);
@@ -2103,69 +2288,216 @@ ${FLIP}
     });
     let turn = null;
     try { turn = document.startViewTransition({update, types: ['btr-wide']}); } catch (_) { return; } // older Chrome: the click goes on
-    e.stopImmediatePropagation();
+    if (e) e.stopImmediatePropagation();
     wideTurn = turn;
-    turn.finished.finally(() => { if (wideTurn === turn) wideTurn = null; });
-  }, true);
+    globalThis.__BTR_UI__?.effects?.stageView?.(turn);
+    const end = () => { if (wideTurn === turn) wideTurn = null; };
+    turn.finished.then(end, end);
+    return true;
+  }
+  function cinema() {
+    const btn = document.querySelector(WIDE_BTN);
+    if (!btn || !embedded()) return false;
+    if (wideTurn) wideTurn.skipTransition?.();
+    if (wideBroken || wideTurn || !moving() || !on || !changeScreen(btn)) btn.click();
+    return true;
+  }
 
-  /* ---------- 影院 (cinema) ----------
-   * 宽屏 is drawn as a floating slab over a dimmed page (slate-watch.css, keyed on html[data-btr-studio-wide]). Two small
-   * things the sheet cannot do: scrolling down past the slab gives the page back its paper (one attribute, written only
-   * when the threshold is crossed), and Esc leaves 影院 through B 站's own button (so its remembered choice follows),
-   * unless something else is open to take the Esc first. */
+  /* Cinema uses B 站's own wide button so the remembered choice follows. */
   let cinemaRest = false;
   const cinemaOn = () => on && screenMode() === 'wide' && !document.fullscreenElement;
+
+  // Keep B 站's actual text field, login links, colours and send action.
+  // No duplicate form, no draft copying or synthetic submit.
+  let compose = null, sending = null;
+  function writing(open) {
+    if (!compose) return;
+    setAttr('aria-expanded', String(open), compose);
+    setAttr('data-btr-writing', open ? '' : null, sending);
+  }
+  function bindComposer(player) {
+    if (player && compose?.isConnected && sending?.isConnected && player.contains(compose)) return;
+    writing(false); compose?.remove(); compose = null;
+    sending = player?.querySelector('.bpx-player-sending-area') || null;
+    const row = sending && player.querySelector('.bpx-player-control-bottom-left');
+    if (!row || !sending.querySelector('.bpx-player-video-inputbar')) return;
+    const btn = compose = el('button');
+    btn.id = 'btr-cinema-compose'; btn.type = 'button';
+    btn.title = '发弹幕'; btn.setAttribute('aria-label', btn.title);
+    btn.dataset.btrFlowOwned = '';
+    const icon = svgEl('svg', {viewBox: '0 0 24 24', width: 21, height: 21, fill: 'none',
+      stroke: 'currentColor', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-width': 1.8, 'aria-hidden': 'true'});
+    icon.append(svgEl('path', {d: 'M8 4h8q5 0 5 5v5q0 5-5 5H9l-4 2v-3q-2-1-2-4V9q0-5 5-5ZM8 10h8m-8 4h5'}));
+    btn.append(icon); writing(false);
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const open = !sending.hasAttribute('data-btr-writing');
+      writing(open);
+      if (open) sending.querySelector('input.bpx-player-dm-input,textarea,[contenteditable=true]')?.focus({preventScroll:true});
+    });
+    btn.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+    row.append(btn);
+  }
+  addEventListener('pointerdown', e => {
+    if (!compose || sending.contains(e.target) || compose.contains(e.target)) return;
+    writing(false);
+  }, true);
+
+  // Native inputs can consume Escape before it bubbles. Close this layer
+  // first, preserving drafts and deferring to any active IME composition.
+  addEventListener('keydown', e => {
+    if (!compose || e.key !== 'Escape' || e.isComposing || e.keyCode === 229 || e.repeat ||
+        e.defaultPrevented || !sending.hasAttribute('data-btr-writing')) return;
+    if (!e.composedPath().includes(sending) && e.target !== compose) return;
+    if (sending.querySelector('[aria-expanded=true]') || !cinemaOn()) return;
+    writing(false); compose.focus({preventScroll:true});
+    e.preventDefault(); e.stopPropagation();
+  }, true);
+
+  // One hint per entry method, after the picture settles. No focus change,
+  // no repeat on every new video, and never replace a pending error.
+  let hintTimer = 0, hintMode = '', guide = null, hintRun = 0;
+  const hinted = new Set();
+  function cinemaHint() {
+    const mode = html.getAttribute('data-btr-cinema');
+    const entry = mode === 'wide' ? 'slateCinemaPinTip' :
+      mode === 'normal' && html.hasAttribute('data-btr-quiet') ? 'slateCinemaTip' : '';
+    if (entry === hintMode) return;
+    clearTimeout(hintTimer);
+    const run = ++hintRun;
+    // Let a viewer move to the button on the automatic hint. Pinning,
+    // unpinning, and leaving the player retire only our own notice.
+    if (guide && (!mode || entry === 'slateCinemaPinTip' || hintMode === 'slateCinemaPinTip')) {
+      guide.close(); guide = null;
+    }
+    hintMode = entry;
+    if (!entry || hinted.has(entry)) return;
+    async function offer(retries = 0) {
+      try {
+        const state = await chrome.storage.local.get(entry);
+        if (state[entry]) { hinted.add(entry); return; }
+        const ui = globalThis.__BTR_UI__;
+        if (hintRun !== run || !on || !embedded() || !ui?.toast || document.hidden || scrollY > 110) return;
+        if (document.querySelector('[data-btr-toast]') || ui.effects?.popover || ui.effects?.palette?.isOpen()) {
+          if (retries < 6) hintTimer = setTimeout(() => offer(retries + 1), 1600);
+          return;
+        }
+        const pinned = mode === 'wide';
+        guide = ui.toast({
+          key: 'cinema-guide', timeout: 4400,
+          title: pinned ? '影院模式已锁定' : '静置 3 秒，自动进入影院',
+          text: pinned ? '移动鼠标显示控件，按 Esc 退出' : '移动鼠标恢复原布局，点宽屏键保持放大',
+          action: {label: '调大小', fn: () => globalThis.__BTR_QUICK__?.open('cinema')}
+        });
+        hinted.add(entry);
+        await chrome.storage.local.set({[entry]: true});
+      } catch (_) { /* the extension was reloaded */ }
+    }
+    hintTimer = setTimeout(offer, mode === 'wide' ? 440 : 690);
+  }
+  addEventListener('pagehide', () => {
+    clearTimeout(hintTimer); hintRun++; hintMode = ''; guide?.close(); guide = null;
+  });
+  new MutationObserver(cinemaHint).observe(html, {attributes: true, attributeFilter: ['data-btr-cinema', 'data-btr-quiet']});
   addEventListener('scroll', () => {
     const rest = cinemaOn() && scrollY > 160;
     if (rest !== cinemaRest) { cinemaRest = rest; html.toggleAttribute('data-btr-cinema-rest', rest); }
   }, {passive: true});
-  // The slab's place in 影院: B 站's 宽屏 box scaled (never up) and moved so that it is the largest box of its own shape
-  // that fits the window with 28px all round, centred. Measured with our transform off, written on #playerWrap only.
-  const CIN_M = 28;
-  function fitCinema() {
-    const wrap = document.getElementById('playerWrap');
-    if (!wrap) return;
-    if (!cinemaOn()) { if (wrap.style.getPropertyValue('--btr-cin-s')) for (const k of ['--btr-cin-s', '--btr-cin-x', '--btr-cin-y']) wrap.style.removeProperty(k); return; }
-    const p = document.querySelector('.bpx-player-container');
-    if (!p) return;
-    const t = new DOMMatrixReadOnly(getComputedStyle(wrap).transform === 'none' ? undefined : getComputedStyle(wrap).transform);
-    const r = p.getBoundingClientRect(), w = r.width / (t.a || 1), h = r.height / (t.d || 1);
-    const left = r.left - t.e, top = r.top - t.f + scrollY;
-    const wrapR = wrap.getBoundingClientRect(), ox = wrapR.left - t.e, oy = wrapR.top - t.f + scrollY;
-    const vw = document.documentElement.clientWidth, vh = innerHeight;
-    if (w < 200 || h < 120) return;
-    const s = Math.min(1, (vw - 2 * CIN_M) / w, (vh - 2 * CIN_M) / h);
-    const x = (vw - w * s) / 2 - left, y = (vh - h * s) / 2 - top;
-    // transform-origin is the wrap's corner: move the player's corner, scaled about it.
-    const tx = x - (left - ox) * (s - 1), ty = y - (top - oy) * (s - 1);
-    const set = (k, v) => { if (wrap.style.getPropertyValue(k) !== v) wrap.style.setProperty(k, v); };
-    set('--btr-cin-s', s.toFixed(4)); set('--btr-cin-x', tx.toFixed(1) + 'px'); set('--btr-cin-y', ty.toFixed(1) + 'px');
-    setTimeout(() => schedule(), 700); // the ambient light follows the slab once it has landed
+  // The shared read pass calculates the picture and its wash together.
+  // Keep all frequently changing values on this player, never on the root.
+  const px = n => Number(n.toFixed(3)) + 'px';
+  // Lay out the new preset once, then animate from the current visible
+  // picture around its centre. A resize or a different player snaps to fit.
+  let lastFit, fitting;
+  function preset(f) {
+    const prev = lastFit;
+    lastFit = f;
+    if (!prev) return;
+    if (!f || prev.wrap !== f.wrap || prev.v !== f.v || prev.vw !== f.vw || prev.vh !== f.vh || !moving()) {
+      fitting?.cancel(); fitting = null; return;
+    }
+    if (prev.size === f.size) return;
+    const s = prev.h * f.scale / f.h;
+    fitting?.cancel();
+    const translate = px(f.x * (1 - s)) + ' ' + px(f.y * (1 - s));
+    fitting = f.wrap.animate([{scale: String(s), translate}, {scale: '1', translate: '0px 0px'}],
+      {duration: 340, easing: 'cubic-bezier(.23,.78,.22,1)'});
   }
-  new MutationObserver(() => requestAnimationFrame(fitCinema)).observe(html, {attributes: true, attributeFilter: ['data-btr-studio-wide']});
-  addEventListener('resize', () => requestAnimationFrame(fitCinema), {passive: true});
+  function placeCinema(pose) {
+    const wrap = pose?.wrap;
+    if (!wrap) return;
+    preset(pose.fit);
+    const set = (name, value) => {
+      const key = '--btr-cin-' + name;
+      if (wrap.style.getPropertyValue(key) !== value) wrap.style.setProperty(key, value);
+    };
+    if (pose.wide) {
+      for (const [name, n] of Object.entries(pose.wide)) set(name, px(n));
+      const slot = px(pose.wide.slot);
+      if (pose.box.style.getPropertyValue('--btr-cin-slot') !== slot) pose.box.style.setProperty('--btr-cin-slot', slot);
+      setAttr('data-btr-fit', pose.wide.inset > .5 ? 'portrait' : 'wide', wrap);
+    } else {
+      set('center', px(pose.center));
+      set('rise', px(pose.rise));
+      set('scale', pose.zoom.toFixed(6));
+      set('trim-x', px(pose.trimX));
+      set('trim-y', px(pose.trimY));
+      setAttr('data-btr-fit', pose.trimX || pose.trimY ? 'matte' : 'picture', wrap);
+    }
+  }
+  // requestAnimationFrame waits until the view transition update resolves.
+  // Fit inside that update so the new picture already has its final shape.
+  const prepared = new WeakMap();
+  function fitCinema() {
+    if (!on || !sized) return;
+    watchPlayer();
+    if (!cinemaOn()) return;
+    const wrap = sized?.closest('#playerWrap'), saved = prepared.get(wrap);
+    if (saved && saved.v === video && saved.key === videoKey && saved.vw === innerWidth &&
+        saved.vh === innerHeight && saved.vw >= 1080 && saved.box.isConnected) {
+      placeCinema({...saved, wrap});
+    } else placeCinema(readAmbient(document.querySelector(CONTAINER))?.pose);
+  }
+  new MutationObserver(() => {
+    cinemaRest = cinemaOn() && scrollY > 160;
+    setAttr('data-btr-cinema-rest', cinemaRest ? '' : null);
+    pointerAtTop = false; syncPeek(document.activeElement);
+    schedule();
+  }).observe(html, {attributes: true, attributeFilter: ['data-btr-studio-wide', 'data-btr-cinema']});
 
   // The capsule recedes in 影院 and comes back while the pointer is near the top (or focus is in it, slate-watch.css).
-  let cinemaPeek = false;
-  addEventListener('pointermove', e => {
-    if ((e.clientY < 104) === cinemaPeek) return; // nothing to change: no DOM read on an ordinary move
-    const peek = e.clientY < 104 && cinemaOn();
+  let cinemaPeek = false, pointerAtTop = false, focusedInDock = false;
+  function syncPeek(focus) {
+    if (focus !== undefined) focusedInDock = !!focus?.closest?.('.bili-header__bar,#btr-quick-slot,#btr-slate-back,#btr-slate-dock');
+    const peek = (pointerAtTop || focusedInDock) && cinemaOn();
     if (peek !== cinemaPeek) { cinemaPeek = peek; html.toggleAttribute('data-btr-cinema-peek', peek); }
+  }
+  addEventListener('pointermove', e => {
+    if (keyPlayer) releaseCinemaHint();
+    if ((e.clientY < 104) === pointerAtTop) return;
+    pointerAtTop = e.clientY < 104; syncPeek();
   }, {passive: true});
   addEventListener('focusin', e => {
-    const t = e.target;
-    const peek = cinemaOn() && !!t?.closest?.('.bili-header__bar,#btr-quick-slot,#btr-slate-back,#btr-slate-dock');
-    if (peek && !cinemaPeek) { cinemaPeek = true; html.setAttribute('data-btr-cinema-peek', ''); }
+    if (e.target === cinemaButton) showCinemaHint();
+    if (compose && e.target !== compose) writing(sending.contains(e.target));
+    syncPeek(e.target);
   });
+  addEventListener('focusout', e => { if (focusedInDock) syncPeek(e.relatedTarget); });
   addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.repeat || !cinemaOn() || scrollY > 160) return;
+    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.keyCode === 229 ||
+        e.repeat || !cinemaOn() || scrollY > 160 || globalThis.__BTR_UI__?.effects?.popover) return;
+    if (e.composedPath().some(node => node?.isContentEditable ||
+        node?.matches?.('input,textarea,select,[role=dialog],[aria-modal=true]'))) return;
     const a = document.activeElement;
     if (a && (a.isContentEditable || /^(?:INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
-    if (document.querySelector('dialog[open],[aria-modal=true],[aria-expanded=true],.bpx-player-ctrl-setting-box:hover')) return;
-    const btn = document.querySelector('.bpx-player-container[data-screen=wide] ' + WIDE_BTN);
-    if (!btn) return;
-    e.preventDefault();
-    btn.click();
+    // A chapter or description stays expanded below the picture.
+    const blockers = document.querySelectorAll('dialog[open],[aria-modal=true],.bili-mini-mask,' +
+      '[aria-expanded=true]:is([aria-haspopup],:focus-within,:hover),.bpx-player-ctrl-setting-box:hover');
+    if ([...blockers].some(node => node.getClientRects().length &&
+      (!node.checkVisibility || node.checkVisibility({visibilityProperty: true, opacityProperty: true})))) return;
+    // Escape uses the same live-picture handoff as the wide button. A raw
+    // programmatic click bypasses it and cuts straight to the smaller frame.
+    if (cinema()) { e.preventDefault(); e.stopImmediatePropagation(); }
   });
 
   /* ---------- moving to another video inside the page ---------- */
@@ -2212,7 +2544,9 @@ ${FLIP}
     if (!img) return;
     if (now || !moving()) { img.remove(); return; }
     img.classList.add('out');
-    setTimeout(() => img.remove(), 400);
+    const animations = img.getAnimations();
+    if (!animations.length) { img.remove(); return; }
+    Promise.allSettled(animations.map(a => globalThis.__BTR_UI__?.effects?.finishOnHide?.(a) || a.finished)).then(() => img.remove());
   }
   // Media events do not bubble, but capture listeners on the document see them: the player first resets to the next
   // source (emptied / loadstart), then has a frame to show (loadeddata / playing).
@@ -2254,6 +2588,12 @@ ${FLIP}
   function teardown() {
     if (!on && !host && !ambient) return;
     on = false; ready = false;
+    endResize(); preset(); cinemaRest = cinemaPeek = false;
+    bindComposer(null);
+    document.getElementById('playerWrap')?.removeAttribute('data-btr-fit');
+    notifyMedia();
+    cancelPalette();
+    document.removeEventListener('btr-accent-auto', restoreAccent);
     for (const t of settleTimers) clearTimeout(t);
     settleTimers = [];
     tbWatch?.disconnect(); tbWatch = null; tbNode = null; clearTimeout(tbTimer); tbTimer = 0;
@@ -2261,6 +2601,8 @@ ${FLIP}
     clearTimeout(readyTimer); readyTimer = 0; readyAt = 0; coversDue = []; coversMissing = 0; coversAt = 0; coversStale = false; placeKnown = false;
     for (const a of ATTRS) html.removeAttribute(a);
     for (const v of VARS) html.style.removeProperty(v);
+    for (const [key, node] of sizeNodes) node.style.removeProperty(key);
+    sizeNodes.clear();
     dmOpened = false;
     for (const n of [host, verdictEl, outlineEl, moreEl, ambient, heatEl]) n?.remove();
     podShort = false; relatedHere = false; podName = ''; podTouched = false; podFroms.clear(); podNumSig = ''; podKeep = null;
@@ -2269,7 +2611,7 @@ ${FLIP}
     dateWatch.disconnect(); dateNode = null;
     descWatch.disconnect(); descNodes = [];
     cmWatch.disconnect(); cmApp = null; cmRoots = new WeakSet();
-    barWatch.disconnect(); barRoot = null;
+    watchBar(false);
     dropRailTop();
     host = refs = verdictEl = outlineEl = moreEl = ambient = heatEl = null;
     outlineAll = false; outlineSig = ''; outlineMarks = ''; outlineWin = {key: '', a: 0}; outlineDrawn = ''; outlineRows = []; outlineMemo = {key: '', list: null}; outlineH = null; outlineHeld = false;
@@ -2285,6 +2627,7 @@ ${FLIP}
     verdictSig = ''; laneSig = '';
     aiHits = {key: '', brief: null, outline: null};
     slotWatch.disconnect(); slotWatched = null;
+    syncCinemaButton(null);
     sizeWatch.disconnect(); screens.disconnect(); sized = null;
     picked = null;
     hidePoster(true);
@@ -2342,14 +2685,9 @@ ${FLIP}
     const was = ready;
     ready = hydrated();
     if (ready && !was) { hydratedAt = performance.now(); settle(); }
-    // Under 网页全屏 / full screen the rail is out of sight and studio.js has handed the page to B 站: what this script
-    // drew there is kept as it is (the strip, 脉络, the byline, the tab's blocks), not taken down to be drawn and faded
-    // in again when the player comes back. The hold lasts until studio.js has the layout back (it takes a pass or two
-    // after B 站's switch). Nothing is measured meanwhile; the pass after the hold measures everything.
+    // Retain the rail and byline under fullscreen until Studio resumes.
     if (ready && !fresh && tabMode && holdRail()) { dirty = true; wasHeld = true; return {id, box, fresh, g: {}, held: true}; }
-    // The first pass after the hold leaves the byline as it was: the UP card has just come back from B 站's rail, where
-    // its buttons are stretched across the column, and measured now it would not seem to fit (the card would drop
-    // into the rail for a frame). The next pass measures it where it is.
+    // Wait one pass for the UP card to recover its intrinsic width.
     const afterHold = wasHeld;
     wasHeld = false;
     measuring = dirty || fresh || ready !== was;
@@ -2369,6 +2707,10 @@ ${FLIP}
   function writePass(r) {
     if (!r) { teardown(); return; }
     const {id, box, g} = r;
+    for (const [key, node] of sizeNodes) if (!node.isConnected) {
+      node.style.removeProperty(key);
+      sizeNodes.delete(key);
+    }
     if (r.held) {
       bindVideo(); watchPlayer(); syncHeat(); syncAmbient(box, null);
       setAttr('data-btr-sl-webscreen', screenMode() === 'web' ? '' : null);
@@ -2417,23 +2759,15 @@ ${FLIP}
     if (!commentsLater) { commentsLater = true; pass.later(syncComments); }
   }
   let heatLater = false;
-  /**
-   * B 站 fills in what its script draws (the chapter menu, the 高能进度条 curve, the danmaku list's wiring, the toolbar's
-   * icons, the 选集 list's playing row) over the seconds after hydration and after a move to another video. Rather than
-   * a timer that measures the page every 1.5s for good, a few passes are asked for at fixed points after each of those
-   * two moments; anything else that moves the page asks for its own (events, observers on the few nodes involved).
-   */
+  // B 站 adds chapters, menus and icons after hydration and each part
+  // change. Settle a few times, then rely on local observers.
   const SETTLE = [400, 1200, 2500, 4500, 8000, 12000];
   let settleTimers = [];
   function settle() {
     for (const t of settleTimers) clearTimeout(t);
     settleTimers = SETTLE.map(ms => setTimeout(() => { if (on) { schedule(); syncChapters(); } }, ms));
   }
-  /**
-   * One pass per frame, in the frame pass shared with slate-boot.js, studio.js and watch-layout.js (studio-core
-   * frame()), so B 站's page is laid out once for all of them; a pass that reads nothing costs well under a
-   * millisecond. Called as a listener, `measure` is the event (truthy).
-   */
+  // Share one read/write pass with Studio, early layout and the toolbar.
   let dirty = true, measuring = false;
   const pass = globalThis.__BTR_FRAME__ || globalThis.__BTR_STUDIO_CORE__?.frame || {
     request: (key, job) => requestAnimationFrame(() => job.write(job.read())),
@@ -2445,6 +2779,7 @@ ${FLIP}
   }
 
   globalThis.__BTR_SLATE_WATCH__ = Object.freeze({
+    cinema, observeMedia(fn) { mediaListener = fn; notifyMedia(); },
     tab: () => (tabMode ? tab : ''),
     select: id => select(id, true),
 
@@ -2488,7 +2823,7 @@ ${FLIP}
   // Drawn at once, in the same task: slate-boot.js has just changed the decided height, and a block that has to keep
   // its height (drawOutline) pins it before the page is next laid out.
   document.addEventListener('btr-slate-outline', () => { drawOutline(); syncChapters(); schedule(); });
-  addEventListener('resize', () => { laneSig = ''; laneWidth = 0; scrubRects = null; schedule(); }, {passive: true});
+  addEventListener('resize', () => { startResize(); laneSig = ''; laneWidth = 0; scrubRects = null; schedule(); }, {passive: true});
   addEventListener('pageshow', schedule);
   /* Forward to this video from the back/forward cache: Chrome pauses media as the page goes into the cache, so the
    * video comes back paused at the place it was left, where a fresh load would have played on. It plays on only if

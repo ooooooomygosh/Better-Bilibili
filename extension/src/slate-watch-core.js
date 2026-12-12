@@ -453,7 +453,31 @@
     return (Number.isNaN(r) || (r >= 0 && r <= 160)) && (Number.isNaN(b) || (b >= 0 && b <= 160));
   }
 
-  const api = Object.freeze({pathPoints, pbpSamples, resample, smooth, normalise, curvePath, peaks, heat,
+  /**
+   * One target for idle and pinned cinema. Dimensions come from decoded
+   * metadata, never from the enclosing 16:9 player or a sampled video frame.
+   * Fractional CSS pixels preserve the aspect ratio on high-DPI displays.
+   */
+  function cinemaFrame(vw, vh, width, height, size) {
+    if (![vw, vh].every(n => Number.isFinite(n) && n > 0)) return null;
+    const aspect = [width, height].every(n => Number.isFinite(n) && n > 0) ? width / height : 16 / 9;
+    const ratio = size === '80' ? .8 : size === '90' ? .9 : 1;
+    const edge = Math.min(16, Math.round(Math.min(vw, vh) / 80));
+    const h = Math.min((vw - 2 * edge) / aspect, vh - 2 * edge) * ratio;
+    const w = h * aspect;
+    return {x: (vw - w) / 2, y: (vh - h) / 2, w, h, edge};
+  }
+
+  // The native video uses object-fit:contain. Only the decoded picture
+  // travels to the target; its matte and the separate chat row stay behind.
+  function cinemaPose(frame, w, h) {
+    if (!frame || !(w > 0 && h > 0)) return null;
+    const zoom = Math.max(frame.w / w, frame.h / h);
+    const x = (w - frame.w / zoom) / 2, y = (h - frame.h / zoom) / 2;
+    return {zoom, trimX: x * zoom > .5 ? x : 0, trimY: y * zoom > .5 ? y : 0};
+  }
+
+  const api = Object.freeze({cinemaFrame, cinemaPose, pathPoints, pbpSamples, resample, smooth, normalise, curvePath, peaks, heat,
     parseClock, viewpoints, ratioText, pickCached, briefIndex, focusTimes, joiners, shortDate, pubDate, statePubdate, stateDuration, laneMode, chapterAt, TABS, TAB_LABEL, railTabs, railShow, pickTab,
     bylineRoom, podHeight, podRoom, podFit, podShort, podScroll, podFrom, ownNumbers, blankDesc, miniAtDefault});
   if (typeof module === 'object' && module.exports) module.exports = api;

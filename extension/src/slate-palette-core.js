@@ -13,8 +13,16 @@
   const COMMANDS = Object.freeze([
     {id: 'ask', title: '找一批', sub: '说说想看什么，从 B 站搜一批放到首页', icon: 'ask', kinds: ['home'], needs: 'aiFeed',
       keywords: ['找一批', '想看', '来点', '推荐', '换口味', 'zyp', 'zhaoyipi', 'xk', 'tj', 'tuijian', 'ask']},
+    {id: 'cinema', title: '进入影院模式', sub: '保持放大，按 Esc 退出', icon: 'cinema', kinds: ['watch', 'other'], needs: 'cinema',
+      keywords: ['影院', '影院模式', '电影模式', '剧院模式', '宽屏', '开电影模式', '开影院模式', '打开影院模式', '退出影院', 'yy', 'dianying', 'cinema', 'theater', 'theatre']},
     {id: 'dark', title: '切换深色', sub: '用 B 站自己的主题开关', icon: 'moon', kinds: ALL,
       keywords: ['深色', '浅色', '暗色', '夜间', '夜间模式', '黑色', '主题', '换肤', 'qhsh', 'sh', 'ys', 'yj', 'zt', 'shense', 'yejian', 'dark', 'light', 'theme']},
+    {id: 'cinemaSize', title: '影院画面大小', sub: '按窗口自动适配，或缩小到 90%、80%', icon: 'cinema', kinds: ['watch'], needs: 'lighting',
+      keywords: ['影院大小', '画面大小', '视频大小', '调整画面', '画幅', '影院缩放', '比例', '自动适配', '缩放', 'size', 'zoom']},
+    {id: 'immersion', title: '开启自动沉浸', sub: '播放时静置 3 秒进入影院，移动鼠标恢复', icon: 'immersion', kinds: ['watch'], needs: 'lighting',
+      keywords: ['沉浸', '沉浸模式', '自动沉浸', '自动隐藏', '专注播放', 'zen', 'immersive']},
+    {id: 'glow', title: '开启环境光', sub: '在播放器四周铺一层柔光，暂停后渐暗', icon: 'glow', kinds: ['watch'], needs: 'lighting',
+      keywords: ['画面取色', '封面取色', '环境光', '氛围光', '流光', '背光', 'ambilight', 'ambient', 'glow']},
     {id: 'later', title: '打开稍后再看', sub: '', icon: 'later', kinds: ALL, url: 'https://www.bilibili.com/watchlater/#/list',
       keywords: ['稍后再看', '稍后', '待看', '以后看', '晚点看', 'dkshzk', 'shzk', 'sh', 'dk', 'shaohou', 'later', 'watchlater']},
     {id: 'fav', title: '打开收藏', sub: '', icon: 'star', kinds: ALL,
@@ -45,6 +53,9 @@
     const kind = ALL.includes(ctx.kind) ? ctx.kind : 'other', has = ctx.has || {};
     return COMMANDS.filter(c => c.kinds.includes(kind) && (!c.needs || has[c.needs])).map(c => {
       const cmd = {...c};
+      if (c.id === 'cinema' && has.wide) { cmd.title = '退出影院模式'; cmd.sub = '恢复常规播放器和右侧栏'; }
+      if (c.id === 'immersion' && has.immersive) cmd.title = '关闭自动沉浸';
+      if (c.id === 'glow' && has.glow) cmd.title = '关闭环境光';
       if (c.id === 'dark' && has.dark) cmd.title = '切换浅色';
       // With the extension's own 配色 chosen, that setting is what changes, not B 站's switch (slate-palette.js).
       if (c.id === 'dark' && has.ownTheme) cmd.sub = '改的是扩展设置里的深浅色';

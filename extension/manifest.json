@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "哔哩节流阀 · BiliThrottle",
   "short_name": "BiliThrottle",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "description": "B 站的油门和刹车：视频加载加速、无限下滑、屏蔽与净化、空降助手、AI 速览与思维导图、一句话换推荐，加上观看额度和自律锁，想停的时候停得下来。",
   "minimum_chrome_version": "114",
   "permissions": [
@@ -130,22 +130,6 @@
       ],
       "run_at": "document_start",
       "world": "MAIN"
-    },
-    {
-      "matches": [
-        "https://www.bilibili.com/video/*",
-        "https://www.bilibili.com/*/video/*",
-        "https://www.bilibili.com/bangumi/play/*",
-        "https://www.bilibili.com/*/bangumi/play/*",
-        "https://www.bilibili.com/list/*",
-        "https://www.bilibili.com/*/list/*",
-        "https://www.bilibili.com/medialist/*",
-        "https://www.bilibili.com/*/medialist/*"
-      ],
-      "js": [
-        "src/wheel-volume.js"
-      ],
-      "run_at": "document_start"
     },
     {
       "matches": [
@@ -337,6 +321,22 @@
         "https://www.bilibili.com/*/medialist/*"
       ],
       "js": [
+        "src/wheel-volume.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.bilibili.com/video/*",
+        "https://www.bilibili.com/*/video/*",
+        "https://www.bilibili.com/bangumi/play/*",
+        "https://www.bilibili.com/*/bangumi/play/*",
+        "https://www.bilibili.com/list/*",
+        "https://www.bilibili.com/*/list/*",
+        "https://www.bilibili.com/medialist/*",
+        "https://www.bilibili.com/*/medialist/*"
+      ],
+      "js": [
         "src/telemetry-relay.js"
       ],
       "css": [
@@ -370,7 +370,8 @@
         "src/slate-home.js"
       ],
       "css": [
-        "src/slate-home.css"
+        "src/slate-home.css",
+        "src/slate-stream.css"
       ],
       "run_at": "document_start",
       "world": "ISOLATED"
@@ -380,6 +381,9 @@
         "https://www.bilibili.com/",
         "https://www.bilibili.com/?*",
         "https://www.bilibili.com/index.html*",
+        "https://www.bilibili.com/zh-*",
+        "https://www.bilibili.com/zh/*",
+        "https://www.bilibili.com/en/*",
         "https://www.bilibili.com/video/*",
         "https://www.bilibili.com/*/video/*",
         "https://www.bilibili.com/list/*",
@@ -556,14 +560,41 @@
     },
     {
       "matches": [
-        "https://www.bilibili.com/*"
+        "https://www.bilibili.com/*",
+        "https://search.bilibili.com/*",
+        "https://space.bilibili.com/*",
+        "https://t.bilibili.com/*"
       ],
       "js": [
-        "src/slate-palette-core.js",
-        "src/slate-palette.js"
+        "src/slate-surface.js"
+      ],
+      "run_at": "document_start",
+      "world": "ISOLATED"
+    },
+    {
+      "matches": [
+        "https://live.bilibili.com/*"
+      ],
+      "js": [
+        "src/slate-surface.js"
       ],
       "run_at": "document_idle",
       "world": "ISOLATED"
+    },
+    {
+      "matches": [
+        "https://*.bilibili.com/*"
+      ],
+      "js": [
+        "src/slate-entry.js"
+      ],
+      "run_at": "document_idle",
+      "world": "ISOLATED",
+      "exclude_matches": [
+        "https://passport.bilibili.com/*",
+        "https://pay.bilibili.com/*",
+        "https://account.bilibili.com/*"
+      ]
     },
     {
       "matches": [
@@ -649,7 +680,9 @@
         "src/ai-panel.js",
         "src/ai-feed.js",
         "src/ai-mode.js",
-        "src/theme-picker.js"
+        "src/theme-picker.js",
+        "src/slate-excerpts.js",
+        "src/slate-light.js"
       ],
       "matches": [
         "https://www.bilibili.com/*"
@@ -658,14 +691,34 @@
     },
     {
       "resources": [
-        "src/quick-panel-body.js"
+        "src/quick-panel-body.js",
+        "src/slate-palette-core.js",
+        "src/slate-palette.js",
+        "src/slate-material.js"
       ],
       "matches": [
         "https://*.bilibili.com/*"
       ],
       "use_dynamic_url": true
+    },
+    {
+      "resources": [
+        "src/slate-surface.css",
+        "src/slate-browse.css",
+        "src/slate-library.css",
+        "src/slate-theatre.css",
+        "src/slate-reader.css"
+      ],
+      "matches": [
+        "https://www.bilibili.com/*",
+        "https://search.bilibili.com/*",
+        "https://space.bilibili.com/*",
+        "https://t.bilibili.com/*",
+        "https://live.bilibili.com/*"
+      ],
+      "use_dynamic_url": true
     }
   ],
-  "version_name": "3.2.0 · 场记界面",
+  "version_name": "3.3.0 · 光影",
   "options_page": "ui/options.html"
 }

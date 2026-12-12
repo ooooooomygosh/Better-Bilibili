@@ -51,7 +51,11 @@ async function update(){
   // Live numbers only mean something on a playing video; elsewhere show one honest line instead of three dashes.
   const live=!!s&&(Number(s.totalSpeedBps)>0||Number(s.bufferedAhead)>0||Number(s.activeThreads)>0||!!t?.policy?.name);
   $('metrics').hidden=!live;
-  if(live){$('speed').textContent=(Math.max(0,Number(s.totalSpeedBps)||0)/1048576).toFixed(2);$('buffer').textContent=Math.max(0,Number(s.bufferedAhead)||0).toFixed(1);$('threads').textContent=String(Math.max(0,Number(s.activeThreads)||0));}
+  if(live){
+   ui.effects.numerals($('speed'),(Math.max(0,Number(s.totalSpeedBps)||0)/1048576).toFixed(2));
+   ui.effects.numerals($('buffer'),Math.max(0,Number(s.bufferedAhead)||0).toFixed(1));
+   ui.effects.numerals($('threads'),Math.max(0,Number(s.activeThreads)||0));
+  }
   $('profile').textContent=t?.policy?.name?`${t.policy.name} · 自动并发上限 ${t.policy.cap} · 缓冲目标 ${t.policy.ahead}s`:(d.home?homeLine(d):'这个页面没有正在播放的视频；打开视频后这里显示下载速度和缓冲。');
   $('warning').textContent=t?.policy?.decodeWarning?'缓冲充足但掉帧偏多：更可能是解码问题。可在播放器播放策略中试 HEVC / AVC。':s?.lastError||'';
   return;
@@ -60,7 +64,7 @@ async function update(){
  // panel, which answers a ping: the tab is a B 站 page and every switch here works on it.
  if(!pinged?.ok){try{pinged=await chrome.tabs.sendMessage(tab.id,{type:'flow-quick-ping'});}catch(_){pinged=null;}}
  reachable=!!pinged?.ok;$('metrics').hidden=true;$('warning').textContent='';
- $('profile').textContent=reachable?(pinged.host==='live.bilibili.com'?'直播间不显示下载速度，下面的开关照常可用。':'这个页面没有实时数据，下面的开关照常可用。'):'这个标签页没连上扩展。它要是 B 站页面，刷新一下就好。';
+ $('profile').textContent=reachable?(pinged.host==='live.bilibili.com'?'直播间不显示下载速度，下面的开关照常可用。':'这个页面没有实时数据，下面的开关照常可用。'):'当前标签页没连上扩展。如果已在 B 站，请刷新页面。';
 }
 // Meters are built once and then updated in place, so the bars glide instead of re-growing.
 const meters={};
@@ -71,7 +75,7 @@ function meter(id,label){
  $('focusUsage').append(el);return(meters[id]={el,b,i,foot});
 }
 function paint(id,label,m,extra=''){
- const x=meter(id,label);x.b.textContent=m.limit?`${m.percent}%`:f.fmt(m.seconds);
+ const x=meter(id,label);ui.effects.numerals(x.b,m.limit?`${m.percent}%`:f.fmt(m.seconds));
  requestAnimationFrame(()=>{x.i.style.transform=`scaleX(${(m.limit?m.percent:0)/100})`;});
  x.i.classList.toggle('full',!!(m.limit&&m.seconds>=m.limit));
  x.foot.textContent=`${f.fmtReset(m.resetAt)}${m.resetAt?' 重置':''}${extra}`;
@@ -91,5 +95,16 @@ chrome.runtime.sendMessage({type:'update-state'}).then(r=>{
  const u=r?.supported&&r.update;if(!u||!/^https:\/\/github\.com\//.test(u.url||''))return;
  $('updateVer').textContent=`有新版本 ${u.version}`;$('updateNotes').textContent=u.notes||'';$('update').href=u.url;$('update').hidden=false;
 }).catch(()=>{});
-focus();setInterval(focus,3000);
-init().catch(e=>say(e.message,'error'));setInterval(update,1000);
+// A toolbar popup normally disappears on blur. Its standalone tab can
+// remain open in the background for hours, so never poll while hidden.
+let usageTimer=0,statsTimer=0;
+function polling() {
+ clearInterval(usageTimer);clearInterval(statsTimer);
+ if(document.hidden)return;
+ focus();
+ usageTimer=setInterval(focus,3000);
+ statsTimer=setInterval(update,1000);
+}
+document.addEventListener('visibilitychange',()=>{polling();if(!document.hidden)update();});
+init().catch(e=>say(e.message,'error'));
+polling();

@@ -35,7 +35,9 @@
     badges.delete(node);
   }
 
-  function paint(node) {
+  // Resolve every visible reply before inserting or removing a badge. Otherwise
+  // measuring the next native location forces layout after every previous write.
+  function readBadge(node) {
     const scope = node.shadowRoot || node;
     const belongsHere = el => {
       const owner = el?.closest(RENDERERS);
@@ -45,8 +47,7 @@
     const actions = node.localName === ACTIONS;
     // Modern pages put their dates and public data in the actions component.
     if (!actions && Array.from(scope.querySelectorAll(ACTIONS)).some(el => belongsHere(el.parentElement))) {
-      clearBadge(node);
-      return;
+      return null;
     }
     const vue = node.__vue__;
     const props = vue?.vnode?.props || vue?.$props;
@@ -58,9 +59,14 @@
     // On the live site #pubdate sits directly in the action bar's shadow root, so its parent is not an element.
     const target = date?.parentNode || own('#info,.reply-info,.sub-reply-info,.info');
     if (!label || !target || (nativeLabel && native.getClientRects().length && getComputedStyle(native).visibility === 'visible')) {
-      clearBadge(node);
-      return;
+      return null;
     }
+    return {target, date, label};
+  }
+
+  function paint(node, plan) {
+    if (!plan) { clearBadge(node); return; }
+    const {target, date, label} = plan;
     let badge = badges.get(node);
     if (badge?.parentNode !== target) {
       clearBadge(node);
@@ -108,11 +114,17 @@
         for (const node of badges.keys()) if (!node.isConnected) clearBadge(node);
         for (const node of far) if (!node.isConnected) { far.delete(node); nearby?.unobserve(node); }
       }
+      const queue = [];
       for (const node of dirty) if (node.isConnected) {
         if (nearby && !near.has(node)) { far.add(node); continue; }
-        try { paint(node); } catch (_) { clearBadge(node); }
+        let plan = null;
+        try { plan = readBadge(node); } catch (_) {}
+        queue.push({node, plan});
       }
       dirty.clear();
+      for (const {node, plan} of queue) {
+        try { paint(node, plan); } catch (_) { clearBadge(node); }
+      }
     });
   }
 
@@ -175,8 +187,12 @@
   }
 
   // ----- finding the comment area -----
-  function scheduleScan() {
-    if (enabled && !scanTimer) scanTimer = setTimeout(scan, 150);
+  function scheduleScan(records) {
+    if (!enabled || scanTimer) return;
+    // Before the comment host mounts, danmaku alone can keep the document
+    // scanner awake. A mixed mutation batch may still include the host.
+    if (records?.length && records.every(r => r.target.closest?.('.bpx-player-container'))) return;
+    scanTimer = setTimeout(scan, 150);
   }
   // Light DOM around a comment root: catches the root being replaced and old-style replies added beside it.
   function watchContainer(box) {

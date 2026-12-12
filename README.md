@@ -1,107 +1,73 @@
 <div align="center">
 
-<h1>哔哩节流阀 · BiliThrottle</h1>
+<sub>3.3　 /　光 影　　·　　Chrome & Edge 114+</sub>
 
-<p><b>3.0 · 场记</b><br>B 站的首页、视频页和顶栏，按纸面和墨色重新排了一遍。<br>油门帮你踩，刹车也帮你踩。</p>
+<h1>哔哩节流阀</h1>
 
-<p>
-<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/latest"><img src="https://img.shields.io/github/v/release/ooooooomygosh/Better-Bilibili?label=%E4%B8%8B%E8%BD%BD%E6%9C%80%E6%96%B0%E7%89%88&style=for-the-badge&color=141416&labelColor=f3f0ea" alt="下载最新版"></a>
-</p>
-<p>
-<a href="https://github.com/ooooooomygosh/Better-Bilibili/actions/workflows/ci.yml"><img src="https://github.com/ooooooomygosh/Better-Bilibili/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-<img src="https://img.shields.io/badge/Chrome%20%2F%20Edge-114%2B-4285f4?labelColor=1a1b20" alt="Chrome / Edge 114+">
-<img src="https://img.shields.io/badge/%E5%AE%89%E8%A3%85%E6%9D%83%E9%99%90-%E5%8F%AA%E8%A6%81%20storage-43a047?labelColor=1a1b20" alt="安装权限只要 storage">
-<a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-lightgrey?labelColor=1a1b20" alt="GPL-3.0"></a>
-</p>
+<p>从一张封面进入影院，回来时，刚好还在那一张。</p>
 
-<p align="center">
-<img src="docs/media/slate-home.png" width="49%" alt="场记界面的首页：暖白纸面，每批第一格放大">
-<img src="docs/media/slate-video.png" width="49%" alt="场记界面的视频页：视频放大在一侧，另一侧是脉络、选集和弹幕列表">
-</p>
-<p align="center">
-<img src="docs/media/slate-home-dark.png" width="49%" alt="场记界面的首页，深色">
-<img src="docs/media/slate-video-dark.png" width="49%" alt="场记界面的视频页，深色">
-</p>
-<p align="center"><sub>封面和标题已模糊处理。</sub></p>
+<p><strong><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0.zip">下载 3.3.0</a>　·　<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4">19 秒演示 ↗</a>　·　<a href="#install">安装与升级</a>　·　<a href="README.en.md">English</a></strong></p>
 
-<p>
-<a href="#design">设计</a> ·
-<a href="#journey">一趟路</a> ·
-<a href="#speed">速度</a> ·
-<a href="#clean">屏蔽与净化</a> ·
-<a href="#sponsor">空降助手</a> ·
-<a href="#ai">AI 助手</a> ·
-<a href="#play">播放</a> ·
-<a href="#brake">观看额度</a> ·
-<a href="#install">安装</a> ·
-<a href="extension/CHANGELOG.md">更新日志</a> ·
-<a href="README.en.md">English</a>
-</p>
+<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4"><img src="docs/media/guangying-player.jpg" width="100%" alt="光影播放页，晚霞映在播放器和顶栏上。点击下载演示视频"></a>
+
+<sub>中国大陆版 bilibili.com 浏览器扩展　·　截图和录屏使用示例内容</sub>
+
+<p><a href="#design">影院</a>　·　<a href="#journey">首页</a>　·　<a href="#speed">性能</a>　·　<a href="#clean">净化</a>　·　<a href="#sponsor">空降</a>　·　<a href="#ai">AI 助手</a>　·　<a href="#play">播放</a>　·　<a href="#brake">观看额度</a>　·　<a href="extension/CHANGELOG.md">更新日志</a></p>
 
 </div>
 
-3.0 是第一个大版本。哔哩节流阀原来是一组加速、屏蔽和限额的工具，现在 bilibili.com 的首页、视频页和顶栏整个换成了「场记」界面：一套纸面和墨色的排法，从首页点进视频、再点回来的整段路也重新走了一遍。原有的功能都在，换了新的位置。设置里「外观与快捷键」的「场记界面」一关，就回到 B 站原版。
-
 <a id="design"></a>
 
-## 设计
+## 一种影院，两种进入方式
 
-场记是电影拍摄现场的打板。这个界面借它的几样东西：纸面一样的底、数字和时间码用等宽字体、批次之间的一道打板、加载时右栏上方那块逐格填满的场记板。
+播放时静置约 **3 秒**，顶栏和推荐退到一旁，视频自动放大。移动鼠标，它们就回来。想一边看一边操作，点播放器的**宽屏**按钮锁定影院，按 <kbd>Esc</kbd> 退出。
 
-### 纸面与墨色
+| 原宽屏 | 光影 · 自动适配 |
+| :---: | :---: |
+| ![原宽屏在左右留有黑边](docs/media/guangying-wide.jpg) | ![同一帧按窗口和原片比例适配](docs/media/guangying-cinema.jpg) |
 
-底色是暖白的纸面，深色模式里是近黑。文字、图标和按钮只用墨色，一层纸、一层墨，中间没有别的颜色。**封面和视频是页面上唯一的颜色**，所以不管页面上有多少东西，眼睛先落在内容上。
+播放器按窗口和原片比例取能完整显示的最大尺寸，剩余空间延续背景色。竖屏和电影画幅也不拉伸、不裁切。片源里已经压进去的黑边会保留。
 
-<img src="docs/media/slate-lead.webp" alt="首页顶部：胶囊顶栏、大标题「推荐」、2×2 的第一格和其余卡片" width="100%">
-<img src="docs/media/slate-lead-dark.webp" alt="同一屏的深色版本" width="100%">
-
-- 卡片比纸面亮一档，凹进去的地方比纸面暗一档，两档细线：浅的分隔内容，深一点的圈住控件。
-- 悬停、选中、按下都是在底色上多盖一层墨，不引入新的颜色。
-- 内容不投影。只有悬停时卡片微微抬起，和浮在内容上面的层才有阴影。
-- 粉色只留给要你注意的地方：未读角标、键盘焦点环、批次标尺两端的小十字、调整布局时的标记。粉色不用来写字。
-- 数字和时间码用等宽字体，对得齐，扫一眼就能比大小。
-
-### 胶囊
-
-顶栏收成一条悬浮的胶囊。左上角是返回键，往下刷到第几批时，右边会出现一个「第 N 批 ↑」，点一下回到那一批的开头。搜索框右侧的 `/` 键帽可以点，按键盘上的 <kbd>/</kbd> 也一样。观看额度的小圆环收在胶囊最右边，快捷面板从那里打开。场记界面里没有悬浮按钮。
-
-<img src="docs/media/slate-header.webp" alt="浅色和深色的胶囊顶栏：返回键、首页、搜索框、消息动态收藏历史、登录、快捷面板入口" width="820">
-
-半透明的玻璃只用在浮在内容上面的控件：胶囊、播放器控制条、面板和弹窗。同一页上同时开着的模糊层不超过两个。
-
-<img src="docs/media/slate-quick.webp" alt="从胶囊最右边打开的快捷面板，浅色和深色" width="100%">
-
-快捷面板分五个标签：额度、首页、净化、播放、加速。<kbd>Alt</kbd>+<kbd>T</kbd> 和浏览器工具栏里的扩展图标也能打开它。
-
-### 一套深浅色
-
-B 站页面、胶囊、快捷面板、弹窗、设置页和 AI 面板共用一个深浅色。默认跟随系统；点胶囊里的太阳/月亮按钮，就在浅色和深色之间切换并锁定，B 站自己的主题设置不再起作用（头像菜单里的「主题」也藏掉了）。设置里的「配色」同样可以选跟随系统、浅色或深色。B 站自己的播放器、评论区和弹出层跟着一起变，不会出现页面是深色、面板是浅色。
-
-<img src="docs/media/slate-popup.webp" alt="扩展弹窗，浅色和深色" width="640">
-
-### 动效
-
-动效只做一件事：让你看清东西去了哪里。
-
-- 在首页点视频，封面从卡片的位置飞到播放器，胶囊跟着一起移过去。
-- 视频页加载时，视频以外的部分先铺成纸面。署名行、弹幕栏、右栏和评论区各留一块空白，只有细线和浅色的底，画在内容将来落下的位置，到了就原地淡入。没有东西挪动，也没有流光。
-- 右栏右上角是场记板，六道斜纹随页面真正完成的步骤逐格填满，页面就绪后跟着空白一起退场。
-
-<img src="docs/media/slate-loading.webp" alt="加载中的视频页：纸面上留着视频、署名行、弹幕栏和右栏的空白，右上角的场记板填到一半" width="100%">
-<img src="docs/media/slate-board.webp" alt="右栏上方的场记板：六道斜纹逐格填满" width="560">
-
-- 从首页以外的入口直接打开，同样从第一帧起就是这样。
-- 系统设了「减少动态效果」，或者关掉「转场和入场动画」时，不播动画，直接到位。
+- **调大小**　按 <kbd>⌘ K</kbd> 或 <kbd>Ctrl K</kbd>，搜「影院大小」，选自动、90% 或 80%。搜「自动沉浸」可以关闭自动进入。
+- **调光线**　默认从封面取色，播放时不读视频帧。想让环境光随画面变化，在快捷面板的「播放 → 取色方式」选「画面」。超过 1080p 像素量或播放吃力时会退回封面。
+- **发弹幕**　输入栏与画面之间留出间距。写到一半停下来想一想，自动沉浸不会打断输入。
 
 <a id="journey"></a>
 
-## 一趟路
+## 从首页出发
+
+可以一批一批翻，也可以一直往下滑。远处的批次会暂时收起，回到附近再展开。停在封面上时，扩展会提前准备视频页。同标签页打开时，封面展开成播放器，返回时回到原来的位置。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/guangying-home-dark.jpg">
+  <img src="docs/media/guangying-home.jpg" width="100%" alt="首页推荐，首张大封面和同批视频">
+</picture>
+
+<details>
+<summary><b>看一次完整往返 · 5 秒动图</b></summary>
+
+<p align="center"><img src="docs/media/guangying-flight.gif" width="640" alt="首页封面展开成播放器，返回时收回原卡片"></p>
+
+系统开启「减少动态效果」时，扩展会跳过转场。
+</details>
+
+### 键盘和助手
+
+按 <kbd>/</kbd>、<kbd>⌘ K</kbd> 或 <kbd>Ctrl K</kbd> 打开命令面板，搜视频和 UP 主、切换深浅色或打开影院。启用 [AI 助手](#ai) 后，可以在首页描述想看的内容，也能在视频旁读大纲、搜索字幕，点时间回看。AI 默认关闭，需自行配置服务。
+
+<p align="center">
+<img src="docs/media/guangying-palette.jpg" width="49%" alt="深色首页上的命令面板">
+<img src="docs/media/guangying-ai.jpg" width="49%" alt="播放器旁的 AI 速览，示例内容">
+</p>
+
+搜索、分区、番剧、直播、收藏和设置页也沿用这套界面。想保留 B 站原貌，在命令面板选「用回原版」，仍可使用加载加速、屏蔽、空降和观看额度。
+
+<details>
+<summary><b>首页刷法与播放页布局设置</b></summary>
 
 ### 首页
 
 **每批放大一个。** 每刷一批，播放最多、或者弹幕讨论最热的那个视频占 2×2 放在第一格，下面写它的播放和弹幕数。广告、直播、短于一分钟和被屏蔽的视频不会被选上。批次之间有一条打板，写着第几批；AI 找来的批次用点线，并写着专题名。
-
-<img src="docs/media/slate-batch.webp" alt="批次之间的打板：大号等宽的批次数字 02，虚线，下一批的第一格放大" width="100%">
 
 **不再刷到重复的。** B 站首屏、无限下滑、AI 专题和回到推荐之后的批次互相比对，同一个视频一页里只出现一次。
 
@@ -125,13 +91,7 @@ B 站页面、胶囊、快捷面板、弹窗、设置页和 AI 面板共用一�
 
 **脉络。** 右栏顶上原来的弹幕热度曲线换成脉络：有 UP 主分段就列分段，没有就用已经生成过的 AI 大纲，再没有就放一个「用 AI 梳理」，点了才请求。都没有时这一块不出现。续播时直接停在你看到的那一段，点哪段跳哪段。
 
-<img src="docs/media/slate-rail.webp" alt="右栏：脉络列出 UP 主分段，下面是选集，浅色和深色" width="100%">
-
 选集、合集和接下来在同一条标签里切换。
-
-<img src="docs/media/slate-collection.webp" alt="合集的视频页：右栏是合集的集数和时长" width="100%">
-
-**打开不跳。** 视频页第一帧就是最终的位置：播放器、标题、点赞栏和右栏都不再先出来再挪动。右栏一次整块出现；再打开看过的视频时，脉络和选集按本地记下的高度直接排好。
 
 **调整布局。** 第一次打开视频页有张小卡片说明。点右栏标签条最右边的布局图标进入调整：
 
@@ -142,26 +102,16 @@ B 站页面、胶囊、快捷面板、弹窗、设置页和 AI 面板共用一�
 
 命令面板和快捷面板的「播放」里也有入口。
 
-<img src="docs/media/slate-editor.webp" alt="调整布局：每块带着名字、拖动把手和眼睛，底部是视频位置、标题和侧栏宽度的控制条" width="100%">
-
-### 命令面板
-
-按 <kbd>/</kbd> 或 <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd>：搜视频、搜 UP 主、回到最近看过的视频，或者执行扩展里的命令，比如切换深浅色、打开稍后再看、打开收藏和历史记录、打开快捷面板、用回原版。<kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>↵</kbd> 在新标签打开。
-
-<img src="docs/media/slate-palette.webp" alt="命令面板：搜索框、命令列表和键位提示，浅色和深色" width="100%">
-
-### 返回
-
-点胶囊左上角的返回键回到首页，还是刚才那一批、刚才的位置，卡片不会被换掉。
-
-- 浏览器把首页留在缓存里时，返回是瞬间的。
-- 缓存被清掉时（内存紧张时常有），上一次的推荐在第一帧就画好，滚动位置也在原处。转场等推荐就位后才开始，不会先白一下，也不会回到顶部再跳回来。无限下滑滑得很深时同样。
-- 按下返回键的那一刻就有反馈，页面慢的时候也不会像卡住。
-- B 站在顶栏搜索、广告和预约链接里用裸的 `window.open` 开新标签，开出来的标签和首页绑在一起，浏览器就不再缓存这个首页。扩展把这类新标签改成不持有首页，搜一次之后返回仍然走缓存。登录、支付等要回传结果的窗口不动。
+</details>
 
 <a id="speed"></a>
 
 ## 速度
+
+3.3 的优化集中在首页规则匹配、批量导入和播放时的取色开销。可用 [离线基准脚本](scripts/speed/filter-bench.py) 对比 3.2 的规则处理耗时。脚本单独测量匹配一批 36 张卡片和合并规则的时间，网页加载、网络和视频解码另计。
+
+<details>
+<summary>历史数据 · 2.x 与 3.0</summary>
 
 同一台机器、同一套测量，2.x 对 3.0：
 
@@ -179,6 +129,8 @@ B 站页面、胶囊、快捷面板、弹窗、设置页和 AI 面板共用一�
 - 点卡片前，鼠标一停上去就按播放器的大小取好封面，飞过去时是清楚的。
 - AI 面板等到用时再加载。评论区在页面空闲时提前取好，滚到时已经在了。
 - 首页注入的代码从 1.6 MB 减到 1.0 MB。
+
+</details>
 
 <a id="clean"></a>
 
@@ -299,8 +251,6 @@ B 站页面、胶囊、快捷面板、弹窗、设置页和 AI 面板共用一�
 
 「视频放一侧，另一侧放工具和推荐」在「播放」里，深浅色在同一页。
 
-<img src="docs/media/slate-options.webp" alt="设置页「外观与快捷键」：场记界面的六个开关和深浅色" width="100%">
-
 <a id="brake"></a>
 
 ## 观看额度
@@ -330,17 +280,11 @@ B 站页面、胶囊、快捷面板、弹窗、设置页和 AI 面板共用一�
 
 ## 安装
 
-<!-- 上架后把下面两行取消注释并填入链接
-[Chrome 应用商店](https://chromewebstore.google.com/detail/…) · [Edge 加载项](https://microsoftedge.microsoft.com/addons/detail/…)
--->
+1. [下载普通 ZIP](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0.zip) 并解压。`-store.zip` 用于提交商店。
+2. 打开 `edge://extensions/` 或 `chrome://extensions/`，开启「开发者模式」。
+3. 选择「加载已解压的扩展程序」，选中直接包含 `manifest.json` 的文件夹。
 
-应用商店版本正在审核。现在可以手动安装，一分钟：
-
-1. 到 [Releases](https://github.com/ooooooomygosh/Better-Bilibili/releases/latest) 下载 `BiliThrottle-3.0.0.zip` 并解压。
-2. 打开 `chrome://extensions/`（Edge 是 `edge://extensions/`），打开右上角的「开发者模式」。
-3. 点「加载已解压的扩展程序」，选解压出来的文件夹。
-
-装好后会打开一页使用指南。从 2.x 升级时把新文件覆盖到原来的文件夹，在扩展页点「重新加载」，设置和记录都会保留。手动安装的版本有新版时会在弹窗里提醒。
+**已有旧版**　保留原目录，用新文件覆盖，在扩展管理页点「重新加载」，再刷新 B 站标签页。不要卸载或换目录，以保留扩展 ID、设置和本机记录。
 
 | 浏览器 | 支持 |
 |---|---|

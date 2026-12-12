@@ -101,7 +101,7 @@ with sync_playwright() as p:
  pg.set_viewport_size({'width':1280,'height':800});pg.goto(f'chrome-extension://{eid}/ui/welcome.html');pg.wait_for_timeout(500)
  body=pg.inner_text('body');assert '悬停预览' in body
  # The guide names the quick panel's five tabs, and its layout does not depend on the screenshots' own size.
- assert pg.locator('.w-where li b').all_inner_texts()==['刹车','首页','净化','播放','油门'],pg.locator('.w-where li b').all_inner_texts()
+ assert pg.locator('.w-where li b').all_inner_texts()==['额度','首页','净化','播放','加速'],pg.locator('.w-where li b').all_inner_texts()
  wl=pg.evaluate("""()=>{const px=n=>parseFloat(getComputedStyle(n).fontSize),imgs=[...document.images].filter(i=>/img\\//.test(i.getAttribute('src')));
   const text=[...document.querySelectorAll('body *')].filter(n=>n.offsetParent&&[...n.childNodes].some(c=>c.nodeType===3&&c.data.trim()));
   return {min:Math.min(...text.map(px)),overflow:document.documentElement.scrollWidth-innerWidth,emoji:/\\p{Extended_Pictographic}/u.test(document.body.innerText),

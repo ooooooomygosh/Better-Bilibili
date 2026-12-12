@@ -173,3 +173,55 @@ test('export carries every rule; import merges lists, takes over switched-on rul
   assert.deepEqual(old.changes, {filterKeywords: ['原神', '抽奖'], filterTags: ['游戏']});
   for (const junk of [null, 'x', [], {hello: 1}]) assert.equal(f.importData(mine, junk), null);
 });
+
+test('indexed literals preserve rule priority, normalization and allow-list precedence', () => {
+  const tail = Array.from({length: 495}, (_, i) => '频道' + i + '限定');
+  const filterKeywords = ['Ｂ站', '/第\\d+期/', '摄影', '影', '👩‍🎨', ...tail];
+  const rules = f.compile({filterKeywords, filterAllowKeywords: [...tail.slice(50, 90), '保留', '/白名单\\d+/']});
+  assert.equal(rules.size, 500);
+  assert.equal(rules.match({title:'摄影 第24期 b站'}).value, 'Ｂ站');
+  assert.equal(rules.match({title:'摄影 第24期'}).value, '/第\\d+期/');
+  assert.equal(rules.match({title:'影像摄影'}).value, '摄影');
+  assert.equal(rules.match({title:'电影'}).value, '影');
+  assert.equal(rules.match({title:'👩🎨'}).value, f.settings({filterKeywords}).filterKeywords[4]);
+  assert.equal(rules.match({title:'测试频道494限定'}).value, tail.at(-1));
+  assert.equal(rules.match({title:'摄影 第24期 保留'}), null);
+  assert.equal(rules.match({title:'摄影 白名单5'}), null);
+  assert.equal(rules.match({title:'频道53限定'}), null);
+  assert.equal(rules.match({title:'其他节目'}), null);
+  const patterns = f.compile({filterKeywords: tail.slice(0, 40).map(k => '/' + k + '/')});
+  assert.equal(patterns.match({title:'频道27限定'}).value, '/频道27限定/');
+});
+
+test('duration-only checks skip unused fields and a changed card is never stale', () => {
+  const never = () => { throw Error('unused field'); };
+  const c = Object.defineProperties({seconds: 12}, {title: {get: never}, author: {get: never}, tags: {get: never}});
+  const rules = f.compile({filterDurationMin: 30});
+  assert.equal(rules.match(c).type, 'duration');
+  c.seconds = 40;
+  assert.equal(rules.match(c), null);
+  assert.equal(rules.allows(c), false);
+});
+
+test('bulk import equals one-at-a-time edits at normalization and truncation boundaries', () => {
+  const lists = {
+    filterKeywords: ['原神', '原神', 'ＡＢＣ', 'aBc', '好'.repeat(79) + ' 游戏', '开箱'],
+    filterUps: ['ｕｉｄ：１', 'uid:1', 'uid:1:甲', 'uid:2:乙', 'uid:2', '300', 'uid:300:甲'],
+    filterTags: ['## #旅行', '数码', '# 旅行', '#摄影'],
+    filterAllowKeywords: ['音乐', '音乐', '旅行'],
+    filterAllowUps: ['某某', 'uid:40:同学', 'uid:40']
+  };
+  const expected = {};
+  let total = 0;
+  for (const [key, entries] of Object.entries(lists)) {
+    let next = [];
+    for (const e of entries) {
+      const more = f.add(next, e, f.LIST_KIND[key]);
+      if (more) { next = more; total++; }
+    }
+    expected[key] = next;
+  }
+  const result = f.importData({}, lists);
+  assert.deepEqual(result.changes, expected);
+  assert.equal(result.added, total);
+});

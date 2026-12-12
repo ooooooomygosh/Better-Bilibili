@@ -8,6 +8,78 @@ const bfcache = require('../src/slate-bfcache.js');
 const studioCore = require('../src/studio-core.js');
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 
+test('near-identical poster colours keep the first palette, different artwork replaces it', () => {
+  let stored = '', writes = 0;
+  const storage = {
+    getItem: () => stored,
+    setItem: (_, v) => { writes++; stored = v; }
+  };
+  const src = read('src', 'slate-core.js');
+  const palette = src.slice(src.indexOf('const AMB ='), src.indexOf('const api = Object.freeze('));
+  const api = new Function('localStorage', palette + '; return {ambRemember,ambRecall,ambPalette};')(storage);
+  const url = '/video/BV1SVkHzwEPF';
+  const tone = (c, h) => ({c, h});
+  const a = api.ambRemember(url, tone(.0716, 229.2), tone(.071, 228), tone(.074, 231));
+  const b = api.ambRemember(url, tone(.076, 232), tone(.075, 230), tone(.077, 234));
+  assert.deepEqual(a, b, 'thumbnail compression has no visible effect');
+  assert.equal(writes, 1);
+  for (const dark of [true, false]) {
+    assert.deepEqual(api.ambPalette(api.ambRecall(url), dark), api.ambPalette(b, dark));
+  }
+  const changed = api.ambRemember(url, tone(.076, 232), tone(.08, 359), tone(.077, 234));
+  assert.notDeepEqual(changed, b, 'a genuine change on just the right side is enough');
+  assert.deepEqual(api.ambRemember(url, tone(.076, 232), tone(.08, 1), tone(.077, 234)), changed);
+  assert.equal(writes, 2, '359 and 1 degree are neighbors across the hue boundary');
+  assert.equal(api.ambPalette(api.ambRemember(url, null), false), null);
+  assert.ok(api.ambPalette(api.ambRemember('/video/av123', tone(.1, 42)), true));
+  assert.equal(writes, 3, 'a decoded grey cover clears its previous palette');
+  assert.equal(api.ambRecall(url), null);
+  storage.getItem = () => { throw new Error('storage disabled'); };
+  assert.ok(api.ambPalette(api.ambRemember(url, tone(.1, 42)), false), 'storage is optional');
+});
+
+test('the player, author and comments settle independently without forcing layout per animation', () => {
+  const src = read('src', 'slate-boot.js');
+  const code = src.slice(src.indexOf('const SETTLED ='), src.indexOf('/* A blank leaves once'));
+  let listener, flying = true, active = true, shown = false, reads = 0;
+  const attr = new Set(), pending = new Set(), jobs = new Map();
+  const deps = {
+    RAIL: '.rail', RAIL_SHOWN: 'shown', html: {hasAttribute: () => shown},
+    document: {
+      addEventListener: (name, fn) => { assert.equal(name, 'animationend'); listener = fn; },
+      querySelector: sel => { assert.equal(sel, '.rail'); return {getAnimations: options => {
+        assert.deepEqual(options, {subtree: true});
+        reads++;
+        return [{animationName: 'sl-rail-in', playState: active ? 'running' : 'finished'},
+          {animationName: 'another-animation', playState: 'running'}];
+      }}; }
+    },
+    FRAME: {request: (key, job) => jobs.set(key, job)},
+    rootWrite: obj => attr.add(Object.keys(obj)[0]), revealing: () => true, railShown: () => { shown = true; },
+    afterFlight: fn => { if (flying) pending.add(fn); return flying; }
+  };
+  new Function(...Object.keys(deps), code)(...Object.values(deps));
+  const end = (name, sel) => listener({animationName: name, target: {matches: x => x === sel}});
+  const flush = () => { for (const job of jobs.values()) job.write(job.read()); jobs.clear(); };
+  end('unrelated', '#commentapp');
+  end('sl-rail-in', '.bpx-player-sending-area');
+  end('sl-rail-in', '#arc_toolbar_report');
+  assert.deepEqual([...attr], ['data-btr-sl-sendshown', 'data-btr-sl-upshown']);
+  assert.deepEqual([pending.size, jobs.size, reads], [1, 0, 0]);
+  flying = false;
+  for (const fn of pending) fn();
+  flush();
+  assert.equal(shown, false);
+  active = false;
+  for (let i = 0; i < 8; ++i) end('sl-rail-in', '.tile');
+  flush();
+  assert.ok(shown);
+  end('sl-rail-in', '#commentapp');
+  flush();
+  assert.ok(attr.has('data-btr-sl-cmtshown'));
+  assert.equal(reads, 2, 'no read for a region that arrives after the rail');
+});
+
 test('settings keep booleans only and default to the redesign on', () => {
   assert.equal(core.settings({}).slateEnabled, true);
   assert.equal(core.settings({slateEnabled: false, slateHero: 'no'}).slateEnabled, false);
@@ -343,12 +415,12 @@ test('travel: laid out at the player, scaled back onto the pressed card, corners
   const at = {l: 100, t: 300, w: 320, h: 180}, to = {left: 24, top: 88, width: 1280, height: 720};
   const t = core.travel(at, to, {from: .985, rc: 12, rp: 18});
   // FLIP: the copy is the player's size; the first frame puts it over the card (pressed to .985 about its centre).
-  assert.equal(t.frames[0].transform, 'translate(78.4px,213.35px) scale(0.246,0.246)');
+  assert.equal(t.frames[0].transform, 'translate(78.4px,213.35px) scale(0.24625,0.24625)');
   assert.equal(t.frames[0].transformOrigin, '0 0');
   assert.equal(t.frames[0].borderRadius, '48.731px / 48.731px', 'the card\'s 12px corners at a quarter of the size');
   assert.equal(t.frames[1].transform, 'none', 'it lands at its own box: nothing scaled up, nothing blurred');
   assert.equal(t.frames[1].borderRadius, '18px');
-  assert.deepEqual(t.strip, [{transform: 'scaleY(4.061)'}, {transform: 'none'}]);
+  assert.deepEqual(t.strip, [{transform: 'scaleY(4.060914)'}, {transform: 'none'}]);
   // The slate-boot side: laid out at the player's box in the task that starts the animation.
   const src = read('src', 'slate-boot.js'), go = src.slice(src.indexOf('function startTravel('), src.indexOf('function unhold('));
   assert.ok(go.indexOf("Object.assign(el.style, {left: dest.left + 'px'") > 0 && go.indexOf("Object.assign(el.style, {left: dest.left + 'px'") < go.indexOf('el.animate(t.frames'));
@@ -446,7 +518,29 @@ test('manifest: the redesign switches on at document_start, its styles are scope
   const sheets = [...new Set(m.content_scripts.flatMap(c => c.css || []))];
   assert.ok(['src/slate.css', 'src/slate-watch.css', 'src/slate-home.css'].every(c => sheets.includes(c)), sheets.join());
   for (const css of sheets) {
-    const text = fs.readFileSync(path.join(root, css), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    let text = fs.readFileSync(path.join(root, css), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    // Validate each complete @scope block, including nested CSS and media.
+    // Selectors before AND after its matching closing brace must pass the
+    // regular per-selector gate. An unclosed block must not hide a rule.
+    const scopes = new Set([
+      '@scope (html[data-btr-slate~=home])',
+      '@scope (html[data-btr-slate~=watch])',
+      '@scope (html[data-btr-slate~=watch][data-btr-cinema])',
+      '@scope (html[data-btr-slate~=watch][data-btr-cinema=wide])',
+      '@scope (html:is([data-btr-slate~=home],[data-btr-slate~=watch],[data-btr-surface=playlist],[data-btr-surface=episode]))',
+      '@scope (html[data-btr-slate~=watch],html[data-btr-surface=playlist],html[data-btr-surface=episode])'
+    ]);
+    while (text.includes('@scope')) {
+      const start = text.indexOf('@scope'), brace = text.indexOf('{', start);
+      assert.ok(brace > start && scopes.has(text.slice(start, brace).trim()), css + ': invalid scope');
+      let end = brace + 1, depth = 1;
+      for (; end < text.length && depth; end++) {
+        if (text[end] === '{') depth++;
+        if (text[end] === '}') depth--;
+      }
+      assert.equal(depth, 0, css + ': unclosed @scope');
+      text = text.slice(0, start) + text.slice(end);
+    }
     // Every rule that targets B 站's page must sit behind the redesign's own attribute.
     for (const block of text.split('}')) {
       const sel = block.split('{')[0].trim();
@@ -585,8 +679,12 @@ test('slate.css: the rail is held by a plain rule until 「脉络」 is decided 
   // slate-boot.js marks the end of the fade, and only on a video page with a decision.
   const src = read('src', 'slate-boot.js');
   // J-04: the mark waits until no part of the rail is still fading; each region gets its own mark when its fade ends.
-  assert.match(src, /const railFading = \(\) => \(document\.getAnimations\?\.\(\) \|\| \[\]\)\.some\(a => a\.animationName === 'sl-rail-in' && a\.playState === 'running' && !!a\.effect\?\.target\?\.closest\?\.\(RAIL\)\);/);
-  assert.match(src, /if \(e\.animationName !== 'sl-rail-in'\) return;\n    const mark = SETTLED\.find\(\(\[sel\]\) => e\.target\.matches\?\.\(sel\)\);\n    if \(mark\) put\(\{\[mark\[1\]\]: ''\}\);\n    if \(!railFading\(\)\) railShown\(\);/);
+  const settle = src.slice(src.indexOf('const railFading ='), src.indexOf('/* A blank leaves once'));
+  assert.match(settle, /document\.querySelector\(RAIL\)\?\.getAnimations\?\.\(\{subtree: true\}\)/);
+  assert.doesNotMatch(settle, /document\.getAnimations/);
+  assert.match(settle, /a\.animationName === 'sl-rail-in' && a\.playState === 'running'/);
+  assert.match(settle, /if \(mark\) rootWrite\(\{\[mark\[1\]\]: ''\}\);/);
+  assert.match(settle, /FRAME\.request\('slate-rail-end', \{read: railFading,/);
   assert.match(src.slice(src.indexOf('function railShown(')), /^function railShown\(\) \{ if \(revealing\(\)\) put\(\{\[RAIL_SHOWN\]: ''\}\); \}/);
   assert.match(src, /const revealing = \(\) => kind === 'watch' && html\.hasAttribute\(OUTLINE\) && html\.hasAttribute\(RAIL_READY\);/);
   // The 800ms fallback for railshown starts only once the fade can have started (decided and ready), never before.
@@ -906,7 +1004,7 @@ test('slate-boot: the cover always lands with its own transform-only flight, nev
   assert.match(rev, /const st = h\.w \? fly\(h, r, placed\) : null;/, 'placed too: the captured copy carries a scale on a small box');
   const fly = src.slice(src.indexOf('function fly('), src.indexOf('function land('));
   const st = f => f.slice(f.indexOf('st.textContent'), f.indexOf('(document.head || html).append(st)'));
-  assert.match(fly, /::view-transition-group\(btr-hero\)\{animation-name:sl-vt-fly;transform-origin:0 0\}/);
+  assert.match(fly, /::view-transition-group\(btr-hero\)\{animation-name:sl-vt-fly;transform-origin:0 0;border-radius:var\(--sl-m-r-player\);box-shadow:var\(--sl-shadow-lift\)\}/);
   // A cover already in place does not move whatever box the capture recorded (J1: no size jump on arrival).
   assert.match(fly, /placed \? 'html\[data-btr-slate\]\[data-btr-vt=open\]::view-transition-group\(btr-hero\)\{animation-name:none\}'/);
   assert.doesNotMatch(st(fly), /width|height/, 'moves and scales only');
@@ -919,7 +1017,7 @@ test('slate-boot: a flight the browser cut short is finished on the poster; less
   // is finished on the poster; land() follows the player only once that is over.
   assert.match(rev, /flight = vt\.finished\.catch\(\(\) => \{\}\)\.then\(\(\) => \{/);
   assert.match(rev, /if \(!placed && h\.w && img\.isConnected\) return rescue\(img, h, r, performance\.now\(\) - began\);/);
-  assert.match(rev, /land\(img, flight, r\);/);
+  assert.match(rev, /land\(img, flight, r, cover\);/);
   const land = src.slice(src.indexOf('function land('), src.indexOf('/* ---------- homepage again'));
   assert.match(land, /let gone = false, flying = !!flight,/);
   assert.match(land, /flight\?\.finally\(\(\) => \{ flying = false; \}\);/);
@@ -1091,7 +1189,7 @@ test('slate-boot: the capsule arrives with its contents (K2, M42-6) and the cove
   assert.match(ride, /put\(\{'data-btr-vt-dock': ''\}, \{'--sl-m-dock-dx': Math\.round\(from\.l - left\) \+ 'px', '--sl-m-dock-dy': Math\.round\(from\.t - top\) \+ 'px'\}\);/);
   const un = src.slice(src.indexOf('function unname('), src.indexOf('function skip('));
   assert.match(un, /'data-btr-vt-dock': null/);
-  // WP-6 R11: with little memory the page blur of the transition is dropped (slate.css html[data-btr-vt-lite]).
+  // WP-6 R11: with little memory the outgoing frame blur is dropped (slate.css html[data-btr-vt-lite]).
   assert.match(src, /const vtMark = v => put\(\{'data-btr-vt': v, 'data-btr-vt-lite': LITE \? '' : null\}\);/);
   assert.match(src, /const LITE = Number\(navigator\.deviceMemory\) > 0 && Number\(navigator\.deviceMemory\) < 8;/);
   assert.match(un, /'data-btr-vt-lite': null/);
@@ -1188,7 +1286,7 @@ test('slate-boot: the capsule is complete on its first frame on the video page a
 test('slate-boot: the way back flies on the compositor from the player\'s recorded box, the capsule with it (JR-3)', () => {
   const src = read('src', 'slate-boot.js');
   const swap = src.slice(src.indexOf("addEventListener('pageswap'"), src.indexOf('/* ---------- video page: the cover lands'));
-  assert.match(swap, /sessionStorage\.setItem\(BACK, JSON\.stringify\(\{id: here\[1\], at: Date\.now\(\), l: r\.left, t: r\.top, w: r\.width, h: r\.height, dock: at\}\)\)/);
+  assert.match(swap, /sessionStorage\.setItem\(BACK, JSON\.stringify\(\{id: here\[1\], at: Date\.now\(\), l: r\.left, t: r\.top, w: r\.width, h: r\.height, progress: r\.progress, poster: pic\.id === 'btr-slate-poster', dock: at\}\)\)/);
   assert.match(src, /sessionStorage\.setItem\(RETURN, JSON\.stringify\(\{[^}]*dock: d\?\.width \? \{l: Math\.round\(d\.left\), t: Math\.round\(d\.top\)\} : null\}\)\)/);
   const fb = src.slice(src.indexOf('function flyBack('), src.indexOf('function dockBack('));
   assert.match(fb, /::view-transition-group\(btr-hero\)\{animation-name:sl-vt-fly-back;transform-origin:0 0\}/);
@@ -1196,7 +1294,7 @@ test('slate-boot: the way back flies on the compositor from the player\'s record
   assert.doesNotMatch(css.replace(/border-radius/g, ''), /width|height/, 'moves and scales only');
   assert.match(css, /box-shadow:none/, 'no shadow blown up by the start scale');
   const home = src.slice(src.indexOf('function backHome('), src.indexOf('function cardFor('));
-  assert.match(home, /vtMark\('back'\); dockBack\(b\);\n    const st = flyBack\(b, r\);/);
+  assert.match(home, /vtMark\('back'\); dockBack\(b\);\n    const st = flyBack\(b, r, null, labelTop\);/);
   assert.match(home, /vt\.finished\.finally\(\(\) => \{ unname\(\); st\?\.remove\(\); \}\);/);
   const ret = src.slice(src.indexOf('function returnTo('), src.indexOf('/* ---------- the capsule:'));
   assert.match(ret, /vtMark\('back'\); dockBack\(b\);\n    const st = flyBack\(b, \{width: r\.w, height: r\.h\}\);/);
@@ -1206,7 +1304,7 @@ test('slate-boot: the way back flies on the compositor from the player\'s record
   const sh = src.slice(src.indexOf('function sharpen('), src.indexOf('function land('));
   assert.match(sh, /core\.coverAt\?\.\(cover, box\.width \* Math\.min\(2, devicePixelRatio \|\| 1\)\)/);
   assert.match(sh, /pic\.fetchPriority = 'low'/); assert.match(sh, /pic\.decode\(\)\.then\(\(\) => \{ if \(img\.isConnected\) img\.src = url; \}/);
-  assert.match(src, /land\(img, flight, r\);\n    sharpen\(img, h\.cover, r\);/);
+  assert.match(src, /land\(img, flight, r, cover\);\n    sharpen\(cover, h\.cover, r\);/);
 });
 
 /* ---------- glass (WP-6): tokens, tiers, the capsule, popovers, accessibility ---------- */
@@ -1254,7 +1352,7 @@ test('slate.css capsule (T1): the filter on ::before, the settle on the composit
   assert.match(bar, /transform:none!important/); assert.match(bar, /left:0!important;right:0!important;margin:0 auto!important/); assert.match(bar, /width:fit-content!important/);
   assert.match(bar, /anchor-name:--btr-capsule/);
   const before = body(P + '::before'), after = body(P + '::after');
-  assert.match(before, /backdrop-filter:var\(--sl-g-filter-1\)/); assert.match(before, /background:var\(--sl-grain\) 0 0\/64px 64px,var\(--sl-g-sheen\),var\(--sl-g-tint-1\)/); assert.match(before, /box-shadow:var\(--sl-g-edge\)/);
+  assert.match(before, /backdrop-filter:var\(--sl-g-filter-1\)/); assert.match(before, /backdrop-filter:var\(--btr-optics,var\(--sl-g-filter-1\)\)/); assert.match(before, /background:radial-gradient\([^;]*var\(--btr-ray,[^;]*var\(--sl-grain\) 0 0\/64px 64px,var\(--sl-g-sheen\),var\(--sl-g-tint-1\)/); assert.match(before, /box-shadow:var\(--sl-g-edge\)/);
   assert.match(before, /z-index:-1/); assert.match(after, /z-index:-2/); assert.match(after, /opacity:0/); assert.doesNotMatch(after, /backdrop-filter/);
   // Settle: scale and ::after opacity on the same scroll timeline; no custom-property animation anywhere in the sheet.
   assert.doesNotMatch(css, /@property/);
@@ -1326,9 +1424,15 @@ test('slate.css: the capsule is replaced in place (K2); its parts may fly with i
     assert.equal(body(`html[data-btr-slate][data-btr-vt-dock] #btr-slate-${id}`), `view-transition-name:btr-dock-${id}`);
   }
   assert.match(css, /@keyframes sl-vt-follow\{from\{translate:var\(--sl-m-dock-dx,0px\) var\(--sl-m-dock-dy,0px\)\}\}/);
-  // The poster's develop runs on the compositor: the filter itself, not custom properties.
-  assert.match(css, /37%\{filter:saturate\(var\(--sl-m-sat-fly\)\) brightness\(var\(--sl-m-dim-fly\)\);/);
-  assert.match(body('html[data-btr-slate][data-btr-vt-lite]'), /--sl-m-recede-blur:0px;--sl-m-return-blur:0px/);
+  // Colour restoration ends after the flight and before the first frame fades in.
+  const timing = name => Number(css.match(new RegExp('--sl-m-' + name + ':(\\d+)ms'))[1]);
+  const develop = timing('d-develop');
+  assert.ok(.62 * develop < timing('d-fly') && develop > timing('d-fly'), 'return to the cover colour spans the landing');
+  assert.ok(timing('t-land') + timing('t-handover') <= 650, 'a ready player starts the handover by 650ms');
+  assert.ok(develop < timing('t-land') + timing('t-handover'));
+  assert.match(css, /animation:sl-develop var\(--sl-m-d-develop\) linear backwards;will-change:opacity/);
+  assert.match(css, /62%\{filter:saturate\(var\(--sl-m-sat-fly\)\) brightness\(var\(--sl-m-dim-fly\)\);/);
+  assert.match(body('html[data-btr-slate][data-btr-vt-lite]'), /--sl-m-frame-blur:0px/);
 });
 
 test('slate.css: the pill and its parts fly as one compositor motion; the face box has the capsule\'s width', () => {
@@ -1386,7 +1490,13 @@ test('slate.css: one rule where one will do (fewer rules keyed on <html>, same c
   // The keycap: switched on by one html rule (display only); its looks, hover and the typing state are plain rules.
   assert.equal(rules.find(([s]) => s === 'html[data-btr-slate]:not([data-btr-slate~=other]) .bili-header__bar #nav-searchform .btr-sl-kbd')[1], 'display:inline-grid');
   assert.match(rules.find(([s]) => s === '.btr-sl-kbd')[1], /^display:none;place-items:center/);
-  assert.equal(rules.find(([s]) => s === '.btr-sl-kbd:is(#nav-searchform:focus-within *)')[1], 'display:none!important');
+  // While typing the trigger occupies no space. It must still be a tab stop
+  // and recover its visible outline as soon as it takes keyboard focus.
+  const tucked = rules.find(([s]) => s === '.btr-sl-kbd[data-editing]:not(:focus)')[1];
+  assert.match(tucked, /position:absolute;width:0;height:0/);
+  assert.match(tucked, /pointer-events:none/);
+  assert.doesNotMatch(tucked, /display:none|visibility:hidden/);
+  assert.match(rules.find(([s]) => s === '.btr-sl-kbd:focus-visible')[1], /outline:var\(--sl-focus-ring/);
   // Less motion from the OS: no press, no develop, no landing spring, and no hold on the player.
   const reduce = raw.slice(raw.lastIndexOf('@media (prefers-reduced-motion:reduce){'));
   assert.match(reduce, /#btr-slate-poster\{animation:none!important\}/);
@@ -1423,7 +1533,7 @@ test('slate.css: the homepage capsule is complete on its first frame and glides 
   // The way back: the pill and the parts follow the same path home, on the way-back duration.
   assert.equal(body('html[data-btr-slate][data-btr-vt=back][data-btr-vt-dock]::view-transition-group(*.btr-dock-part)'), 'animation:sl-vt-follow var(--sl-m-d-fly-back) var(--sl-m-ease-fly) both');
   assert.equal(body('html[data-btr-slate][data-btr-vt][data-btr-vt-dock]::view-transition-new(*.btr-dock-part)'), 'animation:sl-vt-in var(--sl-m-d-swap) var(--sl-m-d-swap) var(--sl-ease) both');
-  assert.equal(body('html[data-btr-slate][data-btr-vt=back]'), '--sl-m-d-flight:var(--sl-m-d-fly-back)');
+  assert.equal(body('html[data-btr-slate][data-btr-vt=back]::view-transition'), '--sl-m-d-flight:var(--sl-m-d-fly-back)');
   assert.match(body('html[data-btr-slate]'), /--sl-m-d-flight:var\(--sl-m-d-fly\);/);
   for (const n of ['btr-hero', 'btr-dock']) assert.match(body(`html[data-btr-slate][data-btr-vt]::view-transition-group(${n})`), /^animation-duration:var\(--sl-m-d-flight\)/, n);
   assert.doesNotMatch(css, /\[data-btr-vt=back\]::view-transition-group\((btr-hero|btr-dock)\)/, 'one duration rule per group');
@@ -1523,17 +1633,30 @@ test('slate-boot (C10): a reveal and a page back from the cache write <html> onc
   const set = html.setAttribute.bind(html);
   html.setAttribute = (k, v) => { if (k === 'style') { const d = decl(); d.cssText = v; html.style.props = Object.fromEntries(d.map); } set(k, v); };
   Object.defineProperty(html.style, 'cssText', {get() { return Object.entries(this.props).map(([k, v]) => `${k}: ${v};`).join(' '); }, set() {}});
-  const {put, once} = new Function('html', 'document', `${body}; return {put, once};`)(html, document);
+  const markers = [], sheets = [];
+  document.head = {append(el) { sheets.push(el); el.isConnected = true; el.remove = () => { el.isConnected = false; sheets.splice(sheets.indexOf(el), 1); }; }};
+  const named = new Map(['btr-hero', 'btr-dock', 'btr-dock-slot'].map(n =>
+    [{style: {viewTransitionName: n}, setAttribute: (k, v) => markers.push([n, k, v])}, '']));
+  const {put, once} = new Function('html', 'document', 'named', `${body}; return {put, once};`)(html, document, named);
   html.style.props = {'--b-own': '4px'};
-  once(() => { put({'data-btr-vt': 'back'}, {'--sl-m-ox': '1px'}); put({'data-btr-vt-dock': ''}, {'--sl-m-dock-dx': '3px'}); put({'data-btr-vt': 'late'}); });
-  assert.deepEqual(writes, [['attr', 'style', '--b-own: 4px; --sl-m-ox: 1px; --sl-m-dock-dx: 3px;'], ['attr', 'data-btr-vt', 'late'], ['attr', 'data-btr-vt-dock', '']],
+  once(() => { put({'data-btr-vt': 'back'}, {'--btr-st-pad': '1px'}); put({'data-btr-vt-dock': ''}, {'--btr-st-gap': '3px'}); put({'data-btr-vt': 'late'}); });
+  assert.deepEqual(writes, [['attr', 'style', '--b-own: 4px; --btr-st-pad: 1px; --btr-st-gap: 3px;'], ['attr', 'data-btr-vt', 'late'], ['attr', 'data-btr-vt-dock', '']],
     'the variables in one style write, B 站\'s own inline property kept; then the attributes');
   writes.length = 0;
-  put({}, {'--sl-m-ox': '2px'});
-  assert.deepEqual(writes, [['var', '--sl-m-ox', '2px']], 'a single variable is set on its own');
+  put({}, {'--btr-st-pad': '2px'});
+  assert.deepEqual(writes, [['var', '--btr-st-pad', '2px']], 'a single variable is set on its own');
   writes.length = 0;
   once(() => { put({'data-btr-vt': null}); put({'data-btr-vt': 'late'}); });
   assert.deepEqual(writes, [], 'a name taken off and put back as it was is not written');
+  assert.deepEqual(markers, [['btr-dock', 'data-btr-slate-vt', 'ride']]);
+  once(() => { put({}, {'--sl-m-ox':'1px'}); put({}, {'--sl-m-dock-dx':'3px'}); });
+  assert.equal(sheets.length, 1);
+  assert.equal(sheets[0].textContent, 'html[data-btr-vt]::view-transition{--sl-m-ox:1px;--sl-m-dock-dx:3px}');
+  put({}, {'--sl-m-ox':'2px'});
+  assert.equal(sheets[0].textContent, 'html[data-btr-vt]::view-transition{--sl-m-ox:2px;--sl-m-dock-dx:3px}');
+  put({}, {'--sl-m-ox':null, '--sl-m-dock-dx':null});
+  assert.equal(sheets.length, 0);
+  assert.deepEqual(writes, [], 'flight offsets never cascade through the grid');
   // The stored settings confirm the mirror a task after document_start, and run the settings pass only if they differ.
   const store = src.slice(src.indexOf('  const fromStorage = v => {'), src.indexOf('chrome.storage.onChanged.addListener'));
   assert.match(store, /if \(moved\) apply\(\); else if \(JSON\.stringify\(layout\) !== was\) preLayout\(\);/);
@@ -1675,7 +1798,7 @@ test('slate.css: the capsule\'s contents change hands once on the flight, and th
   const css = glassCss(), rules = glassRules(css);
   const body = sel => { const r = rules.find(([s]) => s === sel); assert.ok(r, `no rule ${sel}`); return r[1]; };
   // B 站's entries in the arriving capsule are parts of their own (browser-made unique names), only in the bar boot named.
-  assert.equal(body('html[data-btr-slate][data-btr-vt-dock] .bili-header__bar[data-btr-slate-vt]>*'), 'view-transition-name:match-element;view-transition-class:btr-dock-part');
+  assert.equal(body('html[data-btr-slate] .bili-header__bar[data-btr-slate-vt=ride]>*'), 'view-transition-name:match-element;view-transition-class:btr-dock-part');
   // The leaving pill (contents and all) is out over the swap; the parts come in only after it, never both at once.
   const old = body('html[data-btr-slate][data-btr-vt]::view-transition-old(btr-dock)'), neu = body('html[data-btr-slate][data-btr-vt]::view-transition-new(btr-dock)');
   assert.match(old, /animation:sl-vt-out var\(--sl-m-d-swap\) linear both$/);
@@ -1708,12 +1831,18 @@ test('slate.css: the page padding steps 48 / 40 / 32 at 1600 and 1200 wide, from
   assert.doesNotMatch(css, /--sl-page-pad:40px|--sl-page-pad:32px/, 'no per-width rule left');
 });
 
-test('slate.css: on the way home the cover takes over from the playing frame in the first fifth of the flight (JY-3)', () => {
+test('slate.css: on Back, dissolve the rail separately and ease the change in focus as the cover arrives', () => {
   const css = glassCss(), rules = glassRules(css);
   const body = sel => { const r = rules.find(([s]) => s === sel); assert.ok(r, `no rule ${sel}`); return r[1]; };
-  // Both pictures are opaque: while the new one fades in, two frames (two sets of subtitles) show. 88ms of 440, not 150.
-  assert.equal(body('html[data-btr-slate][data-btr-vt=back]::view-transition-new(btr-hero)'), 'animation:sl-vt-in calc(var(--sl-m-d-fly-back) * .2) linear both');
-  // The old picture stays under it, unanimated, so the flight never shows a hole.
+  // The first frame hands over to the cover after a short lead. The title arrives later.
+  const back = 'html[data-btr-slate][data-btr-vt=back]';
+  for (const w of ['old', 'new']) assert.match(body(`${back}::view-transition-${w}(root)`), /mix-blend-mode:normal/);
+  assert.match(body(`${back}::view-transition-new(root)`), /,sl-vt-in 212ms 50ms cubic-bezier\(\.3,0,\.46,1\)/);
+  assert.match(body('html[data-btr-slate][data-btr-vt=back]::view-transition-old(root)'), /sl-vt-out 148ms/);
+  assert.match(body('html[data-btr-slate][data-btr-vt=back]::view-transition-image-pair(root)'), /background:color-mix/);
+  assert.equal(body('html[data-btr-slate][data-btr-vt=back]::view-transition-old(btr-hero)'), 'animation:sl-old-focus 91ms cubic-bezier(.2,.4,.34,1) both');
+  assert.equal(body('html[data-btr-slate][data-btr-vt=back]::view-transition-new(btr-hero)'), 'animation:sl-vt-in calc(var(--sl-m-d-fly-back) * .24) 19ms cubic-bezier(.4,0,.56,1) both');
+  // The old picture stays opaque under it, so the flight never shows a hole.
   assert.match(body('html[data-btr-slate][data-btr-vt]::view-transition-old(btr-hero),html[data-btr-slate][data-btr-vt]::view-transition-new(btr-hero)'), /mix-blend-mode:normal;animation:none$/);
 });
 
@@ -1735,15 +1864,17 @@ test('slate.css (LD): the loading state is one blank sheet and one meter; no fog
   const css = read('src', 'slate.css').replace(/\/\*[\s\S]*?\*\//g, '');
   const rules = css.split('}').map(b => b.split('{')).filter(r => r.length === 2).map(([a, b]) => [a.trim(), b]);
   const body = sel => { const r = rules.find(([s]) => s === sel || s.split(',').includes(sel)); assert.ok(r, `no rule ${sel}`); return r[1]; };
-  // The scrim is the video page's paper, opaque, laid in 180ms; never the old 55% fog.
+  // Avoid a flash on warm navigations. The scrim is fully laid at 250ms.
   const scrim = body('html[data-btr-slate~=home][data-btr-leaving] #btr-slate-scrim');
-  assert.match(scrim, /background:var\(--sl-paper\)/); assert.match(scrim, /animation:sl-vt-in var\(--sl-dur-2\) var\(--sl-ease-out\) both/);
+  assert.match(scrim, /background:var\(--sl-paper\)/); assert.match(scrim, /animation:sl-vt-in 250ms cubic-bezier\(\.24,\.01,\.4,1\) both/);
   assert.doesNotMatch(css, /55%,transparent|sl-vt-recede|--sl-m-recede-(scale|dim)|--sl-m-d-recede|--sl-m-ease-recede/);
   // The root swap forward: normal blend on both images (the default plus-lighter adds two opaque papers into a white flash).
   const O = 'html[data-btr-slate][data-btr-vt=open]';
-  assert.match(body(`${O}[data-btr-vt-set]::view-transition-old(root)`), /^animation:none;mix-blend-mode:normal$/);
+  assert.match(body(`${O}::view-transition-old(root)`), /^animation:none;mix-blend-mode:normal$/);
   assert.match(body(`${O}[data-btr-vt-set]::view-transition-new(root)`), /mix-blend-mode:normal/);
-  for (const w of ['old', 'new']) assert.doesNotMatch(body(`${O}:not([data-btr-vt-set])::view-transition-${w}(root)`), /scale|blur|brightness|filter/);
+  assert.doesNotMatch(body(O + ':not([data-btr-vt-set])::view-transition-new(root)'), /scale|blur|brightness|filter/);
+  assert.doesNotMatch(css, /\[data-btr-vt=open\].+?\[data-btr-vt-set\]\)?::view-transition-old\(root\)/, 'one outgoing image rule on warm and cold starts');
+  assert.match(body(O + ':not([data-btr-vt-set])::view-transition-new(root)'), /var\(--sl-dur-3\) cubic-bezier\([^)]+\) both;mix-blend-mode:normal$/);
   // The four marks and nothing else is drawn on a blank; the one moving thing is the breathing stripe, opacity only.
   assert.match(body('#btr-sl-blank .l'), /height:10px;margin-top:-10px;border-radius:6px;background:var\(--sl-ld-line\)/);
   assert.match(body('#btr-sl-blank .w'), /background:var\(--sl-ld-well\)/); assert.match(body('#btr-sl-blank .c'), /background:var\(--sl-ld-cover\)/);
@@ -1817,8 +1948,12 @@ test('slate-boot (LD): the sheet on the click, the sharp cover, the blanks and s
   assert.match(src, /btrBlank\(\{kind: 'next', parts: \['send', 'rail'\]\}\)/);
   assert.match(src, /h\.className = 'btr-sl-sheet-title'; h\.textContent = title;/);
   assert.doesNotMatch(src, /held\.append\(pic, document\.createElement\('i'\)\)|el\.querySelector\('i'\)\?\.animate/);
-  // pageswap: the meter steps to 2 (on the scrim), the sheet counts as laid after the paper's 180ms, and it travels in HANDOFF.
-  assert.match(src, /const set = !!scrim && performance\.now\(\) - heldAt >= 180;\n\s+scrim\?\.setAttribute\('data-btr-swapped', ''\);/);
+  // pageswap: the meter steps to 2 (on the scrim), the sheet counts as laid after a 250ms fade, and it travels in HANDOFF.
+  assert.match(src, /const set = !!scrim && performance\.now\(\) - heldAt >= 250;/);
+  // Do not interleave scrim writes with the last reads of the live frame on exit.
+  const swap = src.slice(src.indexOf('feedPosition = {y:'), src.indexOf('// Video → homepage: the picture'));
+  assert.match(swap, /h: Math\.round\(html\.scrollHeight\)/);
+  assert.match(swap, /const cs = getComputedStyle\(held\)[\s\S]*scrim\?\.setAttribute\('data-btr-swapped', ''\);\s+unname\(\)/);
   assert.match(src, /placed, set, dock: at\}/);
   // reveal: data-btr-vt-set goes in with the direction, in the reveal's one write; unname takes it off with the rest.
   assert.match(src, /if \(h\.set\) put\(\{'data-btr-vt-set': ''\}\);/);
@@ -1835,9 +1970,17 @@ test('slate-boot (LD): the sheet on the click, the sharp cover, the blanks and s
   assert.match(src, /blankKindLate\(blank, core\.blankKind\(\{tab: pod \? memTabs\.pod : memTabs\.plain, pod\}\)\);/);
   // The signals: the real danmaku bar and the comments' height, each with a limit after load, staged into the shared pass.
   assert.match(src, /querySelector\('#playerWrap \.bpx-player-container\[data-screen\] \.bpx-player-sending-area \.bpx-player-dm-input'\)/);
-  assert.match(src, /\(el\?\.getBoundingClientRect\(\)\.height \|\| 0\) > 300\) cmtOut\(\)/);
-  // Round 13: the real bar's measured geometry — icons at 105 and 141, the input well from 177, the 发送 button inside its end.
-  assert.match(src, /bmark\(s, 'w o', 105, [^\n]*bmark\(s, 'w o', 141, /); assert.match(src, /bmark\(s, 'w', 177, 'calc\(50% - 18px\)', 'calc\(100% - 177px\)', 36\)/);
+  assert.match(src, /if \(box && app\?\.contains\(box\)\) return;/);
+  assert.match(src, /const el = app\?\.querySelector\('bili-comments'\);/);
+  assert.match(src, /ro\.observe\(el, \{box: 'border-box'\}\)/);
+  assert.match(src, /item\.target === box && \(item\.borderBoxSize\?\.\[0\]\?\.blockSize \?\? item\.contentRect\.height\) > 300\) cmtOut\(\)/);
+  // Compact field geometry on the home scrim AND the watch placeholder.
+  const bar = read('src', 'slate.css');
+  assert.match(bar, /--sl-dm-limit:clamp\(416px,36vw,640px\);--sl-dm-offset:12px/);
+  assert.match(bar, /--sl-dm-span:min\(calc\(100% - 179px\),var\(--sl-dm-limit\)\);translate:0 var\(--sl-dm-offset\)/);
+  assert.match(src, /bmark\(s, 'w o', 93, [^\n]*bmark\(s, 'w o', 129, /);
+  assert.match(src, /bmark\(s, 'w', 'calc\(100% - 2px - var\(--sl-dm-span\)\)', 'calc\(50% - 18px\)', 'var\(--sl-dm-span\)', 36\)/);
+  assert.match(src, /bmark\(s, 'w w2', 'calc\(100% - 67px\)', 'calc\(50% - 15px\)', 62, 30\)/);
   assert.match(src, /afterLoad\(6000, sendOut\); afterLoad\(8000, cmtOut\);/);
   assert.match(src, /rootWrite\(\{\[SEND_IN\]: ''\}\)/); assert.match(src, /rootWrite\(\{\[CMT_IN\]: ''\}\)/);
   assert.match(src, /if \(kind === 'watch' && s\.slateEnabled\) armSignals\(\);/);
@@ -1846,9 +1989,9 @@ test('slate-boot (LD): the sheet on the click, the sharp cover, the blanks and s
 test('slate-boot (BK): the transition waits for the restored feed, and the back press answers at once', () => {
   const src = read('src', 'slate-boot.js');
   const wait = src.slice(src.indexOf('function waitFeed('), src.indexOf('function backHome('));
-  assert.match(wait, /if \(!vt \|\| !html\.hasAttribute\(FEED\) \|\| html\.hasAttribute\(STAGE\)\) return;/);
+  assert.match(wait, /if \(!vt \|\| !html\.hasAttribute\(FEED\) \|\| stagedFor\(id\)\) return;/);
   assert.match(wait, /put\(\{'data-btr-vt-wait': ''\}\);/);
-  assert.match(wait, /attributeFilter: \[FEED, STAGE\]/); assert.match(wait, /html\.hasAttribute\(STAGE\);/);
+  assert.match(wait, /attributeFilter: \[FEED, STAGE\]/); assert.match(wait, /const ready = \(\) => !html\.hasAttribute\(FEED\) \|\| stagedFor\(id\);/);
   assert.match(src, /const FEED_WAIT = 1500, FEED = 'data-btr-feed-restore', STAGE = 'data-btr-back-stage';/);
   assert.match(wait, /cap = setTimeout\(go, FEED_WAIT\);/); assert.match(wait, /vt\.finished\.then\(go, go\);/);
   assert.match(wait, /requestAnimationFrame\(release\); setTimeout\(release, 120\)/);
@@ -1858,7 +2001,7 @@ test('slate-boot (BK): the transition waits for the restored feed, and the back 
   const landSrc = src.slice(src.indexOf('function land('), src.indexOf('function waitFeed(') );
   assert.match(landSrc, /data-btr-studio'\) && !html\.hasAttribute\('data-btr-studio-wide'\)/);
   assert.match(landSrc, /Math\.abs\(box\.width - g\.width\) > 8 \|\| Math\.abs\(box\.left - g\.left\) > 24\)\) return null;/);
-  assert.match(src, /if \(!vt\) return;\n    if \(loaded\) waitFeed\(vt\);/);
+  assert.match(src, /if \(!vt\) return;\n    if \(loaded\) waitFeed\(vt, b\?\.id\);/);
   // The back press: the paper and the meter (slate.css), a second press ignored, gone with the page.
   const back = src.slice(src.indexOf('function backStart('), src.indexOf('function makeBack('));
   assert.match(back, /if \(backing\) return false;/); assert.match(back, /backing\.append\(blankMeter\(\)\);/);
@@ -1885,8 +2028,11 @@ test('slate.css (Round 13): one quiet fill tinted by the video (sunk in light, l
   // the real card's box: cover 128x72, info 140px in, 12px title bars on 20px lines
   assert.match(boot, /bmark\(c, 'c', 0, 8 \+ t, 128, 72\)/);
   assert.match(boot, /bar\(c, 140, 8 \+ t \+ 4, [^\n]*, 12\);\s*bar\(c, 140, 8 \+ t \+ 24, [^\n]*, 12\);\s*bar\(c, 140, 8 \+ t \+ 47, [^\n]*, 10\)/);
-  const blur = css.match(/--sl-m-recede-blur:(\d+)px/);
-  assert.ok(blur && +blur[1] <= 3, 'a video frame blurred wider than 3px reads as streaks');
+  for (const k of ['leave', 'return']) {
+    const motion = css.match(new RegExp('@keyframes sl-vt-' + k + '\\{(?:from|to)\\{([^}]+)'));
+    assert.ok(motion && !/filter|blur/.test(motion[1]), 'never blur a full screen on Back');
+  }
+  assert.match(css, /--sl-m-frame-blur:clamp\(9px,1\.43vw,24px\)/);
 });
 
 test('slate-boot: a click on a card whose prerender is still loading waits for it; the prerender says when it is ready (J-01)', () => {
@@ -1899,7 +2045,7 @@ test('slate-boot: a click on a card whose prerender is still loading waits for i
 });
 test('slate-boot: the cover is handed over on a painted frame, a direct open gets a paper well (LD-1), the back press stays on the button (BK-2)', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'slate-boot.js'), 'utf8');
-  assert.match(src, /requestVideoFrameCallback\(\(\) => \{ framed = true; \}\)/);
+  assert.match(src, /requestVideoFrameCallback\(painted\)/);
   assert.match(src, /const FRAME_LIMIT = 8000;/);
   assert.match(src, /function directWell\(\)/);
   assert.match(src, /backBtn\.style\.setProperty\('background', 'var\(--sl-state-press\)'\)/);

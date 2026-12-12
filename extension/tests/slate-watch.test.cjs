@@ -580,7 +580,10 @@ test('title, data line and byline: the same size before and after B 站 script f
   assert.doesNotMatch(css, /:not\(\[data-btr-sl-tbdone\]\) #arc_toolbar_report \.video-toolbar-left\{/, 'the pill never waits for the icons');
   assert.match(css, /\[data-btr-sl-byline\] #arc_toolbar_report \.video-toolbar-left\{justify-content:flex-start!important;padding-left:calc\(var\(--btr-sl-up-w,0px\) \+ var\(--sl-s-6,24px\)\)!important/);
   const bylineSrc = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/slate-watch.js'), 'utf8');
-  assert.match(bylineSrc, /if \(g\.want !== false && g\.w > 0\) \{ setVar\('--btr-sl-up-w', `\$\{g\.w\}px`\); setAttr\('data-btr-sl-upw', ''\); \}/);
+  assert.match(bylineSrc, /localSize\(g\.bar\.parentElement, '--btr-sl-up-w', g\.w\);/);
+  assert.match(bylineSrc, /localSize\(body\.closest\(RIGHT\), '--btr-sl-pod-room', g\.room\);/);
+  assert.match(bylineSrc, /if \(!ready \|\| !node\) return setVar\(key, value\);/);
+  assert.match(bylineSrc, /for \(const \[key, node\] of sizeNodes\) node\.style\.removeProperty\(key\);/);
   // A new UP主 after a move inside the page: the card is watched, so the pill's offset follows in the same frame.
   assert.match(bylineSrc, /if \(up\) upWatch\.observe\(up, \{subtree: true, childList: true, characterData: true\}\);/);
   assert.match(css, /@keyframes btr-sl-tblate\{from\{visibility:hidden;opacity:0\}to\{visibility:visible;opacity:1\}\}/, 'a limit of its own if the script never says so');
@@ -862,8 +865,10 @@ test('the byline and the player edges: 足迹 as a quiet icon, the danmaku bar o
   assert.match(css, /\.travel-trace-entry-root \.travel-trace-entry\{[^}]*width:40px!important;height:40px!important;[^}]*background:none!important;[^}]*color:var\(--sl-ink-3\)!important/);
   assert.match(css, /\.travel-trace-entry>:not\(\.travel-trace-entry-icon\),\n[^{]*\.travel-trace-entry-icon>\*\{display:none!important\}/);
   assert.match(css, /:is\(\.video-toolbar-right-item,\.travel-trace-entry-root \.travel-trace-entry\):hover\{background:var\(--sl-state-hover\)!important;color:var\(--sl-ink\)!important\}/);
-  // The danmaku bar's count and 发送 on the player's edges, in the layout.
-  assert.match(css, /\[data-btr-studio\] \.bpx-player-container:is\(\[data-screen=normal\],\[data-screen=wide\]\) \.bpx-player-sending-bar\{padding:0!important\}/);
+  // The native controls stay on the outer edges of one transparent row.
+  assert.match(css, /@scope \(html\[data-btr-slate~=watch\],html\[data-btr-surface=playlist\],html\[data-btr-surface=episode\]\)/);
+  assert.match(css, /\.bpx-player-sending-bar \{\s*background:transparent!important;[^}]*top:var\(--sl-dm-offset\)!important;[^}]*padding:0 2px!important/);
+  assert.match(css, /\.bpx-player-video-inputbar \{[^}]*max-width:var\(--sl-dm-limit\);margin-left:auto!important;[^}]*height:36px!important/);
   // A list whose titles carry their own numbers keeps the number column, empty: every title in the rail starts at one x.
   assert.match(css, /\[data-btr-sl-podnum=own\] \.right-container \.video-pod \.video-pod__list :is\(\.simple-base-item,\.normal-base-item\):not\(\.page-item\)::before\{content:""\}/);
   assert.doesNotMatch(css, /\[data-btr-sl-podnum=own\][^{]*\{grid-template-columns/);
@@ -969,7 +974,8 @@ test('watch round 5, pass 2: glass on the picture, one player toast at a time, a
   // T2: the control bar is built from the C6 tokens (so reduced transparency / more contrast / forced colours reach it)
   // and is no backdrop surface once faded.
   const bar = css.match(/\.bpx-player-control-wrap::before\{\n[^}]*\}/)[0];
-  assert.match(bar, /background:linear-gradient\(180deg,color-mix\(in oklab,var\(--sl-amb-accent,transparent\) 26%,transparent\),[^;]*var\(--sl-g-media-tint,/); // round 11b: the video's tint over the media glass
+  assert.match(bar, /backdrop-filter:var\(--btr-optics,var\(--sl-g-filter-2,/);
+  assert.match(bar, /background:radial-gradient\([^;]*var\(--btr-ray,[^;]*linear-gradient\(180deg,color-mix\(in oklab,var\(--sl-amb-accent,transparent\) 26%,transparent\),[^;]*var\(--sl-g-media-tint,/); // round 11b: the video's tint over the media glass
   assert.match(bar, /backdrop-filter:var\(--sl-g-filter-2,/);
   assert.match(bar, /box-shadow:var\(--sl-g-edge-dark,[^;]*\),var\(--sl-g-shadow-2,/);
   assert.match(bar, /border:var\(--sl-g-border,0\)/);
@@ -1080,7 +1086,8 @@ test('the shadow sheets drop their transitions while the theme flips (DS-T1-3)',
 test('no B 站 blue left on the player: the mini progress line is pink, the danmaku switch badge is ink (DS-W-2, DS-W-3)', () => {
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/slate-watch.css'), 'utf8');
   assert.match(css, /:is\(\.bpx-player-progress-schedule-current,\.bpx-player-container\[data-screen=mini\] \.bpx-player-mini-progress-tempo\)\{background:var\(--sl-amb-accent,var\(--sl-pink\)\)!important;transition:background-color [^}]*\}/); // round 11: the video's colour, pink when it has none
-  assert.match(css, /\.bpx-player-sending-bar \.bpx-player-dm-switch \.bui-danmaku-switch-on path:not\(:first-child\)\{fill:var\(--sl-ink\)!important\}/);
+  assert.match(css, /\.bpx-player-dm-switch \.bui-danmaku-switch-on path:not\(:first-child\) \{fill:var\(--dm-ink\)!important\}/);
+  assert.match(css, /--dm-ink:var\(--btr-page-ink,var\(--sl-ink,/);
 });
 
 test('loading state (video page): each blank is laid on its region and leaves on the frame the region arrives', () => {
@@ -1128,7 +1135,7 @@ test('loading state (video page): each blank is laid on its region and leaves on
   assert.match(boot, /requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => blank\.setAttribute\('data-btr-out', ''\)\)\)/);
   assert.match(boot, /\/\^sl-ld-\(out\|leave\|gone\)\$\/\.test\(e\.animationName\)/, 'a blank that left either way is removed');
   // land, then settle: the byline and its blank wait at their first frame while the cover is flying
-  assert.match(css, /\[data-btr-vt=open\] :is\(#arc_toolbar_report,\.right-container \.up-panel-container,#btr-sl-blank>\*\)\{animation-play-state:paused!important\}/);
+  assert.match(css, /\[data-btr-vt=open\] :is\(#arc_toolbar_report,\.right-container \.up-panel-container,#btr-sl-blank>:is\(\.bk-send,\.bk-by,\.bk-rail,\.bk-cmt\)\)\{animation-play-state:paused!important\}/);
 });
 
 test('byline: the UP card is hit-testable above the toolbar row, and no loading layer takes clicks', () => {
