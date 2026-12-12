@@ -556,6 +556,13 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     # Only a visible overlay can own Escape.
     page.evaluate("""() => { const d = document.createElement('dialog'); d.id = 'hidden-dialog';
       d.open = true; d.style.display = 'none'; document.body.append(d); }""")
+    # On software renderers snapshot preparation can take longer than the
+    # animation itself. Observe both edges, then check the real keyframes below.
+    def completed_wide_turn():
+        page.wait_for_function("""vtLog.includes(true) && vtLog.at(-1) === false &&
+          !document.documentElement.matches(':active-view-transition-type(btr-wide)')""", timeout=2500)
+        return page.evaluate('vtLog')
+
     for want, esc in (('wide', False), ('normal', False), ('wide', False), ('normal', True)):
         page.evaluate('vtLog.length = 0; vtPic.length = 0; vtTiming.length = 0')
         if esc:
@@ -563,8 +570,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         else:
             page.locator('.bpx-player-ctrl-wide').click(force=True)
         page.wait_for_function(f"document.querySelector('.bpx-player-container').dataset.screen === '{want}'")
-        page.wait_for_timeout(700)
-        log = page.evaluate('vtLog')
+        log = completed_wide_turn()
         assert any(log) and not log[-1], (want, 'one view transition of type btr-wide ran and ended', log[:5], log[-5:])
         assert sum(1 for a, b in zip(log, log[1:]) if b and not a) <= 1, ('one transition per press', want)
         timing = page.evaluate('vtTiming')
@@ -581,8 +587,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     assert page.evaluate("document.querySelector('.bpx-player-container').dataset.screen") == 'wide', 'a scripted click reaches B 站 at once'
     page.locator('.bpx-player-ctrl-wide').click(force=True)
     page.wait_for_function("document.querySelector('.bpx-player-container').dataset.screen === 'normal'", timeout=1500)
-    page.wait_for_timeout(700)
-    log = page.evaluate('vtLog')
+    log = completed_wide_turn()
     assert sum(1 for a, b in zip([False] + log, log) if b and not a) == 1, ('only the reader click fades', log[:8])
     page.evaluate("clearInterval(vtTick); document.querySelector('#hidden-dialog').remove()")
     assert page.evaluate("document.documentElement.getAttribute('data-btr-rail-tab')"), 'back to the two columns'
