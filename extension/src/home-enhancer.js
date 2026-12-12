@@ -324,16 +324,20 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
 :host([data-slate]) .card:hover .cover img{transform:scale(var(--sl-scale-zoom))}
 :host([data-slate]) :is(.nums,.duration){z-index:2;bottom:6px;height:20px;display:inline-flex;align-items:center;padding:0 6px;border-radius:var(--sl-r-s);background:var(--sl-chip-on-image);box-shadow:var(--sl-chip-on-image-edge);
   color:#fff;text-shadow:none;font:400 12px/20px var(--sl-sans);font-variant-numeric:tabular-nums;text-autospace:no-autospace}
-:host([data-slate]) .nums{left:6px;gap:8px}
+/* Reserve the actual timecode width, including wider fallback fonts on Linux.
+   The counts have the remaining space and a fixed gap, even during a resize. */
+:host([data-slate]) .readouts{position:absolute;inset:auto 6px 6px;display:flex;gap:6px;align-items:end;container-type:inline-size;z-index:2}
+:host([data-slate]) .readouts :is(.nums,.duration){position:static;white-space:nowrap}
+:host([data-slate]) .nums{gap:8px;min-width:0;overflow:hidden}
+:host([data-slate]) .nums span{overflow:hidden;text-overflow:ellipsis}
 :host([data-slate]) .nums b{font-weight:500}
 :host([data-slate]) .nums i{color:rgba(255,255,255,.86)}
-/* Match the live badges at the narrowest point of each column layout.
-   Keep the full counts in the accessible name, clear of long timecodes. */
-@media(max-width:539px),(min-width:680px) and (max-width:799px){
+:host([data-slate]) .duration{margin-left:auto;flex:none;font:var(--sl-t-code);letter-spacing:.01em}
+/* Adapt to the card, not the viewport. Retain both labels for assistive technology. */
+@container (max-width:231px){
   :host([data-slate]) .nums span+span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 }
-:host([data-slate]) .duration{right:6px;font:var(--sl-t-code);letter-spacing:.01em}
-@media(max-width:389px){
+@container (max-width:167px){
   :host([data-slate]) .nums i{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
   :host([data-slate]) :is(.nums,.duration){padding-inline:4px;font-size:11px}
 }
@@ -1068,8 +1072,10 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
       if(c.image){const img=el('img');img.alt='';img.loading='lazy';img.decoding='async';img.addEventListener('load',()=>img.classList.add('loaded'),{once:true});img.addEventListener('error',()=>img.classList.add('loaded'),{once:true});img.src=c.image;cover.append(img);}
       // Plays and danmaku on the picture, each with its word, as on the live cards; the lead says them after its UP name.
       const tag=el('span','nums');for(const [v,unit] of [[n.views,'播放'],[n.danmaku,'弹幕']])if(v){const x=el('span');x.append(el('b',null,v),el('i',null,unit));tag.append(x);}
-      if(tag.childElementCount)cover.append(tag);
-      if(c.duration)cover.append(el('span','duration',c.duration));
+      const readouts=el('span','readouts');
+      if(tag.childElementCount)readouts.append(tag);
+      if(c.duration)readouts.append(el('span','duration',c.duration));
+      if(readouts.childElementCount)cover.append(readouts);
       // The UP line as the live cards print it: name, then the date (· 3小时前, · 11月5日) in the quieter ink.
       const meta=el('div','meta'),date=n.pubdate?globalThis.__BTR_HOME_INFINITE__?.stamp?.(n.pubdate)||'':'';meta.append(el('span','up',c.author||''));
       if(date)meta.append(el('span','date',`· ${date}`));

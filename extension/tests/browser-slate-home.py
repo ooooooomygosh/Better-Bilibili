@@ -255,6 +255,9 @@ def check_stream(browser):
     """Keep the two-row placeholder stable across short responses, including a full 2×2 poster."""
     pending = []
     ctx, page, errors, calls = open_home(browser, infinite=True, viewport=(1680, 931), hold_feed=pending)
+    # The fixture injects the scripts one by one, after the DOM is live. Wait for
+    # the upstream grid's own lead row before measuring the next batch's swap.
+    page.wait_for_function("!!document.querySelector('[data-btr-grid] > [data-btr-hero]')")
     page.wait_for_function("!!document.querySelector('#btr-flow-feed .btr-pending')")
     page.evaluate("""() => {
         window.loadingBatch = document.querySelector('.btr-pending');
@@ -791,7 +794,7 @@ with sync_playwright() as p:
     history = page.locator('#btr-flow-history .grid')
     focused = history.locator('.card').first
     focused.focus()
-    for width, count in [(390, 2), (680, 3), (1100, 4), (320, 2), (1920, 5)]:
+    for width, count in [(390, 2), (540, 2), (680, 3), (800, 3), (1100, 4), (320, 2), (1920, 5)]:
         page.set_viewport_size({'width': width, 'height': 1080})
         layout = history.evaluate("""grid => {
           const gaps = [...grid.querySelectorAll('.card:not(.lead) .cover')].map(cover => {
