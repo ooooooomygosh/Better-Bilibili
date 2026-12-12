@@ -160,7 +160,7 @@ test('export carries every rule; import merges lists, takes over switched-on rul
   const mine = {filterKeywords: ['原神'], filterUps: ['uid:1:甲'], filterDurationMin: 30};
   const out = f.exportData({...mine, filterAllowKeywords: ['公开课'], filterHideVertical: true, filterEnabled: false});
   assert.equal(out.bilithrottleFilters, 2);
-  assert.deepEqual(Object.keys(out).sort(), ['bilithrottleFilters', 'filterAllowKeywords', 'filterAllowUps', 'filterDurationMax', 'filterDurationMin', 'filterHideVertical', 'filterKeywords', 'filterMaxAgeDays', 'filterTags', 'filterUps', 'filterViewsMin']);
+  assert.deepEqual(Object.keys(out).sort(), ['bilithrottleFilters', 'filterAllowKeywords', 'filterAllowUps', 'filterDurationMax', 'filterDurationMin', 'filterHideVertical', 'filterKeywords', 'filterMaxAgeDays', 'filterTags', 'filterUps', 'filterViewsMin', 'filterZones']);
   const round = f.importData({}, JSON.parse(JSON.stringify(out)));
   assert.deepEqual(round.changes, {filterKeywords: ['原神'], filterUps: ['uid:1:甲'], filterAllowKeywords: ['公开课'], filterDurationMin: 30, filterHideVertical: true});
   assert.equal(round.added, 3);
@@ -224,4 +224,23 @@ test('bulk import equals one-at-a-time edits at normalization and truncation bou
   const result = f.importData({}, lists);
   assert.deepEqual(result.changes, expected);
   assert.equal(result.added, total);
+});
+
+test('zones are independent of tags, use exact names, honour the allowlist and survive export', () => {
+  const stored = {filterZones: ['游戏', '游戏', '数码'], filterAllowUps: ['uid:12']};
+  const rules = f.compile(f.importData({}, f.exportData(stored)).changes);
+  assert.equal(rules.needsZones, true);
+  assert.equal(rules.needsTags, false);
+  assert.equal(rules.size, 2);
+  assert.equal(rules.match({tags: ['游戏'], zones: ['游戏杂谈']}), null);
+  assert.equal(rules.match({zones: ['单机游戏','游戏']}).type, 'zone');
+  assert.equal(rules.match({mid: 12, zones: ['游戏']}), null);
+  assert.equal(f.compile({...stored, filterEnabled: false}).needsZones, false);
+});
+
+test('native recommendations use a validated local video ID without an extra lookup', () => {
+  const {avToBv, bvToAv} = require('../src/bilibili-site.js');
+  assert.equal(bvToAv('BV1BBCEz3E5z'), 117762198345109);
+  for (const n of [1, 170001, 455017605, 117762198345109, 2**51-1]) assert.equal(bvToAv(avToBv(n)), n);
+  assert.equal(bvToAv('BV1AAAAAAAA0'), 0);
 });

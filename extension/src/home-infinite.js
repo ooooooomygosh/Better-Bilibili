@@ -1,7 +1,7 @@
 /* BiliThrottle infinite feed — isolated world. Opt-in (home settings → 无限下滑).
  * Fetches more homepage recommendations from B 站's own feed API as the reader nears the bottom,
  * several requests at once, and appends them below the native grid as numbered batches.
- * The native grid, its cards and handlers are never touched; ads, live rooms and duplicates are dropped.
+ * Native cards keep their links and gain the same menu as the extra batches.
  *
  * The page stays light however long the reader scrolls: only the batches around the viewport are rendered.
  * A batch further away is an empty box of the same height that keeps its card data and is rendered again
@@ -154,10 +154,35 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
 :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .bili-video-card:not([data-btr-hover-hold] *):hover .bili-watch-later,:is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .bili-video-card:focus-within .bili-watch-later,:is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .bili-watch-later.btr-done{display:flex}
 :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .bili-watch-later__tip--lab{display:none}
 :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .bili-watch-later:hover .bili-watch-later__tip--lab,:is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .bili-watch-later.btr-done .bili-watch-later__tip--lab{display:block}
-:is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .bili-video-card__info--no-interest{display:none;cursor:pointer}
-:is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .bili-video-card:not([data-btr-hover-hold] *):hover .bili-video-card__info--no-interest,:is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .bili-video-card:focus-within .bili-video-card__info--no-interest,:is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .bili-video-card.btr-menu-open .bili-video-card__info--no-interest{display:flex}
 :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .bili-video-card__info{position:relative}
 :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .bili-video-card__wrap{position:relative}
+/* Shared action target, independent of Bilibili's hover-only feedback icon. */
+[data-btr-grid] :is(.bili-video-card__info--right,.bili-video-card__info):has(> .btr-card-more),
+#btr-flow-feed .bili-video-card__info--right{position:relative}
+[data-btr-grid] .bili-video-card__info--right:has(> .btr-card-more)>.bili-video-card__info--no-interest:not(.btr-card-more){display:none!important}
+html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video-card__info--tit:has(a){padding-right:26px!important;box-sizing:border-box}
+:is([data-btr-grid],#btr-flow-feed) .bili-video-card .btr-card-more[data-btr-act]{
+  position:absolute!important;inset:-5px -5px auto auto!important;z-index:4;
+  display:flex!important;align-items:center;justify-content:center;opacity:1!important;visibility:visible!important;
+  width:32px!important;height:32px!important;box-sizing:border-box;pointer-events:auto!important;
+  background:transparent;border:0;padding:0;margin:0;cursor:pointer;color:var(--sl-ink-2,var(--text2,#61666d))!important;
+  border-radius:50%!important;transition:background-color .16s ease-out,color .16s ease-out}
+:is([data-btr-grid],#btr-flow-feed) [data-btr-hero] .btr-card-more[data-btr-act]{inset:auto -5px -2px auto!important;color:var(--sl-ink-2,#fff)!important}
+:is([data-btr-grid],#btr-flow-feed) .btr-card-more[data-btr-act]>svg{width:26px!important;height:26px!important;display:block;pointer-events:none;fill:currentColor}
+:is([data-btr-grid],#btr-flow-feed) .btr-card-more:is(:hover,:focus-visible,[aria-expanded=true]){
+  background:color-mix(in srgb,currentColor 11%,transparent)!important}
+.btr-card-more:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+.btr-menu.btr-floating{box-sizing:border-box;position:fixed;inset:auto;margin:0;z-index:2147483600;
+  width:min(268px,calc(100vw - 16px));min-width:0!important;max-height:calc(100dvh - 16px);overflow:auto;overscroll-behavior:contain;
+  color:var(--sl-ink,var(--text1,#18191c));background:var(--sl-g-bg,var(--bg1_float,#fff));border:1px solid #8883;border-radius:16px;
+  padding:6px;box-shadow:0 12px 36px #0002,0 3px 8px #0001;font:500 14px/1.45 var(--sl-sans,system-ui)}
+.btr-menu.btr-floating button{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:36px;
+  line-height:1.45;padding:7px 12px;text-align:left;white-space:normal!important;overflow-wrap:anywhere;border:0;border-radius:10px;
+  background:transparent;color:inherit;font:inherit;cursor:pointer}
+.btr-menu.btr-floating button:is(:hover,:focus-visible){background:var(--sl-state-hover,#8882)}
+.btr-menu.btr-floating small,.btr-menu.btr-floating .btr-menu-note{color:var(--sl-ink-2,var(--text2,#61666d));font-size:12px}
+.btr-menu.btr-floating .btr-menu-note{padding:6px 10px;white-space:normal;line-height:1.5}
+
 /* ⋮ menu, styled like B 站's own card popover. */
 :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .btr-menu{position:fixed;z-index:1000;min-width:150px;padding:6px 0;border-radius:8px;background:var(--btr-menu-bg,#fff);border:1px solid var(--btr-line,rgba(0,0,0,.08));box-shadow:0 6px 20px rgba(0,0,0,.12);font-size:14px;color:var(--btr-text,#18191c);transform-origin:100% 0}
 :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .btr-menu button{display:flex;align-items:center;gap:8px;width:100%;padding:8px 14px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;white-space:nowrap}
@@ -238,13 +263,13 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
   const BOUND = new WeakMap(), ACTIONS = Object.create(null);
   let guarding = false; // Only while the feed is on the page; elsewhere these listeners return at once.
   function bind(node, fn) { node.dataset.btrAct = ''; BOUND.set(node, fn); }
-  const ACT = '#btr-flow-feed [data-btr-act],#btr-flow-fill [data-btr-act],[data-btr-fill] [data-btr-act],[data-btr-fill][data-btr-act]';
+  const ACT = '.btr-card-more[data-btr-act],.btr-menu [data-btr-act],#btr-flow-feed [data-btr-act],#btr-flow-fill [data-btr-act],[data-btr-fill] [data-btr-act],[data-btr-fill][data-btr-act]';
   const act = (n, e) => { const fn = BOUND.get(n) || ACTIONS[n.dataset.btrAct]; if (fn) fn(e, n); };
   if (!globalThis.__BTR_ACT_GUARD__) {
     globalThis.__BTR_ACT_GUARD__ = true;
     for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'auxclick', 'dblclick']) {
       addEventListener(type, e => {
-        const n = guarding ? e.target?.closest?.(ACT) : null;
+        const n = guarding ? (e.target?.closest?.(ACT) || (e.target?.shadowRoot && e.composedPath()[0]?.closest?.(ACT))) : null;
         if (!n) return;
         e.stopImmediatePropagation(); e.preventDefault();
         if (type === 'pointerdown' && n.matches('button,[tabindex]')) n.focus({preventScroll: true});
@@ -254,8 +279,8 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
     // Enter / Space on our role=button controls. Real <button>s turn the key into a click themselves.
     addEventListener('keydown', e => {
       if (!guarding || (e.key !== 'Enter' && e.key !== ' ')) return;
-      const n = e.target?.closest?.(ACT);
-      if (!n || n !== e.target || n.matches('button')) return;
+      const target = e.composedPath()[0], n = target?.closest?.(ACT);
+      if (!n || n !== target || n.matches('button')) return;
       e.stopImmediatePropagation(); e.preventDefault(); act(n, null);
     }, true);
   }
@@ -312,6 +337,7 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
     const loadState = () => stateReady || (stateReady = chrome.storage.local.get([ADAPT_KEY, DISLIKE_KEY]).then(d => {
       ctl = adaptive.create(d?.[ADAPT_KEY], {maxLanes: 3, maxBatch: 3});
       if (Array.isArray(d?.[DISLIKE_KEY])) for (const x of d[DISLIKE_KEY]) if (typeof x === 'string') dislikes.add(x);
+      if (dislikes.size) { host.recheck?.(); refilter().catch(() => {}); }
     }).catch(() => {}));
     const saveAdapt = () => { clearTimeout(saveT); saveT = setTimeout(() => chrome.storage.local.set({[ADAPT_KEY]: ctl.snapshot()}).catch(() => {}), 300); };
 
@@ -784,7 +810,7 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
       const info = el('div', 'bili-video-card__info'), right = el('div', 'bili-video-card__info--right');
       const more = el('div', 'bili-video-card__info--no-interest'); more.setAttribute('role', 'button'); more.tabIndex = 0; more.title = '更多操作';
       more.setAttribute('aria-label', '更多操作'); more.setAttribute('aria-haspopup', 'menu'); more.setAttribute('aria-expanded', 'false');
-      more.dataset.btrAct = 'more'; more.append(icon(h, 'more', null));
+      more.dataset.btrAct = 'more'; more.classList.add('btr-card-more'); more.append(svg(GLYPH.more));
       const tit = el('h3', 'bili-video-card__info--tit'), ta = el('a'); ta.target = '_blank'; ta.rel = 'noopener'; tit.append(ta);
       const bottom = el('div', 'bili-video-card__info--bottom');
       const owner = el('a', 'bili-video-card__info--owner'); owner.target = '_blank'; owner.rel = 'noopener';
@@ -847,104 +873,218 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
       finally { btn.classList.remove('btr-busy'); }
     }
 
-    /* ---------- ⋮ menu: watch later / not interested / hide this uploader (the last two are local only;
-       B 站's web feedback API is not public, so nothing is sent to its recommender) ---------- */
-    const dislikes = new Set(); // Filled by loadState().
-    // 不感兴趣 stays local; uploaders and tags go to the synced block lists everyone reads.
+    // Feedback is sent only for an explicit, trusted menu action, never for a filter match.
+    const dislikes = new Set();
     const hidden = c => dislikes.has(c.bvid) || !!host.filters?.()?.match(c);
-    const persist = () => chrome.storage.local.set({[DISLIKE_KEY]: [...dislikes].slice(-MAX_DISLIKES)}).catch(() => {});
-    // Lists are read and written whole through filter-core (a long list spans several sync items).
-    async function editList(key, fn) {
-      try {
-        const next = fn((await filt.load(chrome.storage.sync))[key]);
-        if (!next) return;
-        const r = await filt.save(chrome.storage.sync, {[key]: next}), gone = r.dropped?.[key];
-        if (!r.ok) ui?.toast?.({kind: 'error', key: 'btr-filter-save', title: '这条屏蔽规则没存上', text: '同步存储暂时写不进去，过一会儿再试。', timeout: 8000});
-        else if (gone?.length) ui?.toast?.({kind: 'warn', key: 'btr-filter-save', title: '屏蔽列表放满了', timeout: 10000,
-          text: `为了放下新的这条，最早的 ${gone.length} 条已移除：${gone.slice(0, 3).map(e => key === 'filterUps' ? filt.upLabel(e) : e).join('、')}${gone.length > 3 ? ' 等' : ''}。`});
-      } catch (_) {}
+    let edits = Promise.resolve();
+    function serialize(edit) {
+      const job = edits.then(edit);
+      edits = job.catch(() => {});
+      return job;
     }
+    const choices = {
+      up: ['filterUps', c => c.mid ? filt.upEntry(c.mid, c.author) : c.author],
+      tag: ['filterTags', c => c.blockedTag],
+      zone: ['filterZones', c => c.blockedZone]
+    };
+    const choiceTitle = (c, kind) => kind === 'up' ? '已屏蔽该 UP 主' : kind === 'tag' ? '已屏蔽标签「' + c.blockedTag + '」' :
+      kind === 'zone' ? '已屏蔽分区「' + c.blockedZone + '」' : '已减少此类推荐';
+
+    async function feedback(c, cancel, trusted) {
+      if (!trusted || location.hostname !== 'www.bilibili.com') return false;
+      if (!csrf()) return false;
+      try {
+        const aid = c.aid || globalThis.__BTR_BILIBILI_SITE__?.bvToAv?.(c.bvid);
+        const ids = aid && c.mid ? {aid, mid: c.mid} : await globalThis.__BTR_TAGS__?.identity?.(c.bvid, {interactive: true});
+        if (!(Number(ids?.aid) > 0 && Number(ids?.mid) > 0)) return false;
+        const query = feed.signWbi({
+          'x-bili-locale-json': JSON.stringify({c_locale: {language: 'zh', script: 'Hans'}, always_translate: false}),
+          'x-bili-device-req-json': JSON.stringify({platform: 'web', device: 'pc', spmid: '333.1007', mobi_app: 'web_cn'})
+        }, await wbiKeys(false));
+        const body = new URLSearchParams({app_id: '100', platform: '5', from_spmid: new URLSearchParams(location.search).get('spm_id_from') || '',
+          spmid: '333.1007.0.0', goto: 'av', id: String(ids.aid), mid: String(ids.mid), track_id: c.trackId || '',
+          feedback_page: '1', reason_id: '1', csrf: csrf()});
+        const url = 'https://api.bilibili.com/x/web-interface/feedback/dislike' + (cancel ? '/cancel' : '');
+        const res = await fetch(url + '?' + query, {method: 'POST', body, credentials: 'include', signal: AbortSignal.timeout(7000)});
+        return res.ok && (await res.json()).code === 0;
+      } catch (_) { return false; }
+    }
+    function applyChoice(c, kind, trusted) {
+      const spec = choices[kind];
+      let added = false, undone = false;
+      const change = remove => serialize(async () => {
+        if (remove && !added) return true;
+        if (!spec) {
+          await loadState();
+          const previous = await chrome.storage.local.get(DISLIKE_KEY);
+          const next = new Set(previous[DISLIKE_KEY] || []);
+          if (!remove && next.has(c.bvid)) return true;
+          if (remove) next.delete(c.bvid); else next.add(c.bvid);
+          const list = [...next].slice(-MAX_DISLIKES);
+          await chrome.storage.local.set({[DISLIKE_KEY]: list});
+          dislikes.clear(); list.forEach(bv => dislikes.add(bv));
+          added = !remove; host.recheck?.();
+          return true;
+        }
+        const [key, entry] = spec, value = entry(c);
+        const rules = await filt.load(chrome.storage.sync);
+        const next = remove ? filt.remove(rules[key], value) : filt.add(rules[key], value, filt.LIST_KIND[key]);
+        if (!next) {
+          if (!remove && rules.filterEnabled === false) return (await filt.save(chrome.storage.sync, {filterEnabled: true})).ok;
+          return true;
+        }
+        const saved = await filt.save(chrome.storage.sync, {[key]: next, ...(!remove && !rules.filterEnabled ? {filterEnabled: true} : {})});
+        if (!saved.ok || (!remove && !saved.values[key]?.includes(value))) return false;
+        added = !remove;
+        if (saved.dropped[key]?.length) ui?.toast?.({kind: 'warn', title: '屏蔽列表已满', text: '已移除最早的 ' + saved.dropped[key].length + ' 条规则', timeout: 8000});
+        return true;
+      }).catch(() => false);
+      const local = change(false);
+      const sent = local.then(ok => ok && !undone && feedback(c, false, trusted));
+      const result = Promise.all([local, sent]).then(([ok, posted]) => {
+        if (!ok) return '保存失败，请检查扩展存储后重试';
+        const status = posted ? '已向 B 站反馈不感兴趣' : !csrf() ? '未登录，仅在扩展内生效' : '已在扩展保存，B 站反馈未确认';
+        return spec && host.filters?.()?.allows(c) ? '白名单优先 · ' + status : status;
+      });
+      return {result, async undo(user) {
+        if (undone) return;
+        undone = true;
+        const restored = await change(true);
+        const cancelled = !await sent || await feedback(c, true, user);
+        if (!restored || !cancelled) ui?.toast?.({kind: 'warn', title: !restored ? '本地规则未能撤销' : 'B 站未确认撤销反馈', timeout: 6000});
+      }};
+    }
+
     /* Facts the feed API does not carry (tags, portrait or landscape) are looked up only while a rule needs
        them, and only for cards that lack them; see tag-source.js. */
-    const needsFacts = () => { const f = host.filters?.(); return !!globalThis.__BTR_TAGS__ && !!(f?.needsTags || f?.needsShape); };
+    const needsFacts = () => { const f = host.filters?.(); return !!globalThis.__BTR_TAGS__ && !!(f?.needsTags || f?.needsZones || f?.needsShape); };
     async function enrich(cards) {
       const f = host.filters?.(), src = globalThis.__BTR_TAGS__, jobs = [];
       if (!f || !src) return;
       const open = cards.filter(c => c && !f.allows(c) && !f.match(c)); // Hidden by another rule or kept by the allow list: nothing to look up.
-      const noTags = f.needsTags ? open.filter(c => !c.tags) : [], noShape = f.needsShape && src.verticals ? open.filter(c => typeof c.vertical !== 'boolean') : [];
+      const noTags = f.needsTags ? open.filter(c => !Array.isArray(c.tags)) : [], noShape = f.needsShape && src.verticals ? open.filter(c => typeof c.vertical !== 'boolean') : [];
       if (noTags.length) jobs.push(src.many(noTags.map(c => c.bvid)).then(t => { for (const c of noTags) if (Array.isArray(t[c.bvid])) c.tags = t[c.bvid]; }));
+      const noZones = f.needsZones && src.zonesMany ? open.filter(c => !c.zones) : [];
+      if (noZones.length) jobs.push(src.zonesMany(noZones.map(c => c.bvid)).then(v => { for (const c of noZones) if (v[c.bvid]?.length) c.zones = v[c.bvid]; }));
       if (noShape.length) jobs.push(src.verticals(noShape.map(c => c.bvid)).then(v => { for (const c of noShape) if (typeof v[c.bvid] === 'boolean') c.vertical = v[c.bvid]; }));
       await Promise.all(jobs);
+      for (const c of open) if ((f.needsTags && !Array.isArray(c.tags)) || (f.needsZones && !c.zones)) host.retryFacts?.(c.bvid);
     }
-    const blockUp = c => editList('filterUps', l => filt.add(l, filt.upEntry(c.mid, c.author), 'ups'));
-    const unblockUp = c => editList('filterUps', l => l.filter(e => filt.parseUp(e).mid !== String(c.mid)));
-    const blockTag = t => editList('filterTags', l => filt.add(l, t, 'tags'));
-    const unblockTag = t => editList('filterTags', l => l.filter(e => filt.norm(e) !== filt.norm(t)));
-
     let openMenu = null;
     function closeMenu(focusBack) {
       if (!openMenu) return;
       const {node, v, more} = openMenu; openMenu = null;
       v.classList.remove('btr-menu-open'); more.setAttribute('aria-expanded', 'false');
+      node.inert = true;
       if (ui) ui.fadeOut(node, 120, [{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'scale(.96)'}]); else node.remove();
       if (focusBack) more.focus({preventScroll: true});
     }
     const menuAway = e => { if (openMenu && !openMenu.node.contains(e.target) && !openMenu.more.contains(e.target)) closeMenu(); };
+    // Native and saved cards do not share the synthetic feed's DOM or card model.
+    // Only attach a button to the info area. Never replace a Vue-managed card.
+    function attachMore(card, target, c) {
+      if (!target || !c.bvid) return;
+      let more = target.querySelector(':scope > .btr-card-more');
+      if (!more) {
+        more = el('button', 'btr-card-more');
+        more.type = 'button'; more.title = '更多操作';
+        more.dataset.btrFlowOwned = '';
+        more.setAttribute('aria-label', '更多操作');
+        more.setAttribute('aria-haspopup', 'menu');
+        more.setAttribute('aria-expanded', 'false');
+        more.append(svg(GLYPH.more));
+        bind(more, () => menu(more.cardInfo, card, more));
+        target.append(more);
+      } else if (openMenu?.more === more && more.cardInfo.bvid !== c.bvid) closeMenu();
+      more.cardInfo = c;
+    }
+    function positionMenu(node, more) {
+      const r = more.getBoundingClientRect(), w = node.offsetWidth, h = node.offsetHeight;
+      const below = r.bottom + 6 + h <= innerHeight - 8;
+      node.style.top = Math.round(below ? r.bottom + 6 : Math.max(8, Math.min(innerHeight - h - 8, r.top - 6 - h))) + 'px';
+      node.style.left = Math.round(Math.min(innerWidth - w - 8, Math.max(8, r.right - w))) + 'px';
+      node.style.transformOrigin = below ? 'top right' : 'bottom right';
+    }
     function menu(c, v, more, later, laterLab) {
-      const again = openMenu?.v === v; closeMenu();
-      if (again) return;
-      const node = el('div', 'btr-menu'); node.setAttribute('role', 'menu');
+      const again = openMenu?.more === more; closeMenu();
+      if (again || !box) return;
+      const node = el('div', 'btr-menu btr-floating');
+      node.setAttribute('role', 'menu'); node.setAttribute('aria-label', '视频操作');
+      const src = globalThis.__BTR_TAGS__;
+      let revision = 0;
+      const current = id => openMenu?.node === node && more.isConnected && revision === id;
       const item = (text, note, fn) => {
         const b = el('button', null, text); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.tabIndex = -1;
         if (note) b.append(el('small', null, note));
-        bind(b, e => { const key = !e || e.detail === 0; closeMenu(key); fn(key); });
+        bind(b, e => { if (openMenu?.node === node && more.isConnected) fn(e); });
         node.append(b); return b;
       };
-      item('添加至稍后再看', null, () => watchLater(c, later, laterLab));
-      if (source?.suggest && c.title && v.closest('#btr-flow-feed')) item('找相似视频', '编辑主题', () => source?.suggest(c.title));
-      item('不感兴趣', '仅本插件', key => gone(c, v, 'video', key));
-      if (c.mid && c.author) item(`屏蔽 UP 主「${c.author.length > 8 ? c.author.slice(0, 8) + '…' : c.author}」`, null, key => gone(c, v, 'up', key));
-      if (globalThis.__BTR_TAGS__) {
-        const tb = el('button', null, '按标签屏蔽…'); tb.type = 'button'; tb.setAttribute('role', 'menuitem'); tb.tabIndex = -1; tb.setAttribute('aria-haspopup', 'menu');
-        tb.append(el('small', null, '›'));
-        bind(tb, () => tagMenu(c, v, node));
-        node.append(tb);
+      const focus = () => {
+        node.scrollTop = 0; positionMenu(node, more);
+        node.querySelector('button')?.focus({preventScroll: true});
+      };
+      const hide = (kind, e) => {
+        const key = !e || e.detail === 0;
+        closeMenu(key);
+        gone(c, v, kind, key, !!e?.isTrusted);
+      };
+      function main() {
+        revision++; node.replaceChildren();
+        if (later && laterLab) item('添加至稍后再看', null, e => { closeMenu(!e?.detail); watchLater(c, later, laterLab); });
+        if (source?.suggest && c.title && v.closest('#btr-flow-feed')) item('找相似视频', '编辑主题', () => { closeMenu(); source?.suggest(c.title); });
+        item('不感兴趣', csrf() ? '反馈给 B 站' : '仅本机', e => hide('video', e));
+        if (c.author || c.mid) {
+          const label = c.author || 'UID ' + c.mid;
+          item('屏蔽 UP 主「' + (label.length > 10 ? label.slice(0, 10) + '…' : label) + '」', null, e => hide('up', e));
+        }
+        if (src) {
+          item('按标签屏蔽', '›', () => choose('tag')).setAttribute('aria-haspopup','menu');
+          if (src.zones) item('按分区屏蔽', '›', () => choose('zone')).setAttribute('aria-haspopup','menu');
+          node.append(el('div', 'btr-menu-note', host.filters?.()?.enabled === false ?
+            '屏蔽规则已暂停，新增规则将启用屏蔽' : csrf() ? '屏蔽时也会对本条反馈不感兴趣' : '登录后可同步反馈给 B 站'));
+        }
+        focus();
+      }
+      async function choose(kind, refresh = false) {
+        const zone = kind === 'zone', name = zone ? '分区' : '标签', id = ++revision;
+        node.replaceChildren();
+        item('‹  返回', '选择' + name, main);
+        const status = el('div', 'btr-menu-note', '正在读取' + name + '…');
+        status.setAttribute('role', 'status'); node.append(status); focus();
+        const field = zone ? 'zones' : 'tags';
+        let values = c[field];
+        if (!Array.isArray(values) || !values.length || refresh) {
+          try { values = await (zone ? src.zones : src.get)(c.bvid, {interactive: true, refresh}); }
+          catch (_) { values = null; }
+        }
+        if (!current(id)) return;
+        if (values?.length) {
+          status.remove(); c[field] = values;
+          host.remember?.(c.bvid, field, values);
+          for (const value of values) item((zone ? '' : '#') + value, null, e => {
+            if (zone) c.blockedZone = value; else c.blockedTag = value;
+            hide(kind, e);
+          });
+        } else {
+          const seconds = Math.ceil((src.retryAfter?.() || 0) / 1000);
+          status.textContent = seconds ? '请求受限，约 ' + seconds + ' 秒后再试' :
+            Array.isArray(values) ? '视频没有公开' + name : '暂时无法读取' + name;
+          item('重新读取', null, () => choose(kind, true));
+        }
+        positionMenu(node, more);
       }
       node.addEventListener('keydown', e => {
         const items = [...node.querySelectorAll('button')], i = items.indexOf(document.activeElement);
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
-        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
-        else if (e.key === 'Tab') { e.preventDefault(); closeMenu(true); }
+        else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
       });
-      // The menu lives outside the card (fixed, at the end of our feed root), so presses on its items
-      // can never be read by B 站 listeners as presses on the card.
-      box.append(node);
-      const r = more.getBoundingClientRect(), w = node.offsetWidth, hgt = node.offsetHeight;
-      const below = r.bottom + 8 + hgt <= innerHeight - 8;
-      node.style.top = `${Math.round(below ? r.bottom + 8 : Math.max(8, r.top - 8 - hgt))}px`;
-      node.style.left = `${Math.round(Math.min(innerWidth - w - 8, Math.max(8, r.right - w)))}px`;
-      node.style.transformOrigin = below ? 'top right' : 'bottom right';
+      (box.hidden ? document.body : box).append(node);
+      if (node.showPopover) { node.setAttribute('popover','manual'); node.showPopover(); }
       v.classList.add('btr-menu-open'); more.setAttribute('aria-expanded', 'true');
-      openMenu = {node, v, more};
-      if (ui) ui.animate(node, [{opacity: 0, transform: 'scale(.96) translateY(-4px)'}, {opacity: 1, transform: 'none'}], {duration: 140});
-      node.querySelector('button').focus({preventScroll: true});
+      openMenu = {node, v, more}; main();
+      if (ui) ui.animate(node, [{opacity: 0, transform: 'scale(.97) translateY(-3px)'}, {opacity: 1, transform: 'none'}], {duration: 130});
     }
 
-    // 按标签屏蔽: the same menu turns into the video's own tags; one click blocks a tag everywhere.
-    async function tagMenu(c, v, node) {
-      node.replaceChildren(el('div', 'btr-menu-note', '正在读取标签…'));
-      const tags = await globalThis.__BTR_TAGS__.get(c.bvid);
-      if (!node.isConnected) return;
-      node.replaceChildren();
-      if (!tags?.length) { node.append(el('div', 'btr-menu-note', tags ? '这个视频没有标签' : '没读到标签，请稍后再试')); return; }
-      node.append(el('div', 'btr-menu-note', '屏蔽带有这个标签的视频：'));
-      for (const t of tags.slice(0, 10)) {
-        const b = el('button', null, `#${t}`); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.tabIndex = -1;
-        bind(b, e => { const key = !e || e.detail === 0; closeMenu(key); c.blockedTag = t; gone(c, v, 'tag', key); });
-        node.append(b);
-      }
-      node.querySelector('button')?.focus({preventScroll: true});
-    }
     /** Every feed card on the page (our batches and the spares in the native grid), with its data. */
     const rendered = () => [...document.querySelectorAll('#btr-flow-feed .btr-grid > .feed-card, [data-btr-grid] > .feed-card[data-btr-fill]')].filter(n => n.__btrCard);
     const undone = new WeakSet(); // Card data the user brought back with 撤销: it stays, whatever the lists say.
@@ -952,7 +1092,7 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
     async function refilter() {
       // A new tag / portrait rule needs those facts for what is already rendered (looked up a few at a time,
       // then cached). Parked batches are checked with what is known and looked up when they are rendered again.
-      if (needsFacts()) await enrich([...rendered().map(n => n.__btrCard), ...buffer]);
+      if (needsFacts()) await enrich([...rendered().map(n => n.__btrCard), ...warmCards.map(n => n.__btrCard), ...buffer]);
       buffer = buffer.filter(c => !hidden(c));
       if (!box) return;
       for (const r of records) if (r.parked) r.cards = r.cards.filter(c => undone.has(c) || !hidden(c));
@@ -987,10 +1127,19 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
     const MIN_VISIBLE = 8000, OUT_FOR = 1000, USER_SCROLL_WINDOW = 1200;
     let lastUserInput = -Infinity;
     const userInput = () => { lastUserInput = performance.now(); };
-    function gone(c, v, kind, viaKey) {
+    function gone(c, v, kind, viaKey, trusted) {
+      if (!v.closest('.feed-card')?.__btrCard) {
+        const change = applyChoice(c, kind, trusted);
+        const title = choiceTitle(c, kind);
+        const actions = [{label: '撤销', primary: true, fn: () => change.undo(true)}];
+        const notice = ui?.toast?.({title, text: '正在保存…', key: 'btr-hide-' + c.bvid, timeout: 9000,
+          actions});
+        change.result.then(text => notice?.update?.({title: text.startsWith('保存失败') ? '屏蔽未保存' : title, text, actions}));
+        return;
+      }
       const outer = v.closest('.feed-card');
       if (!outer || !outer.isConnected) return;
-      if (kind === 'up') blockUp(c); else if (kind === 'tag') blockTag(c.blockedTag); else { dislikes.add(c.bvid); persist(); }
+      const change = applyChoice(c, kind, trusted);
       const h = Math.round(outer.getBoundingClientRect().height);
       const ph = el('div', 'btr-gone-card'); ph.setAttribute('role', 'listitem');
       if (h) ph.style.height = `${h}px`;
@@ -1001,13 +1150,16 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
       const bg = el('div', 'btr-gone-bg');
       if (onHost(src, ['hdslb.com']) && !/["')\s\\]/.test(src)) bg.style.backgroundImage = `url("${src}")`;
       const layer = el('div', 'btr-gone'); layer.setAttribute('role', 'status');
-      const msg = el('div', null, kind === 'up' ? '已屏蔽该 UP 主' : kind === 'tag' ? `已屏蔽标签「${c.blockedTag}」` : '已减少此类推荐');
+      const msg = el('div', null, choiceTitle(c, kind));
       const undo = el('button', 'undo', '撤销'); undo.type = 'button';
       const x = el('button', 'x', '×'); x.type = 'button'; x.setAttribute('aria-label', '关闭提示');
       layer.append(x, msg, undo); cov.append(bg, layer);
       const info = el('div', 'btr-gone-info');
-      const note = el('span', null, kind === 'up' ? `不再显示「${c.author}」· 可在屏蔽列表里恢复` : kind === 'tag' ? '带这个标签的视频都不再显示' : '仅本插件生效，不影响 B 站推荐');
-      note.title = '只在本插件里隐藏，不会发给 B 站，也不影响 B 站的推荐算法';
+      const note = el('span', null, '正在保存…');
+      change.result.then(text => {
+        note.textContent = note.title = text;
+        if (text.startsWith('保存失败')) msg.textContent = '屏蔽未保存';
+      });
       const okBtn = el('button', null, '知道了'); okBtn.type = 'button';
       info.append(note, okBtn); ph.append(cov, info);
       bind(ph, () => {}); // Presses anywhere on the placeholder stop here.
@@ -1059,17 +1211,17 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
       ph.__btrFold = finish; // The batch is being emptied (see park): stop waiting; the card stays hidden by its rule.
       function dismiss(offscreen) {
         if (done) return; finish();
-        const others = kind === 'up' || kind === 'tag' ? rendered().filter(n => n !== outer && hidden(n.__btrCard)) : [];
+        const others = kind !== 'video' ? rendered().filter(n => n !== outer && hidden(n.__btrCard)) : [];
         refill([ph, ...others], !offscreen);
       }
       bind(x, () => dismiss()); bind(okBtn, () => dismiss());
       // Where the card belongs, kept independently of the placeholder so 撤销 can always put it back.
       const home = {grid: ph.parentElement, next: ph.nextElementSibling};
-      bind(undo, () => {
+      bind(undo, event => {
         if (!ph.isConnected && outer.isConnected) return;
         finish(); ph.getAnimations?.().forEach(a => a.cancel());
-        if (kind === 'up') unblockUp(c); else if (kind === 'tag') unblockTag(c.blockedTag); else { dislikes.delete(c.bvid); persist(); }
         undone.add(c);
+        change.undo(!!event?.isTrusted).finally(() => undone.delete(c));
         // Leftover animations (an entrance fade still pending for a card that left before it ran,
         // a fill-forwards fade-out) or inline styles must not keep the card invisible.
         for (const n of [outer, ...outer.querySelectorAll('*')]) n.getAnimations?.().forEach(a => a.cancel());
@@ -1374,7 +1526,7 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
       const at = new Date();
       const rec = {n, sec, grid: null, size: cards.length, parked: false, cards: null, theme: saved?.theme ?? (source?.label || ''),
         note: saved?.note || `${cards.length} 个视频${blockedSince ? ` · 已屏蔽 ${blockedSince} 个` : ''}${source ? '' : ` · ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`}`,
-        tip: saved ? saved.tip || '' : blockedSince ? '按你的屏蔽规则（关键词、UP 主、标签、时长、播放量等）过滤掉的视频数；在快捷面板「首页」里管理' : ''};
+        tip: saved ? saved.tip || '' : blockedSince ? '按你的屏蔽规则（关键词、UP 主、标签、分区、时长、播放量等）过滤掉的视频数；在快捷面板「首页」里管理' : ''};
       blockedSince = 0;
       sec.__btrRec = rec;
       // Below the viewport (the batch fetched ahead): the browser skips its style, layout and paint until it comes
@@ -1778,7 +1930,7 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
         listen(document, 'pointerdown', menuAway, true);
         listen(window, 'scroll', scrolled, {passive: true});
         for (const t of ['wheel', 'touchmove', 'keydown', 'pointerdown']) listen(window, t, userInput, {capture: true, passive: true});
-        listen(window, 'resize', () => { theme(); place(); observeBottom(); }, {passive: true});
+        listen(window, 'resize', () => { closeMenu(); theme(); place(); observeBottom(); }, {passive: true});
         listen(document, 'pointerover', onOver, {passive: true});
         listen(document, 'pointerout', onOut, {passive: true});
         listen(document, 'pointermove', onMove, {passive: true});
@@ -1792,6 +1944,7 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
         if (box.previousElementSibling !== anchor || !box.isConnected) anchor.after(box);
         theme(); place();
         if (!isLite() && !source) restoreBack();
+        if (needsFacts() && rendered().length) refilter().catch(() => {});
       }
       if (box.previousElementSibling !== anchor || !box.isConnected) anchor.after(box);
       theme(); place();
@@ -2010,7 +2163,7 @@ html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
       restored();
     }
 
-    return {sync, stop, stageSections, dropDeep, theme, prepareSource, setSource, kick, stock, topUp, warm, warmReady, warming: () => !!warmJob, abortWarm, dropWarm, swapIn, ownOut, restoreCards, built, nativeReady, lightCss: () => LIGHT_CSS, jump, note: g => { if (box && isLite() && g?.isConnected) natives(g); }, get source() { return source; }, refilter: () => { refilter().catch(() => {}); }, fill: () => { try { fillNative(); } catch (_) {} }, get batches() { return batches; },
+    return {sync, stop, attachMore, closeMenu, disliked: bv => dislikes.has(bv), stageSections, dropDeep, theme, prepareSource, setSource, kick, stock, topUp, warm, warmReady, warming: () => !!warmJob, abortWarm, dropWarm, swapIn, ownOut, restoreCards, built, nativeReady, lightCss: () => LIGHT_CSS, jump, note: g => { if (box && isLite() && g?.isConnected) natives(g); }, get source() { return source; }, refilter: () => { refilter().catch(() => {}); }, fill: () => { try { fillNative(); } catch (_) {} }, get batches() { return batches; },
       get state() { return box ? {source: source?.label || '', loaded: batches + base(), current: shown, paused, loading, rendered: records.filter(r => !r.parked).length, parked: records.filter(r => r.parked).length, dropped, adaptive: {...ctl.snapshot(), state: ctl.state()}} : null; },
       get adaptive() { return ctl; }};
   }

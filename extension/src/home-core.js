@@ -42,7 +42,8 @@
     } catch (_) {}
     const title = text(input.title, 180);
     if (!title) return null;
-    return {url:url.href,title,image,author:text(input.author,80),duration:text(input.duration,24),stats:text(input.stats,100)};
+    const mid = Number(input.mid), aid = Number(input.aid);
+    return {url:url.href,title,image,...(Number.isSafeInteger(mid) && mid>0 ? {mid} : {}),...(Number.isSafeInteger(aid) && aid>0 ? {aid} : {}),author:text(input.author,80),duration:text(input.duration,24),stats:text(input.stats,100)};
   }
   function cards(items) {
     const seen = new Set(), result = [];

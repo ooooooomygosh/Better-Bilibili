@@ -1,12 +1,12 @@
 <div align="center">
 
-<sub>3.3　 /　LIGHT & SHADOW　　·　　Chrome & Edge 114+</sub>
+<sub>3.3.1　 /　LIGHT & SHADOW　　·　　Chrome & Edge 114+</sub>
 
 <h1>BiliThrottle</h1>
 
 <p>Open a video from your feed. Come back to the very same card.</p>
 
-<p><strong><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0.zip">Download 3.3.0</a>　·　<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4">19 s demo ↗</a>　·　<a href="#install">Install & update</a>　·　<a href="README.md">简体中文</a></strong></p>
+<p><strong><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.1/BiliThrottle-3.3.1.zip">Download 3.3.1</a>　·　<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4">19 s demo ↗</a>　·　<a href="#install">Install & update</a>　·　<a href="README.md">简体中文</a></strong></p>
 
 <a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4"><img src="docs/media/guangying-player.jpg" width="100%" alt="Sunset on the player and toolbar. Download the demo video"></a>
 
@@ -143,13 +143,16 @@ Where it comes from:
 | Block by | Notes |
 |---|---|
 | Title keyword | Case- and width-insensitive; write `/抽奖\|开箱/` for a regex |
-| Uploader | Card "⋮" → 不想看此 UP 主; stored by UID, so renames don't matter |
-| Bilibili tag | Card "⋮" → 按标签屏蔽 |
+| Uploader | Card ⋮ → 屏蔽 UP 主. Uses the uploader ID when available |
+| Bilibili tag | Card ⋮ → 按标签屏蔽 |
+| Video category | Card ⋮ → 按分区屏蔽. Matches the category name supplied by Bilibili. |
 | Duration, play count, age | For example only 1 minute and up, 10k plays and up, the last 30 days |
 | Portrait videos | One switch |
 | Allow list | These uploaders and keywords are exempt from every rule |
 
-Lists sync with your browser profile and export and import as JSON. Blocking hides videos inside this extension only; nothing is sent to Bilibili as "not interested".
+The **⋮** menu stays visible on home cards. Choose 重新读取 to retry a failed lookup. Edit rules under 首页 → 屏蔽列表 in the quick panel. Lists sync with your browser profile and support JSON import and export.
+
+**When signed in**, choosing “Not interested” or manually blocking an uploader, tag or category from a card submits one “Not interested” request for that video. The notice shows whether Bilibili confirmed it. Undo removes the newly added rule and attempts to cancel confirmed feedback. Automatic filtering, list edits and imports send no feedback.
 
 **Cleanup** is CSS applied before the page renders, so nothing flashes and then disappears.
 
@@ -280,7 +283,7 @@ Only real playback in the main player counts, across all tabs. When the limit is
 
 ## Install
 
-1. [Download the standard ZIP](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0.zip) and extract it. The `-store.zip` package is for store submissions.
+1. [Download the standard ZIP](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.1/BiliThrottle-3.3.1.zip) and extract it. The `-store.zip` package is for store submissions.
 2. Open `edge://extensions/` or `chrome://extensions/` and enable Developer mode.
 3. Select **Load unpacked** and choose the folder containing `manifest.json`.
 

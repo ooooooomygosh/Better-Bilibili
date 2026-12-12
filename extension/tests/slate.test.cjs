@@ -541,6 +541,13 @@ test('manifest: the redesign switches on at document_start, its styles are scope
       assert.equal(depth, 0, css + ': unclosed @scope');
       text = text.slice(0, start) + text.slice(end);
     }
+    // Resolve one level of explicit & nesting only under a validated home
+    // selector. Stray &, other ancestors and sibling escapes still fail.
+    text = text.replace(/^(html\[data-btr-slate~=home\][^{},\n]* :is\([^\n{}]+\)) \{\n((?:[^{}]*\{[^{}]*\}\s*)+)\}/gm,
+      (_, parent, body) => {
+        assert.ok(parent.endsWith(',#btr-flow-feed)'), parent);
+        return body.replace(/^\s*& (?=[.:\[])/gm, parent + ' ');
+      });
     // Every rule that targets B 站's page must sit behind the redesign's own attribute.
     for (const block of text.split('}')) {
       const sel = block.split('{')[0].trim();

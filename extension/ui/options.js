@@ -128,7 +128,7 @@ const defaults={...declared('sync'),enabled:true,liveEnabled:false,episodeEnable
 const localDefaults=declared('local');
 const kind=k=>typeof (k in defaults?defaults[k]:localDefaults[k]);
 const known=k=>k in defaults||k in localDefaults;
-const LISTS=filterCore.LIST_KEYS,BLOCK=['filterKeywords','filterUps','filterTags'],KIND=filterCore.LIST_KIND;
+const LISTS=filterCore.LIST_KEYS,BLOCK=['filterKeywords','filterUps','filterTags','filterZones'],KIND=filterCore.LIST_KIND;
 const FOCUS=new Set(Object.keys(focusCore.defaults));
 
 /* ---------- render the schema into the page ---------- */

@@ -47,7 +47,7 @@ test('tags are asked for once, trimmed, and written a few seconds later into one
   const {api, log, store} = boot();
   assert.deepEqual(plain(await api.get(bv(1))), ['游戏', '日常']);
   assert.deepEqual(plain(await api.get(bv(1))), ['游戏', '日常']);
-  assert.equal(log.urls.length, 1); assert.match(log.urls[0], /\/x\/tag\/archive\/tags\?bvid=BV1xxxxxxxx1$/);
+  assert.equal(log.urls.length, 1); assert.match(log.urls[0], /\/x\/web-interface\/view\/detail\/tag\?bvid=BV1xxxxxxxx1$/);
   assert.equal(log.sets.length, 0); // nothing written yet
   assert.deepEqual(log.timers.map(t => t.ms), [4000]);
   await log.fire();
@@ -88,10 +88,10 @@ test('the ring reuses its oldest page; the newest answers are the last to be for
 test("2.8's single flowTagCache item moves into the pages with the next write and is then removed", async () => {
   const store = {flowTagCache: {[bv(1)]: ['旧'], [bv(2)]: [], junk: 'x', [bv(3)]: 'not a list'}};
   const {api, log} = boot(store);
-  assert.deepEqual(plain(await api.get(bv(1))), ['旧']); assert.deepEqual(plain(await api.get(bv(2))), []); assert.equal(log.urls.length, 0);
+  assert.deepEqual(plain(await api.get(bv(1))), ['旧']); assert.deepEqual(plain(await api.get(bv(2))), ['游戏', '日常']); assert.equal(log.urls.length, 1); // re-read formerly cached empty arrays
   await log.fire();
-  assert.deepEqual(store['flowFacts:0'], {[bv(1)]: ['旧'], [bv(2)]: []}); assert.equal('flowTagCache' in store, false); assert.deepEqual(log.removes, ['flowTagCache']);
-  assert.deepEqual(plain(await api.get(bv(3))), ['游戏', '日常']); assert.equal(log.urls.length, 1); // the broken entry is asked again
+  assert.deepEqual(store['flowFacts:0'], {[bv(1)]: ['旧'], [bv(2)]: ['游戏', '日常']}); assert.equal('flowTagCache' in store, false); assert.deepEqual(log.removes, ['flowTagCache']);
+  assert.deepEqual(plain(await api.get(bv(3))), ['游戏', '日常']); assert.equal(log.urls.length, 2); // the broken entry is asked again
 });
 
 test('portrait or landscape comes from the first page of the video and is stored as one digit', async () => {
@@ -102,7 +102,7 @@ test('portrait or landscape comes from the first page of the video and is stored
   await log.fire();
   assert.deepEqual(store['flowFacts:0'], {[`${bv(1)}/v`]: 1, [`${bv(2)}/v`]: 0, [`${bv(3)}/v`]: 1, [`${bv(4)}/v`]: 0, [`${bv(5)}/v`]: 0}); // no size given: not remembered
   // Tags and shape of one video are two entries and two endpoints.
-  assert.deepEqual(plain(await api.get(bv(1))), []); assert.equal(await api.vertical(bv(1)), true); assert.equal(log.urls.length, 7);
+  assert.equal(await api.get(bv(1)), null); assert.equal(await api.vertical(bv(1)), true); assert.equal(log.urls.length, 7);
 });
 
 test('a failure is never remembered: the video is asked about again next time', async () => {
@@ -140,4 +140,70 @@ test('stored junk is ignored and a bad pointer falls back to page 0', async () =
   assert.deepEqual(plain(await api.get(bv(3))), ['ok']); assert.equal(await api.vertical(bv(4)), true); assert.equal(log.urls.length, 0);
   await api.get(bv(1)); await api.vertical(bv(2)); assert.equal(log.urls.length, 2);
   await log.fire(); assert.equal(store.flowFactsHead, 0); assert.deepEqual(store['flowFacts:0'][bv(1)], ['游戏', '日常']);
+});
+
+test('concurrent requests for one video share detail, storing only tags, category names and shape', async () => {
+  const id = bv(5), answer = {code: 0, data: {
+    View: {aid: 130, bvid: id, tname_v2: ' 游戏 ', tname: '手机游戏', owner: {name: ' UP ', mid: 7},
+      dimension: {width: 1080, height: 1920}},
+    Tags: [{tag_name: '赛车'}, {tag_name: '赛车 '}, {tag_name: '竞速'}, {}, {tag_name: 127}]
+  }};
+  const {api, log, store} = boot({}, () => answer);
+  const results = await Promise.all([api.zones(id), api.get(id), api.identity(id), api.get(id, {interactive:true})]);
+  assert.deepEqual(plain(results), [['游戏','手机游戏'],['赛车','竞速'],{aid:130, mid:7, author:'UP'},['赛车','竞速']]);
+  assert.equal(await api.vertical(id), true);
+  assert.equal(log.urls.length, 1);
+  assert.ok(log.urls[0].endsWith('/x/web-interface/view/detail?bvid='+id));
+  await log.fire();
+  assert.deepEqual(store['flowFacts:0'], {[id]: ['赛车','竞速'], [id+'/z']:['游戏','手机游戏'], [id+'/v']:1});
+  const again = boot(store);
+  assert.deepEqual(plain(await again.api.zonesMany([id])), {[id]:['游戏','手机游戏']});
+  assert.equal(again.log.urls.length, 0);
+});
+
+test('a zone lookup can supply identity later and will not invent a name or recycle another BV', async () => {
+  const id = bv(8), store = {};
+  const {api,log} = boot(store, () => ({code:0, data:{aid:24, bvid:id, owner:{mid:34,name:'作者'}, tnamev2:'游戏', tname:'游戏'}}));
+  assert.deepEqual(plain(await api.zones(id)), ['游戏']);
+  assert.deepEqual(plain(await api.identity(id)), {aid:24, mid:34, author:'作者'});
+  assert.equal(log.urls.length,1);
+  assert.ok(log.urls[0].endsWith('/x/web-interface/view?bvid='+id));
+  assert.equal(await api.identity(bv(2)),null);
+  assert.equal(await api.zones(bv(3)),null);
+  assert.equal(await api.zones('BV!'),null);
+  assert.equal(log.urls.length,3);
+});
+
+test('empty or malformed tags cannot poison the cache; refresh replaces stale answers on disk', async () => {
+  const id = bv(5);
+  const store = {flowFactsHead:1,'flowFacts:0':{[id]:[]},'flowFacts:1':{[id]:['']}};
+  const answers = [[],[{}],[{tag_name:'新'}],[{tag_name:'修改'}]];
+  const {api,log} = boot(store, () => ({code:0,data:answers.shift()}));
+  assert.deepEqual(plain(await api.get(id)),[]);
+  assert.equal(await api.get(id),null);
+  assert.deepEqual(plain(await api.get(id)),['新']);
+  assert.deepEqual(plain(await api.get(id,{refresh:true})),['修改']);
+  await log.fire();
+  store['flowFacts:0'][id]=['更旧'];
+  assert.deepEqual(plain(await boot(store).api.get(id)), ['修改']);
+  assert.equal(log.urls.length,4);
+});
+
+test('a manual lookup jumps the background queue without duplicating the same request', async () => {
+  const {api, log} = boot();
+  const keys = [1,2,3,4,5,6,7,8].map(bv);
+  await Promise.all([api.many(keys),api.get(keys[7], {interactive:true})]);
+  assert.equal(log.urls.length,8);
+  assert.ok(log.urls[0].endsWith(keys[7]));
+  assert.ok(log.peak<=3);
+});
+
+test('a delayed response for another card cannot clear a 412 cooldown or start a retry storm', async () => {
+  const {api,log} = boot({}, url => url.endsWith(bv(1)) ? 412 : {code:0,data:[{tag_name:'正常'}]});
+  const result=await api.many([1,2,3,4,5,6].map(bv));
+  assert.equal(result[bv(1)],null);
+  assert.deepEqual(plain(result[bv(2)]),['正常']);
+  assert.ok(api.retryAfter()>0);
+  assert.equal(await api.get(bv(9),{interactive:true}),null);
+  assert.equal(log.urls.length,3);
 });

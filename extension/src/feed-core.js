@@ -135,7 +135,7 @@
       if (!title) continue;
       seen.add(bvid);
       const pic = cover(it.pic);
-      out.push({bvid, cid: Math.max(0, Math.trunc(Number(it.cid)) || 0), aid: Math.max(0, Math.trunc(Number(it.id)) || 0), mid: Math.max(0, Math.trunc(Number(it.owner?.mid)) || 0),
+      out.push({bvid, ...(it.track_id ? {trackId: text(it.track_id, 160)} : {}), cid: Math.max(0, Math.trunc(Number(it.cid)) || 0), aid: Math.max(0, Math.trunc(Number(it.id)) || 0), mid: Math.max(0, Math.trunc(Number(it.owner?.mid)) || 0),
         url: videoUrl(bvid), title, cover: pic, coverBase: pic ? pic.split('@')[0] : '', duration: duration(it.duration),
         author: text(it.owner?.name, 60), views: count(it.stat?.view), danmaku: count(it.stat?.danmaku),
         date: date(it.pubdate, now), followed: it.is_followed === 1 || it.is_followed === true,

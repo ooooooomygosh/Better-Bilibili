@@ -489,7 +489,7 @@
       return p;
     }
     let chipKind = 'keywords';
-    const CHIP = {keywords: ['filterKeywords', '关键词', '标题里出现就屏蔽；/正则/ 也行'], ups: ['filterUps', 'UP 主', '名字（完全一致）或 UID'], tags: ['filterTags', '标签', 'B 站视频标签，完全一致']};
+    const CHIP = {keywords: ['filterKeywords', '关键词', '标题里出现就屏蔽；/正则/ 也行'], ups: ['filterUps', 'UP 主', '名字（完全一致）或 UID'], tags: ['filterTags', '标签', 'B 站视频标签，完全一致'], zones: ['filterZones', '分区', '视频分区的完整名称']};
     /** Inline editor for the three block lists: pick a list, type + Enter to add, × to remove. */
     function chips() {
       const w = el('div', 'chips');
@@ -499,7 +499,7 @@
       head.append(t, kinds);
       const [key, , hint] = CHIP[chipKind];
       const form = el('form', 'add'), input = el('input');
-      input.placeholder = ['添加关键词，支持 /正则/', '输入 UP 主全名或 UID', '输入完整标签'][kb.findIndex(b => b.dataset.v === chipKind)];
+      input.placeholder = ['添加关键词，支持 /正则/', '输入 UP 主全名或 UID', '输入完整标签', '输入分区名，例如 游戏'][kb.findIndex(b => b.dataset.v === chipKind)];
       input.setAttribute('aria-label', `添加${CHIP[chipKind][1]}（${hint}）`); input.maxLength = 80;
       form.append(input, btn('添加')); form.querySelector('button').type = 'submit';
       form.addEventListener('submit', e => {
@@ -523,7 +523,7 @@
           const x = btn('×', null, () => { const next = filt.remove(Q.s[key], e); Q.s[key] = next; save({[key]: next}); draw(); });
           x.setAttribute('aria-label', `移除 ${label}`); li.title = e; li.append(el('span', null, label), x); return li;
         }));
-        empty.textContent = items.length ? '' : (chipKind === 'tags' ? '还没有屏蔽标签。往下刷时，卡片的 ⋮ 菜单里也能按标签屏蔽。' : chipKind === 'ups' ? '还没有屏蔽 UP 主。卡片的 ⋮ 菜单里也能一键屏蔽。' : '还没有屏蔽词。');
+        empty.textContent = items.length ? '' : (chipKind === 'zones' ? '还没有屏蔽分区。首页卡片的 ⋮ 菜单里可以选择分区。' : chipKind === 'tags' ? '还没有屏蔽标签。首页卡片的 ⋮ 菜单里也能按标签屏蔽。' : chipKind === 'ups' ? '还没有屏蔽 UP 主。卡片的 ⋮ 菜单里也能一键屏蔽。' : '还没有屏蔽词。');
         empty.hidden = !!items.length;
       }
       draw(); controls.push(draw);
@@ -569,7 +569,7 @@
           sw('filterDedupe', '去掉重复推荐', '前几批出现过的视频，换一批后不再显示')));
       p.append(el('div', 'sub', '屏蔽'));
       const CONDITIONS = ['filterDurationMin', 'filterDurationMax', 'filterViewsMin', 'filterMaxAgeDays', 'filterHideVertical'];
-      p.append(sw('filterEnabled', '启用屏蔽规则', () => `${(Q.s.filterKeywords?.length || 0) + (Q.s.filterUps?.length || 0) + (Q.s.filterTags?.length || 0) + CONDITIONS.filter(k => Q.s[k]).length} 条规则 · 每次刷新都会过滤`));
+      p.append(sw('filterEnabled', '启用屏蔽规则', () => `${(Q.s.filterKeywords?.length || 0) + (Q.s.filterUps?.length || 0) + (Q.s.filterTags?.length || 0) + (Q.s.filterZones?.length || 0) + CONDITIONS.filter(k => Q.s[k]).length} 条规则 · 每次刷新都会过滤`));
       // 最短 / 最长时长 are one range and go into the same save; an upper end below the lower one counts as off.
       const duration = key => v => {
         const next = {filterDurationMin: Q.s.filterDurationMin, filterDurationMax: Q.s.filterDurationMax, [key]: v};

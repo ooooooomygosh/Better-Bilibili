@@ -1,14 +1,12 @@
-/* BiliThrottle homepage filters, shared with the quick panel and options.
- * Lists split across sync items (filterUps, filterUps~1, …) past 8 KB.
- * Use load/unpack and save to include all shards and clear stale tails. */
+/* Shared rules. Use load/save for lists split across sync storage items. */
 (function (root) {
   'use strict';
   const MAX_ITEMS = 500, MAX_LEN = 80, CHUNK_BYTES = 7600, MAX_SHARDS = 4, TOTAL_BYTES = 80000;
-  const LIST_KIND = Object.freeze({filterKeywords: 'keywords', filterUps: 'ups', filterTags: 'tags', filterAllowUps: 'ups', filterAllowKeywords: 'keywords'});
+  const LIST_KIND = Object.freeze({filterKeywords: 'keywords', filterUps: 'ups', filterTags: 'tags', filterZones: 'zones', filterAllowUps: 'ups', filterAllowKeywords: 'keywords'});
   const LIST_KEYS = Object.freeze(Object.keys(LIST_KIND));
   // Seconds, plays and days; 0 switches a rule off.
   const NUMBERS = Object.freeze({filterDurationMin: 86400, filterDurationMax: 86400, filterViewsMin: 1e9, filterMaxAgeDays: 36500});
-  const defaults = Object.freeze({filterEnabled: true, filterKeywords: [], filterUps: [], filterTags: [], filterDedupe: true,
+  const defaults = Object.freeze({filterEnabled: true, filterKeywords: [], filterUps: [], filterTags: [], filterDedupe: true, filterZones: [],
     filterDurationMin: 0, filterDurationMax: 0, filterViewsMin: 0, filterHideVertical: false, filterMaxAgeDays: 0,
     filterAllowUps: [], filterAllowKeywords: []});
   const KEYS = Object.freeze(Object.keys(defaults));
@@ -17,7 +15,6 @@
   const SYNC_KEYS = Object.freeze([...KEYS, ...SHARD_KEYS]);
 
   const clean = s => String(s ?? '').replace(/[\u0000-\u001f​-‏⁠﻿]/g, '').trim();
-  /** Comparable text: full-width → half-width (NFKC), case-folded, invisible characters removed. */
   const norm = s => clean(s).normalize('NFKC').toLowerCase();
 
   function list(raw, fix = clean, max = MAX_ITEMS, rules) {
@@ -55,7 +52,6 @@
     return out;
   }
 
-  /** Clean values for every filter setting. Accepts stored items as they are (split lists included). */
   const settings = raw => parse(raw);
   function parse(raw = {}, rules) {
     const r = unpack(raw), out = {filterEnabled: r.filterEnabled !== false, filterDedupe: r.filterDedupe !== false};
@@ -66,7 +62,6 @@
     return out;
   }
 
-  /** "/正则/i" is a regular expression; anything else is a plain, case-insensitive substring. */
   // Avoid nested repetitions, repeated alternatives and backreferences in imported patterns.
   const RISKY = /\((?:\\.|[^()\\])*(?:[*+}]|\|)(?:\\.|[^()\\])*\)\s*(?:[*+]|\{\d*,)/;
   const safePattern = src => !RISKY.test(src) && !/\\[1-9]/.test(src);
@@ -118,21 +113,20 @@
     for (const e of entries) { const p = parseUp(e); if (p.mid) mids.set(p.mid, e); else names.set(norm(p.name), e); }
     return {mids, names};
   }
-  /** "45 秒" / "3 分钟" / "1 小时 30 分钟", for the reasons shown to the user. */
   function spell(sec) {
     const s = Math.max(0, Math.round(sec)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60;
     return [h && `${h} 小时`, m && `${m} 分钟`, (r || !s) && !h && `${r} 秒`].filter(Boolean).join(' ');
   }
 
-  /** Precompile the rules once; `match` then runs per card. */
   function compile(raw) {
     const kws = [], allowKws = [];
     const s = parse(raw, {filterKeywords: kws, filterAllowKeywords: allowKws});
     const {mids, names} = upMaps(s.filterUps);
     const tags = new Map(s.filterTags.map(t => [norm(t), t]));
+    const zones = new Map(s.filterZones.map(z => [norm(z), z]));
     const allow = upMaps(s.filterAllowUps);
     const min = s.filterDurationMin, max = s.filterDurationMax, views = s.filterViewsMin, days = s.filterMaxAgeDays, vertical = s.filterHideVertical;
-    const size = kws.length + mids.size + names.size + tags.size + (min > 0) + (max > 0) + (views > 0) + (days > 0) + (vertical ? 1 : 0);
+    const size = kws.length + mids.size + names.size + tags.size + zones.size + (min > 0) + (max > 0) + (views > 0) + (days > 0) + (vertical ? 1 : 0);
     const on = s.filterEnabled && size > 0;
     const blockedTitle = lookup(kws), allowedTitle = lookup(allowKws);
     const hasAllow = allow.mids.size || allow.names.size || allowKws.length;
@@ -144,7 +138,7 @@
       return !!title && !!allowedTitle(title);
     }
     return {
-      on, needsTags: on && tags.size > 0, needsShape: on && vertical, dedupe: s.filterDedupe, size, allows: card => allows(card),
+      on, enabled: s.filterEnabled, needsTags: on && tags.size > 0, needsZones: on && zones.size > 0, needsShape: on && vertical, dedupe: s.filterDedupe, size, allows: card => allows(card),
       // Only inspect fields used by enabled rules. Missing facts never reject a card.
       match(card, now) {
         if (!on || !card) return null;
@@ -158,6 +152,10 @@
         const k = title && blockedTitle(title);
         if (k) return {type: 'keyword', value: k.label, label: `关键词「${k.label}」`};
         if (tags.size && Array.isArray(card.tags)) for (const t of card.tags) { const n = norm(t); if (tags.has(n)) return {type: 'tag', value: tags.get(n), label: `标签「${t}」`}; }
+        if (zones.size && Array.isArray(card.zones)) for (const z of card.zones) {
+          const name = norm(z);
+          if (zones.has(name)) return {type: 'zone', value: zones.get(name), label: `分区「${z}」`};
+        }
         const sec = (min || max) && Number(card.seconds);
         if (sec > 0) {
           if (min && sec < min) return {type: 'duration', value: min, label: `时长不到 ${spell(min)}`};
@@ -171,7 +169,6 @@
     };
   }
 
-  // The import path and the quick panel use exactly the same duplicate keys.
   function appender(raw, kind) {
     const fix = fixer(kind), key = e => kind === 'ups' ? (parseUp(e).mid || norm(e)) : norm(e);
     let entries = raw, seen, texts, stable;
@@ -196,10 +193,8 @@
   }
   const add = (raw, entry, kind) => appender(raw, kind)(entry);
   const remove = (listRaw, entry) => (Array.isArray(listRaw) ? listRaw : []).filter(e => e !== entry);
-  /** Text for chips: "名字" for uid entries that carry one, "UID 123" otherwise. */
   const upLabel = e => { const p = parseUp(e); return p.mid ? (p.name || `UID ${p.mid}`) : p.name; };
 
-  /* ---------- storage: lists split over several sync items ---------- */
   // What chrome.storage.sync charges for an item: the key plus the value as JSON ("<" is written as <).
   const encoder = new TextEncoder();
   const cost = e => { const j = JSON.stringify(e); return encoder.encode(j).length + 5 * (j.split('<').length - 1) + 1; };
@@ -228,13 +223,11 @@
 
   async function load(area) { return settings(await area.get([...SYNC_KEYS])); }
 
-  // Save only specified keys. Report dropped entries so the UI can warn the reader.
   async function save(area, changes = {}) {
     const values = {}, dropped = {}, set = {}, stale = [];
     try {
       const lists = LIST_KEYS.filter(k => k in changes);
       const cur = lists.length ? await area.get([...LIST_KEYS, ...SHARD_KEYS]) : {};
-      // Bytes the lists that are not being written already hold; together the lists stay under TOTAL_BYTES.
       let others = 0;
       for (const k of LIST_KEYS) if (!lists.includes(k)) for (let i = 0; i < MAX_SHARDS; i++) { const v = cur[shardKey(k, i)]; if (Array.isArray(v)) others += sizeOf(shardKey(k, i), v); }
       for (const k of lists) {
@@ -257,13 +250,11 @@
   }
   const touches = changes => !!changes && SYNC_KEYS.some(k => k in changes);
 
-  /* ---------- import / export ---------- */
   function exportData(raw) {
     const s = settings(raw), out = {bilithrottleFilters: 2};
     for (const k of KEYS) if (k !== 'filterEnabled' && k !== 'filterDedupe') out[k] = s[k];
     return out;
   }
-  // Merge 2.8+ lists and enabled numeric rules. The caller passes changes to save().
   function importData(currentRaw, data) {
     if (!data || typeof data !== 'object' || Array.isArray(data) || !KEYS.some(k => k in data)) return null;
     const cur = settings(currentRaw), changes = {}, skipped = [];

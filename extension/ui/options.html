@@ -29,8 +29,9 @@
 <div class="group" data-group="filter.main"><i data-fields></i></div>
 <div class="group" data-group="filter.block" data-title="按内容屏蔽">
 <div class="set block list-editor" data-list="filterKeywords"><span class="lbl">标题关键词</span><p class="hint">标题里出现就屏蔽，不分大小写和全角半角。写成 <code>/正则/</code> 可用正则表达式，例如 <code>/第\d+集/</code>。</p><div class="add"><input type="text" maxlength="80" placeholder="例如：开箱、/^【.*切片】/" aria-label="添加关键词"><button type="button">添加</button></div><ul class="chiplist" aria-label="已屏蔽的关键词"></ul></div>
-<div class="set block list-editor" data-list="filterUps"><span class="lbl">UP 主</span><p class="hint">填名字（要完全一致）或 UID。往下刷时卡片的 ⋮ 菜单里也能一键屏蔽，按 UID 记录，改名也有效。</p><div class="add"><input type="text" maxlength="80" placeholder="名字或 UID" aria-label="添加 UP 主"><button type="button">添加</button></div><ul class="chiplist" aria-label="已屏蔽的 UP 主"></ul></div>
+<div class="set block list-editor" data-list="filterUps"><span class="lbl">UP 主</span><p class="hint">填名字（要完全一致）或 UID。首页卡片的 ⋮ 菜单里也能一键屏蔽，按 UID 记录，改名也有效。</p><div class="add"><input type="text" maxlength="80" placeholder="名字或 UID" aria-label="添加 UP 主"><button type="button">添加</button></div><ul class="chiplist" aria-label="已屏蔽的 UP 主"></ul></div>
 <div class="set block list-editor" data-list="filterTags"><span class="lbl">视频标签</span><p class="hint">视频页下方的标签，完全一致才屏蔽。推荐接口不带标签，设了标签规则后才逐个查询（每次最多 3 个，结果缓存在本机）。</p><div class="add"><input type="text" maxlength="80" placeholder="例如：手游、鬼畜" aria-label="添加标签"><button type="button">添加</button></div><ul class="chiplist" aria-label="已屏蔽的标签"></ul></div>
+<div class="set block list-editor" data-list="filterZones"><span class="lbl">视频分区</span><p class="hint">按视频所属分区的完整名称过滤。也可以在首页点 ⋮，从该视频的分区中选择。</p><div class="add"><input type="text" maxlength="80" placeholder="例如：游戏" aria-label="添加分区"><button type="button">添加</button></div><ul class="chiplist" aria-label="已屏蔽的分区"></ul></div>
 </div>
 <div class="group" data-group="filter.cond" data-title="按条件过滤"><i data-fields></i></div>
 <div class="group" data-group="filter.allow" data-title="白名单">

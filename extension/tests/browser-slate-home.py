@@ -251,6 +251,100 @@ def lead_spans(page, columns):
     return hero
 
 
+def check_card_actions(browser):
+    """Only local responses, including the explicit feedback POST and its cancellation."""
+    ctx, page, errors, _ = open_home(browser, infinite=False, viewport=(1400, 1040))
+    ctx.add_cookies([{'name': 'bili_jct', 'value': 'fixture-only', 'domain': '.bilibili.com', 'path': '/'}])
+    page.evaluate("code => new Function('chrome', code)(chromeMock)", (ROOT/'src/tag-source.js').read_text())
+    posts, reads = [], []
+    def api(route):
+        req = route.request
+        url = urlsplit(req.url)
+        if req.method == 'POST':
+            posts.append((url.path, parse_qs(req.post_data), parse_qs(url.query)))
+            data = {'code': -400 if len(posts) == 3 else 0}
+        else:
+            vid = parse_qs(url.query)['bvid'][0]
+            reads.append(vid)
+            tags = [{'tag_name': '游戏' if vid in FIRST[:2] else '旅行'}]
+            info = {'bvid': vid, 'aid': 1234567, 'tname': '单机游戏' if vid in FIRST[:2] else '户外',
+                    'owner': {'mid': 1000, 'name': 'UP'}}
+            data = {'code': 0, 'data': tags if url.path.endswith('/tag') else
+                    {'View': info, 'Tags': tags} if url.path.endswith('/detail') else info}
+            if len(reads) == 1:
+                data = {'code': -400}
+        route.fulfill(json=data, headers=CORS)
+    ctx.route('https://api.bilibili.com/x/web-interface/view**', api)
+    ctx.route('https://api.bilibili.com/x/web-interface/feedback/dislike**', api)
+    dots = page.locator('[data-btr-grid] > .feed-card:not([data-btr-fill]) .btr-card-more')
+    expect(dots).to_have_count(len(FIRST))
+    page.wait_for_function("!!document.querySelector('[data-btr-grid] > [data-btr-hero]')")
+    colours = []
+    for dark in [True, False]:
+        page.evaluate("d => document.documentElement.toggleAttribute('data-btr-slate-dark',d)", dark)
+        page.wait_for_timeout(250)
+        state = dots.evaluate_all("""items => items.map(b => {
+          const r=b.getBoundingClientRect(), s=getComputedStyle(b);
+          const top=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+          return [r.width, r.height, s.opacity, r.bottom>innerHeight||b.contains(top), s.color];
+        })""")
+        assert all(r[:4] == [32, 32, '1', True] for r in state), state
+        colours.append(state[0][4])
+    assert colours[0] != colours[1], colours
+    assert not reads and not posts
+    menu = page.locator('.btr-menu:not([inert])')
+    def action(text):
+        menu.get_by_role('menuitem', name=text).first.click(timeout=3000)
+    dots.first.click()
+    action('按标签屏蔽')
+    action('重新读取')
+    action('#游戏')
+    first = page.locator('[data-btr-grid] > .feed-card').first
+    expect(first).to_have_attribute('data-btr-filtered', '标签「游戏」')
+    expect(page.locator('[data-btr-grid] > [data-btr-filtered]')).to_have_count(2)
+    toast = page.locator('[data-btr-toast^="btr-hide-"]')
+    expect(toast).to_contain_text('已向 B 站反馈不感兴趣')
+    assert len(posts) == 1 and posts[0][0].endswith('/dislike')
+    form, query = posts[0][1:]
+    assert form['id'] == ['1234567'] and form['reason_id'] == ['1'] and form['csrf'] == ['fixture-only']
+    assert 'w_rid' in query and 'x-bili-device-req-json' in query
+    toast.get_by_role('button', name='撤销').click()
+    expect(first).not_to_have_attribute('data-btr-filtered', '标签「游戏」')
+    page.wait_for_timeout(180)
+    assert len(posts) == 2 and posts[-1][0].endswith('/dislike/cancel')
+    assert not page.evaluate('fixtureStorage.all.sync.filterTags')
+    dots.first.click()
+    action('按分区屏蔽')
+    action('单机游戏')
+    expect(first).to_have_attribute('data-btr-filtered', '分区「单机游戏」')
+    expect(page.locator('[data-btr-grid] > [data-btr-filtered]')).to_have_count(2)
+    expect(toast).to_contain_text('B 站反馈未确认')
+    assert len(posts) == 3 and page.evaluate('fixtureStorage.all.sync.filterZones') == ['单机游戏']
+    toast.get_by_role('button', name='撤销').click()
+    expect(first).not_to_have_attribute('data-btr-filtered', '分区「单机游戏」')
+    dots.first.focus()
+    page.keyboard.press('Enter')
+    action('屏蔽 UP 主')
+    expect(toast).to_contain_text('已向 B 站反馈不感兴趣')
+    assert page.evaluate('fixtureStorage.all.sync.filterUps[0]').startswith('uid:1000:')
+    assert len(posts) == 4 and not errors, (posts, errors)
+    toast.get_by_role('button', name='撤销').click()
+    expect(first).not_to_have_attribute('data-btr-filtered', re.compile('.+'))
+    page.wait_for_function("!fixtureStorage.all.sync.filterUps.length")
+    dots.first.click()
+    action('不感兴趣')
+    expect(toast).to_contain_text('已向 B 站反馈不感兴趣')
+    expect(first).to_have_attribute('data-btr-filtered', '不感兴趣')
+    assert len(posts) == 6 and page.evaluate('fixtureStorage.all.local.flowDislikes') == [FIRST[0]]
+    toast.get_by_role('button', name='撤销').click()
+    expect(first).not_to_have_attribute('data-btr-filtered', '不感兴趣')
+    page.wait_for_timeout(200)
+    assert len(posts) == 7 and posts[-1][0].endswith('/cancel') and not errors
+    ctx.close()
+    ok('Native feed menus in both themes, retry, exact tags and zones, UID, one explicit dislike, cancellation and rejected feedback')
+
+
+
 def check_stream(browser):
     """Keep the two-row placeholder stable across short responses, including a full 2×2 poster."""
     pending = []
@@ -510,6 +604,7 @@ def check_split_home(browser):
 with sync_playwright() as p:
     exe = os.environ.get('CHROMIUM_PATH') or None
     browser = p.chromium.launch(executable_path=exe, headless=True)
+    check_card_actions(browser)
     check_stream(browser)
     check_lead_cancel(browser)
     check_split_home(browser)
@@ -573,12 +668,12 @@ with sync_playwright() as p:
     page.hover(card + '.bili-video-card__image')
     page.wait_for_timeout(400)
     assert page.evaluate(f"getComputedStyle(document.querySelector('{card}.bili-video-card__info--tit')).color") == page.evaluate("getComputedStyle(document.querySelector('[data-btr-grid] .bili-video-card__info--tit')).color")
-    # The whole title block is the link: the gap between its two lines and the 24px kept clear for ⋮ open the video.
+    # Both lines open the video, while the reserved corner belongs to the visible menu.
     hit = page.evaluate("""(() => { const h = [...document.querySelectorAll('[data-btr-grid] > .feed-card:not([data-btr-hero]) .bili-video-card__info--tit')].find(t => t.getBoundingClientRect().height > 30), r = h.getBoundingClientRect();
       const at = (x, y) => document.elementFromPoint(x, y)?.closest('a')?.getAttribute('href') || '';
-      return [r.height, at(r.left + r.width / 2, r.top + 21.5), at(r.right - 6, r.top + 6), at(r.left + 4, r.bottom - 4)]; })()""")
-    assert hit[0] == 44 and all('/video/' in h for h in hit[1:]), hit
-    ok('cards: title 15/22, one 13px meta line, plays and danmaku in one 20px tag with their words, the timecode as another, only 已关注 in pink, the whole title block is the link and keeps its colour on hover')
+      return [r.height, at(r.left + r.width / 2, r.top + 21.5), !!document.elementFromPoint(r.right - 6, r.top + 6)?.closest('.btr-card-more'), at(r.left + 4, r.bottom - 4)]; })()""")
+    assert hit[0] == 44 and hit[2] and all('/video/' in h for h in (hit[1], hit[3])), hit
+    ok('cards: title 15/22, one 13px meta line, plays and danmaku in one 20px tag with their words, the timecode as another, only 已关注 in pink, both title lines open the video while the corner opens the menu')
 
     mast = page.evaluate(f"(() => {{ const r = {MAST}; const m = r.querySelector('.mast'); const n = r.querySelector('.note'); const i = r.querySelector('.ask input');"
                          " return {shown: getComputedStyle(m).display, h1: r.querySelector('h1').getAttribute('aria-label'), chans: [...r.querySelectorAll('.chan a')].map(a => a.textContent),"
@@ -792,6 +887,10 @@ with sync_playwright() as p:
     # The hidden live grid is not resized by the browser. A saved grid must still follow
     # split-window changes, with the same focused link and enough room for a long duration.
     history = page.locator('#btr-flow-history .grid')
+    history.locator('.btr-card-more').first.click(timeout=3000)
+    expect(page.locator('.btr-menu:not([inert])')).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(history).to_be_visible()
     focused = history.locator('.card').first
     focused.focus()
     for width, count in [(390, 2), (540, 2), (680, 3), (800, 3), (1100, 4), (320, 2), (1920, 5)]:
@@ -1474,7 +1573,7 @@ with sync_playwright() as p:
     box = page.evaluate("(() => { const r = __card.querySelector('.bili-video-card__image').getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + r.height / 2}; })()")
     page.mouse.move(box['x'], box['y'])
     page.wait_for_timeout(400)
-    MENU = "getComputedStyle(__card.querySelector('.bili-video-card__info--no-interest')).opacity"
+    MENU = "getComputedStyle(__card.querySelector('.btr-card-more')).opacity"
     assert page.evaluate("__card.matches(':hover') && !!__card.querySelector('.fixture-preview')") and page.evaluate(MENU) == '1'
     # The reader opens it; the page goes into the cache, then comes back. The pointer has not moved since (the browser
     # still counts the card as hovered).
@@ -1484,7 +1583,7 @@ with sync_playwright() as p:
     page.evaluate("dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
     assert page.evaluate("document.documentElement.hasAttribute('data-btr-hover-hold') && __card.matches(':hover')")
     page.wait_for_timeout(400)
-    assert page.evaluate(MENU) == '0', page.evaluate(MENU)  # no hover look on the card the picture flies back into
+    assert page.evaluate(MENU) == '1', page.evaluate(MENU)  # actions stay visible when hover previews are suppressed
     # A playing preview found on the way back is paused and unseen.
     page.evaluate("""() => { const v = document.createElement('video'); v.className = 'fixture-late'; __card.querySelector('.v-inline-player').append(v); }""")
     assert page.evaluate("getComputedStyle(__card.querySelector('.v-inline-player')).visibility") == 'hidden'

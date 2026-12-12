@@ -17,12 +17,12 @@
     return '/' + rest.join('/');
   }
 
+  const alphabet = 'FcwAPNKTMug3GV5Lj7EJnHpWsx4tb8haYeviqBz6rkCy12mUSDQX9RdoZf';
   function avToBv(aid) {
     const text = String(aid ?? '').trim();
     if (!/^\d{1,16}$/.test(text)) return '';
     const number = BigInt(text);
     if (number < 1n || number >= 1n << 51n) return '';
-    const alphabet = 'FcwAPNKTMug3GV5Lj7EJnHpWsx4tb8haYeviqBz6rkCy12mUSDQX9RdoZf';
     const chars = Array.from('BV1000000000');
     let value = ((1n << 51n) | number) ^ 23442827791579n;
     for (let i = chars.length - 1; value > 0n; i--) {
@@ -34,7 +34,19 @@
     return chars.join('');
   }
 
-  const api = Object.freeze({withoutLanguage, avToBv});
+  // Native feed links only include the BV. Validate the inverse before using it for feedback.
+  function bvToAv(bv) {
+    if (!/^BV1[0-9A-Za-z]{9}$/.test(bv)) return 0;
+    let n = 0;
+    for (const i of [9,7,5,6,4,8,3,10,11]) {
+      const d = alphabet.indexOf(bv[i]);
+      if (d < 0) return 0;
+      n = n * 58 + d;
+    }
+    const aid = Number((BigInt(n) & ((1n << 51n) - 1n)) ^ 23442827791579n);
+    return avToBv(aid) === bv ? aid : 0;
+  }
+  const api = Object.freeze({withoutLanguage, avToBv, bvToAv});
   root.__BTR_BILIBILI_SITE__ = api;
   if (typeof module === 'object') module.exports = api;
 })(globalThis);

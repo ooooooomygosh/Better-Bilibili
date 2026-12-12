@@ -62,7 +62,7 @@ with sync_playwright() as p:
  ctx.route('https://www.bilibili.com/video/**',lambda r:r.fulfill(status=200,content_type='text/html',body='<!doctype html><html><body><div id="slide_ad">ad</div><div class="video-page-game-card-small">game</div><div class="pop-live-small-mode">live</div><div id="keep">keep</div></body></html>'))
  ctx.route('https://api.bilibili.com/x/web-interface/nav*',lambda r:r.fulfill(status=200,headers=CORS,body=json.dumps({'code':0,'data':{'wbi_img':{'img_url':'https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png','sub_url':'https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png'}}})))
  ctx.route('https://api.bilibili.com/x/web-interface/wbi/index/top/feed/rcmd*',rcmd)
- ctx.route('https://api.bilibili.com/x/tag/archive/tags*',tags)
+ ctx.route('https://api.bilibili.com/x/web-interface/view/detail/tag*',tags)
  ctx.route('https://i0.hdslb.com/**',lambda r:r.fulfill(status=200,content_type='image/svg+xml',body='<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"/>'))
  errors=[]
  # ---------- first visit: the mode chooser ----------

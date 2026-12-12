@@ -349,7 +349,11 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
 :host([data-slate]) .meta .num{flex:none;color:var(--sl-ink-3)}
 :host([data-slate]) .meta .num b{color:var(--sl-ink-2)}
 :host([data-slate]) .meta .num::before{margin:0 6px}
-:host([data-slate]) .card.lead{grid-column:span 2;grid-row:span 2}
+.saved-cell{position:relative;min-width:0}
+.saved-cell>.btr-card-more{position:absolute;bottom:0;right:0;display:grid;place-items:center;min-height:30px;width:30px;height:30px;padding:0;border-radius:50%;color:var(--sl-ink-2,var(--btr-text,#61666d))}
+.saved-cell .meta{padding-right:32px}
+.saved-cell>.btr-card-more svg{width:22px;height:22px}
+:host([data-slate]) .saved-lead{grid-column:span 2;grid-row:span 2}
 :host([data-slate]) .card.lead .nums{display:none}
 :host([data-slate]) .card.lead .title{margin-top:24px;max-height:none;padding-right:12px;font:600 clamp(24px,1.7vw,32px)/1.25 var(--sl-display);letter-spacing:-.022em;text-wrap:balance}
 :host([data-slate]) .card.lead .meta{margin-top:14px}
@@ -373,6 +377,9 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     if(r.hasAttribute(name)!==!!wanted)r.toggleAttribute(name,!!wanted);
   }
   function clearMarks() {
+    for(const button of document.querySelectorAll('[data-btr-grid] .btr-card-more[data-btr-flow-owned]'))button.remove();
+    clearTimeout(retryTimer);retryTimer=0;retryIds.clear();attempted.clear();
+    for(const store of Object.values(factStores))store.clear();
     const ATTRS=['data-btr-ready','data-btr-ad','data-btr-native-refresh','data-btr-grid','data-btr-empty','data-btr-filtered','data-btr-dup','data-btr-overflow','data-btr-own'];
     for(const n of document.querySelectorAll(ATTRS.map(a=>`[${a}]`).join(','))) {
       for(const a of ATTRS)n.removeAttribute(a);
@@ -386,13 +393,13 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     // Under a restored first screen (data-btr-own) B 站's own cards are hidden: only the cards on screen count as seen.
     nativeLinks:()=>grid?[...grid.querySelectorAll(ownGrid()?':scope > [data-btr-flow-owned] a[href*="/video/BV"]':'a[href*="/video/BV"]')].map(a=>a.href):[],
     // 换一批 mode runs the feed lite: it only tops B 站's grid back up after 换一换 (see topUp below).
-    enabled:()=>active()&&(settings.homeInfinite||!!infinite?.source||batchFill())&&!!grid?.isConnected,
+    enabled:()=>active()&&!!grid?.isConnected,
     lite:()=>!settings.homeInfinite,
     settings:()=>settings,
     hidden:()=>root().hasAttribute('data-btr-history-open'),
     theme:()=>({dark:lastDark,oled:root().hasAttribute('data-btr-oled')}),
     columns:()=>lastColumns,
-    filters:()=>filters
+    filters:()=>filters, recheck:()=>factsArrived(), remember, retryFacts
   });
   /* ---------- 换一批 mode: the grid keeps its size ----------
      B 站's 换一换 replaces only the top of its grid; the tail it keeps is hidden as repeats, which used to leave the
@@ -541,33 +548,87 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     // space.bilibili.com/123, or /zh-Hans/123 on the overseas site.
     const mid=(owner?.getAttribute('href')||'').match(/space\.bilibili\.com\/(?:[a-z]{2,3}(?:-[a-z0-9]{2,4}){0,2}\/)?(\d+)/i)?.[1]||'';
     const bvid=(c.url.match(/BV[0-9A-Za-z]{10}/)||[])[0]||'';
-    const tags=bvid&&Array.isArray(tagCache.get(bvid))?tagCache.get(bvid):undefined;
+    const aid=Number(node.dataset.aid)||Number(node.closest('[data-aid]')?.dataset.aid)||0;
     // Duration, plays and date are read back from the card's own text; portrait or not is looked up (see wantShape).
-    const shape=shapeCache.get(bvid);
-    return {title:c.title,author:c.author,mid,bvid,tags,vertical:typeof shape==='boolean'?shape:shapeCache.has(bvid)?null:undefined,
+    return {title:c.title,author:c.author,mid:mid||node.dataset.mid||'',bvid,aid,
       seconds:feed?feed.parseDuration(c.duration):0,
       viewCount:feed?feed.parseCount(node.querySelector('.bili-video-card__stats--text')?.textContent):-1,
       pubdate:feed?feed.parseDate(node.querySelector('.bili-video-card__info--date')?.textContent):0};
   }
-  let tagFrame=0;
-  const factsArrived=()=>{if(!tagFrame)tagFrame=requestAnimationFrame(()=>{tagFrame=0;if(active()&&grid?.isConnected){collect();render();}});};
-  function wantTags(bvid) {
-    if(tagCache.has(bvid)||!globalThis.__BTR_TAGS__)return;
-    tagCache.set(bvid,null);
-    globalThis.__BTR_TAGS__.get(bvid).then(t=>{tagCache.set(bvid,t||[]);factsArrived();});
+  // A failed lookup stays unknown. Retry once after the source's cooldown;
+  // infinite scrolling must not leave a permanently failed placeholder in the map.
+  const factStores = {tags: tagCache, zones: new Map(), vertical: shapeCache};
+  const retryIds = new Set(), attempted = new Set();
+  let retryTimer = 0, tagFrame = 0;
+  function factsArrived() {
+    if(!tagFrame) tagFrame=requestAnimationFrame(()=>{
+      tagFrame=0;
+      if(active()&&grid?.isConnected){collect();render();filterHistory();}
+    });
   }
-  function wantShape(bvid) {
-    if(shapeCache.has(bvid)||!globalThis.__BTR_TAGS__?.vertical)return;
-    shapeCache.set(bvid,null);
-    globalThis.__BTR_TAGS__.vertical(bvid).then(v=>{if(typeof v==='boolean'){shapeCache.set(bvid,v);factsArrived();}});
+  function retryFacts(bvid) {
+    if(!bvid || attempted.has(bvid)) return;
+    retryIds.add(bvid);
+    if(retryTimer) return;
+    retryTimer=setTimeout(()=>{
+      retryTimer=0;
+      if(!active()||!grid?.isConnected){retryIds.clear();return;}
+      for(const bv of retryIds){
+        attempted.add(bv);
+        for(const store of Object.values(factStores)) if(store.get(bv)===null)store.delete(bv);
+      }
+      retryIds.clear();
+      factsArrived();infinite?.refilter?.();
+    },Math.max(5000, (globalThis.__BTR_TAGS__?.retryAfter?.()||0)+500));
   }
+  function remember(bv,field,value) {
+    const store=factStores[field];
+    store.set(bv,value);
+    if(store.size>1200)store.delete(store.keys().next().value);
+    attempted.delete(bv);retryIds.delete(bv);
+    factsArrived();
+  }
+  function want(bv,field) {
+    const store=factStores[field],src=globalThis.__BTR_TAGS__;
+    const get=field==='tags'?src?.get:src?.[field];
+    if(!get||store.has(bv))return;
+    store.set(bv,null);
+    get(bv).then(v=>{
+      if(store.get(bv)!==null)return;
+      if(v==null){retryFacts(bv);return;}
+      remember(bv,field,v);
+    }).catch(()=>retryFacts(bv));
+  }
+  function checkCard(meta) {
+    const bv=meta.bvid;
+    if(infinite?.disliked?.(bv))return {type:'video',label:'不感兴趣'};
+    for(const field of ['tags','zones','vertical']){
+      const value=factStores[field].get(bv);
+      if(value!=null)meta[field]=value;
+    }
+    const hit=filters.match(meta);
+    if(!hit&&bv&&!filters.allows(meta)){
+      if(filters.needsTags&&!meta.tags)want(bv,'tags');
+      if(filters.needsZones&&!meta.zones)want(bv,'zones');
+      if(filters.needsShape&&meta.vertical==null)want(bv,'vertical');
+    }
+    return hit;
+  }
+  function filterHistory(){
+    if(!view)return;
+    for(const cell of view.querySelectorAll('.saved-cell')){
+      const c=cell.savedMeta;
+      if(c)cell.hidden=!!checkCard(c);
+    }
+  }
+
   function mark(node,name,value) {
     if(value==null||value===false){if(node.hasAttribute(name))node.removeAttribute(name);return;}
     const v=value===true?'':String(value);if(node.getAttribute(name)!==v)node.setAttribute(name,v);
   }
   /** A card of ours as a stored snapshot card (the shape B 站's cards are read into). */
   // collect() normalises the complete batch with core.cards once.
-  const ownCard=d=>({url:d.url,title:d.title,image:d.coverBase?`${d.coverBase}@672w_378h_1c_!web-home-common-cover.avif`:d.cover,author:d.author,duration:d.duration,stats:statsText([d.views,d.danmaku],d.pubdate)});
+  const ownCard=d=>({url:d.url,mid:d.mid,aid:d.aid,title:d.title,image:d.coverBase?`${d.coverBase}@672w_378h_1c_!web-home-common-cover.avif`:d.cover,author:d.author,duration:d.duration,stats:statsText([d.views,d.danmaku],d.pubdate)});
   const ownGrid=()=>!!grid?.hasAttribute('data-btr-own');
   function collect() {
     if(!grid?.isConnected)return [];
@@ -600,10 +661,9 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
       if(c&&!ad)readyCount++;
       let hit=null,dup=false;
       if(c&&!ad) {
-        const meta=metaFrom(n,c);hit=filters.match(meta);
-        const ask=!hit&&meta.bvid&&!filters.allows(meta); // Hidden by another rule or kept by the allow list: nothing to look up.
-        if(ask&&filters.needsTags&&meta.tags===undefined)wantTags(meta.bvid);
-        if(ask&&filters.needsShape&&meta.vertical===undefined)wantShape(meta.bvid);
+        const meta=metaFrom(n,c);hit=checkCard(meta);
+        c.mid=meta.mid;c.aid=meta.aid;
+        if(!hit)infinite?.attachMore?.(n,n.querySelector('.bili-video-card__info--right')||n.querySelector('.bili-video-card__info'),meta);
         if(!hit&&dups?.has(c.url))dup=true;
       }
       mark(holder,'data-btr-filtered',hit?hit.label:null);
@@ -1018,7 +1078,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     try{await chrome.storage.sync.set({homeInfinite:mode==='infinite',homeModeChosen:true});}
     catch(_){notify('没保存上，请在快捷面板里选择模式。',true);}
   }
-  function closeHistory() {view?.remove();view=null;toggle('data-btr-history-open',false);infinite?.sync();}
+  function closeHistory() {if(view)infinite?.closeMenu?.();view?.remove();view=null;toggle('data-btr-history-open',false);infinite?.sync();}
   /** A snapshot's stats text ("182.5万 · 368") as plays and danmaku. */
   function snapshotNums(c){
     const p=String(c.stats||'').split('·').map(x=>x.trim()).filter(Boolean),at=p.find(x=>/^@\d{9,11}$/.test(x)),n=p.filter(x=>x!==at);
@@ -1081,9 +1141,12 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
       if(date)meta.append(el('span','date',`· ${date}`));
       for(const [v,unit] of [[n.views,'播放'],[n.danmaku,'弹幕']])if(v){const x=el('span','num');x.append(el('b',null,v),document.createTextNode(unit));meta.append(x);}
       const title=el('div','title',c.title);title.title=c.title;
-      a.append(cover,title,meta);cards.append(a);
+      const cell=el('div',i===lead?'saved-cell saved-lead':'saved-cell');
+      cell.savedMeta={...c,bvid:c.url.match(/BV[0-9A-Za-z]{10}/)?.[0],seconds:feed?.parseDuration(c.duration),pubdate:n.pubdate,viewCount:feed?.parseCount(n.views)};
+      a.append(cover,title,meta);cell.append(a);cards.append(cell);
+      infinite?.attachMore?.(cell,cell,cell.savedMeta);
     });
-    view.append(cards);shadow.append(view);toggle('data-btr-history-open',true);infinite?.sync();render();
+    view.append(cards);shadow.append(view);filterHistory();toggle('data-btr-history-open',true);infinite?.sync();render();
     // Cross-fade between snapshots: the new grid fades up while the bar stays put.
     ui?.animate(view,[{opacity:0,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:ui.MOTION.mid});
     // History lives in normal flow, never covers the search, navigation or bottom video row.
@@ -1711,7 +1774,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     const token=++filterLoads, raw=await filt.load(chrome.storage.sync);
     if(token!==filterLoads)return;
     filterRaw=raw;filters=filt.compile(raw);infinite?.refilter?.();
-    if(active()&&grid?.isConnected){collect();render();}
+    if(active()&&grid?.isConnected){collect();render();filterHistory();}
   }
   chrome.storage.onChanged.addListener((changes,area)=>{
     if(!booted)return; // Not on the homepage: nothing was loaded, nothing to keep current.

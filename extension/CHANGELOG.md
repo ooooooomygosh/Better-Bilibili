@@ -1,5 +1,16 @@
 # 哔哩节流阀 BiliThrottle 更新日志
 
+## 3.3.1 · 首页屏蔽 — 2026-12-12
+
+[下载手动安装包](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.1/BiliThrottle-3.3.1.zip) · [屏蔽说明](https://github.com/ooooooomygosh/Better-Bilibili/blob/v3.3.1/README.md#clean)
+
+- 首页标题旁常驻「⋮」，深浅色下均可直接操作，覆盖首屏、换一批、无限下滑和已保存的推荐。
+- 支持屏蔽 UP 主、视频标签和视频分区。快捷面板和完整设置均可管理分区规则。标签读取失败时可重新读取，失败结果不会被当成空标签长期保存。
+- **推荐反馈有变化。** 登录状态下，点「不感兴趣」或从卡片手动提交屏蔽时，会尝试对这一条视频向 B 站反馈「不感兴趣」。提示会显示反馈结果。点「撤销」可移除本次新增规则，同时尝试取消已确认的反馈。自动过滤、手工编辑列表和导入规则不会影响 B 站推荐。
+- 原有屏蔽列表继续保留，未增加扩展权限。
+
+升级时将普通 ZIP 解压并覆盖原目录，在扩展管理页点击「重新加载」，再刷新已经打开的 B 站页面。
+
 ## 3.3.0 · 光影 — 2026-12-12
 
 [下载手动安装包](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0.zip) · [观看 19 秒演示](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4) · [安装与升级](https://github.com/ooooooomygosh/Better-Bilibili/blob/v3.3.0/README.md#install)

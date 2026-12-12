@@ -1,12 +1,12 @@
 <div align="center">
 
-<sub>3.3　 /　光 影　　·　　Chrome & Edge 114+</sub>
+<sub>3.3.1　 /　光 影　　·　　Chrome & Edge 114+</sub>
 
 <h1>哔哩节流阀</h1>
 
 <p>从一张封面进入影院，回来时，刚好还在那一张。</p>
 
-<p><strong><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0.zip">下载 3.3.0</a>　·　<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4">19 秒演示 ↗</a>　·　<a href="#install">安装与升级</a>　·　<a href="README.en.md">English</a></strong></p>
+<p><strong><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.1/BiliThrottle-3.3.1.zip">下载 3.3.1</a>　·　<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4">19 秒演示 ↗</a>　·　<a href="#install">安装与升级</a>　·　<a href="README.en.md">English</a></strong></p>
 
 <a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4"><img src="docs/media/guangying-player.jpg" width="100%" alt="光影播放页，晚霞映在播放器和顶栏上。点击下载演示视频"></a>
 
@@ -143,13 +143,16 @@
 | 按什么屏蔽 | 说明 |
 |---|---|
 | 标题关键词 | 不分大小写和全半角；写成 `/抽奖\|开箱/` 就是正则 |
-| UP 主 | 卡片「⋮」→「不想看此 UP 主」，按 UID 记，改名也有效 |
-| B 站标签 | 卡片「⋮」→「按标签屏蔽」 |
+| UP 主 | 卡片「⋮」→「屏蔽 UP 主」，优先按 UID 记录 |
+| B 站标签 | 卡片「⋮」→「按标签屏蔽」，选择一个完整标签 |
+| 视频分区 | 卡片「⋮」→「按分区屏蔽」，按 B 站返回的分区名称匹配 |
 | 时长、播放量、发布时间 | 比如只看 1 分钟以上、1 万播放以上、最近 30 天的 |
 | 竖屏视频 | 一个开关 |
 | 白名单 | 这些 UP 主和关键词不受任何规则影响 |
 
-列表跟着浏览器账号同步，可以导出和导入 JSON。屏蔽只在本扩展里隐藏，不会向 B 站发送「不感兴趣」。
+首页每张视频卡片的 **⋮** 都可以直接打开。标签和分区读取失败时可点「重新读取」。在快捷面板 → 首页 → 屏蔽列表里可以添加或移除规则，列表随浏览器账号同步，也支持导入和导出 JSON。
+
+**登录后**，点「不感兴趣」或从卡片手动屏蔽 UP 主、标签、分区，都会对当前视频向 B 站提交一次「不感兴趣」。提示会显示 B 站是否确认。点提示中的「撤销」会移除本次新增的规则，并尝试取消已确认的反馈。自动过滤、直接编辑列表或导入规则都不会批量反馈。
 
 **净化**用 CSS 在页面渲染前隐藏，不会先闪一下再消失。
 
@@ -280,7 +283,7 @@
 
 ## 安装
 
-1. [下载普通 ZIP](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0.zip) 并解压。`-store.zip` 用于提交商店。
+1. [下载普通 ZIP](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.1/BiliThrottle-3.3.1.zip) 并解压。`-store.zip` 用于提交商店。
 2. 打开 `edge://extensions/` 或 `chrome://extensions/`，开启「开发者模式」。
 3. 选择「加载已解压的扩展程序」，选中直接包含 `manifest.json` 的文件夹。
 

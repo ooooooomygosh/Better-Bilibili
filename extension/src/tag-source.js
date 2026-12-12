@@ -1,6 +1,5 @@
-/* BiliThrottle video facts — isolated world. The feed API carries neither tags nor the picture's shape, so
- * 按标签屏蔽 and 隐藏竖屏视频 look them up per video with B 站's own public endpoints, only while such a
- * rule exists, a few at a time, and remember the answers locally (bounded) so a video is never asked about twice.
+/* BiliThrottle video facts — isolated world. The feed API carries neither tags nor a reliable category, so
+ * 按标签屏蔽, 按分区屏蔽 and 隐藏竖屏视频 look them up per video with B 站's own public endpoints, only on demand, a few at a time, and remember the answers locally (bounded) across visits.
  *
  * The cache is a ring of small pages in chrome.storage.local. New answers are collected for a few seconds and
  * written together into the newest page only; when that page is full the oldest one is reused. (2.8 rewrote
@@ -9,15 +8,25 @@
 (function () {
   'use strict';
   if (globalThis.__BTR_TAGS__) return;
-  const TAGS = 'https://api.bilibili.com/x/tag/archive/tags', PAGELIST = 'https://api.bilibili.com/x/player/pagelist';
+  const VIEW = 'https://api.bilibili.com/x/web-interface/view';
+  const TAGS = VIEW + '/detail/tag', DETAIL = VIEW + '/detail', PAGELIST = 'https://api.bilibili.com/x/player/pagelist';
   const LEGACY = 'flowTagCache', HEAD = 'flowFactsHead', RING = 16, PER_PAGE = 250, MAX = RING * PER_PAGE;
   const LANES = 3, TIMEOUT_MS = 8000, FLUSH_MS = 4000, FLUSH_AT = 80;
   const BV = /^BV[0-9A-Za-z]{10}$/;
   const pageKey = i => `flowFacts:${i}`;
   const ringIndex = v => { const n = Math.trunc(Number(v)); return n >= 0 && n < RING ? n : 0; };
-  // Keys: "BV…" → tags (array), "BV…/v" → 1 for a portrait video, 0 otherwise.
-  const valid = (k, v) => k.endsWith('/v') ? (v === 0 || v === 1) && BV.test(k.slice(0, -2)) : Array.isArray(v) && BV.test(k);
-  const mem = new Map(), fresh = new Map(), waiting = [];
+  // Ignore former negative entries: a malformed response used to become an empty array forever.
+  // UP identity (/i) is for local feedback only, never part of the on-disk ring.
+  const valid = (k, v) => {
+    if (k.endsWith('/v')) return (v === 0 || v === 1) && BV.test(k.slice(0, -2));
+    return BV.test(k.endsWith('/z') ? k.slice(0, -2) : k) && Array.isArray(v) &&
+      v.length > 0 && v.length <= 30 && v.every(t => typeof t === 'string' && t.trim() && t.length <= 128);
+  };
+  const mem = new Map(), fresh = new Map(), waiting = [], pending = new Map();
+  function cache(key, value) {
+    mem.delete(key); mem.set(key, value);
+    while (mem.size > MAX) mem.delete(mem.keys().next().value);
+  }
   let loaded = null, running = 0, timer = 0, writing = false, legacy = false, ctl = null;
 
   function load() {
@@ -25,11 +34,11 @@
       const head = ringIndex(d[HEAD]);
       for (let n = 1; n <= RING; n++) { // Oldest page first, so the newest answers are the last to be forgotten.
         const page = d[pageKey((head + n) % RING)];
-        if (page && typeof page === 'object') for (const [k, v] of Object.entries(page)) if (valid(k, v) && !mem.has(k)) mem.set(k, Promise.resolve(v));
+        if (page && typeof page === 'object') for (const [k, v] of Object.entries(page)) if (valid(k, v)) cache(k, v);
       }
       const old = d[LEGACY]; // 2.8's single item: its answers move into the pages with the next write.
       if (old && typeof old === 'object') {
-        for (const [k, v] of Object.entries(old).slice(-MAX)) if (valid(k, v) && !mem.has(k)) { mem.set(k, Promise.resolve(v)); fresh.set(k, v); }
+        for (const [k, v] of Object.entries(old).slice(-MAX)) if (valid(k, v) && !mem.has(k)) { cache(k, v); fresh.set(k, v); }
         legacy = true; schedule();
       }
     }).catch(() => {});
@@ -71,54 +80,123 @@
   /* ---------- lookups: a few at a time, backing off when B 站 says so ---------- */
   const adaptive = () => globalThis.__BTR_ADAPTIVE__; // Loaded after this file; only needed once a lookup runs.
   const control = () => ctl || (ctl = adaptive()?.create(null, {startLanes: LANES, maxLanes: LANES}) || null);
-  async function ask(job) {
-    const r = await fetch(`${job.url}?bvid=${job.bvid}`, {credentials: 'include', signal: AbortSignal.timeout?.(TIMEOUT_MS)}); // A hung request cannot hold a lane forever.
-    if (!r.ok) { const e = new Error(`HTTP ${r.status}`); e.status = r.status; e.wait = adaptive()?.retryAfter(r.headers.get('retry-after')) || 0; throw e; }
+  async function ask(url, bvid) {
+    const r = await fetch(`${url}?bvid=${bvid}`, {credentials: 'include', signal: AbortSignal.timeout?.(TIMEOUT_MS)});
+    if (!r.ok) {
+      const e = new Error(`HTTP ${r.status}`);
+      e.status = r.status; e.wait = adaptive()?.retryAfter(r.headers.get('retry-after')) || 0;
+      throw e;
+    }
     const j = await r.json();
     if (j?.code !== 0) {
-      if (adaptive()?.RISK_CODES.includes(Number(j?.code))) { const e = new Error(String(j?.message || j?.code)); e.code = j.code; throw e; }
-      return null; // The video is gone or hidden: no answer, but nothing to slow down for.
+      if (adaptive()?.RISK_CODES.includes(Number(j?.code))) {
+        const e = new Error(String(j?.message || j?.code)); e.code = j.code; throw e;
+      }
+      return null;
     }
-    return job.parse(j.data);
+    return j.data ?? null;
+  }
+
+  const names = list => [...new Set(list.filter(x => typeof x === 'string')
+    .map(x => x.trim()).filter(x => x && x.length <= 128))].slice(0, 30);
+  function parseTags(data) {
+    if (!Array.isArray(data)) return null;
+    const tags = names(data.map(t => t?.tag_name));
+    return tags.length || !data.length ? tags : null;
+  }
+  function shape(d) {
+    const w = Number(d?.width), h = Number(d?.height);
+    if (!(w > 0 && h > 0)) return null;
+    return (Number(d.rotate) ? w > h : h > w) ? 1 : 0;
+  }
+  function viewFacts(view, bvid) {
+    if (!view || (view.bvid && view.bvid !== bvid)) return {};
+    // The new and old taxonomies are separate. Use the names B 站 supplies, not a guessed parent.
+    const zones = names([view.tname_v2, view.tnamev2, view.tname]);
+    const aid = Number(view.aid), mid = Number(view.owner?.mid), author = String(view.owner?.name || '').trim();
+    const identity = Number.isSafeInteger(aid) && aid > 0 && Number.isSafeInteger(mid) && mid > 0
+      ? {aid, mid, author} : null;
+    return {zones: zones.length ? zones : null, identity, vertical: shape(view.pages?.[0]?.dimension || view.dimension)};
+  }
+
+  // Calls made in the same turn share one request for View and Tags. Standalone tag
+  // rules use the much smaller detail/tag endpoint, without fetching a whole video page.
+  const suffix = {tags: '', zones: '/z', identity: '/i', vertical: '/v'};
+  const group = type => type === 'identity' ? 'zones' : type;
+  function complete(job, data) {
+    for (const [type, value] of Object.entries(data)) {
+      const key = job.bvid + suffix[type];
+      if (type === 'identity' ? value : valid(key, value)) {
+        cache(key, value);
+        if (type !== 'identity') remember(key, value);
+      }
+    }
+    for (const type of job.types) pending.delete(job.bvid + suffix[type]);
+    job.resolve(data);
+  }
+  async function run(job) {
+    const {types, bvid} = job;
+    if (types.has('vertical')) {
+      const pages = await ask(PAGELIST, bvid);
+      return {vertical: shape(pages?.[0]?.dimension)};
+    }
+    if (!types.has('zones')) return {tags: parseTags(await ask(TAGS, bvid))};
+    if (!types.has('tags')) return viewFacts(await ask(VIEW, bvid), bvid);
+    const detail = await ask(DETAIL, bvid);
+    if (!detail || (detail.View?.bvid && detail.View.bvid !== bvid)) return {};
+    const data = viewFacts(detail.View, bvid);
+    data.tags = parseTags(detail.Tags);
+    // A successful detail payload may omit one section. Keep the useful half even
+    // when the other is unavailable. A later lookup only needs the missing half.
+    return data;
   }
   function pump() {
     const c = control();
-    // Risk control (or a run of failures): stop asking until the cooldown is over. Cards are kept meanwhile.
-    if (c && c.state() === 'open') { for (const job of waiting.splice(0)) { mem.delete(job.key); job.resolve(null); } return; }
+    if (c?.state() === 'open') { for (const job of waiting.splice(0)) complete(job, {}); return; }
     const lanes = c ? c.plan(LANES).lanes : LANES;
     while (running < lanes && waiting.length) {
       const job = waiting.shift(); running++;
-      ask(job).then(v => {
-        c?.success();
-        if (v == null) mem.delete(job.key); else remember(job.key, v); // A failure is asked again next time, not cached.
-        job.resolve(v);
-      }, e => { c?.failure(adaptive().classify(e), Date.now(), e.wait); mem.delete(job.key); job.resolve(null); }).finally(() => { running--; pump(); });
+      run(job).then(data => {
+        // An answer already in flight must not cancel a cooldown from a sibling request.
+        if (c && c.state() !== 'open') c.success();
+        complete(job, data);
+      }, e => {
+        if (c && c.state() !== 'open') c.failure(adaptive().classify(e), Date.now(), e.wait);
+        complete(job, {});
+      }).finally(() => { running--; pump(); });
     }
   }
-  async function lookup(key, bvid, url, parse) {
-    if (!BV.test(String(bvid))) return null;
+  async function lookup(type, bvid, options = {}) {
+    if (typeof bvid !== 'string' || !BV.test(bvid)) return null;
     await load();
-    if (mem.has(key)) { const p = mem.get(key); mem.delete(key); mem.set(key, p); return p; } // Most recently used last.
-    const p = new Promise(resolve => waiting.push({key, bvid, url, parse, resolve}));
-    mem.set(key, p);
-    while (mem.size > MAX) mem.delete(mem.keys().next().value);
-    pump();
-    return p;
+    const key = bvid + suffix[type], slot = group(type), shared = bvid + suffix[slot];
+    if (!options.refresh && mem.has(key)) { const value = mem.get(key); cache(key, value); return value; }
+    let job = pending.get(shared);
+    if (!job) {
+      if (slot !== 'vertical') {
+        const sibling = pending.get(slot === 'tags' ? bvid + '/z' : bvid);
+        if (sibling && waiting.includes(sibling)) job = sibling;
+      }
+      if (!job) {
+        job = {bvid, types: new Set()};
+        job.promise = new Promise(resolve => { job.resolve = resolve; });
+        if (!waiting.length) Promise.resolve().then(pump);
+        waiting.push(job);
+      }
+      job.types.add(slot); pending.set(shared, job);
+    }
+    if (options.interactive) {
+      const i = waiting.indexOf(job);
+      if (i > 0) waiting.unshift(...waiting.splice(i, 1));
+    }
+    return (await job.promise)[type] ?? null;
   }
-  const parseTags = data => Array.isArray(data) ? data.map(t => String(t?.tag_name || '').trim()).filter(Boolean).slice(0, 30) : null;
-  function parseShape(data) {
-    const d = Array.isArray(data) ? data[0]?.dimension : null;
-    if (!d) return null;
-    const w = Number(d.width), h = Number(d.height);
-    return w > 0 && h > 0 && (d.rotate ? w > h : h > w) ? 1 : 0; // rotate: the stored frame lies on its side.
-  }
-
-  /** Tags of a video, or null when they could not be read (the card is then kept, never guessed). */
-  const get = bvid => lookup(String(bvid), bvid, TAGS, parseTags);
-  /** true for a portrait (竖屏) video, false for a landscape one, null when unknown. */
-  const vertical = bvid => lookup(`${bvid}/v`, bvid, PAGELIST, parseShape).then(v => v == null ? null : v === 1);
-  const all = fn => bvids => Promise.all(bvids.map(b => fn(b).then(v => [b, v]))).then(Object.fromEntries);
-  /** The same for many videos at once (resolves when all are known or failed). */
-  const many = all(get), verticals = all(vertical);
-  globalThis.__BTR_TAGS__ = {get, many, vertical, verticals, flush};
+  const get = (bvid, options) => lookup('tags', bvid, options);
+  const zones = (bvid, options) => lookup('zones', bvid, options);
+  const identity = (bvid, options) => lookup('identity', bvid, options);
+  const vertical = (bvid, options) => lookup('vertical', bvid, options).then(v => v == null ? null : v === 1);
+  const all = fn => (bvids, options) => Promise.all(bvids.map(b => fn(b, options).then(v => [b, v]))).then(Object.fromEntries);
+  const many = all(get), zonesMany = all(zones), verticals = all(vertical);
+  const retryAfter = () => control()?.remaining() || 0;
+  globalThis.__BTR_TAGS__ = {get, many, zones, zonesMany, identity, vertical, verticals, retryAfter, flush};
 })();
