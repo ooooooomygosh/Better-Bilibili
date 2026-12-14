@@ -2001,7 +2001,12 @@ em[hidden]{display:none}
       const img = new Image(); img.src = url; await img.decode();
       const scale = 2, c = document.createElement('canvas'); c.width = img.width * scale; c.height = img.height * scale;
       const g = c.getContext('2d'); g.scale(scale, scale); g.drawImage(img, 0, 0);
-      const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+      const blob = await new Promise(resolve => {
+        // toBlob takes a snapshot. Releasing the canvas on the next frame also gives
+        // Chromium an idle period for encoding when the video is paused.
+        const release = requestAnimationFrame(() => { c.width = 0; });
+        c.toBlob(result => { cancelAnimationFrame(release); resolve(result); }, 'image/png');
+      });
       if (blob) download(`${core.fileName(data.meta.title)} 思维导图.png`, blob);
     } catch (_) { /* fall back to SVG */ download(`${core.fileName(data.meta.title)} 思维导图.svg`, markup, 'image/svg+xml'); }
     finally { URL.revokeObjectURL(url); }

@@ -63,6 +63,55 @@ function boxes(bytes) {
   }
   return {Initialization: `0-${init}`, indexRange: index};
 }
+test('playback indexes keep the same ranges, times and seek boundaries as the audio export array', () => {
+  const {parseSidx, segmentIndexAt} = kernel({files: ['sidx.js']}).sandbox.__BILI_SIDX__;
+  for (const bytes of Object.values(FIXTURE)) {
+    const [start, end] = boxes(bytes).indexRange.split('-').map(Number);
+    const box = bytes.subarray(start, end + 1);
+    const list = parseSidx(box, start).segments;
+    const table = parseSidx(box, start, true).segments;
+    assert(Array.isArray(list));
+    assert(!Array.isArray(table));
+    assert.equal(table.length, list.length);
+    assert.deepEqual(table.at(-1), list.at(-1));
+    assert.equal(table.at(list.length), undefined);
+    for (const segment of list) {
+      assert.deepEqual(table.at(segment.index), segment);
+      for (const at of [segment.startTime, segment.endTime - 0.001, segment.endTime]) {
+        const next = list.findIndex(item => item.endTime > at);
+        const expected = next < 0 ? list.length - 1 : next;
+        assert.equal(segmentIndexAt(table, at), expected);
+        assert.equal(segmentIndexAt(list, at), expected);
+      }
+    }
+  }
+});
+
+test('a long SIDX retains 64-bit offsets and time across an indirect reference', () => {
+  const {parseSidx, segmentIndexAt} = kernel({files: ['sidx.js']}).sandbox.__BILI_SIDX__;
+  const count = 7200;
+  const box = Buffer.alloc(40 + count * 12);
+  box.writeUInt32BE(box.length, 0);
+  box.write('sidx', 4);
+  box[8] = 1;
+  box.writeUInt32BE(90000, 16);
+  box.writeBigUInt64BE(4294967297n, 20);
+  box.writeBigUInt64BE(4294967299n, 28);
+  box.writeUInt16BE(count, 38);
+  for (let i = 0; i < count; i++) {
+    box.writeUInt32BE(i === 1 ? 0x80000040 : 1000000, 40 + 12 * i);
+    box.writeUInt32BE(180000, 44 + 12 * i);
+  }
+  const table = parseSidx(box, 1030, true).segments;
+  assert.equal(table.length, count - 1);
+  assert.equal(table.positions.byteLength + table.sizes.byteLength, 24 * count);
+  assert.equal(table.at(-1).start, 1030 + box.length + 4294967299 + (count - 2) * 1000000 + 64);
+  assert.equal(table.at(-1).time, 4294967297 + (count - 1) * 180000);
+  assert.equal(segmentIndexAt(table, table.at(0).endTime + 1), 1);
+  assert.equal(segmentIndexAt(table, table.at(-1).endTime), count - 2);
+  assert.equal(parseSidx(box.subarray(0, -1), 1030, true), null);
+});
+
 function rep(kind, hosts) {
   const id = kind === 'video' ? 100023 : 30280;
   const [first, ...backup] = hosts.map(host => `https://${host}${PATH(id)}?deadline=4102444800`);

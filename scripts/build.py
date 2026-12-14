@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Portable, reproducible MV3 package with a fresh checksum manifest. Stdlib only."""
+"""Build reproducible MV3 packages with compact scripts and a fresh checksum manifest."""
 import hashlib
 import json
 import os
@@ -30,6 +30,14 @@ for entry in manifest['content_scripts']:
 for source in [manifest['background']['service_worker'], manifest['action']['default_popup'], manifest['options_page']]:
     if source not in files:
         raise SystemExit(f'Missing packaged extension entry: {source}')
+scripts = {name: data.decode() for name, data in files.items() if name.endswith('.js')}
+compiled = subprocess.check_output(
+    ['node', str(ROOT / 'scripts/minify.cjs')],
+    input=json.dumps(scripts, ensure_ascii=False).encode(),
+)
+for filename, source in json.loads(compiled).items():
+    files[filename] = source.encode()
+
 files['SHA256SUMS.txt'] = ''.join(f'{hashlib.sha256(body).hexdigest()}  {rel}\n' for rel, body in sorted(files.items())).encode()
 epoch = int(os.environ.get('SOURCE_DATE_EPOCH') or subprocess.check_output(['git', '-C', str(ROOT), 'log', '-1', '--format=%ct'], text=True).strip())
 stamp = time.gmtime(max(315532800, epoch))[:6]

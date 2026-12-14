@@ -91,6 +91,22 @@ test('one listener family, no timers: the resolver never polls, and slate-boot s
   }
 });
 
+test('the shared panel sheet keeps both palettes and never substitutes a custom scope', () => {
+  const {ui} = page({});
+  const standard = ui.scoped();
+  const custom = ui.scoped('.scene');
+  assert.equal(custom, standard.replaceAll('.root', '.scene'));
+  assert.equal(ui.scoped('.root'), standard);
+  const tokens = map => Object.entries(map).map(([k, v]) => `--btr-${k}:${v}`).join(';');
+  for (const palette of [ui.LIGHT, ui.DARK]) {
+    assert.ok(standard.includes(tokens(palette)));
+    assert.ok(ui.page().includes(tokens(palette)));
+  }
+  const slate = ui.inkScoped('.root.slate', '.root.slate.dark').split('@media')[0];
+  assert.ok(standard.includes(slate));
+  assert.ok(ui.page().includes(ui.inkScoped(':root[data-slate]', ':root[data-slate][data-theme=dark]').split('@media')[0]));
+});
+
 test('shadow roots change theme in one frame with the page: no colour transition under <html data-btr-theme-flip>', () => {
   const p = page({});
   const css = p.ui.scoped('.root');

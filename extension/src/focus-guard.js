@@ -239,7 +239,7 @@
   }
 
   /* ---------- overlay (top page only) ---------- */
-  const CSS = `
+  const overlayCSS = () => `
 :host{all:initial}
 ${ui ? ui.scoped('.root') : ''}
 *{box-sizing:border-box}
@@ -305,7 +305,7 @@ button:disabled{opacity:.6;cursor:default;transform:none}
     host = document.createElement('div');
     host.id = 'btr-flow-focus'; host.dataset.btrFlowOwned = '';
     shadow = host.attachShadow({mode: 'open'});
-    const style = document.createElement('style'); style.textContent = CSS; shadow.append(style);
+    const style = document.createElement('style'); style.textContent = overlayCSS(); shadow.append(style);
     const r = document.createElement('div'); r.className = 'root'; shadow.append(r);
     document.documentElement.append(host);
     // Follow B 站's own theme (it can differ from the OS setting), live, and the look: 场记 or classic.

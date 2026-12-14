@@ -1,4 +1,5 @@
 """Video workspace, quick settings, keyboard access and DeepSeek audio in Chromium."""
+import base64
 import json
 import os
 import subprocess
@@ -143,6 +144,43 @@ def reproduce_old_conflicts(page, styles):
     assert not nonoverlapping(assistant.bounding_box(), page.locator('#native-creator').bounding_box())
     save_screenshot(page, '2.10.1-override-and-overlap.png')
     print(f'REPRODUCED v2.10.1 overrides {", ".join(changed)} and covers the native uploader', flush=True)
+
+
+def check_map_download(page, panel):
+    # Hold the encoder's reply so a slow PNG cannot hide a retained drawing surface.
+    page.evaluate("""() => {
+        const proto = HTMLCanvasElement.prototype, encode = proto.toBlob;
+        proto.toBlob = function (done, type) {
+            proto.toBlob = encode;
+            const pixels = this.getContext('2d').getImageData(0, 0, this.width, this.height);
+            window.mapExport = {canvas: this, pixels};
+            encode.call(this, blob => { mapExport.finish = () => done(blob); }, type);
+        };
+    }""")
+    panel.get_by_role('button', name='导出', exact=True).click()
+    panel.get_by_role('button', name='思维导图图片').click()
+    page.wait_for_function('Boolean(window.mapExport?.finish)')
+    page.evaluate('() => new Promise(requestAnimationFrame)')
+    assert page.evaluate('mapExport.canvas.width === 0'), 'the PNG encoder already owns a snapshot'
+    with page.expect_download() as exported:
+        page.evaluate('mapExport.finish()')
+    download = exported.value
+    assert download.suggested_filename == f'{TITLE} 思维导图.png'
+    png = base64.b64encode(download.path().read_bytes()).decode()
+    assert page.evaluate("""async png => {
+        const image = new Image();
+        image.src = 'data:image/png;base64,' + png;
+        await image.decode();
+        const {pixels, canvas} = mapExport;
+        delete window.mapExport;
+        if (image.width !== pixels.width || image.height !== pixels.height) return false;
+        canvas.width = image.width;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(image, 0, 0);
+        const out = ctx.getImageData(0, 0, image.width, image.height);
+        return pixels.data.every((byte, i) => byte === out.data[i]);
+    }""", png), 'downloaded PNG must preserve the rendered map'
+    print('PASS mind map PNG releases the canvas and preserves every rendered pixel', flush=True)
 
 
 def run():
@@ -383,6 +421,7 @@ def run():
         page.keyboard.press('Space')
         expect(map_preview.get_by_role('button', name=fold, exact=True)).to_be_focused()
         expect(map_preview.locator('svg [data-t="5"]')).to_have_count(1)
+        check_map_download(page, panel)
         panel.get_by_role('button', name='放大查看').click()
         zoom = panel.get_by_role('dialog', name='思维导图大视图')
         assert zoom.is_visible() and zoom.bounding_box()['width'] == 1440

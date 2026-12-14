@@ -27,7 +27,7 @@
   // surface, its distance from the corner, its title bar, its rows of 12 px text with a column
   // of names 100 px wide. Everything has a fixed width and every row a fixed height, so a
   // number that changes moves nothing. The pink is BTR's.
-  const CSS = `
+  const statsCSS = () => `
     .layer { width: 100%; height: 100%; container-type: size; }
     .panel { position: absolute; top: 10px; left: 10px; box-sizing: border-box; width: 596px; max-width: calc(100% - 20px); max-height: calc(100% - 80px); overflow: auto; padding-bottom: 15px; border-radius: 4px; background: rgba(33, 33, 33, .9); color: #fff; font: 12px/18px -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; text-align: left; pointer-events: auto; user-select: none; -webkit-user-select: none; scrollbar-width: thin; }
     /* No room for it in the mini player. */
@@ -126,7 +126,7 @@
     const panel = element("section", "panel", element("h2", "", NAME), shut, element("div", "rows", rows.idle), rows.list);
     panel.setAttribute("aria-label", NAME);
     rows.idle.parentElement.hidden = true;
-    host.attachShadow({ mode: "open" }).append(element("style", "", CSS), element("div", "layer", panel));
+    host.attachShadow({ mode: "open" }).append(element("style", "", statsCSS()), element("div", "layer", panel));
     seen = null;
     route = null;
     (container.querySelector(".bpx-player-video-area") || container).append(host);

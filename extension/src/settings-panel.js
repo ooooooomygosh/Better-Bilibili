@@ -19,7 +19,7 @@
   const HOST_GROUPS = [["大陆节点", cdn.MAINLAND_HOSTS], ["海外节点", cdn.OVERSEAS_HOSTS]];
   const KNOWN_HOSTS = HOST_GROUPS.flatMap(([, hosts]) => hosts);
 
-  const PANEL_HTML = `
+  const panelHTML = () => `
     <main>
       <header>
         <div class="logo" aria-hidden="true">油</div>
@@ -123,7 +123,7 @@
     return !html?.hasAttribute("data-btr-theme-plain") && Boolean(html?.classList.contains("bili_dark") || body?.classList.contains("bili_dark"));
   };
 
-  const PANEL_CSS = `
+  const panelCSS = () => `
     :host { --sp-brand:#fb7299;--sp-brand-fill:#d2376f;--sp-on-brand:#fff;${PALETTE.dark}; }
     :host(.light) { ${PALETTE.light}; }
     /* A theme change on a drawn page (<html data-btr-theme-flip>, one frame) switches the panel in the same frame. */
@@ -273,7 +273,7 @@
     dialog.append(dialogStyle, host);
     const shadow = host.attachShadow({ mode: "open" });
     const style = document.createElement("style");
-    style.textContent = PANEL_CSS;
+    style.textContent = panelCSS();
     const backdrop = document.createElement("div");
     backdrop.className = "btr-backdrop";
     const panel = document.createElement("div");
@@ -281,7 +281,7 @@
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-label", "线程撕裂者设置");
     panel.tabIndex = -1;
-    panel.innerHTML = PANEL_HTML;
+    panel.innerHTML = panelHTML();
     const closeButton = document.createElement("button");
     closeButton.type = "button";
     closeButton.className = "btr-close";

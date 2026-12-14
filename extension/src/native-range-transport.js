@@ -235,7 +235,7 @@
   // thread budget and transfer statistics. FetchLoader can swallow reader errors:
   // finish and validate the range before resolving fetch, so failure rejects the
   // request instead of becoming an invisible error in a partially delivered body.
-  async function download(plan, signal, progress = () => {}) {
+  async function download(plan, signal, { forFetch = false, progress } = {}) {
     const { owner, range, track } = plan;
     if (signal?.aborted) throw signal.reason;
     if (owner.disposed) throw new DOMException("加速任务已停止", "AbortError");
@@ -244,13 +244,15 @@
     // for the video in Bilibili's core) for a cache hit and leaves it out of its throughput,
     // so this does not make the network look faster than it is.
     const file = fileKey(plan.url);
-    const kept = owner.memory.get(file, range.start, range.end);
+    // Response snapshots its input. XHR exposes a writable, transferable ArrayBuffer.
+    const kept = forFetch ? owner.memory.getView(file, range.start, range.end)
+      : owner.memory.get(file, range.start, range.end);
     if (kept) {
       // Not inside send(): an XHR never reports before send() has returned.
       await null;
       if (signal?.aborted) throw signal.reason;
       if (owner.disposed) throw new DOMException("加速任务已停止", "AbortError");
-      progress(range.length, kept.total);
+      progress?.(range.length, kept.total);
       if (track.warmEnd || range.length > 64 * 1024) track.warmEnd = range.end + 1;
       owner.remembered(track, range.length);
       return { bytes: kept.bytes, headers: rangeHeaders(track, range, kept.total) };
@@ -261,7 +263,7 @@
     owner.jobs.add(controller);
     track.jobs?.add(controller);
     let received = 0, total = null;
-    const chunks = [];
+    let bytes;
     // Only a start gets the startup treatment (racing the head on every node, copying each
     // piece early): the first media of a track, a seek, a retry. The segment that follows
     // the last one delivered is an ordinary download; treating every request as a start
@@ -270,23 +272,27 @@
     try {
       const result = await owner.downloader.downloadRange(range, owner.resolver(plan.url, track), {
         signal: controller.signal, parallel: true, startup: !following, kind: track.kind,
-        onOrderedChunk(bytes, piece, fileTotal) {
+        onOrderedChunk(chunk, piece, fileTotal) {
           if (controller.signal.aborted) throw controller.signal.reason;
-          if (piece.start !== range.start + received || bytes.byteLength !== piece.length
+          if (piece.start !== range.start + received || chunk.byteLength !== piece.length
             || !Number.isSafeInteger(fileTotal) || fileTotal <= range.end
             || (total !== null && total !== fileTotal)) throw new Error("媒体 Range 校验失败");
           total = fileTotal;
-          chunks.push(bytes);
-          received += bytes.byteLength;
-          progress(received, total);
+          if (!received && chunk.byteLength === range.length && chunk.buffer.byteLength === range.length) {
+            bytes = chunk;
+          } else {
+            bytes ??= new Uint8Array(range.length);
+            bytes.set(chunk, received);
+          }
+          received += chunk.byteLength;
+          progress?.(received, total);
         }
       });
       if (controller.signal.aborted) throw controller.signal.reason;
       if (received !== range.length || result.total !== total) throw new Error("媒体 Range 长度不符");
-      const bytes = core.concatChunks(chunks, received);
       // The init segment and the index are small and come first; media follows them.
       if (track.warmEnd || range.length > 64 * 1024) track.warmEnd = range.end + 1;
-      owner.memory.put(file, range.start, bytes, total);
+      owner.memory.put(file, range.start, bytes, total, { takeOwnership: forFetch });
       owner.delivered(track, result);
       return { bytes, headers: rangeHeaders(track, range, total) };
     } catch (error) {
@@ -336,7 +342,7 @@
     const plan = request.mode === "no-cors" || request.integrity ? null
       : planRequest(request.url, request.method, request.headers, request.credentials);
     if (!plan) return passthroughFetch(input, init);
-    return download(plan, request.signal).then(({ bytes, headers }) => {
+    return download(plan, request.signal, { forFetch: true }).then(({ bytes, headers }) => {
       if (request.signal.aborted) throw request.signal.reason;
       return responseURL(new Response(bytes, { status: 206, statusText: "Partial Content", headers }), request.url);
     });
@@ -454,7 +460,7 @@
       entry.state = 3; emit(this, "readystatechange");
       if (isCurrent(this, entry)) emit(this, "progress", { lengthComputable: true, loaded: received, total: plan.range.length });
     };
-    download(plan, entry.controller.signal, reportProgress).then(result => {
+    download(plan, entry.controller.signal, { progress: reportProgress }).then(result => {
       if (!isCurrent(this, entry)) return;
       entry.responseHeaders = result.headers; entry.responseUrl = entry.url;
       entry.body = result.bytes.buffer;

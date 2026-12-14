@@ -73,7 +73,7 @@
   // Each file (the key) keeps byte ranges that never overlap: new bytes only fill the gaps,
   // so 1-4 and then 2-5 are held once. A request is answered only when the ranges hold every
   // byte of it; otherwise it is downloaded as before. Past the limit, the ranges used least
-  // recently go first. Bytes go in and come out as copies: the caller keeps its own buffer.
+  // recently go first. By default both reads and writes copy the bytes.
   function createRangeCache(limitBytes) {
     let limit = Math.max(0, Number(limitBytes) || 0);
     const files = new Map();
@@ -97,58 +97,47 @@
         if (!file.pieces.length) files.delete(owner);
       }
     }
+    // Sorted, disjoint pieces. A seek can jump straight to the first possible hit.
+    function firstAt(pieces, start) {
+      let lo = 0, hi = pieces.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (pieces[mid].end < start) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo;
+    }
+    function read(key, start, end, mode, full = false) {
+      const file = files.get(key);
+      if (!file || !(end >= start) || start >= file.total) return null;
+      const pieces = file.pieces, first = firstAt(pieces, start);
+      let next = first, at = start;
+      while (at <= end && next < pieces.length && pieces[next].start <= at) {
+        at = Math.min(end, pieces[next++].end) + 1;
+      }
+      if (at === start || (full && at <= end)) return null;
+      clock += 1;
+      for (let i = first; i < next; i++) pieces[i].used = clock;
+      if (mode === "length") return at - start;
+      const head = pieces[first];
+      if (mode === "view" && next === first + 1) {
+        return { bytes: head.bytes.subarray(start - head.start, at - head.start), total: file.total };
+      }
+      const bytes = new Uint8Array(at - start);
+      for (let i = first; i < next; i++) {
+        const piece = pieces[i], from = Math.max(start, piece.start);
+        bytes.set(piece.bytes.subarray(from - piece.start, at - piece.start), from - start);
+      }
+      return { bytes, total: file.total };
+    }
     return {
-      // The bytes from start to end (both included) and the file's length, or null.
-      get(key, start, end) {
-        const file = files.get(key);
-        if (!file || !(end >= start) || end >= file.total || end - start + 1 > limit) return null;
-        const used = [];
-        let at = start;
-        for (const piece of file.pieces) {
-          if (piece.end < at) continue;
-          if (piece.start > at) return null;
-          const to = Math.min(piece.end, end);
-          used.push(piece);
-          at = to + 1;
-          if (at > end) break;
-        }
-        if (at <= end) return null;
-        const output = new Uint8Array(end - start + 1);
-        clock += 1;
-        for (const piece of used) {
-          const from = Math.max(start, piece.start), to = Math.min(end, piece.end);
-          output.set(piece.bytes.subarray(from - piece.start, to - piece.start + 1), from - start);
-          piece.used = clock;
-        }
-        return { bytes: output, total: file.total };
-      },
-      // The longest run of kept bytes from start on, at most up to end, and the file's length;
-      // null when not even the first byte is kept. The full takeover reads the head of a segment
-      // that came with its index (one request for init, index and the first media bytes) and
-      // downloads only the rest.
-      prefix(key, start, end) {
-        const file = files.get(key);
-        if (!file || !(end >= start) || start >= file.total) return null;
-        const used = [];
-        let at = start;
-        for (const piece of file.pieces) {
-          if (piece.end < at) continue;
-          if (piece.start > at) break;
-          used.push(piece);
-          at = Math.min(piece.end, end) + 1;
-          if (at > end) break;
-        }
-        if (at === start) return null;
-        const output = new Uint8Array(at - start);
-        clock += 1;
-        for (const piece of used) {
-          const from = Math.max(start, piece.start), to = Math.min(at - 1, piece.end);
-          output.set(piece.bytes.subarray(from - piece.start, to - piece.start + 1), from - start);
-          piece.used = clock;
-        }
-        return { bytes: output, total: file.total };
-      },
-      put(key, start, bytes, total) {
+      get(key, start, end) { return read(key, start, end, "copy", true); },
+      prefix(key, start, end) { return read(key, start, end, "copy"); },
+      prefixLength(key, start, end) { return read(key, start, end, "length") || 0; },
+      // Borrowed views are read-only. Neither Response nor SourceBuffer transfers their input.
+      getView(key, start, end) { return read(key, start, end, "view", true); },
+      prefixView(key, start, end) { return read(key, start, end, "view"); },
+      put(key, start, bytes, total, { takeOwnership = false } = {}) {
         const end = start + bytes.byteLength - 1;
         if (!bytes.byteLength || bytes.byteLength > limit || !Number.isSafeInteger(total) || end >= total) return;
         let file = files.get(key);
@@ -156,21 +145,23 @@
         if (file && file.total !== total) { drop(key); file = null; }
         if (!file) { file = { total, pieces: [] }; files.set(key, file); }
         clock += 1;
-        const gaps = [];
-        let at = start;
-        for (const piece of file.pieces) {
-          if (piece.end < at) continue;
-          if (piece.start > end) break;
-          if (piece.start > at) gaps.push([at, piece.start - 1]);
-          at = Math.max(at, piece.end + 1);
-          if (at > end) break;
+        const pieces = file.pieces;
+        let i = firstAt(pieces, start), at = start;
+        while (at <= end) {
+          const piece = pieces[i];
+          if (piece && piece.start <= at) {
+            at = piece.end + 1;
+          } else {
+            const to = piece ? Math.min(piece.start - 1, end) : end;
+            // Retain a download only if every byte of its allocation counts towards the limit.
+            const own = takeOwnership && at === start && to === end && bytes.byteLength === bytes.buffer.byteLength;
+            const part = own ? bytes : bytes.slice(at - start, to - start + 1);
+            pieces.splice(i, 0, { start: at, end: to, bytes: part, used: clock });
+            size += part.byteLength;
+            at = to + 1;
+          }
+          i++;
         }
-        if (at <= end) gaps.push([at, end]);
-        for (const [from, to] of gaps) {
-          file.pieces.push({ start: from, end: to, bytes: bytes.slice(from - start, to - start + 1), used: clock });
-          size += to - from + 1;
-        }
-        file.pieces.sort((a, b) => a.start - b.start);
         evict();
       },
       setLimit(bytes) {

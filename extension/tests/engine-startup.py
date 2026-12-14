@@ -54,8 +54,18 @@ ENV = r'''
   const bytesOf = {};
   for (const [name, data] of Object.entries(window.__FILES__)) bytesOf[name] = Uint8Array.from(atob(data), c => c.charCodeAt(0));
   const log = window.__NET__ = {requests: [], inflight: 0, maxInflight: 0, maxInflightBeforeFrame: 0, firstFrameAt: null, mountAt: null};
+  window.addEventListener('message', event => {
+    if (event.source === window && event.data?.channel === '__BILI_RANGE_ACCELERATOR_V1__' && event.data.type === 'settings') {
+      log.settingsAfterMount ??= log.mountAt !== null;
+    }
+  });
   window.fetch = async (input, init = {}) => {
     const url = new URL(String(input));
+    if (cfg.handoff && url.hostname === 'api.bilibili.com') {
+      log.playlists ??= [];
+      log.playlists.push([url.pathname, url.searchParams.get('cid')]);
+      return Response.json(window.fixturePlaylist);
+    }
     const name = url.pathname.slice(url.pathname.lastIndexOf('/') + 1);
     const entry = {at: Math.round(performance.now() - T0), host: url.hostname, name, range: null, done: null, aborted: false};
     log.requests.push(entry);
@@ -64,6 +74,10 @@ ENV = r'''
     const bytes = bytesOf[name];
     const start = range ? Number(range[1]) : 0, end = Math.min(bytes.length - 1, range ? Number(range[2]) : bytes.length - 1);
     entry.range = [start, end];
+    if (cfg.handoff && log.requests.length === 1) {
+      // Bilibili gets its own playlist while the kernel is loading the headers.
+      window.fetch('https://api.bilibili.com/x/player/wbi/playurl?bvid=BV1warmStart1&cid=101');
+    }
     log.inflight += 1;
     log.maxInflight = Math.max(log.maxInflight, log.inflight);
     if (log.firstFrameAt === null) log.maxInflightBeforeFrame = Math.max(log.maxInflightBeforeFrame, log.inflight);
@@ -107,8 +121,18 @@ MOUNT = r'''
     video.muted = true; video.width = 640; video.height = 360;
     const button = document.createElement('div'); button.className = 'bpx-player-ctrl-btn';
     box.append(video, button);
+    if (cfg.lateCore) {
+      const core = player.__core;
+      player.__core = () => { window.__NET__.coreRead = true; return null; };
+      window.mountCore = () => {
+        player.__core = core;
+        player.getQuality = () => ({newQ: 0, realQ: 80, newA: 0});
+        video.src = URL.createObjectURL(new MediaSource());
+      };
+    }
     host.append(box);
     window.__NET__.mountAt = Math.round(performance.now() - window.__T0__);
+    window.__NET__.requestsAtMount = window.__NET__.requests.length;
     const frame = () => {
       if (video.currentTime > 0 && !video.paused && window.__NET__.firstFrameAt === null) { window.__NET__.firstFrameAt = Math.round(performance.now() - window.__T0__); return; }
       video.requestVideoFrameCallback(frame);
@@ -132,10 +156,11 @@ def html(cfg):
   # nav-gate.js (WP-2, contract C9) goes first when the copy has it and the scenario asks for it.
   names = (['nav-gate.js'] if cfg.get('navGate') and (SRC / 'nav-gate.js').exists() else []) + KERNEL
   scripts = ''.join(f'<script src="/__btr/{name}"></script>' for name in names)
+  playlist = 'fixturePlaylist' if cfg.get('handoff') else '__playinfo__'
   return f'''<!doctype html><html><head><meta charset="utf-8">
 <script>window.__CFG__={json.dumps(cfg)};</script><script src="/__btr/__files.js"></script><script>{ENV}</script>
 {scripts}
-<script>window.__playinfo__={json.dumps(PLAYINFO)}</script>
+<script>window.{playlist}={json.dumps(PLAYINFO)}</script>
 <script>window.__INITIAL_STATE__={{"videoData":{{"bvid":"{BVID}","aid":7,"cid":101,"pages":[{{"cid":101}}]}}}}</script>
 </head><body><div id="bilibili-player"></div><script>{MOUNT}</script></body></html>'''
 
@@ -214,15 +239,18 @@ with sync_playwright() as p:
     ok('Bilibili core buffers are locked while BTR plays and given back when the master switch goes off')
   all_errors += errors; context.close()
 
-  # 1b. A late bridge (1 s, after the mount): the mirror can be stale (the master switch turned off with no tab open), so
-  # the warm start fetches the headers and the first bytes only, and no media range until the bridge has confirmed.
+  # 1b. The mirror permits header prefetches. Once mounted, the player can fetch
+  # its own media while the warm start still waits for the settings message.
   context, page, errors = open_page(browser, {**BASE, 'settingsMs': 1000})
-  page.wait_for_function('window.__NET__.firstFrameAt !== null', timeout=15000)
+  page.wait_for_function('window.__NET__.firstFrameAt !== null && window.__NET__.settingsAfterMount !== undefined', timeout=15000)
   log = net(page)
-  media_before_bridge = [r for r in log['requests'] if r['at'] < 1000 and r['range'] and r['range'][0] > 0]
-  summary['late_bridge'] = {'media_requests_before_bridge': len(media_before_bridge), 'first_frame_after_mount_ms': log['firstFrameAt'] - log['mountAt']}
+  warm_ranges = [r for r in log['requests'][:log['requestsAtMount']] if r['range']]
+  warm_media = [r for r in warm_ranges if r['range'][0] > 0]
+  summary['late_bridge'] = {'warm_media_before_mount': len(warm_media), 'first_frame_after_mount_ms': log['firstFrameAt'] - log['mountAt']}
   if not COMPARE:
-    assert not media_before_bridge, media_before_bridge
+    assert log['settingsAfterMount'], 'the bridge must arrive after the player mounts'
+    assert warm_ranges, 'expected header requests before the player mounts'
+    assert not warm_media, warm_media
     assert log['firstFrameAt'] - log['mountAt'] <= 1500, log['firstFrameAt'] - log['mountAt']
     # The player started before the bridge: the warm start leaves the media to it, nothing is fetched twice.
     asked = [(r['name'], tuple(r['range'])) for r in log['requests'] if r['range'] and not r['aborted']]
@@ -230,9 +258,36 @@ with sync_playwright() as p:
     # K14: the start is not counted as one from memory (only the K2 head was there), so it waits for more than 1.5 s.
     ready = next(e['detail'] for e in report(page)['timeline'] if e['what'] == 'ready to play')
     assert 'needed 1.5 s' not in ready, ready
-    ok('a late bridge: no media range before it confirms the mirrored switch, and the start still works',
+    ok('a late bridge: only headers before mount, then the player fetches each range once',
        first_frame_after_mount_ms=log['firstFrameAt'] - log['mountAt'])
   all_errors += errors; context.close()
+
+  if not COMPARE:
+    context, page, errors = open_page(browser, {**BASE, 'handoff': True, 'navGate': True, 'mountMs': 300})
+    page.wait_for_function('window.__NET__.firstFrameAt !== null', timeout=15000)
+    log = net(page)
+    assert log['playlists'] == [['/x/player/playurl', '101'], ['/x/player/wbi/playurl', '101']], log['playlists']
+    asked = [(r['name'], tuple(r['range'])) for r in log['requests'] if r['range'] and not r['aborted']]
+    assert len(asked) == len(set(asked)), asked
+    assert sum(e['what'] == 'took over' for e in report(page)['page']) == 1
+    # A new playlist object still knows the host that just served each file's header.
+    # Include cancelled probes when counting attempts for the first media bytes.
+    for track in (VIDEO, AUDIO):
+      media = [r['range'] for r in log['requests'] if r['name'] == track[0] and r['range'][0] > 0]
+      assert media and media.count(media[0]) == 1, media
+    ok('part metadata and native playlist share header measurements and fetch each segment once')
+    all_errors += errors; context.close()
+
+    context, page, errors = open_page(browser, {**BASE, 'lateCore': True, 'mountMs': 300})
+    page.wait_for_function('window.__NET__.coreRead')
+    assert not page.evaluate('document.querySelector("video").src'), 'attached before the native source'
+    page.evaluate('mountCore()')
+    page.wait_for_function('window.__NET__.firstFrameAt !== null', timeout=15000)
+    events = [e['what'] for e in report(page)['page']]
+    assert events.count('took over') == 1 and 'Bilibili replaced the video source' not in events, events
+    assert page.evaluate("JSON.parse(localStorage.getItem('BTR.startQn'))?.a") == 80
+    ok('a late native core supplies the initial automatic quality before a single takeover')
+    all_errors += errors; context.close()
 
   # 2. The short-visit ramp: in the first 30 s watched, no more than 15 s (+ one 2 s segment) ahead.
   context, page, errors = open_page(browser, {**BASE, 'mountMs': 300, 'settingsMs': 350, 'hydrateMs': 600})

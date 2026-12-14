@@ -147,3 +147,14 @@ test('HTML notes: standalone, escaped, with the mind map in both themes', () => 
   assert.ok(html.includes('<svg id="l">') && html.includes('<svg id="d">'));
   assert.ok(!/<script\b/i.test(html), 'no scripts in the exported page');
 });
+
+test('audio Base64 respects byte offsets, padding, and invalid input', () => {
+  const source = Uint8Array.from({length: 65542}, (_, i) => i % 256);
+  for (const length of [0, 1, 2, 3, 65537]) {
+    const file = source.subarray(3, 3 + length);
+    const encoded = Buffer.from(file).toString('base64');
+    assert.equal(ai.toBase64(file), encoded);
+    assert.deepEqual(ai.fromBase64(encoded), file);
+  }
+  assert.throws(() => ai.fromBase64('???'), {name: 'InvalidCharacterError'});
+});

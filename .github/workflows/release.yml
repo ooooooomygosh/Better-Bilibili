@@ -54,6 +54,7 @@ jobs:
         id: pkg
         run: |
           python3 scripts/checksums.py
+          npm ci --ignore-scripts
           ./scripts/build.sh
           echo "version=$(node -p "require('./extension/manifest.json').version")" >> "$GITHUB_OUTPUT"
           awk '/^## /{n++} n==1' extension/CHANGELOG.md > release-notes.md

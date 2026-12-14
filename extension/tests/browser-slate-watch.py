@@ -182,7 +182,7 @@ SHOWN = "s => { const e = document.querySelector(s); return !!e && getComputedSt
 def shot(page, name):
     if PREVIEW:
         path = pathlib.Path(PREVIEW); path.mkdir(parents=True, exist_ok=True)
-        page.screenshot(path=str(path / name))
+        page.screenshot(path=str(path / name), animations='disabled')
 
 
 def install(tmp):
@@ -513,7 +513,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
       while ((n = n.parentElement)) { const s = getComputedStyle(n); if (s.transform !== 'none' || s.filter !== 'none' || s.backdropFilter !== 'none') bad.push(n.className); } return bad; }""")
     assert clean == [], clean
     page.locator('.bpx-player-ctrl-playbackrate').evaluate("b => b.classList.remove('open')")
-    shot(page, 'slate-watch-light.png')
+    shot(page, 'slate-watch-controls.png')
     page.evaluate("() => { window.__railNodes = [document.getElementById('btr-sl-tabs'), document.getElementById('btr-sl-outline')]; }")
     page.evaluate("setScreen('web')")
     page.wait_for_function("!document.querySelector('.btr-sl-heat')")
@@ -866,14 +866,14 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         page.evaluate("scrollTo(0, 760)"); page.wait_for_timeout(300)
         shot(page, 'slate-watch-light-below.png')
         page.evaluate("scrollTo(0, 0)")
-        page.evaluate("() => { document.documentElement.classList.add('bili_dark'); }")
+        cfg(uiTheme='dark')
         page.wait_for_function("document.documentElement.hasAttribute('data-btr-slate-dark')", timeout=5000)
         page.wait_for_timeout(1500)
         shot(page, 'slate-watch-dark.png')
         page.evaluate("scrollTo(0, 760)"); page.wait_for_timeout(300)
         shot(page, 'slate-watch-dark-below.png')
         page.evaluate("scrollTo(0, 0)")
-        page.evaluate("() => { document.documentElement.classList.remove('bili_dark'); }")
+        cfg(uiTheme='system')
 
     # ---------- off: nothing left behind ----------
     cfg(slateEnabled=False)

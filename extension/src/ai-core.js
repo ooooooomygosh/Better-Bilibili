@@ -1317,11 +1317,19 @@
     return new Uint8Array(buf);
   }
   function toBase64(bytes) {
+    if (bytes.toBase64) return bytes.toBase64();
     let s = '';
     for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
     return btoa(s);
   }
-  function fromBase64(b64) { const s = atob(b64), out = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; }
+  function fromBase64(b64) {
+    if (Uint8Array.fromBase64) {
+      try { return Uint8Array.fromBase64(b64); } catch { /* Preserve atob's errors for malformed input. */ }
+    }
+    const s = atob(b64), out = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+    return out;
+  }
 
   /* ---------- web page notes ---------- */
   function richHtml(text, link, duration) {

@@ -1330,7 +1330,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
   function warmUp(force) {
     if(!swapMode()||transaction||document.hidden)return null;
     if(!force&&!pressedHere&&!habit())return null;
-    return infinite.warm(screenSize()+3);
+    return infinite.warm(screenSize);
   }
   function intent(mb) {
     mb.addEventListener('pointerenter',()=>{clearTimeout(warmTimer);warmTimer=setTimeout(()=>warmUp(true),HOVER_MS);});
@@ -1349,7 +1349,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     commit();
     if(!swapMode()||busy)return false;
     const n=screenSize(),c=globalThis.__BTR_SLATE_HOME__?.columns?.()||lastColumns.count||5;
-    if(infinite.warmReady()<Math.min(n,2*c))return false;
+    if(infinite.warmReady(n)<Math.min(n,2*c))return false;
     const t0=ev?.timeStamp||performance.now();
     if(!liveReady)accept(collect()); // the first screen is a batch too, so ‹ can go back to it
     const fromHistory=!!view;
