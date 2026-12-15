@@ -1,12 +1,12 @@
 <div align="center">
 
-<sub>3.3.2　 /　光 影　　·　　Chrome & Edge 114+</sub>
+<sub>3.3.3　 /　光 影　　·　　Chrome & Edge 114+</sub>
 
 <h1>哔哩节流阀</h1>
 
 <p>从一张封面进入影院，回来时，刚好还在那一张。</p>
 
-<p><strong><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.2/BiliThrottle-3.3.2.zip">下载 3.3.2</a>　·　<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4">19 秒演示 ↗</a>　·　<a href="#install">安装与升级</a>　·　<a href="README.en.md">English</a></strong></p>
+<p><strong><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.3/BiliThrottle-3.3.3.zip">下载 3.3.3</a>　·　<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4">19 秒演示 ↗</a>　·　<a href="#install">安装与升级</a>　·　<a href="README.en.md">English</a></strong></p>
 
 <a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4"><img src="docs/media/guangying-player.jpg" width="100%" alt="光影播放页，晚霞映在播放器和顶栏上。点击下载演示视频"></a>
 
@@ -139,6 +139,8 @@
 <img src="docs/media/slate-set-block.webp" alt="设置页的屏蔽分区" width="100%">
 
 **屏蔽**在两种首页模式下都生效，每次刷新先过滤、再去重、再按列数补齐，被屏蔽的视频不会占位。
+
+UP 主规则在卡片出现时检查。标签和分区结果合并更新，慢请求不会让整页一直等。筛选同一批视频不会触发换批去重。
 
 | 按什么屏蔽 | 说明 |
 |---|---|
@@ -283,7 +285,7 @@
 
 ## 安装
 
-1. [下载普通 ZIP](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.2/BiliThrottle-3.3.2.zip) 并解压。`-store.zip` 用于提交商店。
+1. [下载普通 ZIP](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.3/BiliThrottle-3.3.3.zip) 并解压。`-store.zip` 用于提交商店。
 2. 打开 `edge://extensions/` 或 `chrome://extensions/`，开启「开发者模式」。
 3. 选择「加载已解压的扩展程序」，选中直接包含 `manifest.json` 的文件夹。
 

@@ -1,5 +1,14 @@
 # 哔哩节流阀 BiliThrottle 更新日志
 
+## 3.3.3 · 首页屏蔽稳定性 — 2026-12-15
+
+[下载手动安装包](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.3/BiliThrottle-3.3.3.zip) · [屏蔽说明](https://github.com/ooooooomygosh/Better-Bilibili/blob/v3.3.3/README.md#clean)
+
+- 修复标签和分区陆续返回时推荐卡片反复跳动的问题。结果按批应用，遇到慢请求先处理已返回的结果。
+- 修复同一批视频过滤后被误判为换批、导致剩余卡片也消失的问题。新加载的卡片在下一帧检查 UP 主规则。
+
+升级后请在扩展管理页点击「重新加载」，再刷新已打开的 B 站首页。
+
 ## 3.3.2 · 分区识别 — 2026-12-12
 
 [下载手动安装包](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.2/BiliThrottle-3.3.2.zip) · [屏蔽说明](https://github.com/ooooooomygosh/Better-Bilibili/blob/v3.3.2/README.md#clean)

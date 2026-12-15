@@ -605,9 +605,74 @@ def check_split_home(browser):
 
 
 
+def check_filter_stability(browser):
+    ctx, page, errors, _ = open_home(browser, infinite=False)
+    page.wait_for_selector('[data-btr-grid]')
+    page.wait_for_timeout(1500)  # Let the first history entry settle.
+    page.evaluate("""async () => {
+      const g = document.querySelector('[data-btr-grid]');
+      window.changes = [];
+      new MutationObserver(() => changes.push(g.querySelectorAll(':scope > [data-btr-filtered]').length))
+        .observe(g, {subtree:true, attributes:true, attributeFilter:['data-btr-filtered']});
+      window.answers = new Map();
+      window.__BTR_TAGS__ = {get: bv => new Promise(resolve => answers.set(bv,resolve))};
+      const rules = Array.from({length:200}, (_,i) => '规则'+i);
+      await chromeMock.storage.sync.set({filterTags:rules,filterUps:['uid:1000:测试', ...rules]});
+    }""")
+    page.wait_for_function("answers.size === 11", timeout=4000)
+    page.evaluate("""async () => {
+      let i=0;
+      for(const resolve of answers.values()){
+        resolve([++i%2 ? '规则199' : '其他']);
+        await new Promise(r=>setTimeout(r,45));
+      }
+    }""")
+    page.wait_for_function("changes.at(-1) === 7", timeout=4000)
+    # Two late Vue updates must not turn the shorter list into a second batch.
+    for _ in range(2):
+        page.evaluate("document.querySelector('[data-btr-grid]').append(document.createElement('span'))")
+        page.wait_for_timeout(1400)
+    changes = page.evaluate("changes")
+    duplicates = page.locator('[data-btr-grid] > [data-btr-dup]').count()
+    assert changes == [1, 7] and duplicates == 0, (changes, duplicates)
+    assert not errors, errors
+    ctx.close()
+    ok('UP and staggered tag matches settle together without self-deduplication')
+
+
+def check_slow_filter(browser):
+    ctx, page, errors, _ = open_home(browser, infinite=True, before="""() => {
+      window.__BTR_TAGS__ = {
+        many: async ids => Object.fromEntries(ids.map(id=>[id,[]])),
+        get: bv => new Promise(resolve => answers.set(bv, resolve))
+      };
+      window.answers = new Map();
+    }""")
+    page.wait_for_selector('[data-btr-grid]')
+    page.evaluate("""() => chromeMock.storage.sync.set({filterTags:['隐藏'], filterUps:['1000']})""")
+    page.wait_for_function("answers.size === 11", timeout=5000)
+    page.evaluate("""() => {
+      const first = [...answers.values()];
+      window.lastAnswer = first.pop();
+      first.forEach(resolve => resolve(['隐藏']));
+    }""")
+    page.wait_for_function("document.querySelectorAll('[data-btr-grid] > [data-btr-filtered]').length === 11", timeout=4500)
+    page.evaluate("lastAnswer([])")
+    page.evaluate("""html => {
+      const g = document.querySelector('[data-btr-grid]');
+      g.insertAdjacentHTML('beforeend',html);
+    }""", native_cards([bv(9999)]))
+    page.wait_for_function("document.querySelectorAll('[data-btr-grid] > [data-btr-filtered]').length === 12", timeout=2500)
+    assert not errors, errors
+    ctx.close()
+    ok('Infinite feed applies available results despite a stalled request and filters late UP cards')
+
+
 with sync_playwright() as p:
     exe = os.environ.get('CHROMIUM_PATH') or None
     browser = p.chromium.launch(executable_path=exe, headless=True)
+    check_filter_stability(browser)
+    check_slow_filter(browser)
     check_card_actions(browser)
     check_stream(browser)
     check_lead_cancel(browser)

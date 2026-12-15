@@ -1,22 +1,6 @@
 /* BiliThrottle — isolated world, document_start. Native Vue cards stay mounted and retain their handlers.
- * The homepage's script (injected on www pages other than videos): it reads settings, watches the DOM and adds its
- * stylesheet only on the homepage, and stays idle anywhere else. The popup's playback numbers come from
- * telemetry-relay.js on video pages.
- *
- * First paint is the final layout (场记): before B 站's hydration only attributes are written, never nodes. While the
- * parser streams the server-rendered grid in, one pass per frame marks ads, the user's blocked cards, empty slots,
- * the 2×2 lead and the cards past the last full row (earlyPass); the grid stays unseen until that pass has covered it
- * whole (capped by CSS), so its first painted frame is final. The masthead's space is reserved by CSS from the start
- * (slate-home.css), and the real masthead mounts into it after hydration.
- *
- * 换一批 under 场记 is one step: the screen on show stays exactly as it is until the next one is built (its cards fetched,
- * their covers decoded), which then goes in within one frame (warm / swap). A reader who shows the intent to press
- * (pointer or keyboard on 换一批, a press earlier in this tab, or a habit of pressing) gets that screen built ahead, so
- * the press swaps at once; anyone else's press builds it then. B 站's own 换一换 (a cold press: it redraws its grid in
- * place and the feed API tops it back up to the size it had, batchFill) is the classic look's press, and the way out
- * when our feed has no screen within PRESS_WAIT_MS. Our batch stays until the reader's next press. Nothing is fetched
- * ahead for anyone else. History snapshots are stored one key per snapshot plus a small index, written only when
- * something changed (H4).
+ * Before hydration, only mark attributes. After hydration, keep the native batch identity
+ * independent of filtering and top-ups. Warm swaps build a separate screen before replacing it.
  *
  * Light/dark is ui-kit's one answer (ui.onTheme); this file keeps no theme logic of its own. Back from the back/forward
  * cache nothing is fetched again and no hover effect starts until the reader moves (holdHover). A prerendered homepage
@@ -535,7 +519,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
   const endless=()=>!infiniteMode()&&!!grid?.closest('.recommended-container_overseas');
   // Batches seen since this page opened (url sets, newest last). Dedupe never looks at earlier visits:
   // a reload may legitimately show some of the same videos again.
-  let pageBatches=[], readyCount=0; // readyCount: real cards in the grid, including the ones we hide.
+  let pageBatches=[], readyCount=0, nativeKey='', acceptedKey=''; // readyCount: real cards in the grid, including the ones we hide.
   let firstAt=0; // When the batch on screen arrived: the masthead's 更新 time when there is no saved history to read it from.
   function dedupeSet() {
     if(infiniteMode()||endless()||filterRaw.filterDedupe===false)return null;
@@ -563,7 +547,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
   function factsArrived() {
     if(!tagFrame) tagFrame=requestAnimationFrame(()=>{
       tagFrame=0;
-      if(active()&&grid?.isConnected){collect();render();filterHistory();}
+      if(active()&&grid?.isConnected){collect();slateLead();render();filterHistory();}
     });
   }
   function retryFacts(bvid) {
@@ -591,16 +575,26 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     }
     factsArrived();
   }
+  // Publish automatic lookups together, even if settle() runs between replies.
+  // A slow request cannot hold the rest indefinitely. Menu reads still commit immediately.
+  let outstanding=0, publishTimer=0;
+  const staged=[];
+  function publish(){
+    clearTimeout(publishTimer);publishTimer=0;
+    for(const [bv,field,v] of staged)if(factStores[field].get(bv)===null)remember(bv,field,v);
+    staged.length=0;
+  }
   function want(bv,field) {
     const store=factStores[field],src=globalThis.__BTR_TAGS__;
     const get=field==='tags'?src?.get:src?.[field];
     if(!get||store.has(bv))return;
-    store.set(bv,null);
+    store.set(bv,null);outstanding++;
     get(bv).then(v=>{
       if(store.get(bv)!==null)return;
       if(v==null){retryFacts(bv);return;}
-      remember(bv,field,v);
-    }).catch(()=>retryFacts(bv));
+      staged.push([bv,field,v]);
+      if(!publishTimer)publishTimer=setTimeout(publish,1600);
+    }).catch(()=>retryFacts(bv)).finally(()=>{if(--outstanding===0)publish();});
   }
   function checkCard(meta) {
     const bv=meta.bvid;
@@ -637,7 +631,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     if(!grid?.isConnected)return [];
     // After a warm swap the batch on screen is ours: B 站's hidden cards are not read, marked or counted.
     if(ownGrid()) {
-      filtered=[];repeats=0;
+      nativeKey='';filtered=[];repeats=0;
       const own=core.cards([...grid.querySelectorAll(':scope > [data-btr-fill]:not([data-btr-overflow])')].filter(n=>n.__btrCard).map(n=>ownCard(n.__btrCard)));
       readyCount=own.length;
       return own;
@@ -645,6 +639,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     markEmpty();
     const nodes=[...grid.querySelectorAll(CARD)].filter(n=>!owns(n)&&!n.closest('.recommended-swipe')).slice(0,144);
     const result=[], dups=dedupeSet(), rows=nodes.map(n=>({n,c:cardFrom(n)}));
+    nativeKey=settings.homeInfinite?'':rows.map(x=>x.c?.url).filter(Boolean).join('|');
     filtered=[];repeats=0;readyCount=0;
     // 换一批 pressed: the repeats stay up until B 站's new cards are in and the fresh ones are here, or 2.5 s after the
     // press once B 站's are in (see batchFill). Should B 站 never answer, the hold ends with the refresh deadline.
@@ -855,8 +850,8 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
       if(owns(n)||n.closest('.recommended-swipe'))continue;
       const holder=gridItem(n),ad=hideAds&&isAd(n),c=ad?null:cardFrom(n);
       mark(holder,'data-btr-ad',ad);
-      // The user's rules (keywords, UPs, length, plays…); tag and portrait rules wait for their facts after hydration.
-      if(rules&&c){const hit=filters.match(metaFrom(n,c));mark(holder,'data-btr-filtered',hit?hit.label:null);}
+      // Start lookups while the native screen hydrates. Never hold first paint for the network.
+      if(rules&&c){const hit=checkCard(metaFrom(n,c));mark(holder,'data-btr-filtered',hit?hit.label:null);}
     }
     if(!complete)return; // the lead and the cut wait for the whole first screen, so neither moves while it streams in
     markEmpty(g);
@@ -1157,6 +1152,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
   }
   function accept(items,replaceLatest=false) {
     if(items.length<2)return;
+    acceptedKey=nativeKey;
     const urls=new Set(items.map(c=>c.url));
     if(!replaceLatest||!firstAt)firstAt=Date.now();
     if(replaceLatest&&pageBatches.length)pageBatches[pageBatches.length-1]=urls;else pageBatches=[...pageBatches,urls].slice(-25);
@@ -1217,7 +1213,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     if(core.key(last)===key) {
       // Update lazy-loaded cover/author data without adding a batch or continuous storage churn.
       if(JSON.stringify(last)!==JSON.stringify(items))accept(items,true);
-    } else if(core.grows(last,items))accept(items,true);
+    } else if((acceptedKey&&(nativeKey===acceptedKey||nativeKey.startsWith(acceptedKey+'|')))||core.grows(last,items))accept(items,true);
     else {
       // Native refresh can also be invoked by the site's keyboard/UI or an updated selector.
       accept(items,false);
@@ -1474,7 +1470,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
       // The reader's press went to B 站 and its batch is in: its cards are the batch again.
       if(landed&&ownGrid()&&transaction&&!issuingNative)leaveOwn();
       // After 换一批: look again in the very next frame, so B 站's new cards and ours land together.
-      if(topping&&!topping.done){if(!landFrame)landFrame=requestAnimationFrame(()=>{landFrame=0;relook();});}
+      if((topping&&!topping.done)||(landed&&filters.on&&!ownGrid())){if(!landFrame)landFrame=requestAnimationFrame(()=>{landFrame=0;relook();});}
       // Later, B 站 may still render or swap a card: one of ours that it now shows too goes before that frame is drawn.
       else if(!landFrame&&topTarget&&batchFill()&&landed)landFrame=requestAnimationFrame(()=>{landFrame=0;if(active()&&grid?.isConnected&&topUp(false))slateLead();});
       // A cold press without top-up (dedupe off): painted when B 站's cards are in.
@@ -1777,7 +1773,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     const token=++filterLoads, raw=await filt.load(chrome.storage.sync);
     if(token!==filterLoads)return;
     filterRaw=raw;filters=filt.compile(raw);infinite?.refilter?.();
-    if(active()&&grid?.isConnected){collect();render();filterHistory();}
+    if(active()&&grid?.isConnected){collect();slateLead();render();filterHistory();}
   }
   chrome.storage.onChanged.addListener((changes,area)=>{
     if(!booted)return; // Not on the homepage: nothing was loaded, nothing to keep current.

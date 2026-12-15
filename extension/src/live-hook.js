@@ -49,7 +49,7 @@
 
   // ---- stats for the extension badge and the settings panel ----
   const stats = {
-    version: "3.3.2",
+    version: "3.3.3",
     architecture: "live-segment-ripper",
     mode: "live",
     quality: "直播",
@@ -545,7 +545,7 @@
       },
       getStats,
       getEvents: () => events.map((event) => ({ ...event })),
-      version: "3.3.2"
+      version: "3.3.3"
     })
   });
   publish();
