@@ -288,14 +288,12 @@
 
   /* ---------- blanks: what waits is drawn as a blank, on the geometry it will have ----------
    * One node, #btr-sl-blank, holds a blank per waiting region (slate.css / slate-watch.css draw and retire them): the
-   * video page's (from the first frame, laid by anchor positioning on B 站's own boxes) and the homepage's sheet (laid
-   * on the click, from the studio geometry). Built from a fixed table: no measuring, no layout reads. A blank is only
-   * four kinds of mark (.l a line on the baseline where text will be, .w a well, .c a cover well, .r a rule) and the
-   * 场记板 meter, whose count slate.css works out from the attributes the page already writes. 「脉络」 draws 12 rows
-   * and is clipped to --btr-sl-outline-h by CSS, so its decision needs no script. The rail's list waits for its kind
-   * (core.blankKind): 'pod' (40px rows under a 合集 header), 'next' (144×81 cover wells, 97px cards), 'rows' (40px
-   * rows); blankKindLate() adds it once the rail's text says. A blank is removed on its animationend, the node with the
-   * last one. */
+   * video page's (from the first frame, anchored on B 站's own boxes) and the homepage's sheet (laid on the click from
+   * the studio geometry). Built from a fixed table, with no layout reads. Four marks (.l text line, .w well, .c cover
+   * well, .r rule) and the 场记板 meter, counted by slate.css from attributes the page already writes. 「脉络」 draws 12
+   * rows, clipped to --btr-sl-outline-h. The rail's list waits for its kind (core.blankKind): 'pod' (40px rows under a
+   * 合集 header), 'next' (144×81 cover wells, 97px cards), 'rows' (40px rows); blankKindLate() adds it once the rail's
+   * text says. A blank goes on its animationend, the node with the last one. */
   const BW = [.78, .62, .9, .7, .84, .56, .74, .88, .66, .8, .6, .86];
   const cssPx = v => typeof v === 'number' ? v + 'px' : v;
   const bmark = (box, cls, x, y, w, h) => {
@@ -410,7 +408,7 @@
   const CARD = '.bili-video-card,.feed-card,.video-card,.bili-live-card,[data-btr-fill]';
   /** The clicked card's title, for the sheet laid on the click. */
   function titleOf(a) {
-    const t = (a.closest(CARD) || a).querySelector('.bili-video-card__info--tit');
+    const t = (kind === 'home' ? a.closest(CARD) || a : cardOf(a)).querySelector('.bili-video-card__info--tit' + (kind === 'home' ? '' : ',[class*=title]'));
     return (t?.getAttribute('title') || t?.textContent || a.getAttribute('title') || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   }
   function coverOf(a) {
@@ -422,6 +420,19 @@
   // Controls on a card that are not a way into the video: 稍后再看, 不感兴趣, our own card actions. A press on a hover
   // preview's own buttons (mute) is not one either: slate-home.css hides a playing preview under [data-btr-pressing], so
   // the cover that flies is the one under the pointer, and that must not happen for a press that only mutes it.
+  // r15: www list pages hand over too, once slate-material.js has their sheet rules (listFlight). Other origins cannot.
+  const LIST = /^\/(?:v\/|c\/|history|watchlater|account\/history|anime|guochuang|movie|tv|documentary|variety|mooc)/i;
+  const flies = () => kind === 'home' || (kind === 'other' && !!ui?.effects?.listFlight && LIST.test(path()));
+  const cardOf = a => kind === 'home' ? a.closest('.bili-video-card') : a.closest(CARD + ',.history-card,.rank-item,.video-item') || a;
+  function coverFor(a) { // the widest landscape picture: a list card holds avatars and badges too
+    if (kind === 'home') return coverOf(a);
+    let best = null, area = 0;
+    for (const img of cardOf(a).querySelectorAll('img')) {
+      const r = img.getBoundingClientRect(), k = r.width / (r.height || 1);
+      if (r.width > 95 && k > 1.2 && k < 2.1 && r.width * r.height > area) { best = img; area = r.width * r.height; }
+    }
+    return best;
+  }
   const NOT_OPEN = '[data-btr-act],.bili-watch-later,.bili-video-card__info--no-interest';
   const NOT_PRESS = `${NOT_OPEN},.v-inline-player button,.v-inline-player [class*="mute"],.btr-inline-mute`;
   let pressed = null, selected = null;
@@ -429,12 +440,12 @@
   const hoverOK = () => s.slateEnabled && !document.hidden && !html.hasAttribute('data-btr-hover-hold');
   const release = () => { pressed?.removeAttribute('data-btr-pressing'); pressed = null; };
   document.addEventListener('pointerdown', e => {
-    if (kind !== 'home' || !moving() || !primary(e) || e.pointerType === 'touch') return;
+    if (!flies() || !moving() || !primary(e) || e.pointerType === 'touch') return;
     const a = e.target.closest?.('a[href]');
     if (!a || !VIDEO_LINK.test(a.href) || e.target.closest(NOT_PRESS)) return;
     release();
-    pressed = a.closest('.bili-video-card'); pressed?.setAttribute('data-btr-pressing', '');
-    coverOf(a)?.decode?.().catch(() => {}); // decoded before the page is captured, so the flight starts with a picture
+    pressed = cardOf(a); pressed?.setAttribute('data-btr-pressing', '');
+    coverFor(a)?.decode?.().catch(() => {}); // decoded before the page is captured, so the flight starts with a picture
     intent(a);
   }, true);
   // Warm the player-sized URL that sharpen() will use. Keep four decoded
@@ -442,8 +453,8 @@
   const INTENT_MS = 140, intents = new Map();
   let intentCard = null, intentTimer = 0;
   function intent(a) {
-    if (kind !== 'home' || !moving() || !sameTab() || navigator.connection?.saveData) return null;
-    const img = coverOf(a), place = img && target();
+    if (!flies() || !moving() || !sameTab() || navigator.connection?.saveData) return null;
+    const img = coverFor(a), place = img && target();
     if (!place) return null;
     const url = core.coverAt?.(img.currentSrc || img.src, place.width * Math.min(2, devicePixelRatio || 1));
     if (!url) return null;
@@ -460,13 +471,13 @@
     return e;
   }
   document.addEventListener('pointerover', e => {
-    if (kind !== 'home' || !hoverOK() || e.pointerType === 'touch') return;
+    if (!flies() || !hoverOK() || e.pointerType === 'touch') return;
     const a = e.target.closest?.('a[href]');
     if (!a || !VIDEO_LINK.test(a.href) || e.target.closest(NOT_PRESS)) {
       if (intentCard) { intentCard = null; clearTimeout(intentTimer); }
       return;
     }
-    const card = a.closest('.bili-video-card') || a;
+    const card = cardOf(a) || a;
     if (card === intentCard) return;
     intentCard = card; clearTimeout(intentTimer);
     const path = a.pathname;
@@ -494,7 +505,7 @@
    * frame, so the skeleton, the canvas tint and the bloom are the video's from the start, in this tab or a new one. */
   function ambIntent(a) {
     if (!s.slateEnabled || navigator.connection?.saveData || core.ambRecall(a.href)) return;
-    const img = coverOf(a), src = img && (img.currentSrc || img.src);
+    const img = coverFor(a), src = img && (img.currentSrc || img.src);
     if (!src || !/^https:\/\/i\d\.hdslb\.com\/bfs\//i.test(src)) return;
     const href = a.href;
     const pic = new Image(); pic.crossOrigin = 'anonymous'; pic.decoding = 'async';
@@ -561,7 +572,7 @@
       mine.setAttribute('data-btr-ready', '');
       if (still) return;
       // The cover leaves its card: the card keeps an empty well where it was (slate.css, data-btr-lifted).
-      lifted = img?.closest('.bili-video-card');
+      lifted = kind === 'home' ? img?.closest('.bili-video-card') : img;
       lifted?.setAttribute('data-btr-lifted', '');
       if (flight) startTravel(mine, at, flight);
     };
@@ -635,7 +646,7 @@
   let leavingTo = '';
   addEventListener('click', e => {
     if (proceeding) return;
-    if (!s.slateEnabled || kind !== 'home' || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return release();
+    if (!s.slateEnabled || !flies() || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return release();
     const a = e.target.closest?.('a[href]');
     if (!a || e.target.closest(NOT_PRESS) || a.hasAttribute('download')) return release();
     const m = VIDEO_LINK.exec(a.href);
@@ -648,7 +659,7 @@
       a.setAttribute('target', '_self');
       setTimeout(() => { if (a.getAttribute('target') === '_self') a.setAttribute('target', target); });
     }
-    const img = coverOf(a);
+    const img = coverFor(a);
     const cover = img?.currentSrc || img?.src || '';
     const sharp = intent(a);
     const cardTitle = titleOf(a);
@@ -665,7 +676,7 @@
       // Where the card sat on screen, for the way back when the homepage has to load afresh (returnTo).
       // And where the capsule was: on the way back it glides home from the video page's (dockBack).
       const d = at.w ? dock()?.getBoundingClientRect() : null;
-      if (at.w) sessionStorage.setItem(RETURN, JSON.stringify({id: m[1], cover, ...rest, vw: innerWidth, vh: innerHeight, sy: Math.round(scrollY), at: Date.now(), dock: d?.width ? {l: Math.round(d.left), t: Math.round(d.top)} : null}));
+      if (at.w && kind === 'home') sessionStorage.setItem(RETURN, JSON.stringify({id: m[1], cover, ...rest, vw: innerWidth, vh: innerHeight, sy: Math.round(scrollY), at: Date.now(), dock: d?.width ? {l: Math.round(d.left), t: Math.round(d.top)} : null}));
     } catch (_) {}
     unname();
     if (cover && at.w && (!moving() || document.startViewTransition !== undefined)) {
@@ -704,6 +715,7 @@
     if (!e.persisted || kind !== 'home' || !(held || pressed || html.hasAttribute('data-btr-leaving'))) return;
     once(() => { unhold(); release(); });
   });
+  addEventListener('pagehide', e => { if (e.persisted && kind !== 'home' && held) { unhold(); release(); } });
 
   /* ---------- every page: only homepage → video and back animate ---------- */
   /** The kind of page a URL leads to, as this script names its own ('home', 'watch', …); '' off www.bilibili.com. */
@@ -759,7 +771,7 @@
     const to = e.activation?.entry?.url || '';
     // Homepage → video: the cover is captured wherever its travel has taken it (the copy, once it shows; else the
     // card's own cover), and the video page goes on from there.
-    if (kind === 'home' && held && heldFrom && VIDEO_LINK.test(to) && moving()) {
+    if (flies() && held && heldFrom && VIDEO_LINK.test(to) && moving()) {
       const ready = held.hasAttribute('data-btr-ready'), el = ready ? held : heldFrom;
       // Read the final composited pose before tagging the outgoing layers.
       const r = (ready ? held : heldFrom.closest('.bili-video-card__image') || heldFrom).getBoundingClientRect();
@@ -833,6 +845,7 @@
         return;
       }
     }
+    if (kind !== 'watch' && kindOf(to) === 'other' && moving() && !held) return; // to a list page: a cross-fade (reveal)
     skip(e.viewTransition);
   });
 
@@ -1173,12 +1186,10 @@
   }
 
   /* The rail fades in once per document (slate.css), as one, when the decision is written and slate-watch.js has every
-   * part of it final (<html data-btr-sl-railready>); if that script has not said so in time (slate-core railReadyAt: a
-   * while after the decision and after parsing), this script says it, so the rail is never held for good. When the fade
-   * is over, <html data-btr-sl-railshown> takes every animation off the rail for good: a later rule that names another
-   * animation for a moment (the swap fade of a move to another episode) and gives it back would otherwise run the reveal
-   * from transparent again, under the pointer. Set when the reveal ends, or shortly after it can have started in case no
-   * animation runs (hidden tab, less motion); never before (the eases slate-watch.css keys on it would run unseen). */
+   * part of it final (<html data-btr-sl-railready>), or when slate-core railReadyAt says it waited long enough, so the
+   * rail is never held for good. After the fade <html data-btr-sl-railshown> takes every animation off the rail: a rule
+   * that lends it another animation for a moment (an episode's swap fade) would otherwise replay the reveal under the
+   * pointer. Set when the reveal ends, or shortly after it can have started (hidden tab, less motion); never before. */
   const RAIL_SHOWN = 'data-btr-sl-railshown', RAIL_READY = 'data-btr-sl-railready', RAIL = '.video-container-v1>.right-container .right-container-inner';
   let railTimer = 0, readyTimer = 0, decidedAt = -1, loadedAt = document.readyState === 'loading' ? -1 : performance.now();
   const revealing = () => kind === 'watch' && html.hasAttribute(OUTLINE) && html.hasAttribute(RAIL_READY);
@@ -1318,18 +1329,14 @@
   }
 
   /* ---------- video page: B 站's server text, written the way it will stay ----------
-   * Two things on the left column are B 站's server text that slate-watch.js (document_idle, often after the first
-   * frames) gives its final form: the publish time (the server writes "2026-11-12 16:30:00" in China time; the data
-   * line shows the short form in the reader's own zone, slate-watch-core pubDate, drawn by slate-watch.css from
-   * --btr-sl-date) and a placeholder description ("-", 无 …: the card then holds the tags alone,
-   * <html data-btr-sl-nodesc>). Both are read here as the parser lays them down, before they can be painted, so the
-   * first frame already shows what slate-watch.js keeps: the same functions on the same text. The 速览 line's row is held
-   * from the start when the brief index (slate-watch.js) has this video (<html data-btr-sl-vwait>). The rail's first
-   * appearance starts 「脉络」's limit on this first video. The byline row (the toolbar the UP card is laid onto,
-   * <html data-btr-sl-byline>) is held by slate.css until the card itself is parsed (<html data-btr-sl-upin>): the rail
-   * comes after the left column in B 站's markup, and on a slow stream the row would stand with an empty slot for the
-   * card for a second or more. First document only: after a move inside the page all of this
-   * is slate-watch.js's. */
+   * slate-watch.js (document_idle, often after the first frames) gives two pieces of server text their final form: the
+   * publish time ("2026-11-12 16:30:00", China time → slate-watch-core pubDate in the reader's zone, drawn from
+   * --btr-sl-date) and a placeholder description ("-", 无 …: <html data-btr-sl-nodesc>, the card holds the tags alone).
+   * Both are read here as the parser lays them down, with the same functions, so the first frame already shows the
+   * final text. The 速览 row is held from the start when the brief index has this video (<html data-btr-sl-vwait>); the
+   * rail's first appearance starts 「脉络」's limit. slate.css holds the byline row (<html data-btr-sl-byline>) until the
+   * UP card is parsed (<html data-btr-sl-upin>): the rail comes first in B 站's markup, and a slow stream would show an
+   * empty slot for a second or more. First document only; after a move inside the page it is all slate-watch.js's. */
   const DATE_TEXT = '.video-info-detail-list .pubdate-ip-text', BRIEF_IDX = 'btr-slate-brief-idx';
   /** Whether the parser is done with a node: something follows it or one of its ancestors in the document. */
   const parsed = n => { for (let e = n; e && e !== html; e = e.parentNode) if (e.nextSibling) return true; return document.readyState !== 'loading'; };
@@ -1465,6 +1472,7 @@
     const vt = e.viewTransition, first = !revealed;
     revealed = true;
     if (kind === 'home') return backHome(vt, first);
+    if (vt && kind === 'other' && moving() && /^(home|other)$/.test(kindOf(navigation?.activation?.from?.url || ''))) { vtMark('late'); return vt.finished.finally(() => once(unname)); }
     if (kind === 'watch') syncDock();
     if (!s.slateEnabled || kind !== 'watch') { skip(vt); return; }
     const h = handoff();

@@ -59,7 +59,7 @@ const FIELDS=[
  ...row(tweaks,{key:'sceneStudySpeed',at:'play.scene',type:'select',label:'学习模式默认倍速',hint:'进入学习模式后，新打开的视频用这个速度。',options:(tweaks?.STUDY_SPEEDS||[]).map(v=>[v,v?`${v}x`:'不改'])}),
  ...row(slateCore,{key:'slateEnabled',at:'quick.slate',type:'switch',label:'场记界面',hint:'把推荐、播放器和工具栏连成一个界面。关闭后恢复 B 站原有布局。',kw:'场记 界面 外观 主题 重设计 皮肤 原版'}),
  ...row(slateCore,{key:'slateHero',at:'quick.slate',type:'switch',label:'每批放大一个',hint:'这批里播放最多、或者弹幕讨论最热的那个，放大占第一格，下面写着它的播放和弹幕数。',enabled:s=>s.slateEnabled,kw:'主角 大卡 推荐'}),
- ...row(slateCore,{key:'slateSameTab',at:'quick.slate',type:'switch',label:'在当前标签页打开视频',hint:'从首页点视频时不开新标签，封面会飞进播放器。按住 Ctrl / ⌘ 点照样开新标签。关掉后，从首页点视频都开新标签。',enabled:s=>s.slateEnabled,kw:'新标签 转场 打开方式'}),
+ ...row(slateCore,{key:'slateSameTab',at:'quick.slate',type:'switch',label:'在当前标签页打开视频',hint:'从首页和热门、排行、历史等列表点视频时不开新标签，封面会飞进播放器。按住 Ctrl / ⌘ 点照样开新标签。关掉后都开新标签。',enabled:s=>s.slateEnabled,kw:'新标签 转场 打开方式'}),
  ...row(slateCore,{key:'slateMotion',at:'quick.slate',type:'switch',label:'转场和入场动画',hint:'系统设了「减少动态效果」时一律不播。',enabled:s=>s.slateEnabled,kw:'动画 动效 转场'}),
  ...row(slateCore,{key:'slateGlassPlayer',at:'quick.slate',type:'switch',label:'玻璃控制条',hint:'播放器的控制条浮在画面上。全屏和网页全屏时用 B 站原来的样子。',enabled:s=>s.slateEnabled,kw:'控制条 播放器 玻璃'}),
  ...row(slateCore,{key:'slateLight',at:'quick.slate',type:'switch',label:'环境光',hint:'用视频封面给播放器四周染色，暂停后渐暗。',enabled:s=>s.slateEnabled,kw:'光影 背光 氛围光 氛围灯 ambilight'}),
