@@ -1,17 +1,17 @@
-# 哔哩节流阀 · BiliThrottle 3.3.3
+# 哔哩节流阀 · BiliThrottle 3.3.4
 
 B 站的油门和刹车：场记界面、视频加载加速、首页无限下滑、屏蔽与净化、空降助手、AI 助手、观看额度、自律锁和周报。Chrome / Edge Manifest V3，安装时的权限只有 `storage`。
 
 ## 安装和更新
 
-1. 解压 `BiliThrottle-3.3.3.zip`，找到直接包含 `manifest.json`、`src`、`ui` 的文件夹。
+1. 解压 `BiliThrottle-3.3.4.zip`，找到直接包含 `manifest.json`、`src`、`ui` 的文件夹。
 2. 首次安装：打开 `chrome://extensions/` 或 `edge://extensions/`，开启开发者模式，选择「加载已解压的扩展程序」。
 3. 已安装：把新包内的文件覆盖到**原来加载的目录**，在扩展管理页点「重新加载」。保留目录路径、不要卸载，扩展 ID、设置和本机记录才会留下。
 4. 刷新已经打开的 B 站页面。只重新加载扩展不会清掉旧页面里的播放器代码。
 
 不要同时启用另一套线程撕裂者或同类的播放器接管脚本。不支持 Firefox 和 Safari。
 
-`BiliThrottle-3.3.3-store.zip` 是提交应用商店用的，内容相同，只是 `manifest.json` 在压缩包根目录。
+`BiliThrottle-3.3.4-store.zip` 是提交应用商店用的，内容相同，只是 `manifest.json` 在压缩包根目录。
 
 ## 光影 · 影院模式
 

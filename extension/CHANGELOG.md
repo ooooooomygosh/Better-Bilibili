@@ -1,5 +1,15 @@
 # 哔哩节流阀 BiliThrottle 更新日志
 
+## 3.3.4 · 起播、跳转与首页换批 — 2026-12-16
+
+[下载手动安装包](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.4/BiliThrottle-3.3.4.zip) · [PR #32](https://github.com/ooooooomygosh/Better-Bilibili/pull/32)
+
+- 起播复用预热阶段的测速和已下载的完整分段。连续拖动进度条时暂停旧位置的预取，减少重复请求和内存拷贝。
+- 首页换批只等待当前屏幕需要的封面。切换浏览方式时保留已请求的批次，继续使用 3.3.3 的分批筛选与去重修复。
+- 减少音频处理和导图导出的临时内存占用。发布前直接测试压缩后的扩展包。
+
+升级后请在扩展管理页点击「重新加载」，再刷新已打开的 B 站页面。
+
 ## 3.3.3 · 首页屏蔽稳定性 — 2026-12-15
 
 [下载手动安装包](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.3/BiliThrottle-3.3.3.zip) · [屏蔽说明](https://github.com/ooooooomygosh/Better-Bilibili/blob/v3.3.3/README.md#clean)
