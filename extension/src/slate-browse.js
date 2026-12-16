@@ -172,6 +172,6 @@
   document.fonts?.ready.then(schedule).catch(() => {});
 
   mo.observe(html, {attributes: true, attributeFilter: ['data-btr-surface']});
-  mo.observe(document.body || html, {childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style']});
+  mo.observe(document.body || html, {childList: true, subtree: true, attributes: true, attributeFilter: ['class']});
   schedule();
 })(globalThis);

@@ -333,7 +333,7 @@
   .bili-video-card__skeleton--cover,.bili-video-card__skeleton--text,.bili-video-card__skeleton--light,.bili-video-card__skeleton--info,.bili-skeleton-card__cover {background:var(--btr-page-well)!important;background-image:none!important}
 
   :scope[data-btr-surface-motion] {
-    & :is(.bili-video-card__image,.bili-cover-card,.cover-picture,.card-list>.video-card,.rank-item .content,.vui_button) {
+    & .bili-video-card__image,& .bili-cover-card,& .cover-picture,& .card-list>.video-card,& .rank-item .content,& .vui_button {
       transition:translate var(--btr-page-dur-4) var(--btr-page-spring),scale var(--btr-page-dur-4) var(--btr-page-spring),box-shadow var(--btr-page-dur-3) var(--btr-page-ease);
     }
     & :is(.bili-video-card__image,.bili-cover-card) img {transition:scale var(--btr-page-dur-4) var(--btr-page-ease)}

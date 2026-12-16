@@ -5,6 +5,22 @@
   const ui = root.__BTR_UI__, slate = root.__BTR_SLATE__, need = root.__BTR_NEED__;
   if (window.top !== window || !ui || !need) return;
 
+  // Not at load, even in idle time: the decoration is only seen once someone uses the page (a category or sort
+  // switch, the search field and its suggestions, the keyboard), so it loads on the first interaction. Until then
+  // the stylesheet draws the static pill and row highlight.
+  let armed = false;
+  const onFirstUse = () => {
+    armed = false;
+    for (const t of ['pointerdown', 'keydown', 'focusin']) removeEventListener(t, onFirstUse, true);
+    const later = () => typeof requestIdleCallback === 'function' ? requestIdleCallback(() => need('browse').catch(() => {}), {timeout: 2000}) : setTimeout(() => need('browse').catch(() => {}), 200);
+    if (document.readyState === 'complete') later();
+    else addEventListener('load', later, {once: true});
+  };
+  const idle = () => {
+    if (armed) return;
+    armed = true;
+    for (const t of ['pointerdown', 'keydown', 'focusin']) addEventListener(t, onFirstUse, {capture: true, passive: true});
+  };
   function sync() {
     if (document.prerendering || !ui.isSlate()) return;
     const kind = ui.slateKind();
@@ -12,7 +28,8 @@
     if (kind === 'watch') need('light').catch(() => {});
     const surface = document.documentElement.dataset.btrSurface;
     if (surface === 'article') need('excerpts').catch(() => {});
-    if (/^(?:search|popular|rank)$/.test(surface)) need('browse').catch(() => {});
+    // Decoration only (segmented thumb, suggestion highlight): on first use.
+    if (/^(?:search|popular|rank)$/.test(surface)) idle();
     if (slate?.settings.slatePalette) need('palette').catch(() => {});
   }
   document.addEventListener('btr-surface-ready', sync);

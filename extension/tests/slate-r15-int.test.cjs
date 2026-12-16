@@ -44,7 +44,8 @@ test('keyframe names are unique across every stylesheet that can meet on one pag
     assert.ok(!seen.has(name), name + ' in ' + f + ' and ' + seen.get(name));
     seen.set(name, f);
   }
-  assert.ok(seen.has('btr-lib-rise') && seen.has('btr-read-rise') && seen.has('btr-read-progress'));
+  assert.ok(seen.has('btr-read-rise') && seen.has('btr-read-progress'));
+  assert.ok(!seen.has('btr-lib-rise') && !seen.has('btr-b-rise'), 'no list entrance animation on the sections');
 });
 
 test('one hover: shared and section cards lift and grow by the feed\'s own tokens', () => {
@@ -59,7 +60,8 @@ test('the browse script: a need.js bundle, asked for on search, 热门 and 排�
   const need = require('../src/need.js');
   assert.deepEqual([...need.bundles.browse], ['src/slate-browse.js']);
   const entry = read('src/slate-entry.js');
-  assert.match(entry, /\/\^\(\?:search\|popular\|rank\)\$\/\.test\(surface\)\) need\('browse'\)/);
+  assert.match(entry, /\/\^\(\?:search\|popular\|rank\)\$\/\.test\(surface\)\) idle()/);
+  assert.match(entry, /for \(const t of \['pointerdown', 'keydown', 'focusin'\]\) addEventListener\(t, onFirstUse/, 'loaded on first use, not at load');
   const m = JSON.parse(read('manifest.json'));
   for (const c of m.content_scripts) assert.ok(!(c.js || []).includes('src/slate-browse.js'), 'never injected by the manifest');
   const war = m.web_accessible_resources.find(w => w.resources.includes('src/slate-browse.js'));

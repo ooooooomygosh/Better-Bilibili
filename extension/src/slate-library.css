@@ -421,22 +421,6 @@
         scale:var(--lib-press);translate:none;transition-duration:100ms;transition-timing-function:var(--lib-exit);
       }
     }
-    /* Rows and posts settle in once, as content replaces the placeholders.
-       Only opacity and translate move; the first eight are lightly staggered. */
-    & :is(.history-section .section-cards > *,.watchlater-list-container .video-card,.bili-dyn-list__item,
-          .space-main .bili-video-card,.relation-content .relation-card) {
-      animation:btr-lib-rise var(--sl-dur-4,460ms) var(--lib-ease) both;
-      &:nth-child(2) {animation-delay:calc(var(--lib-stagger) * 1)}
-      &:nth-child(3) {animation-delay:calc(var(--lib-stagger) * 2)}
-      &:nth-child(4) {animation-delay:calc(var(--lib-stagger) * 3)}
-      &:nth-child(5) {animation-delay:calc(var(--lib-stagger) * 4)}
-      &:nth-child(6) {animation-delay:calc(var(--lib-stagger) * 5)}
-      &:nth-child(7) {animation-delay:calc(var(--lib-stagger) * 6)}
-      &:nth-child(8) {animation-delay:calc(var(--lib-stagger) * 7)}
-    }
-    & :is(.history-record .empty,.to-login,.watchlater-list-empty,.bili-dyn-list-empty__inner) {
-      animation:btr-lib-rise 560ms var(--lib-ease) 60ms both;
-    }
     & :is(.history-card.list-mode,.watchlater-list .video-card--list)::before {
       transition:opacity 200ms var(--lib-exit);
     }
@@ -477,6 +461,3 @@
 }
 
 /* Shared with slate-reader.css. Opacity and translate only. */
-@keyframes btr-lib-rise {
-  from {opacity:0;translate:0 var(--sl-move-enter,8px)}
-}

@@ -395,7 +395,7 @@
   /* ---------- segmented controls ----------
    * Without the script the active item carries its own raised pill. With it
    * (data-btr-b-seg) one thumb slides between items on the glass spring. */
-  :is(.vui_tabs--nav,.search-condition-row,.nav-tabs,.rank-tab,.operate .nav .list) {
+  .vui_tabs--nav,.search-condition-row,.nav-tabs,.rank-tab,.operate .nav .list {
     background:var(--btr-b-track)!important;
     border-radius:999px!important;
     box-shadow:inset 0 0 0 .5px var(--btr-page-rule),inset 0 1px 2px rgb(20 20 22 / .04);
@@ -449,7 +449,7 @@
   :scope[data-btr-surface-motion] .vui_pagenation--btn:not(.vui_button--disabled,[disabled]):active {scale:.94;transition-duration:90ms!important}
 
   /* ---------- empty states ---------- */
-  :is(.search-empty,.empty-wrap,.empty-state,.no-data,.nodata,.rank-list .no-more,.video-list .no-more,.flow-loader .no-more) {
+  .search-empty,.empty-wrap,.empty-state,.no-data,.nodata,.rank-list .no-more,.video-list .no-more,.flow-loader .no-more {
     color:var(--btr-page-sub)!important;
   }
   .search-empty,.empty-wrap,.empty-state,.no-data,.nodata {
@@ -474,28 +474,28 @@
     position:relative;
     translate:0 var(--btr-b-l);scale:var(--btr-b-g);
   }
-  .bili-video-card :is(.bili-video-card__image,.bili-video-card__cover:has(>.bili-cover-card))::before {
+  .bili-video-card .bili-video-card__image::before,.bili-video-card .bili-video-card__cover:has(>.bili-cover-card)::before {
     content:"";position:absolute;inset:0;z-index:-1;border-radius:16px;pointer-events:none;
     box-shadow:var(--btr-b-shadow-card);opacity:0;
   }
   .bili-video-card .bili-video-card__cover img,
   .bili-video-card .bili-cover-card__thumbnail img {transform-origin:50% 50%}
   :scope[data-btr-surface-motion] {
-    & .bili-video-card :is(.bili-video-card__image,.bili-video-card__cover:has(>.bili-cover-card)) {
+    & .bili-video-card .bili-video-card__image,& .bili-video-card .bili-video-card__cover:has(>.bili-cover-card) {
       transition:translate 320ms var(--btr-b-spring),scale 320ms var(--btr-b-spring)!important;
     }
-    & .bili-video-card :is(.bili-video-card__image,.bili-video-card__cover:has(>.bili-cover-card))::before {transition:opacity 280ms var(--btr-b-out)}
+    & .bili-video-card .bili-video-card__image::before,& .bili-video-card .bili-video-card__cover:has(>.bili-cover-card)::before {transition:opacity 280ms var(--btr-b-out)}
     & .bili-video-card :is(.bili-video-card__cover,.bili-cover-card__thumbnail) img {transition:transform 460ms var(--btr-b-out),filter 280ms var(--btr-b-out)!important}
   }
   /* Written as translate/scale directly (not through the variables) and with
    * !important: the shared sheet sets translate:0 -3px on the hovered image
    * from a scope root that outranks the inner rules here. */
-  :scope[data-btr-surface-motion] .bili-video-card:hover :is(.bili-video-card__image,.bili-video-card__cover:has(>.bili-cover-card)) {
+  :scope[data-btr-surface-motion] .bili-video-card:hover .bili-video-card__image,:scope[data-btr-surface-motion] .bili-video-card:hover .bili-video-card__cover:has(>.bili-cover-card) {
     translate:0 var(--btr-b-lift)!important;scale:var(--btr-b-grow)!important;
   }
-  .bili-video-card:hover :is(.bili-video-card__image,.bili-video-card__cover:has(>.bili-cover-card))::before {opacity:1}
+  .bili-video-card:hover .bili-video-card__image::before,.bili-video-card:hover .bili-video-card__cover:has(>.bili-cover-card)::before {opacity:1}
   .bili-video-card:hover :is(.bili-video-card__cover,.bili-cover-card__thumbnail) img {transform:scale(var(--btr-b-zoom))!important;filter:brightness(var(--btr-b-bright)) saturate(var(--btr-b-sat))}
-  :scope[data-btr-surface-motion] .bili-video-card:active :is(.bili-video-card__image,.bili-video-card__cover:has(>.bili-cover-card)) {scale:.985;transition-duration:100ms!important}
+  :scope[data-btr-surface-motion] .bili-video-card:active .bili-video-card__image,:scope[data-btr-surface-motion] .bili-video-card:active .bili-video-card__cover:has(>.bili-cover-card) {scale:.985;transition-duration:100ms!important}
   /* The shared sheet lifts these covers 3px on hover; the home-style lift above replaces it. */
   :scope[data-btr-surface-motion] .bili-video-card:hover :is(.bili-cover-card) {translate:none}
 }
@@ -701,17 +701,7 @@
   .b-user-info-card:hover,.b-user-live-card:hover,.media-card:hover {box-shadow:var(--btr-b-shadow-raise-hi)}
   :scope[data-btr-surface-motion] .b-user-info-card:hover,:scope[data-btr-surface-motion] .b-user-live-card:hover,:scope[data-btr-surface-motion] .media-card:hover {translate:0 -3px}
 
-  /* Results arrive row by row. */
-  :scope[data-btr-surface-motion] {
-    & .video-list-item,& .media-list .col_6,& .user-list .col_6,& .search-all-list {animation:btr-b-rise 520ms var(--btr-b-out) both}
-    & .video-list-item:nth-child(n+6),& .media-list .col_6:nth-child(n+6) {animation-delay:40ms}
-    & .video-list-item:nth-child(n+11),& .media-list .col_6:nth-child(n+11) {animation-delay:80ms}
-    & .video-list-item:nth-child(n+16),& .media-list .col_6:nth-child(n+16) {animation-delay:120ms}
-    & .video-list-item:nth-child(n+21),& .media-list .col_6:nth-child(n+21) {animation-delay:0ms;animation-name:btr-b-fade}
-  }
 }
-@keyframes btr-b-rise {from{opacity:0;translate:0 10px}to{opacity:1;translate:0 0}}
-@keyframes btr-b-fade {from{opacity:0}to{opacity:1}}
 @keyframes btr-b-panel {from{opacity:0;translate:0 -6px;scale:.985}to{opacity:1;translate:0 0;scale:1}}
 
 /* ---------- popular & rank ---------- */
@@ -828,12 +818,6 @@
     box-shadow:inset 2px 0 0 color-mix(in srgb,var(--btr-page-tint) 55%,transparent);
   }
 
-  :scope[data-btr-surface-motion] {
-    & .card-list>.video-card,& .rank-list .rank-item,& .weekly-list .video-list>.video-card {animation:btr-b-rise 520ms var(--btr-b-out) both}
-    & .card-list>.video-card:nth-child(n+6),& .rank-list .rank-item:nth-child(n+6),& .weekly-list .video-list>.video-card:nth-child(n+6) {animation-delay:40ms}
-    & .card-list>.video-card:nth-child(n+11),& .rank-list .rank-item:nth-child(n+11),& .weekly-list .video-list>.video-card:nth-child(n+11) {animation-delay:80ms}
-    & .card-list>.video-card:nth-child(n+16),& .rank-list .rank-item:nth-child(n+16),& .weekly-list .video-list>.video-card:nth-child(n+16) {animation-delay:0ms;animation-name:btr-b-fade}
-  }
 }
 
 /* ---------- channel ---------- */
