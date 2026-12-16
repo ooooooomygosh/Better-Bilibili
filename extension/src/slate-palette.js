@@ -160,7 +160,33 @@ dialog[data-motion] .scope::before{transition:transform 340ms var(--sl-ease-glas
 }
 @media (max-width:640px){.foot{display:none}.in{flex-wrap:wrap;height:98px;gap:4px 10px}.in input{height:44px}.scope{width:100%}.scope button{width:25%}}
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more){dialog{background:var(--sl-paper-0,Canvas);backdrop-filter:none}dialog::before{display:none}}
-@media (forced-colors:active){dialog{border:1px solid CanvasText;-webkit-backdrop-filter:none;backdrop-filter:none}}`;
+/* r15 · two panes on a wide window (MARGIN's launcher layout, our data): what to watch on the left — the search, recent
+   videos and UP 主 — and what to do on the right, the commands. One width for every scope and every keystroke, so the
+   sheet never jumps sideways while typing; ↑↓ stay inside a pane, ←→ cross at the field's edge. */
+@media (min-width:980px) and (min-height:520px){dialog{width:min(880px,calc(100vw - 48px))}}
+dialog[data-split] .list{display:grid;grid-template-columns:minmax(0,1.42fr) minmax(0,1fr);align-items:start}
+dialog[data-split] .pane{min-width:0;padding-bottom:var(--sl-s-2,8px)}
+dialog[data-split] .pane+.pane{margin-left:var(--sl-s-2,8px);padding-left:var(--sl-s-2,8px);box-shadow:inset .5px 0 0 var(--sl-rule,#181a2014);min-height:100%}
+dialog[data-split] .pane.cmds .row{min-height:46px}
+dialog[data-split] .pane.cmds .t b{font-size:14px}
+dialog[data-split] .empty{grid-column:1/-1}
+.none{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sl-s-2,8px);min-height:168px;padding:var(--sl-s-4,16px);text-align:center;
+  font:var(--sl-t-meta,400 13px/20px system-ui,sans-serif);color:var(--sl-ink-3,#5f6168)}
+.none svg{width:30px;height:30px;opacity:.42}
+.none.slim{min-height:0;align-items:flex-start;padding:var(--sl-s-3,12px) var(--sl-s-3,12px) 0}
+.foot .split{display:none}
+dialog[data-split] .foot .split{display:inline-flex;align-items:center;gap:3px}
+dialog[data-motion][data-split] .pane{animation:pal-content 145ms ease-out backwards}
+dialog[data-motion][data-split] .pane+.pane{animation-delay:35ms}
+@media (prefers-reduced-motion:reduce){dialog[data-motion][data-split] .pane{animation:none}}
+@media (forced-colors:active){dialog{border:1px solid CanvasText;-webkit-backdrop-filter:none;backdrop-filter:none}dialog[data-split] .pane+.pane{border-left:1px solid GrayText;box-shadow:none}}`;
+  const WIDE = matchMedia('(min-width: 980px) and (min-height: 520px)');
+  let split = false;
+  // The pane a row sits in on a wide window: the commands on the right, everything to watch on the left.
+  const sideOf = row => (row?.group === 'cmd' ? 1 : 0);
+  const splitWanted = () => scope === 'all' && !asking && WIDE.matches && model.rows.length > 0;
+  // A window dragged across the breakpoint while the sheet is up: re-lay the panes, keep the selection.
+  WIDE.addEventListener('change', () => { if (open && dlg && !closing) { render(); select(active, false); } });
 
   let host = null, dlg = null, plane = null, input = null, list = null, live = null, scopeBox = null;
   let inPlane = false, selectedEl = null, sizing = null, session = 0;
@@ -219,7 +245,7 @@ dialog[data-motion] .scope::before{transition:transform 340ms var(--sl-ease-glas
     list = el('div', 'list'); list.id = 'btr-pal-list'; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', '结果');
     live = el('div', 'sr'); live.setAttribute('role', 'status'); live.setAttribute('aria-live', 'polite');
     const foot = el('div', 'foot');
-    foot.innerHTML = `<span><kbd>↑</kbd><kbd>↓</kbd>选择</span><span><kbd>${ICONS.enter}</kbd>打开</span><span><kbd>${MOD}${ICONS.enter}</kbd>新标签打开</span><span class="end"><kbd>esc</kbd>关闭</span>`;
+    foot.innerHTML = `<span><kbd>↑</kbd><kbd>↓</kbd>选择</span><span><kbd>${ICONS.enter}</kbd>打开</span><span><kbd>${MOD}${ICONS.enter}</kbd>新标签打开</span><span class="split"><kbd>←</kbd><kbd>→</kbd>切换</span><span class="end"><kbd>esc</kbd>关闭</span>`;
     foot.setAttribute('aria-hidden', 'true');
     const grip = el('div', 'grip');
     grip.setAttribute('aria-hidden', 'true');
@@ -341,7 +367,7 @@ dialog[data-motion] .scope::before{transition:transform 340ms var(--sl-ease-glas
     });
     model = next;
     const before = resize && redraw && dlg.open && !closing && moving() ? dlg.offsetHeight : 0;
-    if (redraw) {
+    if (redraw || splitWanted() !== split) {
       sizing?.cancel(); sizing = null;
       render();
     }
@@ -371,6 +397,10 @@ dialog[data-motion] .scope::before{transition:transform 340ms var(--sl-ease-glas
   function render() {
     list.replaceChildren();
     let i = 0;
+    split = splitWanted();
+    dlg.toggleAttribute('data-split', split);
+    const panes = split ? [el('div', 'pane'), el('div', 'pane cmds')] : null;
+    if (panes) { for (const p of panes) p.setAttribute('role', 'presentation'); list.append(...panes); }
     model.groups.forEach((g, gi) => {
       const box = el('div', 'grp'); box.setAttribute('role', 'group');
       const label = el('div', 'label', g.label); label.id = `btr-pal-g${gi}`;
@@ -394,8 +424,17 @@ dialog[data-motion] .scope::before{transition:transform 340ms var(--sl-ease-glas
         r.append(t, keyHint(row.hint));
         box.append(r);
       }
-      list.append(box);
+      (panes ? panes[sideOf(g.rows[0])] : list).append(box);
     });
+    if (panes) {
+      if (!panes[0].childElementCount) {
+        const none = el('div', 'none');
+        none.innerHTML = input.value.trim() ? ICONS.search : ICONS.history;
+        none.append(el('span', '', input.value.trim() ? '没有匹配的视频' : '输入关键词搜视频和 UP 主，看过的视频也会列在这里'));
+        panes[0].append(none);
+      }
+      if (!panes[1].childElementCount) panes[1].append(el('div', 'none slim', '没有匹配的命令'));
+    }
     if (!model.rows.length && model.empty) list.append(el('div', 'empty', model.empty));
   }
 
@@ -416,11 +455,39 @@ dialog[data-motion] .scope::before{transition:transform 340ms var(--sl-ease-glas
     } else input.removeAttribute('aria-activedescendant');
   }
 
+  // ↑↓ in two panes: the next row on the same side, wrapping inside it.
+  function step(dir) {
+    const n = model.rows.length;
+    if (!split || active < 0) return select(active + dir, true);
+    const side = sideOf(model.rows[active]);
+    for (let k = 1; k <= n; k++) {
+      const j = (((active + dir * k) % n) + n) % n;
+      if (sideOf(model.rows[j]) === side) return select(j, true);
+    }
+  }
+  // ←→: the row across at the nearest height (one read of the rows' boxes; a palette holds a few dozen at most).
+  function cross(side) {
+    const y = selectedEl?.getBoundingClientRect().top ?? 0;
+    let best = -1, gap = Infinity;
+    model.rows.forEach((row, i) => {
+      if (sideOf(row) !== side) return;
+      const d = Math.abs((list.querySelector('#btr-pal-' + i)?.getBoundingClientRect().top ?? Infinity) - y);
+      if (d < gap) { gap = d; best = i; }
+    });
+    if (best < 0) return false;
+    select(best, true);
+    return true;
+  }
   function onInputKey(e) {
     if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      select(active + (e.key === 'ArrowDown' ? 1 : -1), true);
+      step(e.key === 'ArrowDown' ? 1 : -1);
+    } else if (split && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey &&
+        input.selectionStart === input.value.length && input.selectionEnd === input.value.length &&
+        sideOf(model.rows[active]) === (e.key === 'ArrowRight' ? 0 : 1) && cross(e.key === 'ArrowRight' ? 1 : 0)) {
+      // At the end of the field → goes over to the commands, and ← comes back (before it moves the caret again).
+      e.preventDefault();
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (!e.repeat && !closing && active >= 0) run(model.rows[active], e.metaKey || e.ctrlKey);
