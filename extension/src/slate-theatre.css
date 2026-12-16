@@ -710,3 +710,309 @@
     .media-tab-nav>ul{gap:4px 14px}
   }
 }
+
+/* ======================================================================
+ * Round 15 · D — theatre polish: bangumi play, playlists, bangumi media,
+ * live home and live rooms. Appended last so it refines the rules above
+ * without moving anything B 站 measures (virtual rows, gift hit areas,
+ * the player/chat split). Only transform and opacity are animated.
+ * ==================================================================== */
+
+/* Shared theatre tokens. --sl-* only exist on www pages, so every use falls
+ * back to the page tokens; live pages therefore keep working unchanged. */
+@scope ([data-btr-surface=episode],[data-btr-surface=playlist],[data-btr-surface=media],[data-btr-surface=live],[data-btr-surface=room]) {
+  :scope {
+    --btr-th-ease:var(--sl-ease-out,var(--btr-page-ease));
+    --btr-th-spring:var(--sl-ease-glass,var(--btr-page-spring));
+    --btr-th-in:var(--sl-ease-in,cubic-bezier(.4,0,1,1));
+    --btr-th-accent:var(--sl-amb-accent,var(--btr-page-tint));
+    --btr-th-r-player:18px;
+    /* The watch page's floating slab, in warm light values. */
+    --btr-th-slab:0 0 0 .5px rgb(30 26 20 / .10),0 2px 4px rgb(30 26 20 / .10),0 12px 28px -10px rgb(30 26 20 / .22),0 48px 96px -32px rgb(30 26 20 / .32);
+    --btr-th-glow:0 36px 90px -28px color-mix(in oklab,var(--btr-th-accent) 62%,transparent);
+    --btr-th-rim:inset 0 1px 0 rgb(255 255 255 / .22),inset 0 0 0 .5px rgb(255 255 255 / .12);
+    --btr-th-card:0 0 0 .5px var(--btr-page-rule),0 1px 2px rgb(30 26 20 / .05),0 10px 24px -12px rgb(30 26 20 / .14),0 30px 60px -30px rgb(30 26 20 / .18);
+    --btr-th-lift:0 0 0 .5px color-mix(in oklab,var(--btr-th-accent) 30%,var(--btr-page-rule)),0 6px 12px -6px rgb(30 26 20 / .18),0 24px 40px -16px color-mix(in oklab,var(--btr-th-accent) 38%,rgb(30 26 20 / .42));
+    --btr-th-glass:color-mix(in srgb,var(--btr-page-card) 70%,transparent);
+    --btr-th-on-accent:#fff;
+  }
+  :scope[data-btr-surface-dark] {
+    --btr-th-slab:inset 0 0 0 .5px rgb(255 255 255 / .06),0 0 0 .5px rgb(0 0 0 / .7),0 2px 6px rgb(0 0 0 / .45),0 16px 36px -12px rgb(0 0 0 / .6),0 56px 120px -36px rgb(0 0 0 / .75);
+    --btr-th-glow:0 36px 100px -26px color-mix(in oklab,var(--btr-th-accent) 48%,transparent);
+    --btr-th-card:0 0 0 .5px var(--btr-page-rule),0 1px 2px rgb(0 0 0 / .3),0 12px 28px -14px rgb(0 0 0 / .5),0 32px 64px -32px rgb(0 0 0 / .55);
+    --btr-th-lift:0 0 0 .5px color-mix(in oklab,var(--btr-th-accent) 34%,rgb(255 255 255 / .08)),0 8px 16px -8px rgb(0 0 0 / .55),0 26px 44px -16px color-mix(in oklab,var(--btr-th-accent) 34%,rgb(0 0 0 / .75));
+    --btr-th-glass:color-mix(in srgb,var(--btr-page-card) 66%,transparent);
+    --btr-th-on-accent:#14161d;
+  }
+}
+
+/* ---------- Bangumi play and playlists ---------- */
+@scope ([data-btr-surface=episode],[data-btr-surface=playlist]) {
+  /* The picture is the same floating slab as on the watch page: contact
+     shadow, wide soft shadow and a quiet ambient-colour glow. Static. */
+  .home-container:not(.player-mode-webfullscreen) .bpx-player-container:is([data-screen=normal],[data-screen=wide]) .bpx-player-video-area,
+  .home-container:not(.player-mode-webfullscreen) .plp-player .bpx-player-container:not([data-screen]) .bpx-player-video-area,
+  .playlist-container .bpx-player-container:is([data-screen=normal],:not([data-screen])) .bpx-player-video-area {
+    border-radius:var(--btr-th-r-player)!important;
+    box-shadow:var(--btr-th-slab),var(--btr-th-glow)!important;
+  }
+  .home-container:not(.player-mode-webfullscreen) .bpx-player-container:where(:not([data-screen=web],[data-screen=full],[data-screen=mini])) .bpx-player-video-area::after,
+  .playlist-container .bpx-player-container:is([data-screen=normal],:not([data-screen])) .bpx-player-video-area::after {
+    content:"";position:absolute;inset:0;z-index:100;border-radius:inherit;pointer-events:none;box-shadow:var(--btr-th-rim);
+  }
+  .playlist-container #bilibili-player-placeholder,.playlist-container #bilibili-player-placeholder-top{border-radius:var(--btr-th-r-player)}
+
+  /* Right-rail panels and the info card: layered, softer elevation. */
+  :is([class*="mediainfo_mediaInfoWrap"],[class*="SectionPanel_panel"],.video-pod,.video-sections-content,
+      .playlist-container .action-list-container,.playlist-container .player-auxiliary-area,.error-page .error-msg-panel) {
+    box-shadow:var(--btr-th-card)!important;
+  }
+  [class*="mediainfo_mediaCover"] {
+    box-shadow:0 0 0 .5px var(--btr-page-rule),0 10px 22px -12px rgb(30 26 20 / .38);
+  }
+  :scope[data-btr-surface-dark] [class*="mediainfo_mediaCover"]{box-shadow:0 0 0 .5px rgb(255 255 255 / .08),0 12px 26px -12px rgb(0 0 0 / .7)}
+
+  /* Episode grid. Idle tiles are quiet wells with a hairline; hover lifts a
+     touch; the playing episode is the theme colour with a soft glow and a
+     small "playing" bar, so it reads at a glance in a grid of fifty. */
+  [class*="EpisodeVirtualList_numberItem"] {
+    background-color:color-mix(in srgb,var(--btr-page-ink) 4.5%,var(--btr-page-card))!important;
+    box-shadow:inset 0 0 0 .5px var(--btr-page-rule);
+    border-radius:13px!important;font-weight:560;
+  }
+  [class*="EpisodeVirtualList_numberItem"]:hover {
+    background-color:color-mix(in srgb,var(--btr-th-accent) 10%,var(--btr-page-card))!important;
+    box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--btr-th-accent) 32%,transparent);
+    color:var(--btr-th-accent)!important;
+  }
+  [class*="EpisodeVirtualList_numberItem"]:is([class*="_active"],[aria-selected=true],[aria-current=true]),
+  [class*="EpisodeVirtualList_numberItem"]:is([class*="_active"],[aria-selected=true],[aria-current=true]):hover {
+    color:var(--btr-th-on-accent)!important;
+    background:linear-gradient(180deg,color-mix(in oklab,var(--btr-th-accent) 88%,white),var(--btr-th-accent))!important;
+    box-shadow:inset 0 1px 0 rgb(255 255 255 / .28),0 0 0 3px color-mix(in srgb,var(--btr-th-accent) 18%,transparent),
+      0 8px 18px -8px color-mix(in srgb,var(--btr-th-accent) 70%,transparent);
+  }
+  [class*="EpisodeVirtualList_numberItem"]:is([class*="_active"],[aria-selected=true],[aria-current=true])::after {
+    content:"";position:absolute;left:50%;bottom:6px;width:14px;height:2.5px;margin-left:-7px;border-radius:2px;
+    background:currentColor;opacity:.8;pointer-events:none;
+  }
+  /* Badges (会员 / 预告 / 限免) sit on the tile corner as small glass pills. */
+  :is([class*="EpisodeVirtualList_numberBadge"],[class*="EpisodeVirtualList_badge"]) {
+    border-radius:6px!important;font-weight:600;letter-spacing:.01em;
+    box-shadow:0 0 0 .5px rgb(255 255 255 / .35);
+  }
+  [class*="EpisodeVirtualList_numberBadge"]{border-radius:0 12px 0 7px!important}
+
+  /* Section tabs (正片 / PV / 分期) as a segmented row. */
+  [class*="SectionTabs_tab"] {
+    background-color:color-mix(in srgb,var(--btr-page-ink) 5%,transparent)!important;
+    box-shadow:inset 0 0 0 .5px var(--btr-page-rule);
+  }
+  [class*="SectionTabs_tab"]:hover{background-color:color-mix(in srgb,var(--btr-th-accent) 10%,transparent)!important;color:var(--btr-th-accent)!important}
+  [class*="SectionTabs_tab"]:is([class*="_active"],[aria-selected=true]) {
+    background:var(--btr-page-ink)!important;color:var(--btr-page-bg)!important;box-shadow:0 4px 10px -6px rgb(0 0 0 / .45);
+  }
+
+  /* List-mode episodes and recommendations. */
+  [class*="EpisodeVirtualList_listItem"]:is([class*="_active"],[aria-current=true]) {
+    box-shadow:inset 2.5px 0 0 var(--btr-th-accent);
+  }
+  [class*="EpisodeVirtualList_cover"]{box-shadow:0 0 0 .5px var(--btr-page-rule)}
+
+  /* Toolbar under the player: each action gets a round hover well. */
+  .toolbar-left>:is(.like,.coin,.collect,.share,[class*="follow"]) {border-radius:12px}
+  .toolbar-left>:is(.like,.coin,.collect,.share):hover{background-color:color-mix(in srgb,var(--btr-page-ink) 6%,transparent)}
+
+  /* 追番: the native blue rectangle becomes a theme-coloured capsule. */
+  [class*="follow_btnFollow"] {
+    border-radius:18px!important;
+    background:linear-gradient(180deg,color-mix(in oklab,var(--btr-th-accent) 88%,white),var(--btr-th-accent))!important;
+    color:var(--btr-th-on-accent)!important;
+    box-shadow:inset 0 1px 0 rgb(255 255 255 / .26),0 6px 14px -8px color-mix(in srgb,var(--btr-th-accent) 70%,transparent);
+  }
+  [class*="follow_btnFollow"] :is(span,svg){color:inherit}
+  [class*="follow_btnFollow"] svg path{fill:currentColor}
+  [class*="follow_followOptions"] {
+    border-radius:14px!important;overflow:hidden;
+    background:var(--btr-th-glass)!important;
+    backdrop-filter:var(--btr-optics,var(--btr-page-lens));
+    box-shadow:var(--btr-page-rim),var(--btr-th-card)!important;border:0!important;
+  }
+  [class*="follow_optionsList"] li{border-radius:9px}
+  [class*="follow_optionsList"] li:hover{background:color-mix(in srgb,var(--btr-th-accent) 10%,transparent)!important;color:var(--btr-th-accent)!important}
+
+  /* The in-player episode menu (fullscreen / wide) is a floating layer: glass. */
+  [class*="PlayerEpisodePanel_panel"] {
+    border-radius:14px!important;
+    background:rgb(18 20 27 / .72)!important;
+    backdrop-filter:blur(24px) saturate(160%);
+    box-shadow:inset 0 1px 0 rgb(255 255 255 / .12),0 0 0 .5px rgb(255 255 255 / .1),0 20px 50px -20px rgb(0 0 0 / .7);
+  }
+  [class*="PlayerEpisodePanel_header"]{font-weight:620;letter-spacing:-.005em}
+  [class*="PlayerEpisodePanel_episodeRow"]{border-radius:9px}
+  [class*="PlayerEpisodePanel_episodeRow"]:hover{background:rgb(255 255 255 / .08)!important}
+  [class*="PlayerEpisodePanel_episodeRowActive"]{color:#fff!important;background:color-mix(in srgb,var(--btr-th-accent) 26%,transparent)!important}
+
+  /* Playlist: the playing row is marked with the theme colour and a bar. */
+  .action-list-item-wrap :is(.singlep-list-item-inner.siglep-active,.cur-multip-info) {
+    background:color-mix(in srgb,var(--btr-th-accent) 10%,transparent);
+    box-shadow:inset 2.5px 0 0 var(--btr-th-accent);
+  }
+  .action-list-item-wrap .main .cover{box-shadow:0 0 0 .5px var(--btr-page-rule)}
+
+  :scope[data-btr-surface-motion] {
+    & :is([class*="EpisodeVirtualList_numberItem"],[class*="SectionTabs_tab"],[class*="follow_btnFollow"],.toolbar-left>:is(.like,.coin,.collect,.share)) {
+      transition:background-color .2s var(--btr-th-ease),color .2s var(--btr-th-ease),box-shadow .24s var(--btr-th-ease),
+        translate .34s var(--btr-th-spring),scale .3s var(--btr-th-spring);
+    }
+    & [class*="EpisodeVirtualList_numberItem"]:hover{translate:0 -1.5px}
+    & [class*="follow_btnFollow"]:hover{translate:0 -1px}
+    & :is([class*="EpisodeVirtualList_numberItem"],[class*="SectionTabs_tab"],[class*="follow_btnFollow"]):active{scale:.95;transition-duration:80ms}
+  }
+  @media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active) {
+    [class*="follow_followOptions"]{background:var(--btr-page-card)!important;backdrop-filter:none}
+    [class*="PlayerEpisodePanel_panel"]{background:#14161d!important;backdrop-filter:none}
+  }
+}
+
+/* ---------- Bangumi media ---------- */
+@scope ([data-btr-surface=media]) {
+  /* Key art wash: a little more present, still fading into the canvas. */
+  .media-info-wrp .bangumi-info-blurbg-wrapper {
+    opacity:.16;mask-image:linear-gradient(transparent 0,#000 30%,#000 55%,transparent 100%);
+  }
+  :scope[data-btr-surface-dark] .media-info-wrp .bangumi-info-blurbg-wrapper{opacity:.22}
+  .media-info-wrp .bangumi-info-blurbg {filter:blur(48px) saturate(.9)!important}
+
+  /* Poster: floating slab with the hairline rim. */
+  .media-info-inner .media-preview {
+    box-shadow:var(--btr-th-slab),0 30px 70px -30px color-mix(in oklab,var(--btr-th-accent) 50%,transparent)!important;
+  }
+  .media-info-inner .media-preview::after {
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:3;box-shadow:var(--btr-th-rim);
+  }
+  .media-info-title .media-info-title-t{letter-spacing:-.03em}
+  .media-tags .media-tag{box-shadow:inset 0 0 0 .5px var(--btr-page-rule)}
+
+  :is(.media-tab-detail-l,.media-tab-detail-r .media-info-card){box-shadow:var(--btr-th-card)!important}
+
+  /* Buttons: same capsule language as the play page. */
+  .media-info-btns :is(.pay-btn,.btn-follow){
+    box-shadow:inset 0 1px 0 rgb(255 255 255 / .26),0 8px 18px -10px rgb(17 23 46 / .5)!important;
+  }
+
+  /* Tabs: the selected underline takes the theme colour. */
+  .media-tab-nav>ul>li.on{border-bottom-color:var(--btr-th-accent)!important}
+  .season-slider-list li:is(.cur,.cur:hover){background:var(--btr-th-accent)!important;color:var(--btr-th-on-accent)!important}
+  .season-slider-list li{box-shadow:inset 0 0 0 .5px var(--btr-page-rule)}
+
+  /* Cast and staff, PV and episode rows, reviews: quiet tiles that lift. */
+  .sl-ep-list :is(.misl-ep-item,.section-item):has(>.misl-ep-text,>.section-text){
+    box-shadow:inset 0 0 0 .5px var(--btr-page-rule);
+  }
+  .bangumi-review-list .bangumi-review-item{box-shadow:inset 0 0 0 .5px var(--btr-page-rule)}
+  .mtlr-list-wrp :is(.slide-item-img,.spread-module .pic){box-shadow:0 0 0 .5px var(--btr-page-rule)}
+
+  :scope[data-btr-surface-motion] {
+    & :is(.media-info-btns .pay-btn,.media-info-btns .btn-follow,.season-slider-list li,.sl-ep-list .misl-ep-item,
+        .bangumi-review-item,.mtlr-list-wrp .slide-item-img,.mtlr-list-wrp .spread-module .pic,.media-tab-nav>ul>li) {
+      transition:translate .34s var(--btr-th-spring),scale .3s var(--btr-th-spring),box-shadow .24s var(--btr-th-ease),
+        background-color .2s var(--btr-th-ease),color .2s var(--btr-th-ease);
+    }
+    & :is(.media-info-btns .pay-btn,.media-info-btns .btn-follow):hover{translate:0 -1px}
+    & :is(.media-info-btns .pay-btn,.media-info-btns .btn-follow):active{scale:.97;transition-duration:80ms}
+    & .sl-ep-list :is(.misl-ep-item,.section-item):has(>.misl-ep-text,>.section-text):hover{translate:0 -2px;box-shadow:var(--btr-th-lift)}
+    & .mtlr-list-wrp :is(.slide-item-wrp:hover .slide-item-img,.spread-module:hover .pic){translate:0 -3px;box-shadow:var(--btr-th-lift)}
+    & .bangumi-review-item:hover{translate:0 -2px;box-shadow:var(--btr-th-lift)}
+  }
+}
+
+/* ---------- Live home and live rooms ---------- */
+@scope ([data-btr-surface=live],[data-btr-surface=room]) {
+  /* Area navigation: quiet wells that lift and take the theme colour. */
+  #app nav a.bg-area-list-bg {
+    box-shadow:inset 0 0 0 .5px var(--btr-page-rule);
+    background:color-mix(in srgb,var(--btr-page-ink) 4%,var(--btr-page-card))!important;
+  }
+  #app nav .group:is(:hover,:focus-within)>a.bg-area-list-bg {
+    box-shadow:0 6px 14px -8px rgb(0 0 0 / .45);
+  }
+  #app nav .group .bg-bg {
+    background:var(--btr-th-glass)!important;
+    backdrop-filter:var(--btr-optics,var(--btr-page-lens));
+    box-shadow:var(--btr-page-rim),var(--btr-th-card)!important;
+  }
+
+  /* Live home: the featured player floats like the watch page slab. */
+  .v2-main-scroll .main-player {
+    border-radius:var(--btr-th-r-player)!important;
+    box-shadow:var(--btr-th-slab),var(--btr-th-glow)!important;
+  }
+  .v2-main-scroll section.bg-area-list-bg{box-shadow:var(--btr-th-card)!important}
+  /* Room cards match the home video cards: rounded cover, hairline edge. */
+  .v2-main-scroll a.group .bg-tv-bg {
+    border-radius:12px!important;
+    box-shadow:0 0 0 .5px var(--btr-page-rule);
+  }
+  :scope[data-btr-surface-motion] {
+    & .v2-main-scroll a.group{transition:translate .36s var(--btr-th-spring),scale .26s var(--btr-th-spring)}
+    & .v2-main-scroll a.group .bg-tv-bg{transition:box-shadow .24s var(--btr-th-ease)}
+    & .v2-main-scroll a.group .bg-tv-bg img{transition:scale .5s var(--btr-th-ease)}
+    & .v2-main-scroll a.group:is(:hover,:focus-visible){translate:0 -5px}
+    & .v2-main-scroll a.group:is(:hover,:focus-visible) .bg-tv-bg{box-shadow:var(--btr-th-lift)}
+    & .v2-main-scroll a.group:is(:hover,:focus-visible) .bg-tv-bg img{scale:1.04}
+    & #app nav a.bg-area-list-bg{transition:translate .3s var(--btr-th-spring),background-color .2s var(--btr-th-ease),color .2s var(--btr-th-ease),box-shadow .2s var(--btr-th-ease)}
+    & #app nav .group:hover>a.bg-area-list-bg{translate:0 -1px}
+  }
+
+  /* Room. The player column (title bar, picture, gift bar) is one floating
+     slab; the chat column is a glass panel. Skins keep their own colours:
+     only the outer shells are touched, never gift or pay hit areas. */
+  :scope[data-btr-surface=room] body:not(.pure_room_root,.player-full-win,.fullscreen-fix) .live-room-app:not(:fullscreen) .player-and-aside-area #player-ctnr {
+    border-radius:var(--btr-th-r-player)!important;
+    box-shadow:var(--btr-th-slab),var(--btr-th-glow)!important;
+  }
+  :scope[data-btr-surface=room] body:not(.pure_room_root,.player-full-win,.fullscreen-fix) .live-room-app:not(:fullscreen) .player-and-aside-area #aside-area-vm {
+    border-radius:var(--btr-th-r-player)!important;
+    background:var(--btr-th-glass)!important;
+    backdrop-filter:var(--btr-optics,var(--btr-page-lens));
+    box-shadow:var(--btr-page-rim),var(--btr-th-card)!important;
+  }
+  :scope[data-btr-surface=room] body:not(.pure_room_root,.player-full-win,.fullscreen-fix) {
+    /* Let the glass of the column show through its inner layers. */
+    & #aside-area-vm :is(.chat-history-panel,.chat-history-list){background-color:transparent!important}
+    & #aside-area-vm #chat-control-panel-vm {
+      background-color:color-mix(in srgb,var(--btr-page-ink) 3%,transparent)!important;
+      border-top:0!important;box-shadow:inset 0 .5px 0 var(--btr-page-rule);
+    }
+    /* The ranking stays clear while collapsed; opened, its list covers the chat
+       and needs its own opaque ground so the two texts do not overlap. */
+    & #aside-area-vm .rank-list-section{background-color:transparent!important}
+    & #aside-area-vm .rank-list-section:has(.rank-list-content,[class*="expand"]) {background-color:var(--btr-page-card)!important}
+    & #chat-control-panel-vm .chat-input-ctnr {
+      background-color:color-mix(in srgb,var(--btr-page-ink) 5%,transparent)!important;
+      border-radius:14px!important;box-shadow:inset 0 0 0 .5px var(--btr-page-rule);
+    }
+    & #chat-control-panel-vm .chat-input-ctnr:focus-within {
+      box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--btr-th-accent) 55%,transparent),0 0 0 3px color-mix(in srgb,var(--btr-th-accent) 16%,transparent);
+    }
+    & #aside-area-vm .chat-history-list .chat-item{border-radius:8px}
+    /* Gift bar: separated from the picture by a hairline, gifts lift on hover. */
+    & #gift-control-vm{box-shadow:inset 0 .5px 0 var(--btr-page-rule)}
+    & #gift-control-vm .gift-item{border-radius:12px}
+    & #sidebar-vm :is(.side-bar-popup-cntr,.follow-cntr) {
+      background:var(--btr-th-glass)!important;backdrop-filter:var(--btr-optics,var(--btr-page-lens));
+      box-shadow:var(--btr-page-rim),var(--btr-th-card)!important;
+    }
+  }
+  :scope[data-btr-surface-motion][data-btr-surface=room] body:not(.pure_room_root,.player-full-win,.fullscreen-fix) {
+    & #gift-control-vm .gift-item .gift-item-asset{transition:translate .32s var(--btr-th-spring),scale .3s var(--btr-th-spring)}
+    & #gift-control-vm .gift-item:hover .gift-item-asset{translate:0 -3px;scale:1.08}
+    & #gift-control-vm .gift-item:active .gift-item-asset{scale:.96;transition-duration:80ms}
+  }
+  @media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active) {
+    #app nav .group .bg-bg{background:var(--btr-page-card)!important;backdrop-filter:none}
+    :scope[data-btr-surface=room] body .live-room-app .player-and-aside-area #aside-area-vm,
+    :scope[data-btr-surface=room] body #sidebar-vm :is(.side-bar-popup-cntr,.follow-cntr){background:var(--btr-page-card)!important;backdrop-filter:none}
+  }
+}
