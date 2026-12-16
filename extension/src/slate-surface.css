@@ -355,8 +355,8 @@
    * capsule being this sheet's), the search narrowing first. */
   @media(max-width:940px) {
     :is(#biliMainHeader,.bili-header):not(#btr-none) {height:auto!important}
-    .bili-header__bar:not(#btr-none) {display:flex!important;height:var(--btr-page-dock-h)!important;grid-template:none!important}
-    .bili-header__bar:not(#btr-none) :is(.menu-left,.left-entry) {grid-area:auto!important;justify-self:auto!important;height:var(--btr-page-dock-item)!important}
+    .bili-header__bar:not(#btr-none):not(#btr-none) {display:flex!important;height:var(--btr-page-dock-h)!important;grid-template:none!important}
+    .bili-header__bar:not(#btr-none):not(#btr-none) :is(.menu-left,.left-entry) {grid-area:auto!important;justify-self:auto!important;height:var(--btr-page-dock-item)!important}
   }
   @media(max-width:760px) {
     .bili-header__bar :is(.center-search-container,.menu-center):has(#nav-searchform) {width:150px!important}
