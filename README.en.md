@@ -1,12 +1,12 @@
 <div align="center">
 
-<sub>3.3.4　 /　LIGHT & SHADOW　　·　　Chrome & Edge 114+</sub>
+<sub>3.4.0　 /　PANORAMA　　·　　Chrome & Edge 114+</sub>
 
 <h1>BiliThrottle</h1>
 
 <p>Open a video from your feed. Come back to the very same card.</p>
 
-<p><strong><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.4/BiliThrottle-3.3.4.zip">Download 3.3.4</a>　·　<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4">19 s demo ↗</a>　·　<a href="#install">Install & update</a>　·　<a href="README.md">简体中文</a></strong></p>
+<p><strong><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.4.0/BiliThrottle-3.4.0.zip">Download 3.4.0</a>　·　<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4">19 s demo ↗</a>　·　<a href="#install">Install & update</a>　·　<a href="README.md">简体中文</a></strong></p>
 
 <a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4"><img src="docs/media/guangying-player.jpg" width="100%" alt="Sunset on the player and toolbar. Download the demo video"></a>
 
@@ -285,7 +285,7 @@ Only real playback in the main player counts, across all tabs. When the limit is
 
 ## Install
 
-1. [Download the standard ZIP](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.4/BiliThrottle-3.3.4.zip) and extract it. The `-store.zip` package is for store submissions.
+1. [Download the standard ZIP](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.4.0/BiliThrottle-3.4.0.zip) and extract it. The `-store.zip` package is for store submissions.
 2. Open `edge://extensions/` or `chrome://extensions/` and enable Developer mode.
 3. Select **Load unpacked** and choose the folder containing `manifest.json`.
 

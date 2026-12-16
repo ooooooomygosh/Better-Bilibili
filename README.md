@@ -1,12 +1,12 @@
 <div align="center">
 
-<sub>3.3.4　 /　光 影　　·　　Chrome & Edge 114+</sub>
+<sub>3.4.0　 /　全 景　　·　　Chrome & Edge 114+</sub>
 
 <h1>哔哩节流阀</h1>
 
 <p>从一张封面进入影院，回来时，刚好还在那一张。</p>
 
-<p><strong><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.4/BiliThrottle-3.3.4.zip">下载 3.3.4</a>　·　<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4">19 秒演示 ↗</a>　·　<a href="#install">安装与升级</a>　·　<a href="README.en.md">English</a></strong></p>
+<p><strong><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.4.0/BiliThrottle-3.4.0.zip">下载 3.4.0</a>　·　<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4">19 秒演示 ↗</a>　·　<a href="#install">安装与升级</a>　·　<a href="README.en.md">English</a></strong></p>
 
 <a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4"><img src="docs/media/guangying-player.jpg" width="100%" alt="光影播放页，晚霞映在播放器和顶栏上。点击下载演示视频"></a>
 
@@ -285,7 +285,7 @@ UP 主规则在卡片出现时检查。标签和分区结果合并更新，慢�
 
 ## 安装
 
-1. [下载普通 ZIP](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.4/BiliThrottle-3.3.4.zip) 并解压。`-store.zip` 用于提交商店。
+1. [下载普通 ZIP](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.4.0/BiliThrottle-3.4.0.zip) 并解压。`-store.zip` 用于提交商店。
 2. 打开 `edge://extensions/` 或 `chrome://extensions/`，开启「开发者模式」。
 3. 选择「加载已解压的扩展程序」，选中直接包含 `manifest.json` 的文件夹。
 
