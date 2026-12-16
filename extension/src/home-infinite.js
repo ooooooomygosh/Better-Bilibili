@@ -2016,49 +2016,67 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       return changed + out.length;
     }
 
-    /* ---------- 换一批 under 场记: a warm screen, swapped in within one frame ----------
-       warm(n) is asked by the enhancer only on intent (the pointer resting on 换一批, keyboard focus on it, a press
-       earlier in this tab, or a reader who presses on most visits): it takes n fresh cards through stock() (the same
-       requests, the same controller), builds them off-page with their covers loading at low priority, and waits until
-       the covers are decoded. swapIn(g, n) then hides B 站's cards behind one attribute on the grid (data-btr-own) and
-       appends the built cards in one go. A warm screen older than WARM_TTL is dropped: recommendations go stale. */
+    /* ---------- 换一批: build one screen and three spares on intent ---------- */
     const WARM_TTL = 10 * 60000, DECODE_MS = 4000;
     let warmCards = [], warmAt = 0, warmJob = null, warmGen = 0;
-    const usableWarm = () => warmCards.filter(n => { const c = n.__btrCard; return c && !hidden(c) && !onPage.has(c.bvid); });
-    function warmReady() {
+    const decoding = new WeakMap();
+    const eligible = node => {
+      const c = node.__btrCard;
+      return c && !hidden(c) && !onPage.has(c.bvid);
+    };
+    function usableWarm() {
       if (warmCards.length && Date.now() - warmAt > WARM_TTL) dropWarm();
-      return usableWarm().length;
+      return warmCards.filter(eligible);
+    }
+    function warmReady(n) {
+      const live = usableWarm();
+      return live.slice(0, n).some(x => decoding.has(x)) ? 0 : live.length;
+    }
+    function decodeCovers(cards) {
+      let timer;
+      const deadline = new Promise(resolve => { timer = setTimeout(resolve, DECODE_MS); });
+      Promise.all(cards.map(node => {
+        const cover = node.querySelector('img')?.decode?.().catch(() => {});
+        const done = Promise.race([cover, deadline]).then(() => decoding.delete(node));
+        decoding.set(node, done);
+        return done;
+      })).then(() => clearTimeout(timer));
     }
     function dropWarm() {
       // Their videos were never shown: back to the buffer, so a cold press can still use them.
       for (const n of warmCards) { const c = n.__btrCard; if (c && !onPage.has(c.bvid) && Date.now() - warmAt <= WARM_TTL) buffer.push(c); }
       warmCards = []; warmAt = 0;
     }
-    function warm(n) {
+    function warm(screenSize) {
       if (warmJob) return warmJob;
-      const gen = warmGen;
+      const gen = warmGen, n = screenSize() + 3;
       warmJob = (async () => {
-        if (warmReady() >= n) return warmReady();
-        await stock(n - warmReady());
-        // Given up (a press could not wait for it, abortWarm): the spare cards stay in the buffer for that cold press.
+        const missing = n - usableWarm().length;
+        if (missing > 0) await stock(missing);
         if (!box || !isLite() || gen !== warmGen) return warmReady();
-        const built = [];
-        while (warmReady() + built.length < n) {
+        const built = [], available = usableWarm().length;
+        while (available + built.length < n) {
           const i = buffer.findIndex(c => !hidden(c) && !onPage.has(c.bvid));
           if (i < 0) break;
           const data = buffer.splice(i, 1)[0], node = card(data, true, 'low'); node.setAttribute('role', 'listitem'); markFill(node, data);
           built.push(node);
         }
-        if (built.length) {
-          // decode() fetches and decodes a detached image; a cover that fails or is slow does not hold the others.
-          const covers = built.map(x => x.querySelector('img')).filter(Boolean).map(img => img.decode?.().catch(() => {}));
-          await Promise.race([Promise.all(covers), new Promise(r => setTimeout(r, DECODE_MS))]);
-          if (gen !== warmGen) { buffer.unshift(...built.map(x => x.__btrCard).filter(c => c && !onPage.has(c.bvid))); return warmReady(); }
-          if (!warmCards.length) warmAt = Date.now();
-          warmCards.push(...built);
+        if (built.length) decodeCovers(built);
+        // A spare only blocks the swap when a resize, filter or later press brings it onto the screen.
+        while (gen === warmGen) {
+          const next = usableWarm().concat(built.filter(eligible)).slice(0, screenSize());
+          const waiting = next.map(x => decoding.get(x)).filter(Boolean);
+          if (!waiting.length) break;
+          await Promise.all(waiting);
         }
-        return warmReady();
-      })().catch(() => warmReady()).finally(() => { if (gen === warmGen) warmJob = null; });
+        if (gen !== warmGen) {
+          buffer.unshift(...built.map(x => x.__btrCard).filter(c => c && !onPage.has(c.bvid)));
+          return 0;
+        }
+        if (!warmCards.length) warmAt = Date.now();
+        warmCards.push(...built);
+        return usableWarm().length;
+      })().catch(() => 0).finally(() => { if (gen === warmGen) warmJob = null; });
       return warmJob;
     }
     /** The screen being built is not waited for any more: it stops before taking cards from the buffer (or puts back the

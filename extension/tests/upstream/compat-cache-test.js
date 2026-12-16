@@ -56,8 +56,12 @@
     xhr.addEventListener("readystatechange", () => events.push(`state${xhr.readyState}`));
     xhr.addEventListener("loadend", () => {
       const bytes = xhr.response ? new Uint8Array(xhr.response) : new Uint8Array(0);
-      resolve({ ms: performance.now() - sent, status: xhr.status, range: xhr.getResponseHeader("content-range"),
-        right: right(bytes, path, from, to), requests: requests.length - before, events });
+      const ms = performance.now() - sent, valid = right(bytes, path, from, to);
+      // The loader can modify the response and transfer it to a worker before seeking back.
+      bytes.fill(0);
+      structuredClone(bytes, { transfer: [bytes.buffer] });
+      resolve({ ms, status: xhr.status, range: xhr.getResponseHeader("content-range"),
+        right: valid, requests: requests.length - before, events });
     });
     xhr.open("GET", url);
     xhr.responseType = "arraybuffer";
@@ -118,6 +122,18 @@
       output.steps.diagnosticsSayIt = debug.memoryRanges === 5 && debug.memoryBytes > 0
         && debug.timeline.some((entry) => entry.what === "native range from memory");
       output.debug = { memoryRanges: debug.memoryRanges, memoryRangeBytes: debug.memoryRangeBytes, memoryBytes: debug.memoryBytes };
+
+      // A fresh download through fetch, then the same bytes through both loaders.
+      const response = await fetch(VIDEO, { headers: { Range: "bytes=6100000-6399999" } });
+      const clone = response.clone();
+      const firstBody = new Uint8Array(await response.arrayBuffer());
+      firstBody.fill(0);
+      const secondBody = new Uint8Array(await clone.arrayBuffer());
+      const replay = await askXhr(VIDEO, 6100000, 6399999);
+      output.steps.fetchBodyIsolated = response.status === 206 && clone.url === VIDEO
+        && clone.headers.get("content-range") === `bytes 6100000-6399999/${FILE_BYTES}`
+        && right(secondBody, new URL(VIDEO).pathname, 6100000, 6399999) && replay.right && !replay.requests
+        && Object.values(await askFetch(VIDEO, 6100000, 6399999)).join() === "206,true,0";
 
       // Another video: a new player, which starts empty.
       player.destroy();

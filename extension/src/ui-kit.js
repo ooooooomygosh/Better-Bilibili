@@ -87,6 +87,8 @@
   const slateDecl = i => Object.entries(SLATE).map(([k, v]) => `--btr-${k}:var(${v[0]},${v[i]})`).join(';');
 
   const decl = map => Object.entries(map).map(([k, v]) => `--btr-${k}:${v}`).join(';');
+  const lightTokens = decl(LIGHT), darkTokens = decl(DARK);
+  const slateLight = slateDecl(1), slateDark = slateDecl(2);
   const base = `--btr-ease:${EASE};--btr-ease-in:${EASE_IN};--btr-fast:${MOTION.fast}ms;--btr-mid:${MOTION.mid}ms;--btr-slow:${MOTION.slow}ms;--btr-font:${FONT};${decl(TYPE)};${decl(RADIUS)}`;
   /** Token CSS for a shadow root: light on `sel`, dark on `sel.dark`, 场记 on `sel.slate` (light and dark). */
   // Reduced transparency and more contrast: solid glass with no filter. slate.css does this through the tokens on www;
@@ -96,16 +98,19 @@
      transitions as the light DOM does, so panels change with the page; the tripled id outranks any !important. */
   const FLIP_N = ':host-context(html[data-btr-theme-flip]) :not(#btr-n#btr-n#btr-n)';
   const FLIP = `${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!important}`;
-  const scoped = (sel = '.root') => `${sel}{${base};${decl(LIGHT)}}${sel}.dark{${decl(DARK)}}${sel}.slate{${slateDecl(1)}}${sel}.slate.dark{${slateDecl(2)}}${FLIP}` +
+  const scopeCSS = sel => `${sel}{${base};${lightTokens}}${sel}.dark{${darkTokens}}${sel}.slate{${slateLight}}${sel}.slate.dark{${slateDark}}${FLIP}` +
     `@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){${SOLID(`${sel}.slate`, 'var(--sl-glass-solid,#f6f4ef)', '#18181c')}${SOLID(`${sel}.slate.dark`, 'var(--sl-glass-solid,#1d1d21)', '#18181c')}}`;
+  // Every standard panel uses the same shadow selector. Custom scopes keep their own selectors.
+  let rootCSS;
+  const scoped = (sel = '.root') => sel === '.root' ? (rootCSS ??= scopeCSS(sel)) : scopeCSS(sel);
   /** 场记's tokens on one surface whatever the look: the floating button off the capsule pages (K8). `sel` light,
    * `dark` the same surface dark; the fallbacks where slate.css is missing. */
-  const inkScoped = (sel, dark) => `${sel}{${slateDecl(1)}}${dark}{${slateDecl(2)}}` +
+  const inkScoped = (sel, dark) => `${sel}{${slateLight}}${dark}{${slateDark}}` +
     `@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){${SOLID(sel, 'var(--sl-glass-solid,#f6f4ef)', '#18181c')}${SOLID(dark, 'var(--sl-glass-solid,#1d1d21)', '#18181c')}}`;
   /** Token CSS for an extension page: <html data-theme> decides, else the OS; <html data-slate> (场记, the default)
    * maps the names onto 场记's values (the fallbacks: no slate.css there). */
-  const page = () => `:root{${base};${decl(LIGHT)};color-scheme:light}:root[data-theme=dark]{${decl(DARK)};color-scheme:dark}@media (prefers-color-scheme:dark){:root:not([data-theme]){${decl(DARK)};color-scheme:dark}}` +
-    `:root[data-slate]{${slateDecl(1)}}:root[data-slate][data-theme=dark]{${slateDecl(2)}}@media (prefers-color-scheme:dark){:root[data-slate]:not([data-theme]){${slateDecl(2)}}}`;
+  const page = () => `:root{${base};${lightTokens};color-scheme:light}:root[data-theme=dark]{${darkTokens};color-scheme:dark}@media (prefers-color-scheme:dark){:root:not([data-theme]){${darkTokens};color-scheme:dark}}` +
+    `:root[data-slate]{${slateLight}}:root[data-slate][data-theme=dark]{${slateDark}}@media (prefers-color-scheme:dark){:root[data-slate]:not([data-theme]){${slateDark}}}`;
 
   const reduced = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : {matches: false};
   const darkOS = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : {matches: false, addEventListener() {}};
@@ -570,7 +575,7 @@
      {close, host, update}.
    claimToast(key, close): a toast a script draws itself (SponsorBlock's prompt) takes the one slot: claiming closes
      the toast on screen, and the next toast or claim calls close(). Returns release(). */
-  const TOAST_CSS = `${scoped('.root')}
+  const toastCSS = () => `${scoped('.root')}
 .root{position:fixed;left:50%;bottom:28px;z-index:2147483000;transform:translateX(-50%);display:flex;align-items:flex-start;gap:12px;max-width:min(520px,calc(100vw - 32px));
   padding:12px 14px 12px 16px;border-radius:14px;background:var(--btr-bg-float);color:var(--btr-text1);box-shadow:var(--btr-shadow);border:1px solid var(--btr-line);
   font:13px/1.5 var(--btr-font);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
@@ -631,7 +636,7 @@ button:focus-visible{outline:2px solid var(--btr-brand);outline-offset:2px}
     current?.close(true);
     const host = document.createElement('div'); host.dataset.btrFlowOwned = ''; host.dataset.btrToast = key; host.dataset.btrToastVariant = variant;
     if (variant === 'player') host.style.cssText = 'all:initial;position:absolute;inset:0;pointer-events:none;z-index:100000';
-    const sh = host.attachShadow({mode: 'open'}), style = document.createElement('style'); style.textContent = TOAST_CSS;
+    const sh = host.attachShadow({mode: 'open'}), style = document.createElement('style'); style.textContent = toastCSS();
     const box = document.createElement('div');
     const unskin = skin(box);
     sh.append(style, box);

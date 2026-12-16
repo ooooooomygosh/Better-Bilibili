@@ -347,7 +347,10 @@
 
   function kbpsAhead(track, from, seconds = 30) {
     let bytes = 0, duration = 0;
-    for (const segment of track?.sidx?.segments || []) {
+    const segments = track?.sidx?.segments;
+    if (!segments?.length) return 0;
+    for (let i = sidxTools.segmentIndexAt(segments, from); i < segments.length; i += 1) {
+      const segment = segments.at(i);
       if (segment.endTime <= from) continue;
       if (segment.startTime >= from + seconds) break;
       bytes += Number(segment.length) || 0;
@@ -357,22 +360,14 @@
   }
 
   function mediaBytesPerSecond(track) {
-    const segment = track?.sidx?.segments?.[track.startupIndex];
+    const segment = track?.sidx?.segments?.at(track.startupIndex);
     if (segment?.durationSeconds > 0 && segment?.length > 0) return segment.length / segment.durationSeconds;
     return Math.max(0, Number(track?.representation?.bandwidth) || 0) / 8;
   }
 
-  // While BTR plays the video, Bilibili's own core keeps timers that read its SourceBuffers,
-  // which detached from their MediaSource when the takeover replaced the element's source.
-  // HDR and 8K sources poll especially often, and every read throws InvalidStateError into
-  // the page's error reporting. While a takeover is active, such a read answers with an
-  // empty range instead; without one the browser behaves as before.
+  // After a takeover, Bilibili keeps polling detached buffers. Answer with empty
+  // ranges even after a hand-back, without changing buffers on other pages.
   let bufferedShimInstalled = false;
-  // Once BTR has taken over a video on this page, Bilibili's core may keep timers that read
-  // SourceBuffers detached from their MediaSource long after (also after a hand-back). Those
-  // reads answer with an empty range instead of throwing; a detached buffer has nothing in it.
-  // The shim is installed with the first takeover: on pages where BTR never plays, the browser
-  // behaves exactly as before and no error is attributed to the extension.
   let takeoverSeen = false;
   const ownSourceBuffers = new WeakSet();
   function installBufferedShim() {
@@ -493,12 +488,18 @@
       video.addEventListener("loadstart", check);
     });
   }
-  // waitForSource: the player's first start. Its container is now found within a task of
-  // appearing (page-hook.js watchForContainer), which can be before Bilibili's core has given
-  // the element its MediaSource; attaching then made the core's own src write a moment later
-  // look like a source change, and the takeover started over (650 ms, and a count towards
-  // SOURCE_LOOP_LIMIT). So when the core exists but has no stream yet, the attach waits for
-  // its source too, within the same NATIVE_SOURCE_WAIT_MS.
+  // The player API can precede both its core and the menu's automatic quality.
+  // Wait once per element, even if the native playlist arrives during the wait.
+  const firstSources = new WeakMap();
+  function pendingFirstSource(video) {
+    if (firstSources.has(video)) return firstSources.get(video);
+    if (!video || video.src || video.currentSrc || video.srcObject || typeof root.player?.__core !== "function") return null;
+    try { if (root.player.__core()) return null; } catch (_error) { return null; }
+    const pending = waitForPageSource(video, NATIVE_SOURCE_WAIT_MS).then(() => { firstSources.set(video, null); });
+    firstSources.set(video, pending);
+    return pending;
+  }
+  // A mounted core may still be creating its stream and buffers (#29).
   function nativeSourceSettled(video, waitForSource = false) {
     const source = pageSourceOf(video);
     if (!source) {
@@ -576,7 +577,7 @@
   // network; ranges still on their way are waited for instead of being asked for twice.
   const PAGE_CACHE_BYTES = 8 * 1024 * 1024;
   const pageRanges = typeof core.createRangeCache === "function" ? core.createRangeCache(PAGE_CACHE_BYTES)
-    : { get: () => null, prefix: () => null, put() {}, size: 0 };
+    : { get: () => null, prefixView: () => null, prefixLength: () => 0, put() {}, size: 0 };
   const pendingRanges = new Map();
   function registerPending(file, start, end, promise) {
     let list = pendingRanges.get(file);
@@ -606,11 +607,15 @@
   // every retake ask the same nodes for the same file, and what one of them measured (the
   // header race's winner above all) is what the next one starts from.
   const sharedResolvers = new WeakMap();
+  // The API and native playlists have distinct objects and signatures. Share only
+  // host/path measurements for the two warmed files, never URLs or failures.
+  const warmRoutes = new Map();
   function resolverFor(representation, getSettings, bans) {
     const kept = representation && typeof representation === "object" ? sharedResolvers.get(representation) : null;
     if (kept && kept.bans === (bans || null)) return kept.resolver;
     const settingsOf = () => core.normalizeSettings(getSettings());
-    const resolver = resolverFactory.createResolver(representation, () => settingsOf().mode, bans, () => settingsOf().customHosts);
+    const resolver = resolverFactory.createResolver(representation, () => settingsOf().mode, bans, () => settingsOf().customHosts,
+      undefined, warmRoutes.get(fileKeyOf(representation)));
     if (representation && typeof representation === "object") sharedResolvers.set(representation, { bans: bans || null, resolver });
     return resolver;
   }
@@ -649,9 +654,9 @@
       if (!combined) combined = await downloader.downloadRange({ start, end, length: end - start + 1 }, resolver, { signal, parallel: false, kind: "meta" });
       const bytes = combined.bytes;
       initialization = bytes.slice(ranges.init.start - start, ranges.init.end - start + 1);
-      indexBytes = bytes.slice(ranges.index.start - start, ranges.index.end - start + 1);
+      indexBytes = bytes.subarray(ranges.index.start - start, ranges.index.end - start + 1);
       if (last > end && Number.isSafeInteger(combined.total) && bytes.byteLength > end - start + 1) {
-        pageRanges.put(fileKeyOf(representation), end + 1, bytes.slice(end - start + 1), combined.total);
+        pageRanges.put(fileKeyOf(representation), end + 1, bytes.subarray(end - start + 1), combined.total);
       }
     } else {
       [initialization, indexBytes] = await Promise.all([
@@ -660,7 +665,7 @@
       ]);
     }
     signal?.throwIfAborted?.();
-    const parsed = sidxTools.parseSidx(indexBytes, ranges.index.start);
+    const parsed = sidxTools.parseSidx(indexBytes, ranges.index.start, true);
     if (!parsed?.segments?.length) throw new Error(`${kind === "video" ? "视频" : "音频"} SIDX 解析失败`);
     return { initialization, sidx: parsed };
   }
@@ -692,13 +697,8 @@
     }
   }
 
-  // Start-up bandwidth budget. Until the first frame only the start's own target is fetched,
-  // over at most BUDGET_CONNECTIONS connections to at most three nodes; from the first frame to
-  // a second after Bilibili's page has hydrated (html[data-btr-hydrated], hydration-signal.js),
-  // ten seconds ahead at most, still over four connections; then the ordinary ladder. Before
-  // this the downloader was the biggest contender for the network while Bilibili's own page
-  // loaded (dozens of requests to a dozen nodes in the first half second, megabytes before
-  // hydration), and Bilibili's API answers took twice as long. A stall lifts the budget at once.
+  // Limit downloads through hydration so the player and page can load together.
+  // A stall lifts the budget at once.
   const BUDGET_CONNECTIONS = 4;
   const BUDGET_START_HOSTS = 3;
   const BUDGET_EARLY_AHEAD_SECONDS = 10;
@@ -784,18 +784,8 @@
     return Promise.race([Promise.allSettled(askSamples()), new Promise((resolve) => setTimeout(resolve, DECODE_READY_MS))]);
   }
 
-  // K1 warm start: the page's own playinfo is in ~1 s before Bilibili's player mounts and the
-  // takeover can begin. Its headers and the first WARM_SECONDS of the streams the player will
-  // pick (the same choice as selectRepresentations makes) go into the page cache by then.
-  // Capped at limitBytes in all (4 MB; 2 MB in a prerendered page), so a wrong guess wastes
-  // little. Returns { video, audio, done }; done resolves with the bytes fetched.
-  // options.confirmed: a promise the media ranges wait for (the bridge's answer: page-hook.js
-  // starts from a mirror of the settings that may be stale); the headers do not wait.
-  // The media ranges run over at most three of the page downloader's four start-up connections
-  // (video two, audio one), so the real start's own requests always find a free one, and a
-  // range the player turns out not
-  // to want (another quality, another audio track, another position) is cancelled as soon as
-  // the player has chosen (releaseWarm), not downloaded to the end ahead of the real start.
+  // Warm the first seconds within limitBytes. Only headers may precede bridge
+  // confirmation. Leave a connection free and cancel unused ranges at takeover.
   const WARM_SECONDS = 2.5;
   const WARM_CONNECTIONS = Object.freeze({ video: 2, audio: 1 });
   // A warm download long enough to say how fast the link is.
@@ -826,6 +816,8 @@
     const duration = Number(selection.dash?.duration) || 0;
     const tracks = [["audio", selection.audio], ["video", selection.preferred]];
     const done = (async () => {
+      warmRoutes.clear();
+      for (const [, item] of tracks) warmRoutes.set(fileKeyOf(item), new Map());
       const resolvers = tracks.map(([, representation]) => resolverFor(representation, getSettings, options.cdnBans));
       const headers = await Promise.all(tracks.map(([kind, representation], index) => loadHeadersShared(kind, representation, resolvers[index], downloader, signal,
         startTime < 0.5 ? headBytesFor(representation, duration) : 0)));
@@ -833,18 +825,22 @@
       for (const [index, [, representation]] of tracks.entries()) {
         const ranges = segmentBase(representation);
         spent += ranges.index.end - Math.min(ranges.init.start, ranges.index.start) + 1;
-        spent += pageRanges.prefix(fileKeyOf(representation), ranges.index.end + 1, ranges.index.end + HEAD_MAX_BYTES)?.bytes.byteLength || 0;
         headers[index].file = fileKeyOf(representation);
+        spent += pageRanges.prefixLength(headers[index].file, ranges.index.end + 1, ranges.index.end + HEAD_MAX_BYTES);
       }
       // The span of each track that covers the warm seconds, less what the head already holds.
       const spans = headers.map((header) => {
         const segments = header.sidx.segments;
         let at = sidxTools.segmentIndexAt(segments, startTime);
-        const first = segments[at];
+        const first = segments.at(at);
         if (!first) return null;
         let last = first;
-        while (segments[at] && segments[at].startTime < startTime + WARM_SECONDS) last = segments[at++];
-        const kept = pageRanges.prefix(header.file, first.start, last.end)?.bytes.byteLength || 0;
+        while (++at < segments.length) {
+          const next = segments.at(at);
+          if (next.startTime >= startTime + WARM_SECONDS) break;
+          last = next;
+        }
+        const kept = pageRanges.prefixLength(header.file, first.start, last.end);
         return first.start + kept <= last.end ? { start: first.start + kept, end: last.end, from: first.startTime, to: last.endTime } : null;
       });
       // Audio is small and needed as much as video: it goes first, video gets what is left.
@@ -871,7 +867,7 @@
         const pending = downloader.downloadRange({ start: range.start, end: range.end, length: range.length }, resolvers[index], {
           signal: controller.signal, parallel: true, maxConcurrency: WARM_CONNECTIONS[kind], kind, priority: 90, explore: false, maxHosts: startupBudget.hosts()
         }).then((result) => {
-          if (Number.isSafeInteger(result.total)) pageRanges.put(file, range.start, result.bytes, result.total);
+          if (Number.isSafeInteger(result.total)) pageRanges.put(file, range.start, result.bytes, result.total, { takeOwnership: true });
           warmFiles.add(file);
           return range.length;
         }).finally(() => {
@@ -1216,7 +1212,7 @@
     // A segment a removal takes out, even in part, has to be downloaded again.
     function forgetWritten(track, start, end) {
       for (const index of track.written) {
-        const segment = track.sidx.segments[index];
+        const segment = track.sidx.segments.at(index);
         if (segment.startTime < end && segment.endTime > start) track.written.delete(index);
       }
     }
@@ -1227,7 +1223,7 @@
     // AVC at 30 frames a second).
     function alreadyBuffered(track, index) {
       if (!track.written.has(index)) return false;
-      const segment = track.sidx.segments[index];
+      const segment = track.sidx.segments.at(index);
       let ranges;
       try { ranges = track.sourceBuffer.buffered; } catch (_error) { return false; }
       for (let at = 0; at < ranges.length; at += 1) {
@@ -1332,22 +1328,21 @@
       // the index) is used first; ranges still on their way are waited for, not asked again.
       const work = (async () => {
         await awaitPending(file, segment.start, segment.end, signal);
-        const whole = pageRanges.get(file, segment.start, segment.end);
-        if (whole) {
+        const head = pageRanges.prefixView(file, segment.start, segment.end);
+        if (!head) return fetchRange(segment, onOrderedChunk);
+        const kept = head.bytes.byteLength;
+        if (kept === segment.length) {
           // K14's short start needs the video's start in memory from the warm start, at least
           // the fast target of it. The audio, or the K2 head that happens to hold a whole
           // small segment, says nothing about whether the link keeps up afterwards.
           if (startupSegment && track.kind === "video" && warmFiles.has(file)
             && (Number(segment.endTime) || 0) - candidate.startTime >= STARTUP_BUFFER_FAST_SECONDS) candidate.warm = true;
           note("segment from memory", `${track.kind} ${Math.round(segment.length / 1024)} KiB`);
-          if (!onOrderedChunk) return { bytes: whole.bytes, byteLength: segment.length, pieceCount: 0, streamed: false, total: whole.total, hosts: [] };
+          if (!onOrderedChunk) return { bytes: head.bytes, byteLength: segment.length, pieceCount: 0, streamed: false, total: head.total, hosts: [] };
           downloadOptions.onStartupScheduled?.();
-          await onOrderedChunk(whole.bytes);
-          return { bytes: null, byteLength: segment.length, pieceCount: 0, streamed: true, total: whole.total, hosts: [] };
+          await onOrderedChunk(head.bytes);
+          return { bytes: null, byteLength: segment.length, pieceCount: 0, streamed: true, total: head.total, hosts: [] };
         }
-        const head = pageRanges.prefix(file, segment.start, segment.end);
-        if (!head) return fetchRange(segment, onOrderedChunk);
-        const kept = head.bytes.byteLength;
         note("segment head from memory", `${track.kind} ${Math.round(kept / 1024)} of ${Math.round(segment.length / 1024)} KiB`);
         const rest = { start: segment.start + kept, end: segment.end, length: segment.length - kept };
         if (onOrderedChunk) {
@@ -1408,7 +1403,9 @@
       for (const track of candidate.tracks) {
         const index = track.startupIndex + 1;
         track.followupScheduled = true;
-        const segment = track.sidx.segments[index];
+        // Once this track has started, its sliding window already owns the next segment.
+        if (track.started) continue;
+        const segment = track.sidx.segments.at(index);
         if (segment) track.prefetches.set(index, segmentDownload(candidate, track, segment, index, {
           priority: 70
         }));
@@ -1457,7 +1454,7 @@
     function reserveBytes(candidate) {
       let bytes = 0;
       for (const track of candidate.tracks) {
-        for (const index of track.prefetches.keys()) bytes += Number(track.sidx.segments[index]?.length) || 0;
+        for (const index of track.prefetches.keys()) bytes += Number(track.sidx.segments.at(index)?.length) || 0;
       }
       return bytes;
     }
@@ -1487,7 +1484,7 @@
       let onTheirWay = 0;
       for (const index of track.prefetches.keys()) if (!track.ready.has(index)) onTheirWay += 1;
       for (let index = track.nextIndex; onTheirWay < fillWindow(track); index += 1) {
-        const segment = track.sidx.segments[index];
+        const segment = track.sidx.segments.at(index);
         if (!segment || segment.startTime - current >= target) break;
         if (track.prefetches.has(index) || track.held?.index === index || alreadyBuffered(track, index)) continue;
         if (reserveBytes(candidate) + (Number(segment.length) || 0) > limit) break;
@@ -1507,7 +1504,8 @@
       if (track.filling === signal || signal.aborted || track.complete || !sessionIsCurrent(candidate) || candidate.fatal) return;
       track.filling = signal;
       try {
-        while (sessionIsCurrent(candidate) && !signal.aborted) {
+        // During a seek burst currentTime has moved but nextIndex still belongs to the old position.
+        while (!seekAgain && sessionIsCurrent(candidate) && !signal.aborted) {
           const current = Number(video.currentTime) || candidate.startTime;
           skipBuffered(track);
           if (track.nextIndex >= track.sidx.segments.length) {
@@ -1520,11 +1518,13 @@
           }
           // A sliding window: the next segment starts as soon as one has been appended. Waiting
           // for a whole batch left the connections idle until its slowest segment arrived.
-          const windowSize = track.started ? fillWindow(track) : 1;
+          // After the last drag, overlap one more segment with the target on each playing track.
+          const resume = candidate.seekPending && candidate.resumeWanted && !seekTimer;
+          const windowSize = track.started ? fillWindow(track) : resume ? Math.min(2, fillWindow(track)) : 1;
           let projectedEnd = bufferedEndAt(track.sourceBuffer, current);
           for (let offset = 0; offset < windowSize; offset += 1) {
             const index = track.nextIndex + offset;
-            const segment = track.sidx.segments[index];
+            const segment = track.sidx.segments.at(index);
             if (!segment || projectedEnd - current >= aheadTarget(candidate)) break;
             projectedEnd = segment.endTime;
             if (track.prefetches.has(index) || track.held?.index === index || alreadyBuffered(track, index)) continue;
@@ -1843,7 +1843,7 @@
       if (elementPaused() || video.seeking) return index;
       const rate = Math.max(0.5, Number(video.playbackRate) || 1);
       const future = sidxTools.segmentIndexAt(segments, current + rate * 0.5) + 1;
-      const boundary = segments[future]?.startTime ?? Infinity;
+      const boundary = segments.at(future)?.startTime ?? Infinity;
       const playableEnd = bufferedEndAt(track.sourceBuffer, current);
       return boundary <= playableEnd + 0.05 && boundary - current <= rate * 8 ? future : index;
     }
@@ -1859,7 +1859,7 @@
       const newType = mimeFor(representation, "video");
       while (wanted()) {
         const index = spliceIndex(oldTrack, segments);
-        const segment = segments[index];
+        const segment = segments.at(index);
         const seekAt = seekRequestedAt;
         const first = await downloader.downloadRange(segment, resolver, {
           signal, kind: "video", parallel: true, priority: 95,
@@ -2122,7 +2122,7 @@
         if (target < track.switchStart) {
           // A backward seek can land on frames kept for the handoff. Refill this part
           // with the current rendition too, leaving the audio seek on its usual path.
-          const start = track.sidx.segments[index].startTime;
+          const start = track.sidx.segments.at(index).startTime;
           videoCleanup = removeRange(candidate, track, start, track.switchStart, true);
           track.switchStart = start;
           candidate.qualityBoundary = null;
@@ -2658,7 +2658,7 @@
         // their way and not yet written (see reserveBytes).
         reserve: session?.tracks?.length ? {
           seconds: Math.round([...(session.tracks.find((track) => track.kind === "video")?.ready || [])]
-            .reduce((sum, index) => sum + (Number(session.tracks.find((track) => track.kind === "video").sidx.segments[index]?.durationSeconds) || 0), 0) * 10) / 10,
+            .reduce((sum, index) => sum + (Number(session.tracks.find((track) => track.kind === "video").sidx.segments.at(index)?.durationSeconds) || 0), 0) * 10) / 10,
           bytes: reserveBytes(session),
           limitBytes: reserveLimitBytes()
         } : null,
@@ -2687,7 +2687,7 @@
     createNativePlayer, playbackDeadlineAt, qualityLabel, selectRepresentations, warmDecodeInfo, decodeEfficiency, codecPriority, backBufferSeconds,
     // The start path (page-hook.js): the warm start, the page cache it fills, the start-up
     // budget and what the short-visit ramp has counted.
-    warmStart, decodeReady, startupBudget,
+    warmStart, decodeReady, startupBudget, pendingFirstSource,
     // page-hook.js: true from the takeover decision (the core's downloads stopped) until
     // Bilibili's player gets the video back; see installNativeErrorGuard.
     leftoverGuard: (on) => { takeoverDecided = Boolean(on); },

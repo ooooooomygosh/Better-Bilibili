@@ -522,6 +522,110 @@ test('page-hook: stats go out once a second, counters only; get-stats is answere
   assert.equal(page.stats.at(-1).payload.playerState, 'error');
 });
 
+test('page-hook: the initial part list starts media while the native player gets its own playlist', async () => {
+  const prepared = Promise.withResolvers();
+  const calls = [];
+  const page = pageHook({
+    sandbox(root) {
+      root.location.search = '?p=2';
+      root.__INITIAL_STATE__ = {videoData: {bvid: BVID, pages: [{cid: 101}, {cid: 202}]}};
+    },
+    warm(options) { calls.push(options); return {done: prepared.promise}; },
+    fetch(url) {
+      const info = dashInfo(1900000000);
+      info.data.marker = url.includes('wbi') ? 'native' : 'early';
+      return Response.json(info);
+    }
+  });
+  page.send('settings', {enabled: true});
+  await page.clock.advance(50);
+  assert.equal(page.requests.length, 1);
+  const first = new URL(page.requests[0].url);
+  assert.equal(first.pathname, '/x/player/playurl');
+  assert.equal(first.searchParams.get('cid'), '202');
+  assert.equal(calls[0].playinfo.data.marker, 'early');
+  assert.equal(page.players.length, 0);
+  await page.pageFetch(`https://api.bilibili.com/x/player/wbi/playurl?bvid=${BVID}&cid=202&qn=80`);
+  await new Promise(resolve => setImmediate(resolve));
+  await page.clock.advance(50);
+  assert.equal(page.players.length, 1);
+  assert.equal(page.players[0].options.playinfo.data.marker, 'native');
+  prepared.resolve(123);
+  await page.clock.advance(1000);
+  assert.equal(page.players.length, 1);
+  assert.equal(page.requests.length, 2);
+});
+
+test('page-hook: a playlist for another part cannot claim the known CID while the initial request is pending', async () => {
+  const page = pageHook({
+    sandbox(root) {
+      root.location.search = '?p=2';
+      root.__INITIAL_STATE__ = {videoData: {bvid: BVID, pages: [{cid: 101}, {cid: 202}]}};
+    },
+    fetch(url) {
+      if (!url.includes('wbi')) return new Promise(() => {});
+      const info = dashInfo(1900000000);
+      info.data.marker = new URL(url).searchParams.get('cid');
+      return Response.json(info);
+    }
+  });
+  page.send('settings', {enabled: true});
+  for (const cid of [101, 202]) {
+    await page.pageFetch(`https://api.bilibili.com/x/player/wbi/playurl?bvid=${BVID}&cid=${cid}`);
+    await new Promise(resolve => setImmediate(resolve));
+    await page.clock.advance(50);
+    assert.equal(page.players.length, cid === 101 ? 0 : 1);
+  }
+  assert.equal(page.players[0].options.playinfo.data.marker, '202');
+});
+
+test('page-hook: media readiness starts playback without a native request and respects cancellation', async () => {
+  for (const action of ['ready', 'disabled', 'failed', 'navigated']) {
+    const prepared = Promise.withResolvers();
+    const page = pageHook({
+      sandbox(root) { root.__INITIAL_STATE__ = {videoData: {bvid: BVID, pages: [{cid: 101}]}}; },
+      warm() { return {done: prepared.promise}; },
+      fetch: () => Response.json(dashInfo(1900000000))
+    });
+    page.send('settings', {enabled: true});
+    await page.clock.advance(20);
+    assert.equal(page.players.length, 0);
+    if (action === 'disabled') page.send('settings', {enabled: false});
+    if (action === 'navigated') page.sandbox.location.pathname = '/video/BV1fixture002/';
+    if (action === 'failed') prepared.reject(new Error('warm range unavailable'));
+    else prepared.resolve(123);
+    await page.clock.advance(20);
+    assert.equal(page.players.length, ['ready', 'failed'].includes(action) ? 1 : 0, action);
+    assert.equal(page.requests.length, 1);
+  }
+});
+
+test('page-hook: absent, unrelated and interactive part lists still resolve metadata from the API', async () => {
+  for (const videoData of [{bvid: BVID, pages: []}, {bvid: 'BV1fixture002', pages: [{cid: 202}]},
+    {bvid: BVID, pages: [{cid: 101}], rights: {is_stein_gate: 1}}]) {
+    const page = pageHook({sandbox(root) { root.__INITIAL_STATE__ = {videoData}; }});
+    page.send('settings', {enabled: true});
+    await page.clock.advance(50);
+    assert.equal(new URL(page.requests[0].url).pathname, '/x/web-interface/view');
+  }
+});
+
+test('page-hook: failed initial playlist reloads metadata before retrying', async () => {
+  const page = pageHook({
+    sandbox(root) { root.__INITIAL_STATE__ = {videoData: {bvid: BVID, pages: [{cid: 101}]}}; },
+    fetch(url) {
+      if (url.includes('cid=101')) return new Response('{}', {status: 500});
+      if (url.includes('/view?')) return Response.json({code: 0, data: {bvid: BVID, pages: [{cid: 202}]}});
+      return Response.json(dashInfo(1900000000));
+    }
+  });
+  page.send('settings', {enabled: true});
+  await page.clock.advance(0);
+  await page.clock.advance(1200);
+  assert.deepEqual(page.requests.map(r => new URL(r.url).searchParams.get('cid')), ['101', null, '202']);
+  assert.equal(page.players.length, 1);
+});
+
 test('page-hook: a playlist request that keeps failing is given up after six tries', async () => {
   const page = pageHook({fetch: () => new Response('{}', {status: 412})});
   page.send('settings', {enabled: true});

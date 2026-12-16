@@ -10,7 +10,38 @@
     return String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
   }
 
-  function parseSidx(buffer, absoluteStart = 0) {
+  // Cached playback indexes keep 64-bit positions and 32-bit SIDX fields.
+  // Construct the public segment record only when the player needs it.
+  class SegmentTable {
+    constructor(count, timescale) {
+      this.length = 0;
+      this.timescale = timescale;
+      this.positions = new Float64Array(2 * count);
+      this.sizes = new Uint32Array(2 * count);
+    }
+
+    add(start, time, length, duration) {
+      const i = 2 * this.length++;
+      this.positions[i] = start;
+      this.positions[i + 1] = time;
+      this.sizes[i] = length;
+      this.sizes[i + 1] = duration;
+    }
+
+    at(index) {
+      if (index < 0) index += this.length;
+      if (index < 0 || index >= this.length) return undefined;
+      const i = 2 * index;
+      return segment(index, this.positions[i], this.positions[i + 1], this.sizes[i], this.sizes[i + 1], this.timescale);
+    }
+  }
+
+  function segment(index, start, time, length, duration, scale) {
+    return { index, start, end: start + length - 1, length, time, duration,
+      startTime: time / scale, endTime: (time + duration) / scale, durationSeconds: duration / scale };
+  }
+
+  function parseSidx(buffer, absoluteStart = 0, compact = false) {
     const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     let boxOffset = 0;
@@ -63,7 +94,7 @@
 
         let byteCursor = absoluteStart + boxOffset + boxSize + firstOffset;
         let timeCursor = earliestPresentationTime;
-        const segments = [];
+        const segments = compact ? new SegmentTable(referenceCount, timescale) : [];
         for (let index = 0; index < referenceCount; index += 1) {
           const reference = view.getUint32(cursor);
           const referenceType = reference >>> 31;
@@ -72,17 +103,8 @@
           cursor += 12;
           if (!referencedSize) return null;
           if (referenceType === 0) {
-            segments.push({
-              index: segments.length,
-              start: byteCursor,
-              end: byteCursor + referencedSize - 1,
-              length: referencedSize,
-              time: timeCursor,
-              duration,
-              startTime: timeCursor / timescale,
-              endTime: (timeCursor + duration) / timescale,
-              durationSeconds: duration / timescale
-            });
+            if (compact) segments.add(byteCursor, timeCursor, referencedSize, duration);
+            else segments.push(segment(segments.length, byteCursor, timeCursor, referencedSize, duration, timescale));
           }
           byteCursor += referencedSize;
           timeCursor += duration;
@@ -96,16 +118,17 @@
   }
 
   function segmentIndexAt(segments, seconds) {
-    if (!Array.isArray(segments) || !segments.length) return -1;
+    const table = segments instanceof SegmentTable;
+    if ((!table && !Array.isArray(segments)) || !segments.length) return -1;
     const target = Math.max(0, Number(seconds) || 0);
     let low = 0;
     let high = segments.length - 1;
     while (low <= high) {
       const middle = (low + high) >> 1;
-      const segment = segments[middle];
-      if (target < segment.startTime) high = middle - 1;
-      else if (target >= segment.endTime) low = middle + 1;
-      else return middle;
+      const i = middle * 2 + 1;
+      const end = table ? (segments.positions[i] + segments.sizes[i]) / segments.timescale : segments[middle].endTime;
+      if (target >= end) low = middle + 1;
+      else high = middle - 1;
     }
     return Math.max(0, Math.min(segments.length - 1, low));
   }

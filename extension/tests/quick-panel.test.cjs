@@ -100,7 +100,6 @@ test('the capsule slot is centred by margins like the bar and settles with it; n
 test('one floating button: the 44px ink disc of T1 glass on every page, 场记 off included (K8, D1-14)', () => {
   // Its own token scope, so the classic look (no .slate on the root, no slate.css) gets the same disc from the fallbacks.
   assert.ok(src.includes("${ui.inkScoped('.root .fab', '.root.dark .fab')}"));
-  assert.match(kitSrc, /const inkScoped = \(sel, dark\) => `\$\{sel\}\{\$\{slateDecl\(1\)\}\}\$\{dark\}\{\$\{slateDecl\(2\)\}\}`/);
   assert.match(kitSrc, /SLATE, scoped, inkScoped, page,/);
   assert.ok(!/\.fab[^{]*\{[^}]*linear-gradient/.test(src), 'no pink gradient disc');
   assert.ok(!/\.root\.slate \.fab/.test(src), 'no second look for the button');
@@ -113,6 +112,8 @@ test('one floating button: the 44px ink disc of T1 glass on every page, 场记 o
   sb.globalThis = sb;
   vm.runInNewContext(kitSrc, sb);
   const css = sb.__BTR_UI__.inkScoped('.a', '.b');
+  const tokens = i => Object.entries(sb.__BTR_UI__.SLATE).map(([k, v]) => `--btr-${k}:var(${v[0]},${v[i]})`).join(';');
+  assert.ok(css.startsWith(`.a{${tokens(1)}}.b{${tokens(2)}}`));
   assert.ok(css.startsWith('.a{--btr-brand:var(--sl-pink,#fb7299);'));
   assert.ok(css.includes('--btr-g1-tint:var(--sl-g-tint-1-settled,rgba(250,248,244,.78))'));
   assert.ok(css.includes('.b{--btr-brand:var(--sl-pink,#fb7299);') && css.includes('--btr-g1-tint:var(--sl-g-tint-1-settled,rgba(30,30,34,.76))'));
@@ -220,7 +221,7 @@ test('B1: back from the back/forward cache (or a prerender shown) the quota ring
 
 test('T1: the 高级播放设置 panel wears the page\'s theme (light and dark palettes), and follows it while open', () => {
   const sp = fs.readFileSync(path.join(__dirname, '../src/settings-panel.js'), 'utf8');
-  const css = sp.slice(sp.indexOf('const PANEL_CSS = `'), sp.indexOf('const LAUNCHER_CSS = `'));
+  const css = sp.slice(sp.indexOf('const panelCSS = () => `'), sp.indexOf('const LAUNCHER_CSS = `'));
   assert.match(css, /:host \{ --sp-brand:#fb7299;--sp-brand-fill:#d2376f;--sp-on-brand:#fff;\$\{PALETTE\.dark\}; \}/);
   assert.match(css, /:host\(\.light\) \{ \$\{PALETTE\.light\}; \}/);
   assert.doesNotMatch(css, /color-scheme: dark/);

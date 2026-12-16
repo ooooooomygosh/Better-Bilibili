@@ -210,3 +210,183 @@ test('downloader parking: shown-time timeout and a cancel while parked',async()=
  await assert.rejects(w,e=>e.name==='AbortError');parking.resume();
  await parking.wait();
 });
+
+test('range queries keep ownership, gap boundaries and LRU order across overlapping writes', () => {
+  const cache = range.createRangeCache(12);
+  const original = Uint8Array.of(2, 3, 4);
+  cache.put('a', 2, original, 20);
+  original.fill(99);
+  cache.put('a', 7, Uint8Array.of(7, 8), 20);
+  cache.put('a', 0, Uint8Array.of(0, 1, 9, 9, 9, 5), 20);
+  assert.equal(cache.prefixLength('a', 0, 15), 6);
+  assert.equal(cache.prefixLength('a', 6, 8), 0);
+  assert.equal(cache.get('a', 0, 8), null);
+  cache.put('a', 5, Uint8Array.of(99, 6, 99, 99, 9), 20);
+  assert.equal(cache.size, 10);
+  for (let start = 0; start <= 10; start++) {
+    for (let end = start; end < 13; end++) {
+      const expected = Array.from({length: Math.min(10, end + 1) - start}, (_, i) => start + i);
+      assert.equal(cache.prefixLength('a', start, end), expected.length);
+      assert.deepEqual([...(cache.prefixView('a', start, end)?.bytes || [])], expected);
+      const copy = cache.prefix('a', start, end);
+      assert.deepEqual([...(copy?.bytes || [])], expected);
+      copy?.bytes.fill(0);
+      const whole = cache.get('a', start, end);
+      const borrowed = cache.getView('a', start, end);
+      if (end >= 10) {
+        assert.equal(whole, null);
+        assert.equal(borrowed, null);
+      }
+      else {
+        assert.deepEqual([...whole.bytes], expected);
+        whole.bytes.fill(0);
+        assert.deepEqual([...borrowed.bytes], expected);
+      }
+    }
+  }
+  cache.clear();
+  cache.put('a', 0, Uint8Array.of(1,2,3), 20);
+  cache.put('b', 0, Uint8Array.of(4,5,6), 10);
+  const view = cache.prefixView('a', 1, 2).bytes;
+  assert.equal(view.buffer, cache.prefixView('a', 0, 2).bytes.buffer);
+  cache.prefixLength('b', 0, 1);
+  cache.setLimit(3);
+  assert.equal(cache.get('a', 0, 2), null);
+  assert.deepEqual([...view], [2,3]);
+  assert.deepEqual([...cache.get('b', 0, 2).bytes], [4,5,6]);
+});
+
+test('cache borrows only complete allocations and full misses leave LRU untouched', () => {
+  const cache = range.createRangeCache(12);
+  const bytes = Uint8Array.of(2, 3, 4);
+  cache.put('a', 2, bytes, 12, {takeOwnership: true});
+  assert.equal(cache.getView('a', 3, 4).bytes.buffer, bytes.buffer);
+  cache.put('b', 0, Uint8Array.of(0, 1, 2, 3).subarray(1), 12, {takeOwnership: true});
+  assert.equal(cache.getView('b', 0, 2).bytes.buffer.byteLength, 3);
+  assert.equal(cache.getView('a', 2, 5), null);
+  cache.setLimit(3);
+  assert.equal(cache.get('a', 2, 4), null);
+  assert.deepEqual([...cache.get('b', 0, 2).bytes], [1, 2, 3]);
+  cache.setLimit(12);
+  cache.put('a', 2, bytes, 12, {takeOwnership: true});
+  cache.put('a', 0, Uint8Array.of(0, 1, 9, 9, 9, 5), 12, {takeOwnership: true});
+  assert.equal(cache.size, 9);
+  assert.equal(cache.getView('a', 0, 1).bytes.buffer.byteLength, 2);
+  assert.equal(cache.getView('a', 5, 5).bytes.buffer.byteLength, 1);
+  assert.deepEqual([...cache.getView('a', 0, 5).bytes], [0, 1, 2, 3, 4, 5]);
+});
+
+test('multi-piece downloads copy each network chunk directly into its final range', async () => {
+  let copied = 0;
+  class Bytes extends Uint8Array {
+    set(source, offset) { copied += source.byteLength; super.set(source, offset); }
+  }
+  const ctx = load(undefined, {Uint8Array: Bytes});
+  const start = 213, length = 1024 * 1024 + 13;
+  const input = Bytes.from({length}, (_, i) => i % 251);
+  const d = makeDownload(ctx, async (_, init) => {
+    const r = requestRange(init);
+    const offset = r.start - start, end = offset + r.length;
+    return new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(input.subarray(offset, offset + 137));
+        controller.enqueue(input.subarray(offset + 137, end));
+        controller.close();
+      }
+    }), {status:206, headers:{'Content-Range':`bytes ${r.start}-${r.end}/${start + length}`}});
+  });
+  const result = await d.downloadRange({start, end:start + length - 1, length}, resolver());
+  assert(result.pieceCount > 1);
+  assert.deepEqual(result.bytes, input);
+  assert.equal(result.bytes.buffer.byteLength, length);
+  assert.equal(copied, length);
+});
+
+test('a partial piece resumes at the missing tail and keeps ordered delivery exact', async () => {
+  const start = 321, length = 1024 * 1024, total = start + length;
+  const data = Uint8Array.from({length}, (_, i) => i % 251);
+  for (const streamed of [false, true]) {
+    const requests = [], delivered = [];
+    const d = makeDownload(load(), async (_, init) => {
+      const r = requestRange(init);
+      requests.push(r);
+      const offset = r.start - start;
+      const count = r.start === start ? 32768 : r.length;
+      return new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(data.subarray(offset, offset + 129));
+          controller.enqueue(data.subarray(offset + 129, offset + count));
+          controller.close();
+        }
+      }), {status:206, headers:{'Content-Range':`bytes ${r.start}-${r.end}/${total}`}});
+    });
+    const result = await d.downloadRange({start, end:total - 1, length}, resolver(), {
+      onOrderedChunk: streamed ? (bytes, piece) => {
+        assert.equal(piece.index, delivered.length);
+        assert.equal(bytes.buffer.byteLength, piece.length);
+        delivered.push(bytes);
+      } : null
+    });
+    assert(result.pieceCount > 1);
+    assert.equal(requests.length, result.pieceCount + 1);
+    const first = requests.find(r => r.start === start);
+    assert(requests.some(r => r.start === start + 32768 && r.end === first.end));
+    assert.deepEqual(streamed ? range.concatChunks(delivered, length) : result.bytes, data);
+  }
+});
+
+test('single stream chunk returns only the requested bytes, even for an offset view', async () => {
+  for (const chunk of [Uint8Array.of(1,2,3), Uint8Array.of(9,1,2,3,8).subarray(1,4)]) {
+    const d = makeDownload(load(), async () => new Response(new ReadableStream({
+      start(controller) { controller.enqueue(chunk); controller.close(); }
+    }), {status:206, headers:{'Content-Range':'bytes 0-2/10'}}));
+    const result = await d.downloadRange({start:0, end:2, length:3}, resolver(), {parallel:false});
+    assert.deepEqual([...new Uint8Array(result.bytes.buffer)], [1,2,3]);
+    if (chunk.buffer.byteLength === 3) assert.equal(result.bytes.buffer, chunk.buffer);
+  }
+});
+
+test('resolver refreshes signatures, modes and edited host lists without caching bans', () => {
+  const rep = {baseUrl:'https://a.bilivideo.com/v.m4s?token=1', backupUrl:['https://b.bilivideo.com/v.m4s?token=1']};
+  const hosts = ['upos-sz-mirrorali.bilivideo.com'];
+  let mode = 'auto';
+  const bans = cdn.createBanList({limit:1});
+  const r = cdn.createResolver(rep, () => mode, bans, () => hosts);
+  const check = () => assert.deepEqual([...r.urls()], [...cdn.representationUrls(rep, mode, hosts)]);
+  check();
+  r.urls().pop();
+  check();
+  bans.record(rep.baseUrl, 0, new Error('timeout'));
+  assert(!r.urls().includes(rep.baseUrl));
+  bans.reset();
+  check();
+  rep.backupUrl[0] = 'https://b.bilivideo.com/v.m4s?token=2';
+  check();
+  rep.baseUrl = 'https://a.bilivideo.com/v.m4s?token=2';
+  check();
+  mode = 'custom';
+  check();
+  hosts[0] = 'upos-sz-mirrorhw.bilivideo.com';
+  check();
+  hosts.length = 0;
+  check();
+});
+
+test('warm and player resolvers share host and path measurements but keep signatures and failures local', () => {
+  const routes = new Map();
+  const resolver = baseUrl => cdn.createResolver({baseUrl}, () => 'auto', null, null, null, routes);
+  const first = 'https://a.bilivideo.com/v.m4s?token=1';
+  const fresh = 'https://a.bilivideo.com/v.m4s?token=2';
+  const warm = resolver(first), player = resolver(fresh);
+  assert.equal(player.proven(fresh), false);
+  warm.success(first, 1024);
+  assert.equal(player.proven(fresh), true);
+  assert.equal(player.proven('https://a.bilivideo.com/a.m4s'), false);
+  assert.equal(player.proven('https://b.bilivideo.com/v.m4s'), false);
+  assert.equal(player.proven('https://a.bilivideo.com/relay/v.m4s'), false);
+  warm.failure(first, {status: 429, retryAfterMs: 12000});
+  assert(warm.retryAfter(first) > 0);
+  assert.equal(player.retryAfter(fresh), 0);
+  assert(player.urls().includes(fresh));
+  assert(!player.urls().includes(first));
+});
