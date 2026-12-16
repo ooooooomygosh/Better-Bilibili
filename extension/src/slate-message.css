@@ -75,7 +75,7 @@
   :is(.interaction-item,.love-item):has(+ :hover) :is(.interaction-item__right,.love-item__right) {border-bottom-color:transparent!important}
   :is(.interaction-item__avatar,.love-item__avatar,.message-reply-box__avatar) {border-radius:50%!important;box-shadow:0 0 0 .5px var(--btr-page-rule)}
   :is(.interaction-item__title,.love-item__title) {color:var(--btr-page-ink)!important;line-height:20px!important;font-size:14px!important}
-  :is(.interaction-item__title span,.interaction-item__uname,.love-item__uname) {font-weight:620!important;color:var(--btr-page-ink)!important}
+  :is(.interaction-item__title span:not(.interaction-item__action),.interaction-item__uname,.love-item__uname) {font-weight:620!important;color:var(--btr-page-ink)!important}
   :is(.interaction-item__uname,.love-item__uname):hover {color:var(--btr-page-tint)!important}
   :is(.interaction-item__action,.love-item__action) {color:var(--btr-page-sub)!important;font-weight:430!important}
   .interaction-item__msg {color:var(--btr-page-ink)!important;font:400 14px/22px var(--btr-page-font)!important;text-wrap:pretty}

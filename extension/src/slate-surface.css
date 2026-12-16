@@ -10,7 +10,7 @@
  * grey, not the feed's cool canvas, tinted with the colour in play exactly as the feed tints its own. */
 @scope ([data-btr-surface]) {
   :scope {
-    /* Paper in three steps, warm: canvas, raised card (lighter), sunk well (darker). Ink 16.9 / sub 6.1:1 on the canvas. */
+    /* Paper in three steps, warm: canvas, raised card (lighter), sunk well (darker). Ink 15.7 / sub 6.0:1 on the canvas (5.5 on the well). */
     --btr-page-bg-0:#f4f3f0;--btr-page-card-0:#fdfcfa;--btr-page-well-0:#eae8e3;
     --btr-page-amb:var(--sl-amb-accent,var(--btr-page-bg-0));--btr-page-amt:3%;
     --btr-page-bg:color-mix(in oklab,var(--btr-page-bg-0),var(--btr-page-amb) var(--btr-page-amt));
@@ -61,7 +61,7 @@
     color-scheme:light;
   }
   :scope[data-btr-surface-dark] {
-    /* Layered charcoal, never black: each step up one shade lighter. Ink 16.4 / sub 8.6:1 on the canvas. */
+    /* Layered charcoal, never black: each step up one shade lighter. Ink 16.9 / sub 9.1:1 on the canvas (7.3 on the well). */
     --btr-page-bg-0:#121216;--btr-page-card-0:#1d1d23;--btr-page-well-0:#26262e;--btr-page-amt:7%;
     --btr-page-ink:#f4f3f6;
     --btr-page-sub:#b6b4bf;
