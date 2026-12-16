@@ -16,6 +16,7 @@
 
   function route(host, path) {
     const p = path.toLowerCase();
+    if (host === 'message.bilibili.com') return 'message'; // common sheet only; slate-message.css/js are its own
     if (host === 'live.bilibili.com') return /^\/(?:blanc\/)?\d+/.test(p) ? 'room' : 'live';
     if (host === 'search.bilibili.com') return 'search';
     if (host === 't.bilibili.com') return /^\/\d+/.test(p) ? 'opus' : 'activity';
@@ -78,7 +79,8 @@
     const current = ++epoch;
     let sheets = [];
     if (next) {
-      try { sheets = await Promise.all([sheet(file('surface')), sheet(file(groupOf(next)))]); }
+      const g = groupOf(next);
+      try { sheets = await Promise.all([sheet(file('surface')), ...g ? [sheet(file(g))] : []]); }
       catch (e) {
         if (epoch !== current) return;
         desired = '';
