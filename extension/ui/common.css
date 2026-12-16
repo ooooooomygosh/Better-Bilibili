@@ -488,3 +488,14 @@ label.p-row{cursor:pointer}
   .modal{padding:18px}
   .modal-back{padding:12px}
 }
+
+/* r15 · the light on a raised surface follows the pointer (ui/sheen.js writes --ui-ray on the one under it): an accent
+   breath in light, a faint white in dark, fading in and out on opacity. Zero specificity, so a surface's own position
+   wins; nothing under reduced motion or transparency, more contrast or forced colours. */
+@media (prefers-reduced-motion:no-preference) and (prefers-reduced-transparency:no-preference) and (prefers-contrast:no-preference) and (forced-colors:none){
+  :where(.group,.card,.p-list,.w-steps,.w-feature,.mode-card,.ai-overview a,.setup-sheet){position:relative}
+  :where(.group,.card,.p-list,.w-steps,.w-feature,.mode-card,.ai-overview a,.setup-sheet)::after{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;pointer-events:none;opacity:0;
+    background:radial-gradient(300px 190px at var(--ui-ray,-400px -400px),light-dark(color-mix(in srgb,var(--ui-accent) 7%,transparent),rgb(255 255 255 / .045)),transparent 72%);transition:opacity 260ms ease}
+  :where(.group,.card,.p-list,.w-steps,.w-feature,.mode-card,.ai-overview a,.setup-sheet)[data-lit]::after{opacity:1;transition-duration:140ms}
+}
+
