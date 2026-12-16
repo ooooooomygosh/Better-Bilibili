@@ -17,7 +17,8 @@ test('list pages on www hand over like the homepage; players and other origins d
     assert.ok(!LIST.test(p), p + ' keeps its own navigation');
   // Only once slate-material.js has adopted the sheet rules for those pages: without them the copy would stay hidden.
   assert.match(boot, /kind === 'other' && !!ui\?\.effects\?\.listFlight && LIST\.test\(path\(\)\)/);
-  assert.match(material, /ui\.effects\.listFlight = true/);
+  // r15 integration: set while 场记 is on; turned off with it, together with the sheet.
+  assert.match(material, /ui\.effects\.listFlight = on/);
   // Every entry of the hand-over follows the one predicate, and the homepage's Back data is written by the homepage only.
   for (const at of ["document.addEventListener('pointerdown'", "document.addEventListener('pointerover'", "addEventListener('click'"]) {
     const i = boot.indexOf(at);

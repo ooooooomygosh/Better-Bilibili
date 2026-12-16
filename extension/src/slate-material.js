@@ -604,8 +604,18 @@
     'html[data-btr-slate~=other][data-btr-leaving=still] #btr-slate-scrim{animation:sl-vt-in var(--sl-dur-2) linear both}' +
     'html[data-btr-slate~=other] img[data-btr-lifted]{visibility:hidden!important}' +
     '@media (forced-colors:active){' + list + ' #btr-slate-scrim{background:Canvas}}');
-  if (!document.adoptedStyleSheets.includes(later)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, later];
-  ui.effects.listFlight = true;
+  // Adopted only while the 场记 look is on, and again when it comes back, so turning it off leaves no adopted sheet.
+  let laterOn = null;
+  const adoptLater = () => {
+    const on = ui.isSlate();
+    if (on === laterOn) return;
+    laterOn = on;
+    if (on && !document.adoptedStyleSheets.includes(later)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, later];
+    if (!on) document.adoptedStyleSheets = document.adoptedStyleSheets.filter(s => s !== later);
+    ui.effects.listFlight = on;
+  };
+  ui.onSlate(adoptLater);
+  adoptLater();
 
   Object.assign(ui.effects, {sheet, gesture, roll, recede, spring, rubber, island, stageView, sync, bloom});
   solid.addEventListener('change', sync);
