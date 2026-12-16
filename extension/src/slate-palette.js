@@ -179,7 +179,17 @@ dialog[data-split] .foot .split{display:inline-flex;align-items:center;gap:3px}
 dialog[data-motion][data-split] .pane{animation:pal-content 145ms ease-out backwards}
 dialog[data-motion][data-split] .pane+.pane{animation-delay:35ms}
 @media (prefers-reduced-motion:reduce){dialog[data-motion][data-split] .pane{animation:none}}
-@media (forced-colors:active){dialog{border:1px solid CanvasText;-webkit-backdrop-filter:none;backdrop-filter:none}dialog[data-split] .pane+.pane{border-left:1px solid GrayText;box-shadow:none}}`;
+/* One selection plate glides from row to row on the glass spring (keyboard or pointer), instead of a highlight
+   blinking off one row and on the next. A first placement, a pane of another width or less motion: it is put there. */
+.list{position:relative}
+.hl{position:absolute;left:0;top:0;z-index:0;border-radius:14px;pointer-events:none;opacity:0;background:var(--sl-state-selected,#888b9c24);box-shadow:inset 0 .5px 0 #ffffff33;
+  transition:translate 280ms var(--sl-ease-glass,cubic-bezier(.2,.8,.2,1)),opacity 120ms ease}
+.hl[data-jump]{transition:opacity 120ms ease}
+dialog[data-glide] .row[aria-selected=true]{background:none;box-shadow:none}
+.grp,.none{position:relative;z-index:1}
+@media (prefers-reduced-motion:reduce){.hl{transition:none}}
+@media (forced-colors:active){dialog{border:1px solid CanvasText;-webkit-backdrop-filter:none;backdrop-filter:none}dialog[data-split] .pane+.pane{border-left:1px solid GrayText;box-shadow:none}
+  .hl{display:none}dialog[data-glide] .row[aria-selected=true]{outline:2px solid Highlight}}`;
   const WIDE = matchMedia('(min-width: 980px) and (min-height: 520px)');
   let split = false;
   // The pane a row sits in on a wide window: the commands on the right, everything to watch on the left.
@@ -394,8 +404,22 @@ dialog[data-motion][data-split] .pane+.pane{animation-delay:35ms}
     return hint;
   }
 
+  // The plate under the selected row (CSS .hl): moved by translate only; its size is set at once.
+  let plate = null, plateW = 0;
+  function glide(cur) {
+    plate ||= el('div', 'hl');
+    if (plate.parentNode !== list) list.prepend(plate);
+    const shown = !!cur && dlg.open && !closing && !!cur.offsetParent;
+    dlg.toggleAttribute('data-glide', shown);
+    if (!shown) { plate.style.opacity = '0'; plateW = 0; return; }
+    const w = cur.offsetWidth, jump = w !== plateW || !moving() || plate.style.opacity !== '1';
+    plate.toggleAttribute('data-jump', jump);
+    Object.assign(plate.style, {width: w + 'px', height: cur.offsetHeight + 'px', translate: cur.offsetLeft + 'px ' + cur.offsetTop + 'px', opacity: '1'});
+    plateW = w;
+  }
   function render() {
     list.replaceChildren();
+    plateW = 0;
     let i = 0;
     split = splitWanted();
     dlg.toggleAttribute('data-split', split);
@@ -447,6 +471,7 @@ dialog[data-motion][data-split] .pane+.pane{animation-delay:35ms}
       cur?.setAttribute('aria-selected', 'true');
       selectedEl = cur;
     }
+    glide(cur);
     if (cur) {
       input.setAttribute('aria-activedescendant', cur.id);
       if (scroll && dlg.open) {
@@ -556,6 +581,7 @@ dialog[data-motion][data-split] .pane+.pane{animation-delay:35ms}
     input.focus({preventScroll: true});
     if (active > 0) selectedEl?.scrollIntoView({block: 'nearest', container: 'nearest'});
     else list.scrollTop = 0;
+    glide(selectedEl);
     if (moving() && ui.effects?.sheet) {
       ui.effects.sheet(dlg, true);
       ui.effects.recede?.(true);
