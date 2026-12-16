@@ -61,7 +61,7 @@ test('section shell: one token family, the 场记 curves, warm paper, glass only
   assert.doesNotMatch(css, /cubic-bezier\(\.18,\.78,\.18,1\)/, 'no section-only curve');
   assert.match(css, /--btr-page-bg-0:#f4f3f0/, 'warm grey paper');
   assert.doesNotMatch(css, /--btr-page-bg:#f5f6f9/, 'not the cool canvas');
-  assert.match(css, /\[data-btr-surface-dark\][^{]*\{[^}]*--btr-page-bg-0:#121216/, 'layered charcoal, never black');
+  assert.match(css, /\[data-btr-surface-dark\][^{]*\{[^}]*--btr-page-bg-0:#101115/, 'layered charcoal, never black');
   // Every name the section sheets rely on is still defined.
   for (const n of ['bg', 'card', 'well', 'ink', 'sub', 'rule', 'tint', 'shadow', 'glass', 'lens', 'radius', 'font', 'gutter', 'width', 'ease', 'spring', 'rim'])
     assert.match(css, new RegExp('--btr-page-' + n + ':'), n);
@@ -79,7 +79,7 @@ test('section shell: one token family, the 场记 curves, warm paper, glass only
 
 test('消息中心 sheet: scoped to its route, paint and layout only', () => {
   const css = rules(messageCss).trim();
-  assert.ok(css.startsWith('@scope ([data-btr-surface=message]) {'), 'inert until slate-surface.js names the route');
+  assert.ok(css.startsWith('@scope (html[data-btr-surface=message]) {'), 'inert until slate-surface.js names the route');
   assert.equal(css.match(/@scope/g).length, 1);
   assert.doesNotMatch(css, /display:none|visibility:hidden/, 'hides nothing of B 站');
   assert.doesNotMatch(css, /pointer-events:none!important/);

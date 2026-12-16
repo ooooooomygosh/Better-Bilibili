@@ -8,7 +8,7 @@
  * inside it (16 = the card's 24 less its 8 of padding); each day opens with a small heading (data-btr-day, from
  * slate-message.js); quoted text is a soft grey block, not a rule. B 站's hashed CSS-module classes (the 私信 view)
  * are matched by their stable prefix. */
-@scope ([data-btr-surface=message]) {
+@scope (html[data-btr-surface=message]) {
   :scope {--brand_blue:var(--btr-page-tint);--btr-msg-gap:16px;--btr-msg-top:calc(var(--btr-page-dock-top,16px) * 2 + var(--btr-page-dock-h,56px))}
   /* B 站's painted backdrop (a photo and a mint fill) gives way to the paper and its light. */
   :is(.message-bg,.message-bgc,#skeleton-bg) {opacity:0!important;background:none!important}

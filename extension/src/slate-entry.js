@@ -10,7 +10,9 @@
     const kind = ui.slateKind();
     if (kind === 'home' || kind === 'watch' || document.documentElement.hasAttribute('data-btr-surface')) need('material').catch(() => {});
     if (kind === 'watch') need('light').catch(() => {});
-    if (document.documentElement.dataset.btrSurface === 'article') need('excerpts').catch(() => {});
+    const surface = document.documentElement.dataset.btrSurface;
+    if (surface === 'article') need('excerpts').catch(() => {});
+    if (/^(?:search|popular|rank)$/.test(surface)) need('browse').catch(() => {});
     if (slate?.settings.slatePalette) need('palette').catch(() => {});
   }
   document.addEventListener('btr-surface-ready', sync);

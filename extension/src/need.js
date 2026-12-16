@@ -24,7 +24,9 @@
     'palette': Object.freeze(['src/slate-palette-core.js', 'src/slate-palette.js']),
     'material': Object.freeze(['src/slate-material.js']),
     'excerpts': Object.freeze(['src/slate-excerpts.js']),
-    'light': Object.freeze(['src/slate-light.js'])
+    'light': Object.freeze(['src/slate-light.js']),
+    // 搜索、热门、排行 (slate-entry.js): the segmented-control thumb and the suggestion highlight.
+    'browse': Object.freeze(['src/slate-browse.js'])
   });
   const files = new Map(), bundles = new Map();
   // Called just before a bundle's files run: a stand-in that would trip the real script's load guard steps aside.
