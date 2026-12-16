@@ -75,3 +75,11 @@ test('the palette: two panes on a wide window, one width while typing, ↑↓ in
   const src = palette.slice(palette.indexOf('function step(dir)'), palette.indexOf('function cross(side)'));
   assert.match(src, /\(\(\(active \+ dir \* k\) % n\) \+ n\) % n/);
 });
+
+test('to a list page on www: the designed cross-fade (late) instead of a hard cut; the video page keeps its own flights', () => {
+  const swap = boot.slice(boot.indexOf("addEventListener('pageswap'"), boot.indexOf('/* ---------- video page: the cover lands'));
+  assert.ok(swap.includes("if (kind !== 'watch' && kindOf(to) === 'other' && moving() && !held) return;"));
+  assert.ok(swap.indexOf("kindOf(to) === 'other'") > swap.indexOf("kindOf(to) === 'home'"), 'after the video → homepage flight');
+  const reveal = boot.slice(boot.indexOf('function reveal(e)'), boot.indexOf('function directWell()'));
+  assert.ok(reveal.includes("if (vt && kind === 'other' && moving() && /^(home|other)$/.test(kindOf(navigation?.activation?.from?.url || ''))) { vtMark('late'); return vt.finished.finally(() => once(unname)); }"));
+});

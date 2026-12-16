@@ -845,6 +845,7 @@
         return;
       }
     }
+    if (kind !== 'watch' && kindOf(to) === 'other' && moving() && !held) return; // to a list page: a cross-fade (reveal)
     skip(e.viewTransition);
   });
 
@@ -1185,12 +1186,10 @@
   }
 
   /* The rail fades in once per document (slate.css), as one, when the decision is written and slate-watch.js has every
-   * part of it final (<html data-btr-sl-railready>); if that script has not said so in time (slate-core railReadyAt: a
-   * while after the decision and after parsing), this script says it, so the rail is never held for good. When the fade
-   * is over, <html data-btr-sl-railshown> takes every animation off the rail for good: a later rule that names another
-   * animation for a moment (the swap fade of a move to another episode) and gives it back would otherwise run the reveal
-   * from transparent again, under the pointer. Set when the reveal ends, or shortly after it can have started in case no
-   * animation runs (hidden tab, less motion); never before (the eases slate-watch.css keys on it would run unseen). */
+   * part of it final (<html data-btr-sl-railready>), or when slate-core railReadyAt says it waited long enough, so the
+   * rail is never held for good. After the fade <html data-btr-sl-railshown> takes every animation off the rail: a rule
+   * that lends it another animation for a moment (an episode's swap fade) would otherwise replay the reveal under the
+   * pointer. Set when the reveal ends, or shortly after it can have started (hidden tab, less motion); never before. */
   const RAIL_SHOWN = 'data-btr-sl-railshown', RAIL_READY = 'data-btr-sl-railready', RAIL = '.video-container-v1>.right-container .right-container-inner';
   let railTimer = 0, readyTimer = 0, decidedAt = -1, loadedAt = document.readyState === 'loading' ? -1 : performance.now();
   const revealing = () => kind === 'watch' && html.hasAttribute(OUTLINE) && html.hasAttribute(RAIL_READY);
@@ -1473,6 +1472,7 @@
     const vt = e.viewTransition, first = !revealed;
     revealed = true;
     if (kind === 'home') return backHome(vt, first);
+    if (vt && kind === 'other' && moving() && /^(home|other)$/.test(kindOf(navigation?.activation?.from?.url || ''))) { vtMark('late'); return vt.finished.finally(() => once(unname)); }
     if (kind === 'watch') syncDock();
     if (!s.slateEnabled || kind !== 'watch') { skip(vt); return; }
     const h = handoff();
