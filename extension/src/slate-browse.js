@@ -116,13 +116,21 @@
     }
   }
 
+  /* The results step back while the field is focused or its panel is open (the stylesheet's [data-btr-b-dim]). */
+  function syncDim() {
+    const on = route() === 'search' && (!!document.activeElement?.matches('.search-input-el') ||
+      [...document.querySelectorAll(PANEL)].some(p => p.children.length && p.style.display !== 'none' && p.getClientRects().length));
+    if (on !== html.hasAttribute('data-btr-b-dim')) html.toggleAttribute('data-btr-b-dim', on);
+  }
+
   function run() {
     queued = 0;
     if (!active()) return;
-    try { syncGroups(); syncRows(); } catch (e) { /* decoration only */ }
+    try { syncGroups(); syncRows(); syncDim(); } catch (e) { /* decoration only */ }
   }
   function schedule() {
-    if (queued || !active()) return;
+    if (!active()) { html.removeAttribute('data-btr-b-dim'); return; }
+    if (queued) return;
     queued = requestAnimationFrame(run);
   }
 
@@ -157,6 +165,8 @@
     for (const box of document.querySelectorAll(ROW_BOX)) hoverRow.delete(box);
     schedule();
   }, {passive: true});
+  document.addEventListener('focusin', schedule, {passive: true});
+  document.addEventListener('focusout', schedule, {passive: true});
   document.addEventListener('btr-surface-ready', schedule);
   window.addEventListener('resize', schedule, {passive: true});
   document.fonts?.ready.then(schedule).catch(() => {});

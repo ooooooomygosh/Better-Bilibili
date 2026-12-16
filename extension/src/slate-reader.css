@@ -1,7 +1,7 @@
 /* Reading and the article index. Do not override author-supplied colour, size,
  * inline emphasis or the formatting of code, formulae, tables and captions. */
 @scope ([data-btr-surface=article],[data-btr-surface=reader],[data-btr-surface=opus]) {
-  :is(.page-home,.article-holder,.article-content,.opus-detail,.opus-container,.opus-module-content,.opus-module-author,.opus-detail-container) {
+  .page-home,.article-holder,.article-content,.opus-detail,.opus-container,.opus-module-content,.opus-module-author,.opus-detail-container {
     background-color:transparent!important;color:var(--btr-page-ink);font-family:var(--btr-page-font);
   }
   .page-home .main {max-width:100%!important;width:100%!important;margin:auto!important}
@@ -32,16 +32,16 @@
     display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:top;
     color:var(--btr-page-sub);font:430 15px/24px var(--btr-page-font);
   }
-  .page-home .article-item :is(.article-item__meta,.article-item__stats,.article-item__uname){color:var(--btr-page-sub)!important;font-variant-numeric:tabular-nums}
+  .page-home .article-item .article-item__meta,.page-home .article-item .article-item__stats,.page-home .article-item .article-item__uname {color:var(--btr-page-sub)!important;font-variant-numeric:tabular-nums}
   .page-home .article-item :is(.article-item__cover,.article-item__right,.article-item__cover .b-img){overflow:hidden;border-radius:15px!important;flex-shrink:0}
   :scope[data-btr-surface-motion] .page-home .article-item__title {transition:color 180ms ease}
   .page-home .article-item:hover .article-item__title{color:var(--btr-page-tint)!important}
-  :is(.opus-detail-container,.article-wrap,.article-container,.read-page) {color:var(--btr-page-ink);margin-inline:auto}
+  .opus-detail-container,.article-wrap,.article-container,.read-page {color:var(--btr-page-ink);margin-inline:auto}
   :is(.opus-detail,.article-holder,.article-container) :is(.opus-module-title,.article-title,.title-container h1) {
     font:650 clamp(26px,2.3vw,38px)/1.34 var(--btr-page-font)!important;letter-spacing:-.025em;
     text-wrap:balance;color:var(--btr-page-ink)!important;
   }
-  :is(.article-holder,.article-content,.opus-module-content) {
+  .article-holder,.article-content,.opus-module-content {
     font-size:17px;line-height:1.86;letter-spacing:.012em;line-break:strict;text-wrap:pretty;
     overflow-wrap:anywhere;
   }
@@ -56,12 +56,12 @@
      still win because nothing here is important or touches [style]. */
   :is(.article-holder,.opus-module-content) h3 {font:610 20px/1.5 var(--btr-page-font);margin-top:1.6em;letter-spacing:-.008em}
   :is(.article-holder,.opus-module-content) h4 {font:600 17px/1.6 var(--btr-page-font);margin-top:1.4em}
-  :is(.article-holder,.article-content,.opus-module-content) {
+  .article-holder,.article-content,.opus-module-content {
     text-autospace:normal;font-kerning:normal;
     -webkit-font-smoothing:antialiased;
   }
-  :is(.article-holder,.article-content,.opus-module-content) :is(p,li):not([style]) {text-wrap:pretty}
-  :is(.article-holder,.article-content,.opus-module-content) :is(ul,ol) {padding-inline-start:1.4em}
+  :is(.article-holder,.article-content,.opus-module-content) p:not([style]),:is(.article-holder,.article-content,.opus-module-content) li:not([style]) {text-wrap:pretty}
+  :is(.article-holder,.article-content,.opus-module-content) ul,:is(.article-holder,.article-content,.opus-module-content) ol {padding-inline-start:1.4em}
   :is(.article-holder,.article-content,.opus-module-content) li {margin-block:.35em}
   :is(.article-holder,.article-content,.opus-module-content) li::marker {color:var(--btr-page-sub)}
   :is(.article-holder,.article-content,.opus-module-content) a:not([style]) {
@@ -86,7 +86,7 @@
 
   /* The article index: covers rest on a hairline and grow slightly inside
      their clip on hover. Nested radius: 15px card, 15px image clip. */
-  .page-home .article-item :is(.article-item__cover,.article-item__right) {box-shadow:0 0 0 .5px var(--btr-page-rule),0 8px 20px -14px rgb(20 18 16 / .22)}
+  .page-home .article-item .article-item__cover,.page-home .article-item .article-item__right {box-shadow:0 0 0 .5px var(--btr-page-rule),0 8px 20px -14px rgb(20 18 16 / .22)}
 
   /* The floating like, coin and share column becomes a glass capsule. */
   .side-toolbar__box {
@@ -106,7 +106,7 @@
   }
 
   :scope[data-btr-surface-motion] {
-    & :is(.opus-detail,.article-holder,.article-container) {
+    & .opus-detail,& .article-holder,& .article-container {
       animation:btr-read-rise var(--btr-page-dur-4) var(--btr-page-ease) both;
     }
     & .page-home .article-item :is(.article-item__cover,.article-item__right) img {

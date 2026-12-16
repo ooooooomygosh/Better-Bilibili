@@ -110,9 +110,10 @@ test('C space header: the banner fades into the paper and stays a stacking conte
 });
 
 test('C reader: author colour and size win; glass only on floating chrome', () => {
-  assert.match(reader, /:is\(p,li\):not\(\[style\]\)/);
+  // r15 integration: a rightmost :is() of equal-specificity compounds is written out as a plain list (one rule bucket each).
+  assert.match(reader, /(?::is\(p,li\)|\) p):not\(\[style\]\)/);
   assert.match(reader, />p:not\(\[style\]\)/);
-  for (const m of reader.matchAll(/:is\(\.article-holder,\.article-content,\.opus-module-content\)[^{]*\{([^}]*)\}/g)) {
+  for (const m of reader.matchAll(/(?::is\(\.article-holder,\.article-content,\.opus-module-content\)|\.article-holder,\.article-content,\.opus-module-content)[^{]*\{([^}]*)\}/g)) {
     assert.doesNotMatch(m[1], /color:[^;]*!important|font-size:[^;]*!important/, m[0].slice(0, 80));
   }
   const glass = [...reader.matchAll(/([^{}]+)\{[^}]*backdrop-filter:var\(--btr-page-lens\)/g)].map(m => m[1].trim());

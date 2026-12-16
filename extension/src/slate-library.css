@@ -88,7 +88,7 @@
   #app .header-upinfo .header-sign {
     color:var(--btr-page-sub);text-shadow:0 0 12px color-mix(in srgb,var(--btr-page-bg) 80%,transparent);
   }
-  #app .header-upinfo :is(.space-follow-btn,.message-btn,.more-actions__trigger,.view-switcher,.toutu-editor-trigger) {
+  #app .header-upinfo .space-follow-btn,#app .header-upinfo .message-btn,#app .header-upinfo .more-actions__trigger,#app .header-upinfo .view-switcher,#app .header-upinfo .toutu-editor-trigger {
     border-radius:var(--lib-pill);font-family:var(--btr-page-font);font-weight:560;
   }
   #app .header-upinfo :is(.message-btn,.more-actions__trigger,.space-follow-btn.gray,.view-switcher,.toutu-editor-trigger) {
@@ -121,15 +121,19 @@
     margin-left:-9px;padding-inline:9px;border-radius:var(--lib-pill);
     background:var(--lib-tint);pointer-events:none;
   }
-  #app .space-navbar :is(.nav-tab__item-text,.nav-tab__item-icon,.nav-statistics__item-num) {
+  #app .space-navbar .nav-tab__item-text,#app .space-navbar .nav-tab__item-icon,#app .space-navbar .nav-statistics__item-num {
     font-weight:550;color:var(--btr-page-ink);
   }
   #app .space-navbar .nav-tab__item-icon {color:var(--btr-page-sub)!important;font-weight:400}
-  #app .space-navbar .nav-search .actions :is(.search,.clear) {color:var(--btr-page-sub)}
-  #app .space-navbar .nav-search .actions :is(.search,.clear):hover {color:var(--btr-page-tint)}
-  #app .space-navbar :is(.nav-tab__item-num,.nav-statistics__item-num) {font-variant-numeric:tabular-nums}
+  #app .space-navbar .nav-search .actions .search,#app .space-navbar .nav-search .actions .clear {color:var(--btr-page-sub)}
+  #app .space-navbar .nav-search .actions .search:hover,#app .space-navbar .nav-search .actions .clear:hover {color:var(--btr-page-tint)}
+  #app .space-navbar .nav-tab__item-num,#app .space-navbar .nav-statistics__item-num {font-variant-numeric:tabular-nums}
   #app .space-navbar :is(.nav-tab__item.active,.nav-tab__item:hover,.nav-statistics__item.active,.nav-statistics__item.jumpable:hover)
-      :is(.nav-tab__item-text,.nav-tab__item-icon,.nav-tab__item-num,.nav-statistics__item-num,.nav-statistics__item-text) {
+      .nav-tab__item-text,#app .space-navbar :is(.nav-tab__item.active,.nav-tab__item:hover,.nav-statistics__item.active,.nav-statistics__item.jumpable:hover)
+      .nav-tab__item-icon,#app .space-navbar :is(.nav-tab__item.active,.nav-tab__item:hover,.nav-statistics__item.active,.nav-statistics__item.jumpable:hover)
+      .nav-tab__item-num,#app .space-navbar :is(.nav-tab__item.active,.nav-tab__item:hover,.nav-statistics__item.active,.nav-statistics__item.jumpable:hover)
+      .nav-statistics__item-num,#app .space-navbar :is(.nav-tab__item.active,.nav-tab__item:hover,.nav-statistics__item.active,.nav-statistics__item.jumpable:hover)
+      .nav-statistics__item-text {
     color:var(--btr-page-tint)!important;
   }
   #app .space-navbar .nav-search-input,
@@ -145,12 +149,8 @@
 
   /* A quiet content column, with separate paper for the short reference
      panels in the right rail. Avoid filters on repeated and recycled rows. */
-  #app :is(.home-aside-section,.dynamic-aside-section) > :is(.auth-section,.ann-section,.info-section,.game-section,.living-section,.elec-section,.aside-card),
-  #app .space-dynamic__right .aside-card,
-  #app .relation-content .relation-card,
-  #app :is(.bili-dyn-my-info,.bili-dyn-live-users,.bili-dyn-search-trendings,.bili-dyn-login-register,
-           .bili-dyn-list-empty,.bili-dyn-banner,.bili-dyn-up-list,.bili-dyn-list-tabs,.bili-dyn-publishing:not(.no-padding)),
-  #app .bili-dyn-list__items:has(> .bili-dyn-list__item) {
+  #app :is(.home-aside-section,.dynamic-aside-section) > .auth-section,#app :is(.home-aside-section,.dynamic-aside-section) > .ann-section,#app :is(.home-aside-section,.dynamic-aside-section) > .info-section,#app :is(.home-aside-section,.dynamic-aside-section) > .game-section,#app :is(.home-aside-section,.dynamic-aside-section) > .living-section,#app :is(.home-aside-section,.dynamic-aside-section) > .elec-section,#app :is(.home-aside-section,.dynamic-aside-section) > .aside-card,#app .space-dynamic__right .aside-card,#app .relation-content .relation-card,#app :is(.bili-dyn-my-info,.bili-dyn-live-users,.bili-dyn-search-trendings,.bili-dyn-login-register,
+           .bili-dyn-list-empty,.bili-dyn-banner,.bili-dyn-up-list,.bili-dyn-list-tabs,.bili-dyn-publishing:not(.no-padding)),#app .bili-dyn-list__items:has(> .bili-dyn-list__item) {
     --bg1:var(--btr-page-card);--bg2:var(--btr-page-well);
     background-color:var(--btr-page-card);border-radius:var(--btr-page-radius);
     border-color:transparent;box-shadow:var(--lib-rest);
@@ -160,7 +160,7 @@
     letter-spacing:-.02em;font-size:clamp(20px,1.56vw,24px);
   }
   #app .space-main :is(.section-wrap__title:hover,.bili-video-card__title a:hover) {color:var(--btr-page-tint)!important}
-  #app .space-main :is(.section-wrap__desc,.video-list__desc,.favlist-info-detail__data,.relation-card-info__sign) {
+  #app .space-main .section-wrap__desc,#app .space-main .video-list__desc,#app .space-main .favlist-info-detail__data,#app .space-main .relation-card-info__sign {
     color:var(--btr-page-sub);font-variant-numeric:tabular-nums;
   }
   #app .space-main :is(.auth-title p:first-child,.info-section__header,.ann-section__header,.aside-card__title,.game-section__title) {
@@ -170,7 +170,7 @@
   #app .space-main .video-list__title {color:var(--btr-page-ink);font:620 20px/1 var(--btr-page-font);letter-spacing:-.015em}
   #app .space-main .relation-card-info__uname:not(.vip) {color:var(--btr-page-ink);font-weight:600}
   #app .space-main .relation-card-info-option .follow-btn {border-radius:var(--lib-pill)}
-  #app .space-main :is(.folder-cover-card__cover,.fav-card-cover) {border-radius:var(--lib-cover)}
+  #app .space-main .folder-cover-card__cover,#app .space-main .fav-card-cover {border-radius:var(--lib-cover)}
   #app .space-main .folder-cover-card__back1 {background:color-mix(in srgb,var(--btr-page-tint) 20%,var(--btr-page-well))}
   #app .space-main .folder-cover-card__back2 {background:var(--btr-page-well)}
 
@@ -188,7 +188,7 @@
   #app .space-main .side-nav__item {border-radius:15px;color:var(--btr-page-ink)}
   #app .space-main .side-nav__item:hover {background:var(--lib-hover)}
   #app .space-main .side-nav__item.active {background:var(--lib-tint);color:var(--btr-page-tint)}
-  #app .space-main .side-nav__item.active :is(.side-nav__item__main,.side-nav__item__sub) {color:inherit}
+  #app .space-main .side-nav__item.active .side-nav__item__main,#app .space-main .side-nav__item.active .side-nav__item__sub {color:inherit}
   #app .space-main :is(.section-wrap__header,.video-header__top,.video-list__header,.favlist-info-detail__actions)
       .vui_button:not(.vui_button--active,:disabled,.vui_button--pink,.vui_button--blue) {
     border-color:transparent;border-radius:var(--lib-pill);background:var(--btr-page-card);
@@ -219,7 +219,7 @@
     background:var(--btr-page-well);box-shadow:var(--lib-rest);
   }
   #app .masterpiece-block .bili-video-card__cover {border-radius:var(--btr-page-radius)!important}
-  #app .bili-video-card__cover :is(.bili-cover-card,.bili-cover-card__thumbnail,.bili-card-inline-player) {
+  #app .bili-video-card__cover .bili-cover-card,#app .bili-video-card__cover .bili-cover-card__thumbnail,#app .bili-video-card__cover .bili-card-inline-player {
     border-radius:inherit!important;box-shadow:none;translate:none;
   }
   #app .bili-video-card__cover .bili-cover-card:focus-visible {outline-offset:-3px}
@@ -236,12 +236,12 @@
     box-shadow:0 0 8px color-mix(in srgb,var(--lib-accent) 65%,transparent);
   }
   #app .bili-card-watch-later__btn {border-radius:10px}
-  #app .bili-video-card :is(.bili-card-aside-action,.bili-card-dropdown) {color:var(--btr-page-sub)}
+  #app .bili-video-card .bili-card-aside-action,#app .bili-video-card .bili-card-dropdown {color:var(--btr-page-sub)}
   #app .bili-video-card .bili-card-aside-action:hover,
   #app .watchlater-list .video-card__delete:hover {color:var(--btr-page-tint)}
 
   /* Watch history and the queue preserve their fixed anchor offsets. */
-  #app :is(.history-record,.watchlater-list) :is(.main-title,.watchlater-list-title-left) {
+  #app :is(.history-record,.watchlater-list) .main-title,#app :is(.history-record,.watchlater-list) .watchlater-list-title-left {
     font:660 clamp(25px,2vw,30px)/40px var(--btr-page-font);letter-spacing:-.025em;color:var(--btr-page-ink);
   }
   #app :is(.main-title__icon,.history-record .radio-tabs__item--active,.history-record .radio-tabs__item:hover) {
@@ -252,8 +252,8 @@
      the rail, and the day as a compact label. When the site pins the label
      while scrolling, it becomes a floating glass chip. Positions stay native. */
   #app .history-record .history-timeline {--line_bold:var(--lib-hair)}
-  #app .history-record .history-timeline :is(.anchor-track,.timeline-start-track,.timeline-end-track) {width:1px!important}
-  #app .history-record .history-timeline :is(.timeline-start-track,.timeline-end-track) {translate:.5px 0}
+  #app .history-record .history-timeline .anchor-track,#app .history-record .history-timeline .timeline-start-track,#app .history-record .history-timeline .timeline-end-track {width:1px!important}
+  #app .history-record .history-timeline .timeline-start-track,#app .history-record .history-timeline .timeline-end-track {translate:.5px 0}
   #app .history-record .history-timeline .anchor-track {background-color:var(--lib-hair)}
   #app .history-record .history-timeline .section-anchor-icon .inner {
     border-width:1.5px;border-color:color-mix(in srgb,var(--btr-page-tint) 72%,var(--btr-page-sub));
@@ -310,7 +310,7 @@
   }
   #app :is(.video-card__right,.history-card__right) .info__top .title {color:var(--btr-page-ink);font-weight:570}
   #app :is(.video-card__right,.history-card__right) .info__top .title:hover {color:var(--btr-page-tint)}
-  #app :is(.history-record,.watchlater-list) .fixed-side-menu :is(.to-top,.feed_back) {
+  #app :is(.history-record,.watchlater-list) .fixed-side-menu .to-top,#app :is(.history-record,.watchlater-list) .fixed-side-menu .feed_back {
     border-radius:15px;background:var(--btr-page-card);border-color:transparent;
     color:var(--btr-page-sub);box-shadow:var(--lib-rest);
   }
@@ -320,9 +320,9 @@
      Only the sticky chrome gets a backdrop. Feed cards use solid surfaces. */
   :scope[data-btr-surface=activity] #app > .bgc {background:var(--btr-page-bg)!important}
   :scope[data-btr-surface=activity] #app > .bg {opacity:.075;mask-image:linear-gradient(transparent,black 28%,black);pointer-events:none}
-  :scope[data-btr-surface=activity] #app > :is(.bili-dyn-home--member,.bili-dyn-home--visitor) {padding-top:15px}
+  :scope[data-btr-surface=activity] #app > .bili-dyn-home--member,:scope[data-btr-surface=activity] #app > .bili-dyn-home--visitor {padding-top:15px}
   #app .bili-dyn-my-info--skeleton {background-color:var(--btr-page-card);border-radius:var(--btr-page-radius)}
-  #app :is(.bili-dyn-list-loading__text,.bili-dyn-list-empty__text,.empty-content__tips) {color:var(--btr-page-sub)}
+  #app .bili-dyn-list-loading__text,#app .bili-dyn-list-empty__text,#app .empty-content__tips {color:var(--btr-page-sub)}
   #app .bili-dyn-login-register__register-btn {
     background:var(--btr-page-well);border-color:transparent;border-radius:var(--lib-pill);color:var(--btr-page-ink);font-weight:540;
   }
@@ -332,14 +332,14 @@
   #app .bili-dyn-list-tabs__highlight {height:3px;border-radius:var(--lib-pill);background:var(--btr-page-tint)}
   #app .bili-dyn-list__item .bili-dyn-item__action {color:var(--btr-page-sub)}
   #app .bili-dyn-item .bili-dyn-item__body {color:var(--btr-page-ink);line-break:strict}
-  #app .bili-dyn-item :is(.bili-dyn-time,.bili-dyn-item__desc) {color:var(--btr-page-sub);font-variant-numeric:tabular-nums}
-  #app .bili-dyn-item :is(.dyn-card-opus__title,.bili-dyn-card-video__title,.bili-dyn-card-ugc__title) {
+  #app .bili-dyn-item .bili-dyn-time,#app .bili-dyn-item .bili-dyn-item__desc {color:var(--btr-page-sub);font-variant-numeric:tabular-nums}
+  #app .bili-dyn-item .dyn-card-opus__title,#app .bili-dyn-item .bili-dyn-card-video__title,#app .bili-dyn-item .bili-dyn-card-ugc__title {
     font-family:var(--btr-page-font);font-weight:610;letter-spacing:-.01em;
   }
-  #app .bili-dyn-item :is(.bili-dyn-card-video,.bili-dyn-card-ugc,.bili-dyn-card-article,.bili-dyn-card-live,.bili-album__preview__picture) {
+  #app .bili-dyn-item .bili-dyn-card-video,#app .bili-dyn-item .bili-dyn-card-ugc,#app .bili-dyn-item .bili-dyn-card-article,#app .bili-dyn-item .bili-dyn-card-live,#app .bili-dyn-item .bili-album__preview__picture {
     border-radius:15px;overflow:hidden;
   }
-  #app .bili-dyn-banner :is(.bili-dyn-banner__img,.b-img) {border-radius:inherit;overflow:hidden;background-color:var(--btr-page-well)}
+  #app .bili-dyn-banner .bili-dyn-banner__img,#app .bili-dyn-banner .b-img {border-radius:inherit;overflow:hidden;background-color:var(--btr-page-well)}
   #app :is(.bili-dyn-my-info .item-num,.bili-dyn-live-users__title,.bili-dyn-search-trendings .title) {
     color:var(--btr-page-ink);font-weight:620;font-variant-numeric:tabular-nums;
   }
@@ -358,11 +358,11 @@
   #app .bili-dyn-item .bili-dyn-content__orig.reference {
     border-radius:16px;background-color:var(--btr-page-well);
   }
-  #app .bili-dyn-item :is(.bili-dyn-card-video,.bili-dyn-card-ugc,.bili-dyn-card-article,.bili-dyn-card-live,.bili-dyn-card-pgc,.bili-dyn-card-music) {
+  #app .bili-dyn-item .bili-dyn-card-video,#app .bili-dyn-item .bili-dyn-card-ugc,#app .bili-dyn-item .bili-dyn-card-article,#app .bili-dyn-item .bili-dyn-card-live,#app .bili-dyn-item .bili-dyn-card-pgc,#app .bili-dyn-item .bili-dyn-card-music {
     box-shadow:0 0 0 .5px var(--btr-page-rule);
   }
   #app .bili-dyn-item .bili-album {--lib-album:12px}
-  #app .bili-dyn-item .bili-album :is(.bili-album__preview__picture,.bili-album__watch__track__item) {border-radius:var(--lib-album)}
+  #app .bili-dyn-item .bili-album .bili-album__preview__picture,#app .bili-dyn-item .bili-album .bili-album__watch__track__item {border-radius:var(--lib-album)}
   #app .bili-dyn-item .bili-album__preview.grid9 .bili-album__preview__picture,
   #app .bili-dyn-item .bili-album__preview.grid4 .bili-album__preview__picture {--lib-album:9px}
   #app .bili-dyn-item .bili-rich-text__content {line-height:1.72;letter-spacing:.006em}
@@ -397,8 +397,7 @@
     background:radial-gradient(closest-side,color-mix(in srgb,var(--lib-accent) 15%,transparent),
                color-mix(in srgb,var(--lib-accent) 5%,transparent) 62%,transparent);
   }
-  #app :is(.history-record .empty,.to-login,.watchlater-list-empty) .tips,
-  #app :is(.bili-dyn-list-empty__text,.empty-content__tips) {
+  #app :is(.history-record .empty,.to-login,.watchlater-list-empty) .tips,#app .bili-dyn-list-empty__text,#app .empty-content__tips {
     margin:16px 0 18px;font:450 14px/1.6 var(--btr-page-font);letter-spacing:.01em;color:var(--btr-page-sub);
   }
   #app :is(.to-login .login-btn,.bili-dyn-login-register__login-btn) {min-width:132px;height:36px}
@@ -462,7 +461,7 @@
       scale:.966;transition-duration:85ms;
     }
   }
-  :scope:not([data-btr-surface-motion]) #app :is(.nav-tab-cursor,.nav-tab__item-text,.nav-tab__item-num,.radio-filter__item,.radio-tabs__cursor) {
+  :scope:not([data-btr-surface-motion]) #app .nav-tab-cursor,:scope:not([data-btr-surface-motion]) #app .nav-tab__item-text,:scope:not([data-btr-surface-motion]) #app .nav-tab__item-num,:scope:not([data-btr-surface-motion]) #app .radio-filter__item,:scope:not([data-btr-surface-motion]) #app .radio-tabs__cursor {
     transition:none;
   }
 

@@ -133,7 +133,7 @@
     content:""!important;display:block!important;position:absolute!important;inset:0!important;z-index:-2!important;border-radius:inherit!important;pointer-events:none!important;
     background:var(--btr-page-glass-settle);opacity:0;
   }
-  .bili-header__bar :is(.left-entry,.right-entry,.menu-left,.menu-right,.left-entry-main,.right-entry__main) {
+  .bili-header__bar .left-entry,.bili-header__bar .right-entry,.bili-header__bar .menu-left,.bili-header__bar .menu-right,.bili-header__bar .left-entry-main,.bili-header__bar .right-entry__main {
     list-style:none!important;flex:none!important;margin:0!important;padding:0!important;height:var(--btr-page-dock-item)!important;width:auto!important;min-width:0!important;
     display:flex!important;align-items:center!important;gap:4px!important;background:none!important;box-shadow:none!important;
   }
@@ -141,7 +141,7 @@
   .bili-header__bar .right-entry::before {content:"";flex:none;width:1px;height:20px;margin:0 4px;background:var(--btr-page-rule-2)}
   /* Brand: the pink 首页 glyph and its word, whichever variant B 站 mounts (the domestic logo, the overseas one, the
    * wordmark of the fixed header). */
-  .bili-header__bar :is(.left-entry__item-trigger,.left-entry__title) {
+  .bili-header__bar .left-entry__item-trigger,.bili-header__bar .left-entry__title {
     height:var(--btr-page-dock-item)!important;min-height:0!important;padding:0 12px 0 8px!important;gap:8px!important;border-radius:999px!important;
     display:flex!important;align-items:center!important;color:var(--btr-page-ink)!important;animation:none!important;
     transition:background-color var(--btr-page-dur-2) var(--btr-page-ease),scale var(--btr-page-dur-3) var(--btr-page-spring)!important;
@@ -156,15 +156,15 @@
   .bili-header__bar .home-page-panel-entry .trigger-text:empty::before {content:"首页"}
   /* Entries: 44px round icon buttons in ink; hover the 6% ink layer, press 12% and a .97 squeeze on the glass spring.
    * Words stay in the accessible name. */
-  .bili-header__bar :is(.right-entry__item-trigger,.right-entry__outside,.default-entry,.entry-title) {
+  .bili-header__bar .right-entry__item-trigger,.bili-header__bar .right-entry__outside,.bili-header__bar .default-entry,.bili-header__bar .entry-title {
     color:var(--btr-page-ink)!important;width:var(--btr-page-dock-item)!important;min-width:var(--btr-page-dock-item)!important;height:var(--btr-page-dock-item)!important;
     padding:0!important;margin:0!important;border-radius:50%!important;display:flex!important;align-items:center!important;justify-content:center!important;opacity:.86;text-shadow:none!important;
     transition:background-color var(--btr-page-dur-2) var(--btr-page-ease),opacity var(--btr-page-dur-2) var(--btr-page-ease),scale var(--btr-page-dur-3) var(--btr-page-spring)!important;
   }
-  .bili-header__bar :is(.left-entry__item-trigger,.left-entry__title,.right-entry__item-trigger,.right-entry__outside,.default-entry,.entry-title,.header-avatar-unlogin-entry):hover {background:var(--btr-page-hover)!important;opacity:1}
-  .bili-header__bar :is(.left-entry__item-trigger,.left-entry__title,.right-entry__item-trigger,.right-entry__outside,.default-entry,.entry-title,.header-avatar-unlogin-entry):active {background:var(--btr-page-press)!important;scale:.97;transition-duration:var(--btr-page-dur-1)!important}
+  .bili-header__bar .left-entry__item-trigger:hover,.bili-header__bar .left-entry__title:hover,.bili-header__bar .right-entry__item-trigger:hover,.bili-header__bar .right-entry__outside:hover,.bili-header__bar .default-entry:hover,.bili-header__bar .entry-title:hover,.bili-header__bar .header-avatar-unlogin-entry:hover {background:var(--btr-page-hover)!important;opacity:1}
+  .bili-header__bar .left-entry__item-trigger:active,.bili-header__bar .left-entry__title:active,.bili-header__bar .right-entry__item-trigger:active,.bili-header__bar .right-entry__outside:active,.bili-header__bar .default-entry:active,.bili-header__bar .entry-title:active,.bili-header__bar .header-avatar-unlogin-entry:active {background:var(--btr-page-press)!important;scale:.97;transition-duration:var(--btr-page-dur-1)!important}
   .bili-header__bar :is(svg,.right-entry-icon) {color:currentColor!important}
-  .bili-header__bar .right-entry :is(.trigger-icon,.right-entry-icon) {width:20px!important;height:20px!important;margin:0!important}
+  .bili-header__bar .right-entry .trigger-icon,.bili-header__bar .right-entry .right-entry-icon {width:20px!important;height:20px!important;margin:0!important}
   /* The capsule's exceptions to "never hide B 站's content", the homepage's own list: the logo art and chevrons the glyph
    * replaces, the entries' words, and the entries it has no room for (reachable from the avatar menu, the quick panel
    * and the palette). */
@@ -172,7 +172,7 @@
     .left-entry__title>svg>*,.mini-header__title>svg,.left-entry__item:not(:first-child),.left-entry>li:not(:first-child),.upload-entry,.right-entry-item--upload,.vip-wrap,
     .right-entry .right-entry__item:has(.trigger-text):is(:nth-last-child(2))) {display:none!important}
   /* The header's search, on the sections that keep it: a 44px well, the magnifier first; typing turns it into a card. */
-  .bili-header__bar :is(.center-search-container,.menu-center):has(#nav-searchform) {flex:none!important;width:320px!important;min-width:0!important;margin:0!important;padding:0!important;height:var(--btr-page-dock-item)!important;display:flex!important;background:none!important}
+  .bili-header__bar .center-search-container:has(#nav-searchform),.bili-header__bar .menu-center:has(#nav-searchform) {flex:none!important;width:320px!important;min-width:0!important;margin:0!important;padding:0!important;height:var(--btr-page-dock-item)!important;display:flex!important;background:none!important}
   .bili-header__bar .center-search__bar {width:100%!important;max-width:none!important;margin:0!important}
   .bili-header__bar #nav-searchform {
     height:var(--btr-page-dock-item)!important;border-radius:999px!important;border:0!important;background:var(--btr-page-hover)!important;box-shadow:none!important;opacity:1!important;
@@ -181,19 +181,19 @@
   }
   .bili-header__bar #nav-searchform:hover {background:var(--btr-page-selected)!important}
   .bili-header__bar #nav-searchform:focus-within {background:var(--btr-page-card)!important;box-shadow:inset 0 0 0 1px var(--btr-page-ink),0 0 0 4px color-mix(in srgb,var(--btr-page-tint) 18%,transparent)!important}
-  .bili-header__bar #nav-searchform :is(.nav-search-content,.nav-search-input) {background:transparent!important;border:0!important;height:var(--btr-page-dock-item)!important;padding:0!important;color:var(--btr-page-ink)!important;font:400 14px/20px var(--btr-page-font)!important}
+  .bili-header__bar #nav-searchform .nav-search-content,.bili-header__bar #nav-searchform .nav-search-input {background:transparent!important;border:0!important;height:var(--btr-page-dock-item)!important;padding:0!important;color:var(--btr-page-ink)!important;font:400 14px/20px var(--btr-page-font)!important}
   .bili-header__bar .nav-search-input::placeholder {color:var(--btr-page-sub)!important}
   .bili-header__bar .nav-search-btn {order:-1!important;position:static!important;inset:auto!important;transform:none!important;flex:none!important;width:36px!important;height:36px!important;margin:0!important;padding:0!important;display:grid!important;place-items:center!important;background:transparent!important;border:0!important;border-radius:50%!important;color:var(--btr-page-sub)!important}
   .bili-header__bar .nav-search-btn svg {width:16px!important;height:16px!important}
   /* The avatar (or 登录) closes the row. */
-  .bili-header__bar :is(.header-avatar-wrap,.header-avatar-unlogin-wrap) {order:99!important;margin:0!important;width:auto!important;height:var(--btr-page-dock-item)!important;display:flex!important;align-items:center!important}
-  .bili-header__bar :is(.header-avatar-wrap--container,.header-entry-mini,.header-entry-avatar) {width:var(--btr-page-dock-item)!important;height:var(--btr-page-dock-item)!important}
+  .bili-header__bar .header-avatar-wrap,.bili-header__bar .header-avatar-unlogin-wrap {order:99!important;margin:0!important;width:auto!important;height:var(--btr-page-dock-item)!important;display:flex!important;align-items:center!important}
+  .bili-header__bar .header-avatar-wrap--container,.bili-header__bar .header-entry-mini,.bili-header__bar .header-entry-avatar {width:var(--btr-page-dock-item)!important;height:var(--btr-page-dock-item)!important}
   .bili-header__bar .header-avatar-unlogin-entry {
     width:auto!important;height:32px!important;margin:0 6px 0 4px!important;padding:0 12px!important;border-radius:999px!important;background:none!important;
     color:var(--btr-page-ink)!important;box-shadow:inset 0 0 0 1px var(--btr-page-rule-2)!important;font:500 14px/32px var(--btr-page-font)!important;
     transition:background-color var(--btr-page-dur-2) var(--btr-page-ease),scale var(--btr-page-dur-3) var(--btr-page-spring)!important;
   }
-  .bili-header__bar :is([class*=red-num],[class*=red-point]) {background:var(--sl-pink-badge,#d6336c)!important;color:#fff!important;box-shadow:0 0 0 2px var(--btr-page-glass-solid)!important}
+  .bili-header__bar [class*=red-num],.bili-header__bar [class*=red-point] {background:var(--sl-pink-badge,#d6336c)!important;color:#fff!important;box-shadow:0 0 0 2px var(--btr-page-glass-solid)!important}
 
   /* The section's own header row under the capsule (channel pages) and the header's holder never paint a slab. */
   :is(.bili-header .bili-header__channel,#bili-header-container,#biliMainHeader,#BiliMainHeader) {background:none!important}
@@ -216,7 +216,7 @@
   .bili-header__bar .v-popover-content :is(.v-popover-content>*,.panel-v2,.history-tip,.login-panel-popover,.avatar-panel-popover) {background-color:transparent!important;border-radius:var(--btr-page-r-sheet)!important;box-shadow:none!important}
   .bili-header__bar .v-popover-content .tab-item--active {background:var(--btr-page-selected)!important;color:var(--btr-page-ink)!important}
   .bili-header__bar .v-popover-content .vip-entry-btn {background:var(--btr-page-card)!important}
-  .bili-header__bar :is(.search-panel,.search-suggest) {
+  .bili-header__bar .search-panel,.bili-header__bar .search-suggest {
     border:0!important;border-radius:var(--btr-page-r-sheet)!important;background:var(--btr-page-glass-3)!important;
     -webkit-backdrop-filter:var(--btr-page-lens-3);backdrop-filter:var(--btr-page-lens-3);box-shadow:var(--btr-page-edge),var(--btr-page-float-3)!important;
   }
@@ -265,14 +265,14 @@
   .bili-mini-mask:not(#btr-none) .login-scan-title {font:600 15px/20px var(--btr-page-display)!important}
   .bili-mini-mask:not(#btr-none) :is(.login-scan-desc,.login-tab-item:not(.active-tab),.login-sns-title,.login-sns-name,.login-agreement-wp p) {color:var(--btr-page-sub)!important}
   .bili-mini-mask:not(#btr-none) .login-tab-item.active-tab {font-weight:600!important}
-  .bili-mini-mask:not(#btr-none) :is(.login-tab-line,.bili-mini-line,.form__separator-line) {background:var(--btr-page-rule)!important;border-color:var(--btr-page-rule)!important}
+  .bili-mini-mask:not(#btr-none) .login-tab-line,.bili-mini-mask:not(#btr-none) .bili-mini-line,.bili-mini-mask:not(#btr-none) .form__separator-line {background:var(--btr-page-rule)!important;border-color:var(--btr-page-rule)!important}
   .bili-mini-mask:not(#btr-none) .login-scan-box {background:#fff!important;border:0!important;border-radius:var(--btr-page-r-control)!important;box-shadow:0 0 0 .5px rgb(0 0 0 / .08),0 6px 18px -8px rgb(0 0 0 / .2)!important}
   .bili-mini-mask:not(#btr-none) .tab__form {background:var(--btr-page-hover)!important;border:0!important;border-radius:var(--btr-page-r-control)!important;overflow:hidden}
   .bili-mini-mask:not(#btr-none) .tab__form :is(input,.form__item) {background:transparent!important;box-shadow:none!important;color:var(--btr-page-ink)!important;caret-color:var(--btr-page-tint)}
   .bili-mini-mask:not(#btr-none) .tab__form input:-webkit-autofill {box-shadow:inset 0 0 0 1000px var(--btr-page-card)!important;-webkit-text-fill-color:var(--btr-page-ink)}
   .bili-mini-mask:not(#btr-none) .tab__form input::placeholder {color:var(--btr-page-sub)!important}
   .bili-mini-mask:not(#btr-none) .tab__form .clickable,.bili-mini-mask:not(#btr-none) .link_word {color:var(--btr-page-tint)!important}
-  .bili-mini-mask:not(#btr-none) :is(.btn_primary,.btn_other) {border-radius:var(--btr-page-r-control)!important;transition:scale var(--btr-page-dur-3) var(--btr-page-spring),opacity var(--btr-page-dur-2) var(--btr-page-ease)!important}
+  .bili-mini-mask:not(#btr-none) .btn_primary,.bili-mini-mask:not(#btr-none) .btn_other {border-radius:var(--btr-page-r-control)!important;transition:scale var(--btr-page-dur-3) var(--btr-page-spring),opacity var(--btr-page-dur-2) var(--btr-page-ease)!important}
   .bili-mini-mask:not(#btr-none) .btn_primary {background:var(--btr-page-ink)!important;color:var(--btr-page-bg-0)!important;border:0!important}
   .bili-mini-mask:not(#btr-none) .btn_primary.disabled {opacity:.38}
   .bili-mini-mask:not(#btr-none) .btn_other {background:transparent!important;color:var(--btr-page-ink)!important;border:0!important;box-shadow:inset 0 0 0 1px var(--btr-page-rule-2)!important}
@@ -282,7 +282,7 @@
   .bili-mini-mask:not(#btr-none) .dialog__outline {border-radius:var(--btr-page-r-sheet)!important;background:var(--btr-page-card)!important;box-shadow:var(--btr-page-float-3)!important}
 
   /* ---------- floating parts of B 站's own kit: popovers, dropdowns, dialogs (T3) ---------- */
-  :is(.vui_popover-content,.vui_dropdown--popover) {
+  .vui_popover-content,.vui_dropdown--popover {
     border:0!important;border-radius:var(--btr-page-r-control)!important;background:var(--btr-page-glass-3)!important;color:var(--btr-page-ink)!important;
     -webkit-backdrop-filter:var(--btr-page-lens-3);backdrop-filter:var(--btr-page-lens-3);box-shadow:var(--btr-page-edge),var(--btr-page-float-3)!important;
   }
@@ -311,8 +311,8 @@
   #internationalHeader .mini-header :is(.nav-search-keyword,.nav-search input) {background:transparent!important;color:var(--btr-page-ink)!important}
 
   /* ---------- shared cards ---------- */
-  :is(.bili-video-card,.bili-feed-card,.bili-video-card__details,.video-card,.video-page-card-small) {font-family:var(--btr-page-font)!important}
-  :is(.bili-video-card__image,.bili-cover-card,.bili-video-card__skeleton--cover,.bili-skeleton-card__cover,.bili-cover-card__thumbnail) {
+  .bili-video-card,.bili-feed-card,.bili-video-card__details,.video-card,.video-page-card-small {font-family:var(--btr-page-font)!important}
+  .bili-video-card__image,.bili-cover-card,.bili-video-card__skeleton--cover,.bili-skeleton-card__cover,.bili-cover-card__thumbnail {
     border-radius:var(--sl-r-cover,16px)!important;box-shadow:0 0 0 .5px var(--btr-page-rule);
   }
   .bili-video-card .bili-video-card__image--wrap {border-radius:inherit!important}
@@ -322,15 +322,15 @@
   :is(.bili-video-card__info--tit,.bili-video-card__title,.bili-video-card__title a,.bili-video-card__info--tit a) {
     font:550 15px/22px var(--btr-page-font)!important;letter-spacing:-.009em;color:var(--btr-page-ink)!important;text-wrap:pretty;line-break:strict;
   }
-  :is(.bili-video-card__info--owner,.bili-video-card__info--author,.bili-video-card__author,.bili-video-card__subtitle,.bili-video-card__info--date) {
+  .bili-video-card__info--owner,.bili-video-card__info--author,.bili-video-card__author,.bili-video-card__subtitle,.bili-video-card__info--date {
     color:var(--btr-page-sub)!important;font:430 13px/20px var(--btr-page-font)!important;
   }
-  :is(.bili-video-card__stats,.bili-cover-card__stat,.bili-video-card__stats__duration,.video-stat) {font-variant-numeric:tabular-nums}
-  :is(.bili-video-card__stats__duration,.bili-cover-card__stat--duration) {border-radius:6px;font-size:12px;font-weight:560}
-  .bili-video-card :is(.bili-video-card__info--owner,.bili-video-card__author):hover {color:var(--btr-page-tint)!important}
+  .bili-video-card__stats,.bili-cover-card__stat,.bili-video-card__stats__duration,.video-stat {font-variant-numeric:tabular-nums}
+  .bili-video-card__stats__duration,.bili-cover-card__stat--duration {border-radius:6px;font-size:12px;font-weight:560}
+  .bili-video-card .bili-video-card__info--owner:hover,.bili-video-card .bili-video-card__author:hover {color:var(--btr-page-tint)!important}
   /* Loading blanks: one quiet tinted fill in the card's own geometry. Still: B 站 keeps these blanks in every card,
    * so any loop here would run on every card for the life of the page. */
-  :is(.bili-video-card__skeleton--cover,.bili-video-card__skeleton--text,.bili-video-card__skeleton--light,.bili-video-card__skeleton--info,.bili-skeleton-card__cover) {background:var(--btr-page-well)!important;background-image:none!important}
+  .bili-video-card__skeleton--cover,.bili-video-card__skeleton--text,.bili-video-card__skeleton--light,.bili-video-card__skeleton--info,.bili-skeleton-card__cover {background:var(--btr-page-well)!important;background-image:none!important}
 
   :scope[data-btr-surface-motion] {
     & :is(.bili-video-card__image,.bili-cover-card,.cover-picture,.card-list>.video-card,.rank-item .content,.vui_button) {
@@ -349,17 +349,17 @@
   }
   @media(max-width:1240px) {
     .bili-header__bar:not(#btr-none) {max-width:calc(100vw - 22px)!important}
-    .bili-header__bar :is(.center-search-container,.menu-center):has(#nav-searchform) {width:240px!important}
+    .bili-header__bar .center-search-container:has(#nav-searchform),.bili-header__bar .menu-center:has(#nav-searchform) {width:240px!important}
   }
   /* Narrow windows: still one capsule row (the section sheets' older two-row header grids are outranked here, the
    * capsule being this sheet's), the search narrowing first. */
   @media(max-width:940px) {
     :is(#biliMainHeader,.bili-header):not(#btr-none) {height:auto!important}
     .bili-header__bar:not(#btr-none):not(#btr-none) {display:flex!important;height:var(--btr-page-dock-h)!important;grid-template:none!important}
-    .bili-header__bar:not(#btr-none):not(#btr-none) :is(.menu-left,.left-entry) {grid-area:auto!important;justify-self:auto!important;height:var(--btr-page-dock-item)!important}
+    .bili-header__bar:not(#btr-none):not(#btr-none) .menu-left,.bili-header__bar:not(#btr-none):not(#btr-none) .left-entry {grid-area:auto!important;justify-self:auto!important;height:var(--btr-page-dock-item)!important}
   }
   @media(max-width:760px) {
-    .bili-header__bar :is(.center-search-container,.menu-center):has(#nav-searchform) {width:150px!important}
+    .bili-header__bar .center-search-container:has(#nav-searchform),.bili-header__bar .menu-center:has(#nav-searchform) {width:150px!important}
   }
   @media(prefers-reduced-motion:reduce) {
     .bili-header__bar .v-popover,.bili-mini-mask .bili-mini-content-wp {transition:none!important;scale:none!important}

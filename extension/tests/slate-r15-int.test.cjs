@@ -9,6 +9,7 @@ const path = require('path');
 const EXT = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(EXT, f), 'utf8');
 const strip = s => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const splitTop = s => { const out = []; let depth = 0, cur = ''; for (const ch of s) { if (ch === '(') depth++; if (ch === ')') depth--; if (ch === ',' && !depth) { out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out; };
 
 test('one warm canvas: the feed and the sections share the light paper, card and dark charcoal', () => {
   const slate = strip(read('src/slate.css')), surface = strip(read('src/slate-surface.css'));
@@ -72,4 +73,22 @@ test('消息中心: routed, styled and grouped by day on message.bilibili.com', 
   const sheets = m.web_accessible_resources.find(w => w.resources.includes('src/slate-surface.css'));
   assert.ok(sheets.matches.includes('https://message.bilibili.com/*'), 'the common sheet is fetched there');
   assert.equal(require('../src/slate-surface.js').route('message.bilibili.com', '/'), 'message');
+});
+
+test('style cost: no :has() on the root and no rightmost multi-class :is() in the section sheets', () => {
+  // A root :has() with a subtree argument is re-checked on every class or style change in the page, and a rightmost
+  // :is() of several classes sits in the universal rule bucket (tried on every element on every recalc). Measured on
+  // search.bilibili.com in the r15 integration: about +110 ms of style recalc per load before, within noise after.
+  for (const f of ['src/slate-surface.css', 'src/slate-browse.css', 'src/slate-library.css', 'src/slate-theatre.css', 'src/slate-reader.css', 'src/slate-message.css']) {
+    const css = strip(read(f));
+    assert.doesNotMatch(css, /:scope:has\(/, f + ': root :has()');
+    for (const [, sel] of css.matchAll(/([^{};]+)\{/g)) for (const part of splitTop(sel)) {
+      const m = part.trim().match(/(?:^|[\s>+~])(:is\(([^()]*)\))((?::[\w-]+(?:\([^()]*\))?|::[\w-]+)*)$/);
+      if (!m) continue;
+      const args = m[2].split(',').map(a => a.trim());
+      if (args.length > 1 && args.every(a => /^\.[\w-]+$/.test(a))) assert.fail(f + ': ' + part.trim().slice(0, 120));
+    }
+  }
+  assert.match(read('src/slate-browse.css'), /:scope\[data-btr-b-dim\] \.search-content/);
+  assert.match(read('src/slate-browse.js'), /toggleAttribute\('data-btr-b-dim', on\)/);
 });

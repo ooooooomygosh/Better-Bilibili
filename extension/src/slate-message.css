@@ -67,19 +67,18 @@
   .message-box-shadow {border-radius:20px!important;background:var(--btr-page-card)!important;box-shadow:var(--btr-page-shadow)!important}
 
   /* Rows: rounded inside the card; hover is a layer under the row (opacity only), below its day heading. */
-  :is(.interaction-item,.love-item) {position:relative;isolation:isolate;border-radius:16px;--btr-msg-head:0px}
-  :is(.interaction-item,.love-item)::after {content:"";position:absolute;inset:var(--btr-msg-head) 0 0;z-index:-1;border-radius:16px;background:var(--btr-page-hover);opacity:0;pointer-events:none;transition:opacity var(--btr-page-dur-2) var(--btr-page-ease)}
-  :is(.interaction-item,.love-item):hover::after {opacity:1}
-  :is(.interaction-item__right,.love-item__right) {border-bottom-color:var(--btr-page-rule)!important}
-  :is(.interaction-item,.love-item):hover :is(.interaction-item__right,.love-item__right),
-  :is(.interaction-item,.love-item):has(+ :hover) :is(.interaction-item__right,.love-item__right) {border-bottom-color:transparent!important}
-  :is(.interaction-item__avatar,.love-item__avatar,.message-reply-box__avatar) {border-radius:50%!important;box-shadow:0 0 0 .5px var(--btr-page-rule)}
-  :is(.interaction-item__title,.love-item__title) {color:var(--btr-page-ink)!important;line-height:20px!important;font-size:14px!important}
+  .interaction-item,.love-item {position:relative;isolation:isolate;border-radius:16px;--btr-msg-head:0px}
+  .interaction-item::after,.love-item::after {content:"";position:absolute;inset:var(--btr-msg-head) 0 0;z-index:-1;border-radius:16px;background:var(--btr-page-hover);opacity:0;pointer-events:none;transition:opacity var(--btr-page-dur-2) var(--btr-page-ease)}
+  .interaction-item:hover::after,.love-item:hover::after {opacity:1}
+  .interaction-item__right,.love-item__right {border-bottom-color:var(--btr-page-rule)!important}
+  :is(.interaction-item,.love-item):hover .interaction-item__right,:is(.interaction-item,.love-item):hover .love-item__right,:is(.interaction-item,.love-item):has(+ :hover) .interaction-item__right,:is(.interaction-item,.love-item):has(+ :hover) .love-item__right {border-bottom-color:transparent!important}
+  .interaction-item__avatar,.love-item__avatar,.message-reply-box__avatar {border-radius:50%!important;box-shadow:0 0 0 .5px var(--btr-page-rule)}
+  .interaction-item__title,.love-item__title {color:var(--btr-page-ink)!important;line-height:20px!important;font-size:14px!important}
   :is(.interaction-item__title span:not(.interaction-item__action),.interaction-item__uname,.love-item__uname) {font-weight:620!important;color:var(--btr-page-ink)!important}
-  :is(.interaction-item__uname,.love-item__uname):hover {color:var(--btr-page-tint)!important}
-  :is(.interaction-item__action,.love-item__action) {color:var(--btr-page-sub)!important;font-weight:430!important}
+  .interaction-item__uname:hover,.love-item__uname:hover {color:var(--btr-page-tint)!important}
+  .interaction-item__action,.love-item__action {color:var(--btr-page-sub)!important;font-weight:430!important}
   .interaction-item__msg {color:var(--btr-page-ink)!important;font:400 14px/22px var(--btr-page-font)!important;text-wrap:pretty}
-  :is(.interaction-item__metadata,.interaction-item__time,.love-item__time,.notify-item__time) {color:var(--btr-page-sub)!important;font-variant-numeric:tabular-nums}
+  .interaction-item__metadata,.interaction-item__time,.love-item__time,.notify-item__time {color:var(--btr-page-sub)!important;font-variant-numeric:tabular-nums}
   .interaction-item__btn {color:var(--btr-page-sub)!important;transition:color var(--btr-page-dur-2) var(--btr-page-ease),opacity var(--btr-page-dur-2) var(--btr-page-ease)!important}
   .interaction-item__btn:hover {color:var(--btr-page-ink)!important}
   .interaction-item__btn.active {color:var(--btr-page-tint)!important}
