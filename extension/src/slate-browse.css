@@ -329,7 +329,7 @@
  * ========================================================================== */
 @scope ([data-btr-surface=search],[data-btr-surface=popular],[data-btr-surface=rank],[data-btr-surface=channel],[data-btr-surface=catalog],[data-btr-surface=course],[data-btr-surface=index]) {
   :scope {
-    --btr-b-out:var(--sl-ease-out,cubic-bezier(.22,.8,.24,1));
+    --btr-b-out:var(--btr-page-ease);
     --btr-b-spring:var(--sl-ease-glass,var(--btr-page-spring));
     --btr-b-in:var(--sl-ease-in,cubic-bezier(.4,0,1,1));
     --btr-b-lift:var(--sl-move-lift,-6px);
@@ -354,7 +354,7 @@
     /* Floating glass (panels, popovers). */
     --btr-b-glass:color-mix(in srgb,var(--btr-page-card) 72%,transparent);
     --btr-b-glass-thick:color-mix(in srgb,var(--btr-page-card) 80%,transparent);
-    --btr-b-lens:blur(36px) saturate(190%);
+    --btr-b-lens:var(--btr-page-lens-3);
     --btr-b-rim:inset 0 .5px 0 rgb(255 255 255 / .72),inset 0 0 0 .5px rgb(255 255 255 / .38),0 0 0 .5px var(--btr-page-rule);
     --btr-b-shadow-float:
       0 1px 2px rgb(20 20 22 / .06),

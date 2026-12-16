@@ -7,7 +7,7 @@
  * Tokens. On www.bilibili.com slate.css is loaded too (as <html data-btr-slate~=other>): every motion, glass and depth
  * token here reads the 场记 one first (--sl-*), so there is one source of truth. search., space., t., live. and message.
  * have no slate.css: the fallbacks are the same values, light and dark. Only the paper is the section's own: warm
- * grey, not the feed's cool canvas, tinted with the colour in play exactly as the feed tints its own. */
+ * grey, the same three steps as the feed's canvas in slate.css (r15), tinted with the colour in play exactly as the feed tints its own. */
 @scope ([data-btr-surface]) {
   :scope {
     /* Paper in three steps, warm: canvas, raised card (lighter), sunk well (darker). Ink 15.7 / sub 6.0:1 on the canvas (5.5 on the well). */
@@ -63,7 +63,7 @@
   }
   :scope[data-btr-surface-dark] {
     /* Layered charcoal, never black: each step up one shade lighter. Ink 16.9 / sub 9.1:1 on the canvas (7.3 on the well). */
-    --btr-page-bg-0:#121216;--btr-page-card-0:#1d1d23;--btr-page-well-0:#26262e;--btr-page-amt:7%;
+    --btr-page-bg-0:#101115;--btr-page-card-0:#20232a;--btr-page-well-0:#26262e;--btr-page-amt:7%;
     --btr-page-ink:#f4f3f6;
     --btr-page-sub:#b6b4bf;
     --btr-page-rule:rgb(236 232 224 / .11);
@@ -337,8 +337,8 @@
       transition:translate var(--btr-page-dur-4) var(--btr-page-spring),scale var(--btr-page-dur-4) var(--btr-page-spring),box-shadow var(--btr-page-dur-3) var(--btr-page-ease);
     }
     & :is(.bili-video-card__image,.bili-cover-card) img {transition:scale var(--btr-page-dur-4) var(--btr-page-ease)}
-    & :is(.bili-video-card:hover .bili-video-card__image,.bili-cover-card:hover,.cover-picture:hover) {translate:0 -4px;scale:1.015;box-shadow:var(--btr-page-lift)}
-    & :is(.bili-video-card:hover .bili-video-card__image,.bili-cover-card:hover) img {scale:1.035}
+    & :is(.bili-video-card:hover .bili-video-card__image,.bili-cover-card:hover,.cover-picture:hover) {translate:0 var(--sl-move-lift,-6px);scale:var(--sl-scale-grow,1.025);box-shadow:var(--btr-page-lift)}
+    & :is(.bili-video-card:hover .bili-video-card__image,.bili-cover-card:hover) img {scale:var(--sl-scale-zoom,1.04)}
     & :is(.bili-video-card:active .bili-video-card__image,.bili-cover-card:active,.vui_button:active) {scale:.985;transition-duration:var(--btr-page-dur-1)}
   }
   /* The capsule settles as the section scrolls: .96 of its size and a denser tint, on a scroll timeline on the

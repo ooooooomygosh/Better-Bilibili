@@ -15,10 +15,10 @@
 /* Use ui-kit's theme resolver once. These fallbacks also let new windows paint
    correctly while storage resolves the explicit theme on the first visit. */
 :root{
-  --sl-paper:light-dark(#f5f6f9,#101115);
-  --sl-paper-2:light-dark(#edf0f5,#2b2c33);
-  --sl-card:light-dark(#fff,#1d1f25);
-  --sl-sunk:light-dark(#e6e9ef,#121318);
+  --sl-paper:light-dark(#f4f3f0,#101115);
+  --sl-paper-2:light-dark(#eceae5,#2b2c33);
+  --sl-card:light-dark(#fdfcfa,#1d1f25);
+  --sl-sunk:light-dark(#e6e4df,#121318);
   --sl-ink:light-dark(#171922,#f5f6f9);
   --sl-ink-2:light-dark(#545969,#b8bcc8);
   --sl-ink-3:light-dark(#646977,#a7acb9);

@@ -17,7 +17,7 @@
  * "alias" are the earlier ones; they point at the canonical token and keep working. */
 html[data-btr-slate][data-btr-slate]{
   /* Paper in three layers: the card is one step lighter (raised), the well one step darker (sunk). Same in dark. */
-  --sl-paper-0:#f5f6f9;--sl-paper-2-0:#e9ebf1;--sl-card-0:#fff;--sl-sunk-0:#e4e7ed;--sl-scheme:light;
+  --sl-paper-0:#f4f3f0;--sl-paper-2-0:#eae8e3;--sl-card-0:#fdfcfa;--sl-sunk-0:#e4e2dd;--sl-scheme:light;
   /* Round 11b: the canvas and every elevation take a faint tint of the colour in play (the video's, or the reader's own
      from the theme picker): --sl-amb-accent mixed in at --sl-tint-amt. With no colour the mix is the base with itself. */
   --sl-tint-amt:3%;--sl-amb-tint:var(--sl-amb-accent,var(--sl-paper-0));
@@ -27,7 +27,7 @@ html[data-btr-slate][data-btr-slate]{
   --sl-sunk:color-mix(in oklab,var(--sl-sunk-0),var(--sl-amb-tint) var(--sl-tint-amt));
   /* The bloom: up to three colours spread over the top of the page (html::before), at this strength. */
   --sl-bloom-a:30%;
-  /* The canvas is cool grey; each step up is lighter and casts a
+  /* r15: one warm grey canvas on every page (the sections' slate-surface.css uses the same three steps); each step up is lighter and casts a
      softer, wider shadow. e0 canvas, e1 cards and panels (white at .78 over the canvas), e2 floating sheets, e3 the slab. */
   --sl-e1:rgba(255,255,255,.78);--sl-e2:rgba(255,255,255,.86);
   --sl-e1-shadow:0 0 0 .5px rgba(40,36,30,.06),0 1px 2px rgba(40,36,30,.06),0 8px 24px -12px rgba(40,36,30,.14);
