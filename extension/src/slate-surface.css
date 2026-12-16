@@ -43,8 +43,9 @@
     --btr-page-rim:var(--btr-page-edge),var(--btr-page-outline);
     /* Shape: the 场记 radii; nested corners are the outer radius less the gap between them. */
     --btr-page-radius:20px;--btr-page-r-panel:var(--sl-r-panel,24px);--btr-page-r-sheet:var(--sl-r-xl,16px);--btr-page-r-control:var(--sl-r-l,12px);
-    --btr-page-font:var(--sl-sans,system-ui,-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","HarmonyOS Sans SC","MiSans","Microsoft YaHei UI",sans-serif);
-    --btr-page-display:var(--sl-display,system-ui,-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","HarmonyOS Sans SC","MiSans","Microsoft YaHei UI",sans-serif);
+    /* The sections' own short stack (each family a run of font matching on every text node): system first. */
+    --btr-page-font:system-ui,-apple-system,"PingFang SC","Microsoft YaHei UI",sans-serif;
+    --btr-page-display:var(--btr-page-font);
     --btr-page-gutter:clamp(24px,3vw,64px);
     --btr-page-width:min(2020px,calc(100% - 2 * var(--btr-page-gutter)));
     /* The capsule: 56 high, 6 inside, 44 items, 16 from the top. */
@@ -327,8 +328,9 @@
   :is(.bili-video-card__stats,.bili-cover-card__stat,.bili-video-card__stats__duration,.video-stat) {font-variant-numeric:tabular-nums}
   :is(.bili-video-card__stats__duration,.bili-cover-card__stat--duration) {border-radius:6px;font-size:12px;font-weight:560}
   .bili-video-card :is(.bili-video-card__info--owner,.bili-video-card__author):hover {color:var(--btr-page-tint)!important}
-  /* Loading blanks: one quiet tinted fill in the card's own geometry, breathing in opacity only. */
-  :is(.bili-video-card__skeleton,.bili-skeleton-card) :is([class*=__skeleton--],[class*=-card__cover],[class*=-card__info] *) {background:var(--btr-page-well)!important;background-image:none!important}
+  /* Loading blanks: one quiet tinted fill in the card's own geometry. Still: B 站 keeps these blanks in every card,
+   * so any loop here would run on every card for the life of the page. */
+  :is(.bili-video-card__skeleton--cover,.bili-video-card__skeleton--text,.bili-video-card__skeleton--light,.bili-video-card__skeleton--info,.bili-skeleton-card__cover) {background:var(--btr-page-well)!important;background-image:none!important}
 
   :scope[data-btr-surface-motion] {
     & :is(.bili-video-card__image,.bili-cover-card,.cover-picture,.card-list>.video-card,.rank-item .content,.vui_button) {
@@ -338,7 +340,6 @@
     & :is(.bili-video-card:hover .bili-video-card__image,.bili-cover-card:hover,.cover-picture:hover) {translate:0 -4px;scale:1.015;box-shadow:var(--btr-page-lift)}
     & :is(.bili-video-card:hover .bili-video-card__image,.bili-cover-card:hover) img {scale:1.035}
     & :is(.bili-video-card:active .bili-video-card__image,.bili-cover-card:active,.vui_button:active) {scale:.985;transition-duration:var(--btr-page-dur-1)}
-    & :is(.bili-video-card__skeleton,.bili-skeleton-card) {animation:btr-page-breathe 1.6s var(--btr-page-ease) infinite alternate}
   }
   /* The capsule settles as the section scrolls: .96 of its size and a denser tint, on a scroll timeline on the
    * compositor (scale and ::after's opacity). No scroll timelines or less motion: at rest. */
@@ -349,6 +350,16 @@
   @media(max-width:1240px) {
     .bili-header__bar:not(#btr-none) {max-width:calc(100vw - 22px)!important}
     .bili-header__bar :is(.center-search-container,.menu-center):has(#nav-searchform) {width:240px!important}
+  }
+  /* Narrow windows: still one capsule row (the section sheets' older two-row header grids are outranked here, the
+   * capsule being this sheet's), the search narrowing first. */
+  @media(max-width:940px) {
+    :is(#biliMainHeader,.bili-header):not(#btr-none) {height:auto!important}
+    .bili-header__bar:not(#btr-none) {display:flex!important;height:var(--btr-page-dock-h)!important;grid-template:none!important}
+    .bili-header__bar:not(#btr-none) :is(.menu-left,.left-entry) {grid-area:auto!important;justify-self:auto!important;height:var(--btr-page-dock-item)!important}
+  }
+  @media(max-width:760px) {
+    .bili-header__bar :is(.center-search-container,.menu-center):has(#nav-searchform) {width:150px!important}
   }
   @media(prefers-reduced-motion:reduce) {
     .bili-header__bar .v-popover,.bili-mini-mask .bili-mini-content-wp {transition:none!important;scale:none!important}
@@ -368,4 +379,3 @@
 @keyframes btr-page-sheet-in {from{opacity:0;scale:.96}}
 @keyframes btr-page-settle {to{scale:.96}}
 @keyframes btr-page-tint {to{opacity:1}}
-@keyframes btr-page-breathe {from{opacity:1}to{opacity:.62}}
