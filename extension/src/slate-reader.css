@@ -51,4 +51,72 @@
   :is(.article-holder,.article-content,.opus-module-content) pre{white-space:pre;overflow:auto;overscroll-behavior-x:contain;border-radius:14px}
   :is(.article-holder,.opus-module-content) h2{font:620 24px/1.45 var(--btr-page-font);margin-top:1.75em}
   :is(.opus-module-action,.opus-module-extend,.opus-detail .toolbar,.read-action,.article-action) {border-radius:20px;border-color:var(--btr-page-rule)}
+
+  /* Type hierarchy. Weight and size step down evenly; author inline styles
+     still win because nothing here is important or touches [style]. */
+  :is(.article-holder,.opus-module-content) h3 {font:610 20px/1.5 var(--btr-page-font);margin-top:1.6em;letter-spacing:-.008em}
+  :is(.article-holder,.opus-module-content) h4 {font:600 17px/1.6 var(--btr-page-font);margin-top:1.4em}
+  :is(.article-holder,.article-content,.opus-module-content) {
+    text-autospace:normal;font-kerning:normal;
+    -webkit-font-smoothing:antialiased;
+  }
+  :is(.article-holder,.article-content,.opus-module-content) :is(p,li):not([style]) {text-wrap:pretty}
+  :is(.article-holder,.article-content,.opus-module-content) :is(ul,ol) {padding-inline-start:1.4em}
+  :is(.article-holder,.article-content,.opus-module-content) li {margin-block:.35em}
+  :is(.article-holder,.article-content,.opus-module-content) li::marker {color:var(--btr-page-sub)}
+  :is(.article-holder,.article-content,.opus-module-content) a:not([style]) {
+    text-decoration-thickness:.07em;text-underline-offset:.24em;
+    text-decoration-color:color-mix(in srgb,currentColor 38%,transparent);
+  }
+  :is(.article-holder,.article-content,.opus-module-content) :not(pre)>code {
+    padding:.12em .38em;border-radius:6px;font-size:.88em;background:var(--btr-page-well);
+  }
+  :is(.article-holder,.article-content,.opus-module-content) hr {
+    height:1px;margin:2.2em auto;border:0;background:var(--btr-page-rule);max-width:43em;
+  }
+  :is(.article-holder,.article-content,.opus-module-content) blockquote {
+    margin-inline:0;padding-block:.15em;border-inline-start-width:2px;border-radius:1px;
+  }
+  :is(.article-holder,.article-content,.opus-module-content) :is(figcaption,.img-caption,.opus-para-pic__caption):not([style]) {
+    margin-top:8px;text-align:center;font:430 13px/1.55 var(--btr-page-font);color:var(--btr-page-sub);
+  }
+  :is(.article-holder,.article-content,.opus-module-content) :is(img.normal-img,.opus-para-pic img) {
+    border-radius:16px;box-shadow:0 0 0 .5px var(--btr-page-rule);
+  }
+
+  /* The article index: covers rest on a hairline and grow slightly inside
+     their clip on hover. Nested radius: 15px card, 15px image clip. */
+  .page-home .article-item :is(.article-item__cover,.article-item__right) {box-shadow:0 0 0 .5px var(--btr-page-rule),0 8px 20px -14px rgb(20 18 16 / .22)}
+
+  /* The floating like, coin and share column becomes a glass capsule. */
+  .side-toolbar__box {
+    border-radius:26px!important;background:var(--btr-page-glass)!important;backdrop-filter:var(--btr-page-lens);
+    box-shadow:var(--btr-page-rim),0 18px 40px -20px rgb(20 18 16 / .34)!important;border:0!important;
+  }
+
+  /* A reading-progress hairline at the top of articles and posts, driven by
+     scroll position on the compositor. No script and no scroll listener. */
+  @supports (animation-timeline:scroll()) {
+    :scope:is([data-btr-surface=reader],[data-btr-surface=opus]) body::after {
+      content:"";position:fixed;z-index:2147483000;top:0;left:0;right:0;height:2px;pointer-events:none;
+      transform-origin:0 50%;scale:0 1;
+      background:linear-gradient(90deg,color-mix(in srgb,var(--btr-page-tint) 45%,transparent),var(--btr-page-tint));
+      animation:btr-read-progress linear both;animation-timeline:scroll(root block);
+    }
+  }
+
+  :scope[data-btr-surface-motion] {
+    & :is(.opus-detail,.article-holder,.article-container) {
+      animation:btr-lib-rise var(--sl-dur-4,460ms) var(--sl-ease-out,cubic-bezier(.18,.78,.18,1)) both;
+    }
+    & .page-home .article-item :is(.article-item__cover,.article-item__right) img {
+      transition:scale 620ms var(--sl-ease-out,cubic-bezier(.18,.78,.18,1));
+    }
+    @media (hover:hover) {
+      & .page-home .article-item:hover :is(.article-item__cover,.article-item__right) img {scale:var(--sl-scale-zoom,1.04)}
+    }
+  }
 }
+
+@keyframes btr-read-progress {to {scale:1 1}}
+@keyframes btr-lib-rise {from {opacity:0;translate:0 var(--sl-move-enter,8px)}}
