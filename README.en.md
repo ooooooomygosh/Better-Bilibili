@@ -230,6 +230,17 @@ Presets are included for DeepSeek, OpenAI, Claude, Gemini, Tongyi Qianwen, Zhipu
 
 **Glass control bar.** The player's control bar floats over the picture. In fullscreen and web fullscreen it keeps Bilibili's own look.
 
+**Viewing tools.** A clapperboard sits left of the picture-in-picture button in the control bar. It opens a small menu that also works in web fullscreen and fullscreen:
+
+- **Grab a frame**: the current picture at the video's own resolution, copied or saved as PNG.
+- **Mark this moment**: a note and a tick on the progress bar; click it to jump back. Each part and each episode keeps its own marks.
+- **A-B loop**: two clicks set the ends; the loop is checked every frame.
+- **Danmaku mini window**: the video keeps playing in an always-on-top window with the danmaku still flying; close it and the video returns. Needs Chrome / Edge 116 or later.
+- **Zoom**: pinch, or hold <kbd>Ctrl</kbd> and scroll, to zoom into any spot; drag to pan, double-click to reset.
+- **Cover** and **ambient light** (off / cover / picture); bangumi pages add **cinema mode**.
+
+**Island HUD.** Volume, speed and seeks show in a small glass capsule above the picture, then fade.
+
 **Small extras** are under 播放 in settings and change nothing about Bilibili by default:
 
 | Feature | Notes |
@@ -252,7 +263,10 @@ All in the "场记界面" group under "外观与快捷键" in settings:
 | 在当前标签页打开视频 | Videos open in the same tab and the cover flies into the player |
 | 转场和入场动画 | Never plays when the system asks for reduced motion |
 | 玻璃控制条 | The player control bar floats over the picture |
-| 命令面板 | <kbd>/</kbd> or <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd> |
+| 命令面板 | <kbd>/</kbd> or <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd>; also jumps to a time (`12:30`, `+30s`), opens a zone, previews colours and starts a focus timer |
+| 观影工具 | The clapperboard in the control bar: frame grab, moments, A-B loop, danmaku mini window, zoom, cover |
+| 灵动控制岛 | The glass capsule for volume, speed and seeks |
+| 卡片 3D 微倾 | Video cards tilt slightly toward the pointer |
 
 "视频放一侧，另一侧放工具和推荐" is under 播放, and light/dark is on the same page.
 

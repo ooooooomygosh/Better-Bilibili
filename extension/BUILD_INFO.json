@@ -5,7 +5,7 @@
   "input_sha256": "f211255fce9a3c0f06147da1a401884a90a7293c5e6a34c0336e7a608e0c4ba2",
   "version": "3.4.0",
   "previous_version": "3.3.4",
-  "build_date": "2026-12-17",
+  "build_date": "2026-12-18",
   "license": "GPL-3.0-or-later; MIT upstream notices preserved",
   "upstream": {
     "repository": "MrTangLuyao/Bilibili-thread-ripper",
