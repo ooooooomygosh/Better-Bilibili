@@ -2306,7 +2306,8 @@ em[hidden]{display:none}
   window.addEventListener('btr-watch-layout', layoutChanged);
   window.addEventListener('resize', layoutChanged, {passive: true});
   window.addEventListener('pagehide', () => { data?.asrController?.abort(); cancelAll(); });
-  const timer = setInterval(tick, 1000);
+  const timer = setInterval(() => { if (!document.hidden) tick(); }, 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 
   // Other BiliThrottle content scripts share this isolated world: the quick panel can open the assistant directly.
   globalThis.__BTR_AI__ = Object.freeze({open: openPanel, close: closePanel, toggle: () => (open ? (closePanel(), false) : openPanel()), isOpen: () => open});

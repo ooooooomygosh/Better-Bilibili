@@ -347,17 +347,21 @@
     },
     {
       "matches": [
-        "https://www.bilibili.com/*"
-      ],
-      "exclude_matches": [
-        "https://www.bilibili.com/video/*",
-        "https://www.bilibili.com/*/video/*",
-        "https://www.bilibili.com/bangumi/play/*",
-        "https://www.bilibili.com/*/bangumi/play/*",
-        "https://www.bilibili.com/list/*",
-        "https://www.bilibili.com/*/list/*",
-        "https://www.bilibili.com/medialist/*",
-        "https://www.bilibili.com/*/medialist/*"
+        "https://www.bilibili.com/",
+        "https://www.bilibili.com/?*",
+        "https://www.bilibili.com/index.html*",
+        "https://www.bilibili.com/zh-Hans",
+        "https://www.bilibili.com/zh-Hans?*",
+        "https://www.bilibili.com/zh-Hans/",
+        "https://www.bilibili.com/zh-Hans/?*",
+        "https://www.bilibili.com/zh-Hant",
+        "https://www.bilibili.com/zh-Hant?*",
+        "https://www.bilibili.com/zh-Hant/",
+        "https://www.bilibili.com/zh-Hant/?*",
+        "https://www.bilibili.com/en",
+        "https://www.bilibili.com/en?*",
+        "https://www.bilibili.com/en/",
+        "https://www.bilibili.com/en/?*"
       ],
       "js": [
         "src/home-core.js",
@@ -374,7 +378,11 @@
         "src/slate-stream.css"
       ],
       "run_at": "document_start",
-      "world": "ISOLATED"
+      "world": "ISOLATED",
+      "exclude_matches": [
+        "https://www.bilibili.com/video/*",
+        "https://www.bilibili.com/*/video/*"
+      ]
     },
     {
       "matches": [
@@ -468,21 +476,31 @@
     },
     {
       "matches": [
-        "https://www.bilibili.com/video/*",
-        "https://www.bilibili.com/*/video/*",
-        "https://www.bilibili.com/bangumi/play/*",
-        "https://www.bilibili.com/*/bangumi/play/*",
-        "https://www.bilibili.com/list/*",
-        "https://www.bilibili.com/*/list/*",
-        "https://www.bilibili.com/medialist/*",
-        "https://www.bilibili.com/*/medialist/*"
+        "https://www.bilibili.com/*"
       ],
       "js": [
         "src/home-core.js",
         "src/filter-core.js"
       ],
       "run_at": "document_idle",
-      "world": "ISOLATED"
+      "world": "ISOLATED",
+      "exclude_matches": [
+        "https://www.bilibili.com/",
+        "https://www.bilibili.com/?*",
+        "https://www.bilibili.com/index.html*",
+        "https://www.bilibili.com/zh-Hans",
+        "https://www.bilibili.com/zh-Hans?*",
+        "https://www.bilibili.com/zh-Hans/",
+        "https://www.bilibili.com/zh-Hans/?*",
+        "https://www.bilibili.com/zh-Hant",
+        "https://www.bilibili.com/zh-Hant?*",
+        "https://www.bilibili.com/zh-Hant/",
+        "https://www.bilibili.com/zh-Hant/?*",
+        "https://www.bilibili.com/en",
+        "https://www.bilibili.com/en?*",
+        "https://www.bilibili.com/en/",
+        "https://www.bilibili.com/en/?*"
+      ]
     },
     {
       "matches": [
