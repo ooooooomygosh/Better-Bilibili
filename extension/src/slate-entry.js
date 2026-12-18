@@ -5,9 +5,7 @@
   const ui = root.__BTR_UI__, slate = root.__BTR_SLATE__, need = root.__BTR_NEED__;
   if (window.top !== window || !ui || !need) return;
 
-  // Not at load, even in idle time: the decoration is only seen once someone uses the page (a category or sort
-  // switch, the search field and its suggestions, the keyboard), so it loads on the first interaction. Until then
-  // the stylesheet draws the static pill and row highlight.
+  // Decoration only: loads on first interaction.
   let armed = false;
   const onFirstUse = () => {
     armed = false;
@@ -27,6 +25,10 @@
     if (kind === 'home' || kind === 'watch' || document.documentElement.hasAttribute('data-btr-surface')) need('material').catch(() => {});
     if (kind === 'watch') need('light').catch(() => {});
     const surface = document.documentElement.dataset.btrSurface;
+    if (kind === 'watch' || surface === 'episode') {
+      const go = () => need('cinema').catch(() => {});
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(go, {timeout: 2500}); else setTimeout(go, 300);
+    }
     if (surface === 'article') need('excerpts').catch(() => {});
     // Decoration only (segmented thumb, suggestion highlight): on first use.
     if (/^(?:search|popular|rank)$/.test(surface)) idle();
