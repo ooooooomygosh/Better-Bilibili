@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   const quiet = matchMedia('(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)');
-  const SURFACE = '.group,.card,.p-list,.w-steps,.w-feature,.mode-card,.ai-overview a,.setup-sheet';
+  const SURFACE = '.group,.card,.p-list,.w-steps,.w-feature,.mode-card,.ai-overview a,.setup-sheet,.badge-card,.fun-tile,.p-hero-card,.scene-preset,.studio-stage-card';
   let lit = null, frame = 0, x = 0, y = 0;
   function off() {
     cancelAnimationFrame(frame); frame = 0;
