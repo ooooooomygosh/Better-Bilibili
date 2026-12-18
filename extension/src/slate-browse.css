@@ -904,3 +904,16 @@
     border-radius:999px!important;
   }
 }
+
+/* Acceptance fixes (3.4.0): the search header's avatar. B 站 rings the mini avatar with a 2px white border, which
+ * reads as an empty white ring on the dark capsule when the picture is slow or missing; in dark the ring takes the
+ * capsule's own tone. The picture itself is kept fully visible in both themes. */
+@scope ([data-btr-surface=search]) {
+  .bili-header .header-avatar-wrap .header-entry-mini img,
+  .bili-header .header-avatar-wrap .bili-avatar-img,
+  .bili-header .header-avatar-wrap picture.v-img {
+    opacity:1!important;visibility:visible!important;filter:none!important;
+  }
+  .bili-header .header-avatar-wrap .header-entry-mini img {position:relative;z-index:1}
+  :scope[data-btr-surface-dark] .bili-header .header-avatar-wrap .header-entry-mini img {border-color:rgb(255 255 255 / .22)!important}
+}

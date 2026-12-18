@@ -461,3 +461,27 @@
 }
 
 /* Shared with slate-reader.css. Opacity and translate only. */
+
+/* Acceptance fixes (3.4.0). */
+@scope (:root:is([data-btr-surface=history],[data-btr-surface=later])) {
+  /* Per-card view time (grid and list): readable size, the secondary text colour of the other meta lines. */
+  #app .history-card .info__bottom .meta.corner,
+  #app .history-card .info__bottom .meta.corner .text,
+  #app .watchlater-list .video-card__right .info__bottom .meta.corner {
+    font-size:12px!important;line-height:18px!important;color:var(--btr-page-sub)!important;opacity:1!important;
+  }
+}
+@scope (:root[data-btr-surface=space]) {
+  /* The banner's foot dissolves into the canvas: a taller scrim that reaches the canvas colour before the edge and
+   * carries it a little past the edge, so no line shows where the artwork ends. */
+  #app .space-header {overflow:visible}
+  #app .space-header .header-upinfo-bg-shadow .bottom {
+    height:150px!important;
+    background:linear-gradient(to bottom,transparent 0%,color-mix(in srgb,var(--btr-page-bg) 35%,transparent) 38%,
+      color-mix(in srgb,var(--btr-page-bg) 78%,transparent) 68%,var(--btr-page-bg) 92%,var(--btr-page-bg) 100%)!important;
+  }
+  #app .space-header::after {
+    content:"";position:absolute;left:0;right:0;bottom:-28px;height:28px;pointer-events:none;z-index:0;
+    background:linear-gradient(to bottom,var(--btr-page-bg) 0%,color-mix(in srgb,var(--btr-page-bg) 55%,transparent) 45%,transparent 100%);
+  }
+}

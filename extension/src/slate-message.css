@@ -139,4 +139,16 @@
   @media (max-width:1000px) {
     .message-aside {width:168px!important}
   }
+  /* Acceptance fix (3.4.0): the small expand arrow at a notification card foot reads at tertiary text level. */
+  .notify-item [class*="Expand"] ,
+  .notify-item [class*="expand"],
+  .notify-item [class*="Arrow"],
+  .notify-item [class*="arrow"],
+  .system-item [class*="Expand"],
+  .system-item [class*="Toggle"] {
+    color:var(--btr-page-sub)!important;opacity:1!important;
+  }
+  .notify-item [class*="Expand"] svg,
+  .notify-item [class*="expand"] svg,
+  .system-item [class*="Expand"] svg {color:var(--btr-page-sub)!important;opacity:1!important}
 }

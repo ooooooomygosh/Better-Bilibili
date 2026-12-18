@@ -120,3 +120,17 @@
 
 @keyframes btr-read-progress {to {scale:1 1}}
 @keyframes btr-read-rise {from {opacity:0;translate:0 var(--sl-move-enter,8px)}}
+
+/* Acceptance fix (3.4.0): the opus table of contents on dark glass. B 站 paints it with its own tokens, which stay
+ * light-theme dark grey when the page is dark without B 站's dark sheet; set readable colours ourselves. */
+@scope ([data-btr-surface=article],[data-btr-surface=reader],[data-btr-surface=opus]) {
+  .opus-toc__panel,.opus-toc__entry {
+    background:var(--btr-page-glass-3,var(--btr-page-card))!important;border-color:var(--btr-page-rule)!important;
+  }
+  .opus-toc__label,.opus-toc__entry-label,.opus-toc__entry,.opus-toc__collapse-btn,.opus-toc__chevron {color:var(--btr-page-sub)!important}
+  .opus-toc__title {color:var(--btr-page-ink)!important}
+  .opus-toc-item__text {color:var(--btr-page-sub)!important}
+  .opus-toc-item__row--active .opus-toc-item__text,
+  .opus-toc-item__row:hover .opus-toc-item__text {color:var(--btr-page-tint)!important}
+  .opus-toc-item__arrow {color:var(--btr-page-sub)!important}
+}
