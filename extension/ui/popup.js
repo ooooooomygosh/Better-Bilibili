@@ -145,9 +145,10 @@ polling();
    const day=delight.computeDaySummary(secs(0),before,s);
 
    const minNode=$('popupTodayMin'),unitNode=$('popupTodayUnit'),tgt=$('popupTarget');
-   if(minNode)minNode.textContent=day.seconds>0?String(day.minutes):'—';
-   if(unitNode)unitNode.textContent=day.seconds>0?'分钟':'';
-   if(tgt)tgt.textContent=day.targetText;
+   if(minNode)minNode.textContent=String(day.minutes);
+   if(unitNode)unitNode.textContent='分钟';
+   // Nothing to compare with yet: say what today is instead of a dash.
+   if(tgt)tgt.textContent=day.target.kind!=='none'?day.targetText:day.seconds>0?'近 7 天还没有记录可对照':'今天还没开始看';
 
    const ringHost=$('popupRing');
    if(ringHost){
@@ -159,7 +160,7 @@ polling();
      sv.append(arc);
      requestAnimationFrame(()=>{arc.setAttribute('stroke-dashoffset',String(geom.dashOffset));});
     }
-    const lbl=document.createElement('span');lbl.className='p-ring-pct';lbl.textContent=day.hasFill?Math.min(999,day.pct)+'%':'—';
+    const lbl=document.createElement('span');lbl.className='p-ring-pct';lbl.textContent=day.hasFill?Math.min(999,day.pct)+'%':'';
     ringHost.replaceChildren(sv,lbl);
    }
 
@@ -167,7 +168,9 @@ polling();
    if(sparkHost){
     const sp=delight.sparklinePoints(daySecs,78,28,4);
     const sv=svgEl('svg',{viewBox:'0 0 78 28',width:78,height:28});
-    sv.append(svgEl('path',{d:sp.linePath,fill:'none',stroke:'var(--ui-accent)','stroke-width':'2','stroke-linecap':'round','stroke-linejoin':'round'}));
+    // A week with no viewing is a quiet dotted baseline, not an accent line.
+    sv.append(svgEl('path',sp.max>0?{d:sp.linePath,fill:'none',stroke:'var(--ui-accent)','stroke-width':'2','stroke-linecap':'round','stroke-linejoin':'round'}
+     :{d:sp.linePath,fill:'none',stroke:'currentColor','stroke-opacity':'.28','stroke-width':'1.5','stroke-linecap':'round','stroke-dasharray':'1 4'}));
     const last=sp.points[sp.points.length-1];
     if(last&&sp.max>0)sv.append(svgEl('circle',{cx:last.x,cy:last.y,r:2.6,fill:'var(--ui-accent)'}));
     sparkHost.replaceChildren(sv);
