@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "哔哩节流阀 · BiliThrottle",
   "short_name": "BiliThrottle",
-  "version": "3.3.4",
+  "version": "3.4.0",
   "description": "B 站的油门和刹车：视频加载加速、无限下滑、屏蔽与净化、空降助手、AI 速览与思维导图、一句话换推荐，加上观看额度和自律锁，想停的时候停得下来。",
   "minimum_chrome_version": "114",
   "permissions": [
@@ -347,17 +347,74 @@
     },
     {
       "matches": [
-        "https://www.bilibili.com/*"
-      ],
-      "exclude_matches": [
-        "https://www.bilibili.com/video/*",
-        "https://www.bilibili.com/*/video/*",
-        "https://www.bilibili.com/bangumi/play/*",
-        "https://www.bilibili.com/*/bangumi/play/*",
-        "https://www.bilibili.com/list/*",
-        "https://www.bilibili.com/*/list/*",
-        "https://www.bilibili.com/medialist/*",
-        "https://www.bilibili.com/*/medialist/*"
+        "https://www.bilibili.com/",
+        "https://www.bilibili.com/?*",
+        "https://www.bilibili.com/index.html*",
+        "https://www.bilibili.com/zh-Hans",
+        "https://www.bilibili.com/zh-Hans?*",
+        "https://www.bilibili.com/zh-Hans/",
+        "https://www.bilibili.com/zh-Hans/?*",
+        "https://www.bilibili.com/zh-Hans/index.html*",
+        "https://www.bilibili.com/zh-Hant",
+        "https://www.bilibili.com/zh-Hant?*",
+        "https://www.bilibili.com/zh-Hant/",
+        "https://www.bilibili.com/zh-Hant/?*",
+        "https://www.bilibili.com/zh-Hant/index.html*",
+        "https://www.bilibili.com/en",
+        "https://www.bilibili.com/en?*",
+        "https://www.bilibili.com/en/",
+        "https://www.bilibili.com/en/?*",
+        "https://www.bilibili.com/en/index.html*",
+        "https://www.bilibili.com/ja",
+        "https://www.bilibili.com/ja?*",
+        "https://www.bilibili.com/ja/",
+        "https://www.bilibili.com/ja/?*",
+        "https://www.bilibili.com/ja/index.html*",
+        "https://www.bilibili.com/th",
+        "https://www.bilibili.com/th?*",
+        "https://www.bilibili.com/th/",
+        "https://www.bilibili.com/th/?*",
+        "https://www.bilibili.com/th/index.html*",
+        "https://www.bilibili.com/vi",
+        "https://www.bilibili.com/vi?*",
+        "https://www.bilibili.com/vi/",
+        "https://www.bilibili.com/vi/?*",
+        "https://www.bilibili.com/vi/index.html*",
+        "https://www.bilibili.com/id",
+        "https://www.bilibili.com/id?*",
+        "https://www.bilibili.com/id/",
+        "https://www.bilibili.com/id/?*",
+        "https://www.bilibili.com/id/index.html*",
+        "https://www.bilibili.com/ar",
+        "https://www.bilibili.com/ar?*",
+        "https://www.bilibili.com/ar/",
+        "https://www.bilibili.com/ar/?*",
+        "https://www.bilibili.com/ar/index.html*",
+        "https://www.bilibili.com/pt",
+        "https://www.bilibili.com/pt?*",
+        "https://www.bilibili.com/pt/",
+        "https://www.bilibili.com/pt/?*",
+        "https://www.bilibili.com/pt/index.html*",
+        "https://www.bilibili.com/es",
+        "https://www.bilibili.com/es?*",
+        "https://www.bilibili.com/es/",
+        "https://www.bilibili.com/es/?*",
+        "https://www.bilibili.com/es/index.html*",
+        "https://www.bilibili.com/tr",
+        "https://www.bilibili.com/tr?*",
+        "https://www.bilibili.com/tr/",
+        "https://www.bilibili.com/tr/?*",
+        "https://www.bilibili.com/tr/index.html*",
+        "https://www.bilibili.com/ru",
+        "https://www.bilibili.com/ru?*",
+        "https://www.bilibili.com/ru/",
+        "https://www.bilibili.com/ru/?*",
+        "https://www.bilibili.com/ru/index.html*",
+        "https://www.bilibili.com/ms",
+        "https://www.bilibili.com/ms?*",
+        "https://www.bilibili.com/ms/",
+        "https://www.bilibili.com/ms/?*",
+        "https://www.bilibili.com/ms/index.html*"
       ],
       "js": [
         "src/home-core.js",
@@ -374,7 +431,11 @@
         "src/slate-stream.css"
       ],
       "run_at": "document_start",
-      "world": "ISOLATED"
+      "world": "ISOLATED",
+      "exclude_matches": [
+        "https://www.bilibili.com/video/*",
+        "https://www.bilibili.com/*/video/*"
+      ]
     },
     {
       "matches": [
@@ -468,21 +529,84 @@
     },
     {
       "matches": [
-        "https://www.bilibili.com/video/*",
-        "https://www.bilibili.com/*/video/*",
-        "https://www.bilibili.com/bangumi/play/*",
-        "https://www.bilibili.com/*/bangumi/play/*",
-        "https://www.bilibili.com/list/*",
-        "https://www.bilibili.com/*/list/*",
-        "https://www.bilibili.com/medialist/*",
-        "https://www.bilibili.com/*/medialist/*"
+        "https://www.bilibili.com/*"
       ],
       "js": [
         "src/home-core.js",
         "src/filter-core.js"
       ],
       "run_at": "document_idle",
-      "world": "ISOLATED"
+      "world": "ISOLATED",
+      "exclude_matches": [
+        "https://www.bilibili.com/",
+        "https://www.bilibili.com/?*",
+        "https://www.bilibili.com/index.html*",
+        "https://www.bilibili.com/zh-Hans",
+        "https://www.bilibili.com/zh-Hans?*",
+        "https://www.bilibili.com/zh-Hans/",
+        "https://www.bilibili.com/zh-Hans/?*",
+        "https://www.bilibili.com/zh-Hans/index.html*",
+        "https://www.bilibili.com/zh-Hant",
+        "https://www.bilibili.com/zh-Hant?*",
+        "https://www.bilibili.com/zh-Hant/",
+        "https://www.bilibili.com/zh-Hant/?*",
+        "https://www.bilibili.com/zh-Hant/index.html*",
+        "https://www.bilibili.com/en",
+        "https://www.bilibili.com/en?*",
+        "https://www.bilibili.com/en/",
+        "https://www.bilibili.com/en/?*",
+        "https://www.bilibili.com/en/index.html*",
+        "https://www.bilibili.com/ja",
+        "https://www.bilibili.com/ja?*",
+        "https://www.bilibili.com/ja/",
+        "https://www.bilibili.com/ja/?*",
+        "https://www.bilibili.com/ja/index.html*",
+        "https://www.bilibili.com/th",
+        "https://www.bilibili.com/th?*",
+        "https://www.bilibili.com/th/",
+        "https://www.bilibili.com/th/?*",
+        "https://www.bilibili.com/th/index.html*",
+        "https://www.bilibili.com/vi",
+        "https://www.bilibili.com/vi?*",
+        "https://www.bilibili.com/vi/",
+        "https://www.bilibili.com/vi/?*",
+        "https://www.bilibili.com/vi/index.html*",
+        "https://www.bilibili.com/id",
+        "https://www.bilibili.com/id?*",
+        "https://www.bilibili.com/id/",
+        "https://www.bilibili.com/id/?*",
+        "https://www.bilibili.com/id/index.html*",
+        "https://www.bilibili.com/ar",
+        "https://www.bilibili.com/ar?*",
+        "https://www.bilibili.com/ar/",
+        "https://www.bilibili.com/ar/?*",
+        "https://www.bilibili.com/ar/index.html*",
+        "https://www.bilibili.com/pt",
+        "https://www.bilibili.com/pt?*",
+        "https://www.bilibili.com/pt/",
+        "https://www.bilibili.com/pt/?*",
+        "https://www.bilibili.com/pt/index.html*",
+        "https://www.bilibili.com/es",
+        "https://www.bilibili.com/es?*",
+        "https://www.bilibili.com/es/",
+        "https://www.bilibili.com/es/?*",
+        "https://www.bilibili.com/es/index.html*",
+        "https://www.bilibili.com/tr",
+        "https://www.bilibili.com/tr?*",
+        "https://www.bilibili.com/tr/",
+        "https://www.bilibili.com/tr/?*",
+        "https://www.bilibili.com/tr/index.html*",
+        "https://www.bilibili.com/ru",
+        "https://www.bilibili.com/ru?*",
+        "https://www.bilibili.com/ru/",
+        "https://www.bilibili.com/ru/?*",
+        "https://www.bilibili.com/ru/index.html*",
+        "https://www.bilibili.com/ms",
+        "https://www.bilibili.com/ms?*",
+        "https://www.bilibili.com/ms/",
+        "https://www.bilibili.com/ms/?*",
+        "https://www.bilibili.com/ms/index.html*"
+      ]
     },
     {
       "matches": [
@@ -563,10 +687,24 @@
         "https://www.bilibili.com/*",
         "https://search.bilibili.com/*",
         "https://space.bilibili.com/*",
-        "https://t.bilibili.com/*"
+        "https://t.bilibili.com/*",
+        "https://message.bilibili.com/*"
       ],
       "js": [
         "src/slate-surface.js"
+      ],
+      "run_at": "document_start",
+      "world": "ISOLATED"
+    },
+    {
+      "matches": [
+        "https://message.bilibili.com/*"
+      ],
+      "css": [
+        "src/slate-message.css"
+      ],
+      "js": [
+        "src/slate-message.js"
       ],
       "run_at": "document_start",
       "world": "ISOLATED"
@@ -627,14 +765,67 @@
         "https://www.bilibili.com/zh-Hans?*",
         "https://www.bilibili.com/zh-Hans/",
         "https://www.bilibili.com/zh-Hans/?*",
+        "https://www.bilibili.com/zh-Hans/index.html*",
         "https://www.bilibili.com/zh-Hant",
         "https://www.bilibili.com/zh-Hant?*",
         "https://www.bilibili.com/zh-Hant/",
         "https://www.bilibili.com/zh-Hant/?*",
+        "https://www.bilibili.com/zh-Hant/index.html*",
         "https://www.bilibili.com/en",
         "https://www.bilibili.com/en?*",
         "https://www.bilibili.com/en/",
-        "https://www.bilibili.com/en/?*"
+        "https://www.bilibili.com/en/?*",
+        "https://www.bilibili.com/en/index.html*",
+        "https://www.bilibili.com/ja",
+        "https://www.bilibili.com/ja?*",
+        "https://www.bilibili.com/ja/",
+        "https://www.bilibili.com/ja/?*",
+        "https://www.bilibili.com/ja/index.html*",
+        "https://www.bilibili.com/th",
+        "https://www.bilibili.com/th?*",
+        "https://www.bilibili.com/th/",
+        "https://www.bilibili.com/th/?*",
+        "https://www.bilibili.com/th/index.html*",
+        "https://www.bilibili.com/vi",
+        "https://www.bilibili.com/vi?*",
+        "https://www.bilibili.com/vi/",
+        "https://www.bilibili.com/vi/?*",
+        "https://www.bilibili.com/vi/index.html*",
+        "https://www.bilibili.com/id",
+        "https://www.bilibili.com/id?*",
+        "https://www.bilibili.com/id/",
+        "https://www.bilibili.com/id/?*",
+        "https://www.bilibili.com/id/index.html*",
+        "https://www.bilibili.com/ar",
+        "https://www.bilibili.com/ar?*",
+        "https://www.bilibili.com/ar/",
+        "https://www.bilibili.com/ar/?*",
+        "https://www.bilibili.com/ar/index.html*",
+        "https://www.bilibili.com/pt",
+        "https://www.bilibili.com/pt?*",
+        "https://www.bilibili.com/pt/",
+        "https://www.bilibili.com/pt/?*",
+        "https://www.bilibili.com/pt/index.html*",
+        "https://www.bilibili.com/es",
+        "https://www.bilibili.com/es?*",
+        "https://www.bilibili.com/es/",
+        "https://www.bilibili.com/es/?*",
+        "https://www.bilibili.com/es/index.html*",
+        "https://www.bilibili.com/tr",
+        "https://www.bilibili.com/tr?*",
+        "https://www.bilibili.com/tr/",
+        "https://www.bilibili.com/tr/?*",
+        "https://www.bilibili.com/tr/index.html*",
+        "https://www.bilibili.com/ru",
+        "https://www.bilibili.com/ru?*",
+        "https://www.bilibili.com/ru/",
+        "https://www.bilibili.com/ru/?*",
+        "https://www.bilibili.com/ru/index.html*",
+        "https://www.bilibili.com/ms",
+        "https://www.bilibili.com/ms?*",
+        "https://www.bilibili.com/ms/",
+        "https://www.bilibili.com/ms/?*",
+        "https://www.bilibili.com/ms/index.html*"
       ],
       "js": [
         "src/bilibili-site.js",
@@ -683,7 +874,9 @@
         "src/ai-mode.js",
         "src/theme-picker.js",
         "src/slate-excerpts.js",
-        "src/slate-light.js"
+        "src/slate-light.js",
+        "src/cinema-core.js",
+        "src/cinema-tools.js"
       ],
       "matches": [
         "https://www.bilibili.com/*"
@@ -695,7 +888,12 @@
         "src/quick-panel-body.js",
         "src/slate-palette-core.js",
         "src/slate-palette.js",
-        "src/slate-material.js"
+        "src/slate-material.js",
+        "src/slate-browse.js",
+        "src/slate-island-core.js",
+        "src/slate-hud.js",
+        "src/slate-timer.js",
+        "src/slate-tilt.js"
       ],
       "matches": [
         "https://*.bilibili.com/*"
@@ -704,6 +902,7 @@
     },
     {
       "resources": [
+        "src/slate-hud.css",
         "src/slate-surface.css",
         "src/slate-browse.css",
         "src/slate-library.css",
@@ -715,11 +914,12 @@
         "https://search.bilibili.com/*",
         "https://space.bilibili.com/*",
         "https://t.bilibili.com/*",
-        "https://live.bilibili.com/*"
+        "https://live.bilibili.com/*",
+        "https://message.bilibili.com/*"
       ],
       "use_dynamic_url": true
     }
   ],
-  "version_name": "3.3.4 · 光影",
+  "version_name": "3.4.0 · 全景",
   "options_page": "ui/options.html"
 }

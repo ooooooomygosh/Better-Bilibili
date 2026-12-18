@@ -277,8 +277,9 @@ test('video page CSS: 合集 rows, cards, notices and the one-column left side',
   // The section strip fades only where it has more to scroll to (a scroll timeline).
   assert.match(css, /animation:btr-sl-edges linear both;animation-timeline:scroll\(self inline\)/);
   // A description of "-" is no description; an empty one the server marks itself is none from the first frame.
-  assert.match(css, /\[data-btr-sl-nodesc\] \.left-container>#v_desc,\n[^{]*\.left-container:is\(:has\(>#v_desc:is\(\[style\*="display:none"\],\[style\*="display: none"\]\)\),:has\(>#v_desc>\.basic-desc-info:empty\)\)>#v_desc\{display:none!important\}/);
-  assert.match(css, /\.left-container:is\(:has\(>#v_desc:is\(\[style\*="display:none"\],\[style\*="display: none"\]\)\),:has\(>#v_desc>\.basic-desc-info:empty\)\)>\.video-tag-container\{margin-top:var\(--sl-s-6,24px\)!important;padding-top:16px!important;border-radius:var\(--sl-r-l\)!important\}/);
+  // (A description B 站 hides with an inline style is read by slate-watch.js into data-btr-sl-nodesc.)
+  assert.match(css, /\[data-btr-sl-nodesc\] \.left-container>#v_desc,\n[^{]*\.left-container:has\(>#v_desc>\.basic-desc-info:empty\)>#v_desc\{display:none!important\}/);
+  assert.match(css, /\.left-container:has\(>#v_desc>\.basic-desc-info:empty\)>\.video-tag-container\{margin-top:var\(--sl-s-6,24px\)!important;padding-top:16px!important;border-radius:var\(--sl-r-l\)!important\}/);
   // The resource strip adds no space of its own.
   assert.match(css, /\.left-container>\.video-resource-list\{margin:0!important;padding:0!important\}/);
 });
@@ -454,7 +455,11 @@ test('description card and 脉络 CSS: final from the first frame', () => {
   // The byline's lower hairline is clear above a card (still 1px: nothing moves).
   assert.match(css, /\.left-container:has\(>\.video-tag-container \.tag-link\)>#arc_toolbar_report,\n[^{]*>#arc_toolbar_report\{border-bottom-color:transparent!important\}/);
   // A block still being parsed (nothing after it yet) is not drawn until it is whole; the player always is.
-  assert.match(css, /#app\[data-server-rendered\] \.left-container>:not\(#playerWrap\):not\(:has\(~ \*\)\),\n[^{]*#arc_toolbar_report:not\(:has\(>\.video-toolbar-right\)\)>\.video-toolbar-left\{visibility:hidden!important\}/);
+  // Each block is named (a :has() in a subject with no class or id would mark every element of the page).
+  for (const block of ['#viewbox_report', '.video-info-container', '#arc_toolbar_report', '#v_desc', '.video-tag-container', '#commentapp'])
+    assert.ok(css.includes(`#app[data-server-rendered] .left-container>${block}:not(:has(~ *)),`), block);
+  assert.doesNotMatch(css, /\.left-container>:not\(#playerWrap\):not\(:has/);
+  assert.match(css, /#app\[data-server-rendered\] #arc_toolbar_report:not\(:has\(>\.video-toolbar-right\)\)>\.video-toolbar-left\{visibility:hidden!important\}/);
   // Tag icons in the card's ink, every tag on the 20px row.
   assert.match(css, /\.video-tag-container \.tag-link :is\(svg,\.tag-txt\)\{[^}]*color:inherit!important/);
   assert.match(css, /\.video-tag-container :is\(\.tag-link,\.show-more-btn\)\{[^}]*height:20px!important/);

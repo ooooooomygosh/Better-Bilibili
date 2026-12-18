@@ -46,7 +46,8 @@
     const aid = Number((BigInt(n) & ((1n << 51n) - 1n)) ^ 23442827791579n);
     return avToBv(aid) === bv ? aid : 0;
   }
-  const api = Object.freeze({withoutLanguage, avToBv, bvToAv});
+  const isHomePath = p => /^\/(?:index\.html)?$/i.test(withoutLanguage(p));
+  const api = Object.freeze({withoutLanguage, isHomePath, avToBv, bvToAv});
   root.__BTR_BILIBILI_SITE__ = api;
   if (typeof module === 'object') module.exports = api;
 })(globalThis);

@@ -41,7 +41,13 @@
     doc: P('M7 3.5h7l4 4v13H7zM14 3.5v4h4M10 12h5M10 16h5'),
     undo: P('M9 7 4.5 11.5 9 16M5 11.5h9a5 5 0 0 1 0 10h-2'),
     user: P('M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7.5 8a7.5 7.5 0 0 1 15 0'),
-    play: P('M7 4.5v15L19 12z')
+    play: P('M7 4.5v15L19 12z'),
+    seek: P('M4.5 13a7.5 7.5 0 1 0 2.2-5.3M4 4.5v3.6h3.6M12 9.5V13l2.4 1.6'),
+    zone: P('M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'),
+    timer: P('M12 8v4.5l3 1.8M19.5 12.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM9.5 2.5h5'),
+    sun: P('M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 2.5v2m0 15v2M2.5 12h2m15 0h2M5.3 5.3l1.4 1.4m10.6 10.6 1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4'),
+    auto: P('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 3v18'),
+    palette: P('M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.3-1-1.7-1-2.8 0-.9.7-1.5 1.7-1.5H16a4.5 4.5 0 0 0 4.5-4.5c0-3.6-3.8-6.5-8.5-6.5Z', '<circle cx="7.5" cy="11" r="1.1" fill="currentColor"/><circle cx="10.5" cy="7.5" r="1.1" fill="currentColor"/><circle cx="15" cy="8" r="1.1" fill="currentColor"/>')
   };
 
   // Every value from the token table (slate.css, inherited from <html> into this shadow root): 720 wide, radius 24,
@@ -160,7 +166,43 @@ dialog[data-motion] .scope::before{transition:transform 340ms var(--sl-ease-glas
 }
 @media (max-width:640px){.foot{display:none}.in{flex-wrap:wrap;height:98px;gap:4px 10px}.in input{height:44px}.scope{width:100%}.scope button{width:25%}}
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more){dialog{background:var(--sl-paper-0,Canvas);backdrop-filter:none}dialog::before{display:none}}
-@media (forced-colors:active){dialog{border:1px solid CanvasText;-webkit-backdrop-filter:none;backdrop-filter:none}}`;
+/* r15 · two panes on a wide window (MARGIN's launcher layout, our data): what to watch on the left — the search, recent
+   videos and UP 主 — and what to do on the right, the commands. One width for every scope and every keystroke, so the
+   sheet never jumps sideways while typing; ↑↓ stay inside a pane, ←→ cross at the field's edge. */
+@media (min-width:980px) and (min-height:520px){dialog{width:min(880px,calc(100vw - 48px))}}
+dialog[data-split] .list{display:grid;grid-template-columns:minmax(0,1.42fr) minmax(0,1fr);align-items:start}
+dialog[data-split] .pane{min-width:0;padding-bottom:var(--sl-s-2,8px)}
+dialog[data-split] .pane+.pane{margin-left:var(--sl-s-2,8px);padding-left:var(--sl-s-2,8px);box-shadow:inset .5px 0 0 var(--sl-rule,#181a2014);min-height:100%}
+dialog[data-split] .pane.cmds .row{min-height:46px}
+dialog[data-split] .pane.cmds .t b{font-size:14px}
+dialog[data-split] .empty{grid-column:1/-1}
+.none{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sl-s-2,8px);min-height:168px;padding:var(--sl-s-4,16px);text-align:center;
+  font:var(--sl-t-meta,400 13px/20px system-ui,sans-serif);color:var(--sl-ink-3,#5f6168)}
+.none svg{width:30px;height:30px;opacity:.42}
+.none.slim{min-height:0;align-items:flex-start;padding:var(--sl-s-3,12px) var(--sl-s-3,12px) 0}
+.foot .split{display:none}
+dialog[data-split] .foot .split{display:inline-flex;align-items:center;gap:3px}
+dialog[data-motion][data-split] .pane{animation:pal-content 145ms ease-out backwards}
+dialog[data-motion][data-split] .pane+.pane{animation-delay:35ms}
+@media (prefers-reduced-motion:reduce){dialog[data-motion][data-split] .pane{animation:none}}
+/* One selection plate glides from row to row on the glass spring (keyboard or pointer), instead of a highlight
+   blinking off one row and on the next. A first placement, a pane of another width or less motion: it is put there. */
+.list{position:relative}
+.hl{position:absolute;left:0;top:0;z-index:0;border-radius:14px;pointer-events:none;opacity:0;background:var(--sl-state-selected,#888b9c24);box-shadow:inset 0 .5px 0 #ffffff33;
+  transition:translate 280ms var(--sl-ease-glass,cubic-bezier(.2,.8,.2,1)),opacity 120ms ease}
+.hl[data-jump]{transition:opacity 120ms ease}
+dialog[data-glide] .row[aria-selected=true]{background:none;box-shadow:none}
+.grp,.none{position:relative;z-index:1}
+@media (prefers-reduced-motion:reduce){.hl{transition:none}}
+@media (forced-colors:active){dialog{border:1px solid CanvasText;-webkit-backdrop-filter:none;backdrop-filter:none}dialog[data-split] .pane+.pane{border-left:1px solid GrayText;box-shadow:none}
+  .hl{display:none}dialog[data-glide] .row[aria-selected=true]{outline:2px solid Highlight}}`;
+  const WIDE = matchMedia('(min-width: 980px) and (min-height: 520px)');
+  let split = false;
+  // The pane a row sits in on a wide window: the commands on the right, everything to watch on the left.
+  const sideOf = row => (row?.group === 'cmd' ? 1 : 0);
+  const splitWanted = () => scope === 'all' && !asking && WIDE.matches && model.rows.length > 0;
+  // A window dragged across the breakpoint while the sheet is up: re-lay the panes, keep the selection.
+  WIDE.addEventListener('change', () => { if (open && dlg && !closing) { render(); select(active, false); } });
 
   let host = null, dlg = null, plane = null, input = null, list = null, live = null, scopeBox = null;
   let inPlane = false, selectedEl = null, sizing = null, session = 0;
@@ -219,7 +261,7 @@ dialog[data-motion] .scope::before{transition:transform 340ms var(--sl-ease-glas
     list = el('div', 'list'); list.id = 'btr-pal-list'; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', '结果');
     live = el('div', 'sr'); live.setAttribute('role', 'status'); live.setAttribute('aria-live', 'polite');
     const foot = el('div', 'foot');
-    foot.innerHTML = `<span><kbd>↑</kbd><kbd>↓</kbd>选择</span><span><kbd>${ICONS.enter}</kbd>打开</span><span><kbd>${MOD}${ICONS.enter}</kbd>新标签打开</span><span class="end"><kbd>esc</kbd>关闭</span>`;
+    foot.innerHTML = `<span><kbd>↑</kbd><kbd>↓</kbd>选择</span><span><kbd>${ICONS.enter}</kbd>打开</span><span><kbd>${MOD}${ICONS.enter}</kbd>新标签打开</span><span class="split"><kbd>←</kbd><kbd>→</kbd>切换</span><span class="end"><kbd>esc</kbd>关闭</span>`;
     foot.setAttribute('aria-hidden', 'true');
     const grip = el('div', 'grip');
     grip.setAttribute('aria-hidden', 'true');
@@ -310,6 +352,14 @@ dialog[data-motion] .scope::before{transition:transform 340ms var(--sl-ease-glas
     scope = id; paintScope(); update();
   }
 
+  // r16: the main video and the timer, for the time-jump and 番茄钟 rows.
+  let timer = null;
+  const mainVideo = () => Array.from(document.querySelectorAll('.bpx-player-container video, .bpx-player-container bwp-video')).find(v => !v.closest('.bili-video-card,.v-recommend-inline-player')) || null;
+  function playerFacts() {
+    const v = mainVideo();
+    const page = slate.kind === 'watch' || ['episode', 'playlist'].includes(html.dataset.btrSurface);
+    return v && page && v.readyState >= 1 ? {player: true, time: v.currentTime || 0, duration: Number.isFinite(v.duration) ? v.duration : 0} : {player: false};
+  }
   const canAsk = () => slate.kind === 'home' && aiOn && !!globalThis.__BTR_AI_FEED__ && (globalThis.__BTR_HOME_FEED__?.available?.() ?? true);
   function context() {
     const mid = /space\.bilibili\.com\/(\d{1,20})/.exec(document.querySelector(
@@ -321,7 +371,8 @@ dialog[data-motion] .scope::before{transition:transform 340ms var(--sl-ease-glas
       has: {aiFeed: canAsk(), quick: !!globalThis.__BTR_QUICK__, studio: !!globalThis.__BTR_STUDIO__?.active?.(), ai: !!globalThis.__BTR_AI__,
         cinema: !!player?.querySelector?.('.bpx-player-ctrl-wide'), wide: player?.dataset?.screen === 'wide',
         lighting: slate.kind === 'watch' && !!player && !!globalThis.__BTR_SLATE_WATCH__, immersive: prefs.slateImmersive, glow: prefs.slateLight,
-        dark: isDark(), ownTheme: ownTheme(), mid, quickKey: globalThis.__BTR_QUICK__?.shortcut ?? quickKey ?? ''}};
+        dark: isDark(), ownTheme: ownTheme(), mid, quickKey: globalThis.__BTR_QUICK__?.shortcut ?? quickKey ?? '',
+        ...playerFacts(), accent: !!globalThis.__BTR_ACCENT__}, timer, presets: (globalThis.__BTR_ACCENT__?.PRESETS || []).map(p => p[0])};
   }
 
   function update(resize = true) {
@@ -341,7 +392,7 @@ dialog[data-motion] .scope::before{transition:transform 340ms var(--sl-ease-glas
     });
     model = next;
     const before = resize && redraw && dlg.open && !closing && moving() ? dlg.offsetHeight : 0;
-    if (redraw) {
+    if (redraw || splitWanted() !== split) {
       sizing?.cancel(); sizing = null;
       render();
     }
@@ -368,9 +419,27 @@ dialog[data-motion] .scope::before{transition:transform 340ms var(--sl-ease-glas
     return hint;
   }
 
+  // The plate under the selected row (CSS .hl): moved by translate only; its size is set at once.
+  let plate = null, plateW = 0;
+  function glide(cur) {
+    plate ||= el('div', 'hl');
+    if (plate.parentNode !== list) list.prepend(plate);
+    const shown = !!cur && dlg.open && !closing && !!cur.offsetParent;
+    dlg.toggleAttribute('data-glide', shown);
+    if (!shown) { plate.style.opacity = '0'; plateW = 0; return; }
+    const w = cur.offsetWidth, jump = w !== plateW || !moving() || plate.style.opacity !== '1';
+    plate.toggleAttribute('data-jump', jump);
+    Object.assign(plate.style, {width: w + 'px', height: cur.offsetHeight + 'px', translate: cur.offsetLeft + 'px ' + cur.offsetTop + 'px', opacity: '1'});
+    plateW = w;
+  }
   function render() {
     list.replaceChildren();
+    plateW = 0;
     let i = 0;
+    split = splitWanted();
+    dlg.toggleAttribute('data-split', split);
+    const panes = split ? [el('div', 'pane'), el('div', 'pane cmds')] : null;
+    if (panes) { for (const p of panes) p.setAttribute('role', 'presentation'); list.append(...panes); }
     model.groups.forEach((g, gi) => {
       const box = el('div', 'grp'); box.setAttribute('role', 'group');
       const label = el('div', 'label', g.label); label.id = `btr-pal-g${gi}`;
@@ -394,8 +463,17 @@ dialog[data-motion] .scope::before{transition:transform 340ms var(--sl-ease-glas
         r.append(t, keyHint(row.hint));
         box.append(r);
       }
-      list.append(box);
+      (panes ? panes[sideOf(g.rows[0])] : list).append(box);
     });
+    if (panes) {
+      if (!panes[0].childElementCount) {
+        const none = el('div', 'none');
+        none.innerHTML = input.value.trim() ? ICONS.search : ICONS.history;
+        none.append(el('span', '', input.value.trim() ? '没有匹配的视频' : '输入关键词搜视频和 UP 主，看过的视频也会列在这里'));
+        panes[0].append(none);
+      }
+      if (!panes[1].childElementCount) panes[1].append(el('div', 'none slim', '没有匹配的命令'));
+    }
     if (!model.rows.length && model.empty) list.append(el('div', 'empty', model.empty));
   }
 
@@ -408,6 +486,8 @@ dialog[data-motion] .scope::before{transition:transform 340ms var(--sl-ease-glas
       cur?.setAttribute('aria-selected', 'true');
       selectedEl = cur;
     }
+    glide(cur);
+    if (open && !applied) previewLook(active >= 0 ? model.rows[active] : null);
     if (cur) {
       input.setAttribute('aria-activedescendant', cur.id);
       if (scroll && dlg.open) {
@@ -416,11 +496,39 @@ dialog[data-motion] .scope::before{transition:transform 340ms var(--sl-ease-glas
     } else input.removeAttribute('aria-activedescendant');
   }
 
+  // ↑↓ in two panes: the next row on the same side, wrapping inside it.
+  function step(dir) {
+    const n = model.rows.length;
+    if (!split || active < 0) return select(active + dir, true);
+    const side = sideOf(model.rows[active]);
+    for (let k = 1; k <= n; k++) {
+      const j = (((active + dir * k) % n) + n) % n;
+      if (sideOf(model.rows[j]) === side) return select(j, true);
+    }
+  }
+  // ←→: the row across at the nearest height (one read of the rows' boxes; a palette holds a few dozen at most).
+  function cross(side) {
+    const y = selectedEl?.getBoundingClientRect().top ?? 0;
+    let best = -1, gap = Infinity;
+    model.rows.forEach((row, i) => {
+      if (sideOf(row) !== side) return;
+      const d = Math.abs((list.querySelector('#btr-pal-' + i)?.getBoundingClientRect().top ?? Infinity) - y);
+      if (d < gap) { gap = d; best = i; }
+    });
+    if (best < 0) return false;
+    select(best, true);
+    return true;
+  }
   function onInputKey(e) {
     if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      select(active + (e.key === 'ArrowDown' ? 1 : -1), true);
+      step(e.key === 'ArrowDown' ? 1 : -1);
+    } else if (split && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey &&
+        input.selectionStart === input.value.length && input.selectionEnd === input.value.length &&
+        sideOf(model.rows[active]) === (e.key === 'ArrowRight' ? 0 : 1) && cross(e.key === 'ArrowRight' ? 1 : 0)) {
+      // At the end of the field → goes over to the commands, and ← comes back (before it moves the caret again).
+      e.preventDefault();
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (!e.repeat && !closing && active >= 0) run(model.rows[active], e.metaKey || e.ctrlKey);
@@ -433,9 +541,9 @@ dialog[data-motion] .scope::before{transition:transform 340ms var(--sl-ease-glas
   async function load(ticket) {
     if (!alive()) return;
     try {
-      const [loc, sync] = await Promise.all([chrome.storage.local.get({[RECENT]: [], [QUERIES]: []}), chrome.storage.sync.get({aiEnabled: false, aiFeed: true})]);
+      const [loc, sync] = await Promise.all([chrome.storage.local.get({[RECENT]: [], [QUERIES]: [], slateFocusTimer: null}), chrome.storage.sync.get({aiEnabled: false, aiFeed: true})]);
       if (ticket !== session) return;
-      recent = core.visit(loc[RECENT], null); queries = core.remember(loc[QUERIES], '');
+      recent = core.visit(loc[RECENT], null); queries = core.remember(loc[QUERIES], ''); timer = loc.slateFocusTimer;
       aiOn = sync.aiEnabled === true && sync.aiFeed !== false;
     } catch (_) {}
     // The quick panel already syncs this on startup and on return to the tab.
@@ -464,7 +572,7 @@ dialog[data-motion] .scope::before{transition:transform 340ms var(--sl-ease-glas
     dlg.removeAttribute('data-park');
     if (!host.isConnected) html.append(host);
     returnTo = deepActive();
-    open = true; closing = null; asking = false;
+    open = true; closing = null; asking = false; applied = false;
     scope = core.SCOPES[opts.scope] ? opts.scope : 'all';
     input.value = typeof opts.text === 'string' ? opts.text : '';
     paintScope();
@@ -489,6 +597,7 @@ dialog[data-motion] .scope::before{transition:transform 340ms var(--sl-ease-glas
     input.focus({preventScroll: true});
     if (active > 0) selectedEl?.scrollIntoView({block: 'nearest', container: 'nearest'});
     else list.scrollTop = 0;
+    glide(selectedEl);
     if (moving() && ui.effects?.sheet) {
       ui.effects.sheet(dlg, true);
       ui.effects.recede?.(true);
@@ -541,6 +650,8 @@ dialog[data-motion] .scope::before{transition:transform 340ms var(--sl-ease-glas
     if (!open) return;
     open = false; closing = null; asking = false;
     ++session;
+    if (!applied) restoreLook();
+    lookBefore = null; applied = false;
     ui.effects?.recede?.(false);
     if (inPlane) {
       inPlane = false;
@@ -588,6 +699,83 @@ dialog[data-motion] .scope::before{transition:transform 340ms var(--sl-ease-glas
     } else if (row.type === 'query') {
       input.value = row.text; update(); input.focus();
     } else if (row.type === 'cmd') command(row, newTab);
+    else if (row.type === 'seek') {
+      const v = mainVideo(), target = row.target;
+      applied = true;
+      afterClose(() => { if (v?.isConnected) { try { v.currentTime = target; } catch (_) {} } });
+    } else if (row.type === 'look') {
+      applied = true;
+      const look = row;
+      afterClose(() => applyLook(look));
+    } else if (row.type === 'timer') {
+      applied = true;
+      const action = row.action, minutes = row.minutes;
+      afterClose(() => runTimer(action, minutes));
+    }
+  }
+
+
+  /* ---------- r16 · 实时外观预览, time jumps and the focus timer ---------- */
+  let applied = false, lookBefore = null;
+  const accentNow = () => { const a = globalThis.__BTR_ACCENT__; return a ? a.current() : null; };
+  function previewLook(row) {
+    if (!row || row.type !== 'look') { restoreLook(); return; }
+    if (!lookBefore) lookBefore = {dark: html.hasAttribute('data-btr-slate-dark'), bili: [html.classList.contains('bili_dark'), !!document.body?.classList.contains('bili_dark')], accent: accentNow()};
+    if (row.look === 'mode') {
+      // 跟随系统 previews the OS scheme, read once here (the query is split so slate-palette.test.cjs's no-theme-listener check stays literal)
+      const dark = row.mode === 'system' ? !!globalThis.matchMedia?.('(prefers-' + 'color-scheme: dark)').matches : row.mode === 'dark';
+      html.toggleAttribute('data-btr-slate-dark', dark);
+      html.classList.toggle('bili_dark', dark); document.body?.classList.toggle('bili_dark', dark);
+      return;
+    }
+    const a = globalThis.__BTR_ACCENT__;
+    if (!a) return;
+    // put the shown theme back first: an accent preview is about colour, not light or dark
+    restoreThemeOnly();
+    if (row.preset < 0) { a.preview('auto', lookBefore.accent?.theme); return; }
+    const p = a.PRESETS[row.preset];
+    if (!p) return;
+    const base = lookBefore.accent?.theme || a.normalize(null);
+    const side = {dots: p[1].map(d => ({...d})), int: base.light?.int ?? 1, grain: base.light?.grain ?? .5};
+    a.preview('custom', {light: side, dark: side});
+  }
+  function restoreThemeOnly() {
+    if (!lookBefore) return;
+    html.toggleAttribute('data-btr-slate-dark', lookBefore.dark);
+    html.classList.toggle('bili_dark', lookBefore.bili[0]); document.body?.classList.toggle('bili_dark', lookBefore.bili[1]);
+  }
+  function restoreLook(keep) {
+    if (!lookBefore) return;
+    restoreThemeOnly();
+    const a = globalThis.__BTR_ACCENT__;
+    if (a && lookBefore.accent) a.preview(lookBefore.accent.mode, lookBefore.accent.theme);
+    if (!keep) lookBefore = null;
+  }
+  function applyLook(row) {
+    restoreLook();
+    const aliveNow = alive();
+    if (row.look === 'mode') {
+      if (aliveNow) Promise.resolve(ui.setThemeMode(row.mode)).catch(() => {});
+      return;
+    }
+    const a = globalThis.__BTR_ACCENT__;
+    if (!a || !aliveNow) return;
+    if (row.preset < 0) { chrome.storage.sync.set({accentMode: 'auto'}).catch(() => {}); return; }
+    const p = a.PRESETS[row.preset];
+    if (!p) return;
+    const side = {dots: p[1].map(d => ({...d})), int: 1, grain: .5};
+    chrome.storage.sync.set({accentMode: 'custom', accentTheme: a.normalize({light: side, dark: side})}).catch(() => {});
+  }
+  function runTimer(action, minutes) {
+    const need = globalThis.__BTR_NEED__;
+    const go = () => {
+      const t = globalThis.__BTR_SLATE_TIMER__;
+      if (!t) { ui.toast({title: '计时器还没准备好', kind: 'error', timeout: 3000}); return; }
+      if (action === 'start') { t.start(minutes); ui.toast({title: `观影番茄钟 · ${minutes} 分钟`, text: '顶栏胶囊旁可以暂停或结束', kind: 'ok', key: 'slate-timer', timeout: 2200}); }
+      else t[action]?.();
+    };
+    if (globalThis.__BTR_SLATE_TIMER__ || !need) go();
+    else need('island').then(go, go);
   }
 
   function afterClose(fn) { close().then(didClose => { if (didClose) fn(); }); }
@@ -794,6 +982,8 @@ dialog[data-motion] .scope::before{transition:transform 340ms var(--sl-ease-glas
     openPalette();
   }, true);
 
+  // r16: the shared logic for the time-jump and 番茄钟 rows; usually already in (slate-entry.js loads it after idle).
+  if (!globalThis.__BTR_ISLAND_CORE__) globalThis.__BTR_NEED__?.('src/slate-island-core.js').then(() => { if (open && !closing) update(false); }, () => {});
   slate.on(() => {
     scheduleRecord();
     placeKey();

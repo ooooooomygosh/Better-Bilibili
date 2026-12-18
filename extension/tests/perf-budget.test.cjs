@@ -13,22 +13,7 @@ const manifest = JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.json'), 'ut
 const baseline = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));
 const size = rel => fs.statSync(path.join(EXT, rel)).size;
 
-// Chrome match patterns (scheme://host/path; host may start with "*.") and globs (* and ?), as content scripts use them.
-const globRe = g => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$');
-function matchPattern(pattern, url) {
-  const m = /^(\*|https?):\/\/([^/]*)(\/.*)$/.exec(pattern), u = new URL(url);
-  if (!m) return false;
-  if (m[1] !== '*' && m[1] + ':' !== u.protocol) return false;
-  const host = m[2];
-  if (host !== '*' && !(host.startsWith('*.') ? (u.hostname === host.slice(2) || u.hostname.endsWith(host.slice(1))) : u.hostname === host)) return false;
-  return globRe(m[3]).test(u.pathname + u.search);
-}
-function entriesFor(url) {
-  return manifest.content_scripts.filter(cs => cs.matches.some(p => matchPattern(p, url)) &&
-    !(cs.exclude_matches || []).some(p => matchPattern(p, url)) &&
-    (!cs.include_globs || cs.include_globs.some(g => globRe(g).test(url))) &&
-    !(cs.exclude_globs || []).some(g => globRe(g).test(url)));
-}
+const {matchPattern, entriesFor} = require('./manifest-load.cjs');
 // What one page load of `url` costs us in the top frame. Chrome runs a file at most once per frame in each run_at pass
 // (in the first entry that lists it, whatever the world), so `repeated` counts real re-runs: the same file in the same
 // world in a later pass (document_start and again at document_idle). tests/manifest.test.cjs checks the rest.

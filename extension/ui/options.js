@@ -59,7 +59,7 @@ const FIELDS=[
  ...row(tweaks,{key:'sceneStudySpeed',at:'play.scene',type:'select',label:'学习模式默认倍速',hint:'进入学习模式后，新打开的视频用这个速度。',options:(tweaks?.STUDY_SPEEDS||[]).map(v=>[v,v?`${v}x`:'不改'])}),
  ...row(slateCore,{key:'slateEnabled',at:'quick.slate',type:'switch',label:'场记界面',hint:'把推荐、播放器和工具栏连成一个界面。关闭后恢复 B 站原有布局。',kw:'场记 界面 外观 主题 重设计 皮肤 原版'}),
  ...row(slateCore,{key:'slateHero',at:'quick.slate',type:'switch',label:'每批放大一个',hint:'这批里播放最多、或者弹幕讨论最热的那个，放大占第一格，下面写着它的播放和弹幕数。',enabled:s=>s.slateEnabled,kw:'主角 大卡 推荐'}),
- ...row(slateCore,{key:'slateSameTab',at:'quick.slate',type:'switch',label:'在当前标签页打开视频',hint:'从首页点视频时不开新标签，封面会飞进播放器。按住 Ctrl / ⌘ 点照样开新标签。关掉后，从首页点视频都开新标签。',enabled:s=>s.slateEnabled,kw:'新标签 转场 打开方式'}),
+ ...row(slateCore,{key:'slateSameTab',at:'quick.slate',type:'switch',label:'在当前标签页打开视频',hint:'从首页和热门、排行、历史等列表点视频时不开新标签，封面会飞进播放器。按住 Ctrl / ⌘ 点照样开新标签。关掉后都开新标签。',enabled:s=>s.slateEnabled,kw:'新标签 转场 打开方式'}),
  ...row(slateCore,{key:'slateMotion',at:'quick.slate',type:'switch',label:'转场和入场动画',hint:'系统设了「减少动态效果」时一律不播。',enabled:s=>s.slateEnabled,kw:'动画 动效 转场'}),
  ...row(slateCore,{key:'slateGlassPlayer',at:'quick.slate',type:'switch',label:'玻璃控制条',hint:'播放器的控制条浮在画面上。全屏和网页全屏时用 B 站原来的样子。',enabled:s=>s.slateEnabled,kw:'控制条 播放器 玻璃'}),
  ...row(slateCore,{key:'slateLight',at:'quick.slate',type:'switch',label:'环境光',hint:'用视频封面给播放器四周染色，暂停后渐暗。',enabled:s=>s.slateEnabled,kw:'光影 背光 氛围光 氛围灯 ambilight'}),
@@ -67,6 +67,9 @@ const FIELDS=[
  ...row(slateCore,{key:'slateImmersive',at:'quick.slate',type:'switch',label:'自动进入影院',hint:'播放时静置约 3 秒放大画面，移动鼠标、暂停或滚动即可恢复。点播放器的宽屏键可保持放大，按 Esc 退出。',enabled:s=>s.slateEnabled,kw:'沉浸 专注 隐藏 影院'}),
  ...row(slateCore,{key:'slateCinemaSize',at:'quick.slate',type:'select',label:'影院画面大小',hint:'自动适配浏览器窗口并保留完整画面。自动进入和手动宽屏共用这个尺寸。',options:[['auto','自动适配'],['90','90%'],['80','80%']],enabled:s=>s.slateEnabled&&s.studioEnabled,kw:'沉浸 电影 影院 画幅 画面 缩放 宽屏 黑边'}),
  ...row(slateCore,{key:'slatePalette',at:'quick.slate',type:'switch',label:'命令面板',hint:'按 /、⌘ K 或 Ctrl K 搜视频、切换深浅色。在视频页输入「影院」即可切换影院模式。',enabled:s=>s.slateEnabled,kw:'命令 搜索 快捷键 ctrl k'}),
+ ...row({defaults:{slateTools:true}},{key:'slateTools',at:'quick.slate',type:'switch',label:'观影工具',hint:'播放器控制栏多一个按钮：截一帧、记下此刻、A-B 循环、弹幕小窗、画面放大和查看封面。番剧页还有影院模式。',enabled:s=>s.slateEnabled,kw:'截图 截屏 书签 时间点 循环 复读 画中画 小窗 置顶 放大 缩放 封面 观影 工具'}),
+ ...row({defaults:{slateHud:true}},{key:'slateHud',at:'quick.slate',type:'switch',label:'灵动控制岛',hint:'在播放器上方用玻璃小胶囊显示音量、倍速和跳转；倍速大于 1 时显示「倍速中」。',enabled:s=>s.slateEnabled,kw:'HUD 音量 倍速 跳转 控制岛 hud'}),
+ ...row({defaults:{slateTilt:true}},{key:'slateTilt',at:'quick.slate',type:'switch',label:'卡片 3D 微倾',hint:'鼠标停在视频卡片上时，卡片轻轻朝指针倾斜，并有一道跟随的光泽。触屏和「减少动态效果」下不启用。',enabled:s=>s.slateEnabled&&s.slateMotion,kw:'倾斜 视差 光泽 卡片 tilt'}),
  ...row(studioCore,{key:'studioEnabled',at:'play.layout',type:'switch',label:'视频放一侧，另一侧放工具和推荐',hint:'视频按窗口高度放到最大，旁边一栏放工作台、弹幕列表、选集和推荐。想隐藏、排序或调宽度，点视频页工作台右上角的布局图标。关掉就是 B 站原版。',kw:'布局 宽屏 侧栏 排版 隐藏 推荐 弹幕列表'}),
  ...row(studioCore,{key:'studioSide',at:'play.layout',type:'select',label:'视频位置',options:Object.entries(studioCore?.SIDES||{}),enabled:s=>s.studioEnabled}),
  ...row(studioCore,{key:'studioTitle',at:'play.layout',type:'select',label:'视频标题',hint:'精简是一行标题，播放器能再大一些。',options:Object.entries(studioCore?.TITLES||{}),enabled:s=>s.studioEnabled}),
@@ -124,7 +127,7 @@ const FIELDS=[
 const BY_KEY=Object.fromEntries(FIELDS.map(f=>[f.key,f]));
 const LOCAL=new Set(FIELDS.filter(f=>f.area==='local').map(f=>f.key));
 const declared=area=>Object.fromEntries(FIELDS.filter(f=>'def' in f&&(f.area==='local')===(area==='local')).map(f=>[f.key,f.def]));
-const defaults={...declared('sync'),enabled:true,liveEnabled:false,episodeEnabled:true,autoConcurrency:true,smartPolicy:true,strategy:'auto',mode:'auto',maxAutoThreads:32,memoryBudgetMB:64,takeover:'full',...homeCore.defaults,...focusCore.defaults,filterEnabled:true,filterDedupe:true,filterDurationMin:0,filterDurationMax:0,filterViewsMin:0,filterMaxAgeDays:0,filterHideVertical:false,...cleanCore.defaults,quickFab:true,uiTheme:'system',...sbCore.defaults,...statsCore.defaults,...sceneCore.defaults,...tweaks?.defaults,...(studioCore?Object.fromEntries(Object.entries(studioCore.defaults).filter(([k])=>k!=='studioNoticeSeen')):{}),...slateCore?.defaults};
+const defaults={...declared('sync'),accentMode:'auto',accentTheme:null,enabled:true,liveEnabled:false,episodeEnabled:true,autoConcurrency:true,smartPolicy:true,strategy:'auto',mode:'auto',maxAutoThreads:32,memoryBudgetMB:64,takeover:'full',...homeCore.defaults,...focusCore.defaults,filterEnabled:true,filterDedupe:true,filterDurationMin:0,filterDurationMax:0,filterViewsMin:0,filterMaxAgeDays:0,filterHideVertical:false,...cleanCore.defaults,quickFab:true,uiTheme:'system',...sbCore.defaults,...statsCore.defaults,...sceneCore.defaults,...tweaks?.defaults,...(studioCore?Object.fromEntries(Object.entries(studioCore.defaults).filter(([k])=>k!=='studioNoticeSeen')):{}),...slateCore?.defaults,slateHud:true,slateTilt:true,slateTools:true};
 const localDefaults=declared('local');
 const kind=k=>typeof (k in defaults?defaults[k]:localDefaults[k]);
 const known=k=>k in defaults||k in localDefaults;
@@ -730,3 +733,68 @@ addEventListener('focus',()=>{showAiStatus();showUpdate();});
 load().catch(e=>status(e.message,'error'));
 // 主题色: the picker, inline.
 try{const h=document.getElementById('accentPicker');if(h&&globalThis.__BTR_THEME_PICKER__)globalThis.__BTR_THEME_PICKER__.open({host:h});}catch(_){}
+
+/* ---------- 外观工坊：外观预设 + 实时预览台 ----------
+   A preset writes uiTheme, accentMode and accentTheme and nothing else. */
+(function initAppearanceWorkshop(){
+ const delight=globalThis.__BTR_STUDIO_DELIGHT__;
+ if(!delight)return;
+ const grid=document.getElementById('scenePresetGrid');
+ const stage=document.getElementById('stageViewport');
+ const themeTag=document.getElementById('stageThemeTag');
+ if(!grid||!stage)return;
+
+ const presetBtns=new Map();
+ for(const p of delight.SCENE_PRESETS){
+  const btn=document.createElement('button');
+  btn.type='button';
+  btn.className='scene-preset';
+  btn.setAttribute('aria-pressed','false');
+  const sw=document.createElement('span');sw.className='preset-swatches';sw.setAttribute('aria-hidden','true');
+  for(const c of p.swatch){const d=document.createElement('i');d.style.background=c;sw.append(d);}
+  const info=document.createElement('span');info.className='preset-info';
+  const nm=document.createElement('b');nm.textContent=p.name;
+  const tg=document.createElement('small');tg.textContent=p.tagline;
+  info.append(nm,tg);
+  const check=document.createElement('span');check.className='preset-check';check.setAttribute('aria-hidden','true');check.textContent='✓';
+  btn.append(sw,info,check);
+  btn.addEventListener('click',async()=>{
+   const resolved=delight.resolveScenePreset(p.id);
+   if(!resolved)return;
+   await save(resolved.settings);
+   // The accent picker and every page read accentMode / accentTheme; paint now what they will read.
+   const ac=globalThis.__BTR_ACCENT__;
+   ac?.preview?.(resolved.settings.accentMode,resolved.settings.accentTheme||ac.current().theme);
+   populate(cur);
+   syncWorkshop();
+   status('已套用「'+p.name+'」。','ok');
+  });
+  grid.append(btn);
+  presetBtns.set(p.id,btn);
+ }
+
+ // Writes only when something changed, so reading the page state can never trigger another read.
+ let last='';
+ function syncWorkshop(){
+  const isDark=document.documentElement.getAttribute('data-theme')==='dark';
+  const mode=cur.uiTheme==='light'||cur.uiTheme==='dark'?cur.uiTheme:'system';
+  const ac=globalThis.__BTR_ACCENT__?.current?.()||{mode:cur.accentMode,theme:cur.accentTheme};
+  const key=[isDark,mode,ac.mode,JSON.stringify(ac.theme),cur.slateGlassPlayer,cur.slateHero,cur.slateMotion].join('|');
+  if(key===last)return;
+  last=key;
+  stage.dataset.stageTheme=isDark?'dark':'light';
+  stage.classList.toggle('no-glass-player',cur.slateGlassPlayer===false);
+  stage.classList.toggle('no-hero',cur.slateHero===false);
+  stage.classList.toggle('no-motion',cur.slateMotion===false);
+  const matched=delight.matchScenePreset({uiTheme:mode,accentMode:ac.mode,accentTheme:ac.theme});
+  for(const [id,btn] of presetBtns)btn.setAttribute('aria-pressed',String(id===matched));
+  if(themeTag)themeTag.textContent=(isDark?'深色':'浅色')+(mode==='system'?'（跟随系统）':'');
+ }
+
+ // Theme-picker drags change <html> style; only the stage's own class / dataset writes happen above, and they are guarded by `last`.
+ const mo=new MutationObserver(()=>{last='';syncWorkshop();});
+ mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+ chrome.storage.onChanged.addListener((_,area)=>{if(area==='sync')setTimeout(()=>{last='';syncWorkshop();},20);});
+ document.addEventListener('change',e=>{if(e.target?.closest?.('#quick'))setTimeout(()=>{last='';syncWorkshop();},20);});
+ setTimeout(syncWorkshop,80);
+})();

@@ -818,7 +818,8 @@ form .primary{min-height:34px;flex:none}
       sync();
     }).catch(() => {});
   } catch (_) { /* extension context already gone */ }
-  const timer = setInterval(sync, 1000);
+  const timer = setInterval(() => { if (!document.hidden) sync(); }, 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
   addEventListener('pagehide', stopTheme);
   globalThis.__BTR_AI_FEED__ = Object.freeze({start: startTheme, stop: stopTheme, get state() { return state; }, get label() { return active?.label || ''; }});
 })();

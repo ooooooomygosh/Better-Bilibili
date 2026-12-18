@@ -108,3 +108,88 @@ function polling() {
 document.addEventListener('visibilitychange',()=>{polling();if(!document.hidden)update();});
 init().catch(e=>say(e.message,'error'));
 polling();
+
+/* ---------- 今日观看迷你仪表板 ---------- */
+(function initPopupDelight(){
+ const st=globalThis.__BTR_STATS_CORE__,delight=globalThis.__BTR_STUDIO_DELIGHT__,sc=globalThis.__BTR_SCENE_CORE__;
+ if(!st||!delight)return;
+ const SVG='http://www.w3.org/2000/svg';
+ const svgEl=(tag,attrs)=>{const n=document.createElementNS(SVG,tag);for(const[k,v]of Object.entries(attrs||{}))n.setAttribute(k,String(v));return n;};
+
+ function paintThemePills(val){
+  const cur=val==='light'||val==='dark'?val:'system';
+  for(const b of document.querySelectorAll('#popupThemePills button')){
+   const on=b.dataset.themeVal===cur;
+   b.setAttribute('aria-checked',String(on));
+   b.tabIndex=on?0:-1;
+  }
+ }
+
+ async function refreshHero(){
+  try{
+   const now=Date.now();
+   const [items,s]=await Promise.all([
+    chrome.storage.local.get(st.storageKeys(now)),
+    chrome.storage.sync.get({sceneMode:'normal',uiTheme:'system',focusEnabled:false,focusWeeklyHours:10})
+   ]);
+   paintThemePills(s.uiTheme);
+   const modeObj=sc?.MODES?.[sc.mode(s.sceneMode)]||{label:'日常'};
+   const badge=$('popupModeBadge');
+   if(badge)badge.textContent=modeObj.label+'模式';
+
+   const assembled=st.assemble(items,now);
+   const todayKey=st.dayKey(now);
+   const secs=n=>Number(assembled.days?.[st.addDays(todayKey,n)]?.s)||0;
+   const daySecs=[];for(let i=-6;i<=0;i++)daySecs.push(secs(i));
+   const before=[];for(let i=-7;i<=-1;i++)before.push(secs(i));
+   const day=delight.computeDaySummary(secs(0),before,s);
+
+   const minNode=$('popupTodayMin'),unitNode=$('popupTodayUnit'),tgt=$('popupTarget');
+   if(minNode)minNode.textContent=String(day.minutes);
+   if(unitNode)unitNode.textContent='分钟';
+   // Nothing to compare with yet: say what today is instead of a dash.
+   if(tgt)tgt.textContent=day.target.kind!=='none'?day.targetText:day.seconds>0?'近 7 天还没有记录可对照':'今天还没开始看';
+
+   const ringHost=$('popupRing');
+   if(ringHost){
+    const geom=delight.ringGeometry(day.progress,18,5);
+    const sv=svgEl('svg',{viewBox:'0 0 46 46',width:46,height:46});
+    sv.append(svgEl('circle',{class:'p-ring-track',cx:23,cy:23,r:geom.radius,'stroke-width':5}));
+    if(day.hasFill){
+     const arc=svgEl('circle',{class:'p-ring-arc',cx:23,cy:23,r:geom.radius,'stroke-width':5,stroke:'var(--ui-accent)','stroke-dasharray':geom.circumference,'stroke-dashoffset':geom.circumference});
+     sv.append(arc);
+     requestAnimationFrame(()=>{arc.setAttribute('stroke-dashoffset',String(geom.dashOffset));});
+    }
+    const lbl=document.createElement('span');lbl.className='p-ring-pct';lbl.textContent=day.hasFill?Math.min(999,day.pct)+'%':'';
+    ringHost.replaceChildren(sv,lbl);
+   }
+
+   const sparkHost=$('popupSpark');
+   if(sparkHost){
+    const sp=delight.sparklinePoints(daySecs,78,28,4);
+    const sv=svgEl('svg',{viewBox:'0 0 78 28',width:78,height:28});
+    // A week with no viewing is a quiet dotted baseline, not an accent line.
+    sv.append(svgEl('path',sp.max>0?{d:sp.linePath,fill:'none',stroke:'var(--ui-accent)','stroke-width':'2','stroke-linecap':'round','stroke-linejoin':'round'}
+     :{d:sp.linePath,fill:'none',stroke:'currentColor','stroke-opacity':'.28','stroke-width':'1.5','stroke-linecap':'round','stroke-dasharray':'1 4'}));
+    const last=sp.points[sp.points.length-1];
+    if(last&&sp.max>0)sv.append(svgEl('circle',{cx:last.x,cy:last.y,r:2.6,fill:'var(--ui-accent)'}));
+    sparkHost.replaceChildren(sv);
+    sparkHost.setAttribute('aria-label','近 7 天观看趋势：'+daySecs.map(v=>Math.floor(v/60)+' 分钟').join('，'));
+   }
+  }catch(_){}
+ }
+
+ for(const b of document.querySelectorAll('#popupThemePills button')){
+  b.addEventListener('click',async()=>{
+   try{
+    const val=b.dataset.themeVal;
+    await chrome.storage.sync.set({uiTheme:val});
+    paintThemePills(val);
+    say(val==='light'?'已切到浅色外观。':val==='dark'?'已切到深色外观。':'外观已设为跟随系统。','ok');
+   }catch(e){say(e.message,'error');}
+  });
+ }
+
+ chrome.storage.onChanged.addListener((_,area)=>{if(area==='sync'||area==='local')refreshHero();});
+ refreshHero();
+})();

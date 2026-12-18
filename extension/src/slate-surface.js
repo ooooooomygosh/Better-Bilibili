@@ -16,6 +16,7 @@
 
   function route(host, path) {
     const p = path.toLowerCase();
+    if (host === 'message.bilibili.com') return 'message'; // common sheet only; slate-message.css/js are its own
     if (host === 'live.bilibili.com') return /^\/(?:blanc\/)?\d+/.test(p) ? 'room' : 'live';
     if (host === 'search.bilibili.com') return 'search';
     if (host === 't.bilibili.com') return /^\/\d+/.test(p) ? 'opus' : 'activity';
@@ -78,7 +79,8 @@
     const current = ++epoch;
     let sheets = [];
     if (next) {
-      try { sheets = await Promise.all([sheet(file('surface')), sheet(file(groupOf(next)))]); }
+      const g = groupOf(next);
+      try { sheets = await Promise.all([sheet(file('surface')), ...g ? [sheet(file(g))] : []]); }
       catch (e) {
         if (epoch !== current) return;
         desired = '';
@@ -94,7 +96,21 @@
     ui.effects.sync?.();
     document.dispatchEvent(new CustomEvent('btr-surface-ready'));
   }
+  // B 站's region notice over the picture (slate-theatre.css): it comes with the play address, so look a few times.
+  let noticeTimer = 0;
+  function watchNotice() {
+    clearInterval(noticeTimer);
+    html.removeAttribute('data-btr-area-limit');
+    let n = currentRoute() === 'episode' ? 24 : 0;
+    if (n) noticeTimer = setInterval(() => {
+      const hit = !!document.querySelector('#big-block-panel>.big-block-panel__content>[class*="areaLimit_wrap"]');
+      html.toggleAttribute('data-btr-area-limit', hit);
+      if (hit || !--n) clearInterval(noticeTimer);
+    }, 500);
+  }
   function connect() {
+    watchNotice();
+    life.onRoute(watchNotice);
     ui.onSlate(sync);
     ui.onTheme(paint);
     ui.reduced.addEventListener('change', paint);

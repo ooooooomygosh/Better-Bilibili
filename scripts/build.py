@@ -30,7 +30,7 @@ for entry in manifest['content_scripts']:
 for source in [manifest['background']['service_worker'], manifest['action']['default_popup'], manifest['options_page']]:
     if source not in files:
         raise SystemExit(f'Missing packaged extension entry: {source}')
-scripts = {name: data.decode() for name, data in files.items() if name.endswith('.js')}
+scripts = {name: data.decode() for name, data in files.items() if name.endswith(('.js', '.css'))}
 compiled = subprocess.check_output(
     ['node', str(ROOT / 'scripts/minify.cjs')],
     input=json.dumps(scripts, ensure_ascii=False).encode(),

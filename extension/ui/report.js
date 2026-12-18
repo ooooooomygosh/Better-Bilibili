@@ -15,7 +15,8 @@ const svg=(tag,attrs={},text)=>{const n=document.createElementNS(SVG,tag);for(co
 
 async function load(){
  const sequence=++loadSequence;
- const now=Date.now(),[items,s]=await Promise.all([chrome.storage.local.get(st.storageKeys(now)),chrome.storage.sync.get(st.defaults)]);
+ const now=Date.now(),[items,s,rc]=await Promise.all([chrome.storage.local.get(st.storageKeys(now)),chrome.storage.sync.get(st.defaults),chrome.storage.sync.get({focusEnabled:false,focusWeeklyHours:10})]);
+ runtimeCfg=rc;
  if(sequence!==loadSequence)return;
  raw=items;data=st.assemble(raw,now);cfg=st.settings(s);readWeekHash();render();
 }
@@ -79,6 +80,7 @@ function render(){
  if(diff(previous?.W.days,W.days)||diff(previous?.Pfull.days,Pfull.days)||today!==previous?.today)bars(v,changedWeek);
  if(diff(previous?.W.ups,W.ups))ups(W,changedWeek);
  if(diff(previous?.W.hours,W.hours))hours(W);
+ renderDelight(v);
 }
 
 function bars({W,Pfull,cur,today},changedWeek){
@@ -246,10 +248,138 @@ chrome.storage.local.onChanged.addListener(c=>{
  for(const k of Object.keys(c)){if(!ours(k))continue;hit=true;if('newValue' in c[k])raw[k]=c[k].newValue;else delete raw[k];}
  if(hit&&data){data=st.assemble(raw,Date.now());render();}
 });
-chrome.storage.sync.onChanged.addListener(c=>{if(c.statsEnabled)load().catch(()=>{});});
+chrome.storage.sync.onChanged.addListener(c=>{if(c.statsEnabled||c.focusEnabled||c.focusWeeklyHours)load().catch(()=>{});});
+if($('saveThrottlePng'))$('saveThrottlePng').onclick=exportThrottleShareCard;
 // The page may stay open past midnight or into a new week: redraw from what is in memory once a minute.
 setInterval(()=>{if(!document.hidden&&data){data=st.assemble(raw,Date.now());render();}},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load().catch(()=>{});});
 // Hide the tooltip on resize: its position was computed for the old layout.
 addEventListener('resize',()=>{$('tip').hidden=true;});
 load().catch(e=>{document.body.classList.add('is-empty');$('empty').hidden=false;$('emptyText').textContent=`读取统计失败：${e.message}`;});
+
+/* ---------- 观影时光机 · 本周两环 / 数字块 / 本周记录 / 分享图 PNG ----------
+   Every figure is read from the recorded days (stats-core.js) or is a plain unit conversion with its basis written beside it. */
+const delight=globalThis.__BTR_STUDIO_DELIGHT__;
+let runtimeCfg={focusEnabled:false,focusWeeklyHours:10};
+
+// The week's per-day hour arrays are not part of st.week(); read them from the assembled data.
+function weekRecord(v){
+ const days=v.W.days.map(d=>({key:d.key,seconds:d.seconds,hours:data?.days?.[d.key]?.h}));
+ return {days,hours:v.W.hours,ups:v.W.ups,brakes:v.W.brakes};
+}
+const summaryOf=v=>delight.computeWeekSummary({seconds:v.W.seconds,hours:v.W.hours,brakes:v.W.brakes},v.Pfull.seconds,runtimeCfg);
+
+function renderDelight(v){
+ if(!delight)return;
+ const sum=summaryOf(v),notes=delight.computeWeekNotes(weekRecord(v));
+
+ const stage=$('activityRings'),legend=$('ringLegend'),tip=$('ringTip');
+ if(stage&&legend){
+  const radii=[66,44],sw=14,fills=['var(--ui-accent)','var(--btr-text2)'];
+  const s=svg('svg',{viewBox:'0 0 168 168',role:'img','aria-label':sum.rings.map(r=>`${r.label} ${r.valueText}，${r.targetText}`).join('；')});
+  const rows=[];
+  const showTip=(r,idx)=>{rows.forEach((n,j)=>n.classList.toggle('active',j===idx));if(tip){tip.textContent=`${r.label}：${r.detail}`;tip.hidden=false;}};
+  const hideTip=()=>{rows.forEach(n=>n.classList.remove('active'));if(tip)tip.hidden=true;};
+  const arcs=[];
+  sum.rings.forEach((r,i)=>{
+   const geom=delight.ringGeometry(r.progress,radii[i],sw);
+   s.append(svg('circle',{class:'ring-track',cx:84,cy:84,r:geom.radius,'stroke-width':sw}));
+   if(!r.hasFill)return;
+   const arc=svg('circle',{class:'ring-arc',cx:84,cy:84,r:geom.radius,'stroke-width':sw,stroke:fills[i],'stroke-dasharray':String(geom.circumference),'stroke-dashoffset':String(geom.circumference),tabindex:0,'aria-label':`${r.label} ${r.valueText}：${r.detail}`});
+   arc.addEventListener('pointerenter',()=>showTip(r,i));arc.addEventListener('pointerleave',hideTip);
+   arc.addEventListener('focus',()=>showTip(r,i));arc.addEventListener('blur',hideTip);
+   s.append(arc);arcs.push({arc,target:geom.dashOffset});
+  });
+  const center=el('div','r-rings-center');center.append(el('strong','',sum.center.value),el('span','',sum.center.label));
+  stage.replaceChildren(s,center);
+  requestAnimationFrame(()=>{arcs.forEach(({arc,target})=>arc.setAttribute('stroke-dashoffset',String(target)));});
+  const frag=document.createDocumentFragment();
+  sum.rings.forEach((r,i)=>{
+   const row=el('div','r-ring-row');
+   const dot=el('span','r-ring-dot');dot.style.background=fills[i];
+   const meta=el('div','r-ring-meta');meta.append(el('b','',r.label),el('small','',r.targetText));
+   const val=el('div','r-ring-val');val.append(el('strong','',r.valueText));
+   row.append(dot,meta,val);
+   row.addEventListener('pointerenter',()=>showTip(r,i));row.addEventListener('pointerleave',hideTip);
+   rows.push(row);frag.append(row);
+  });
+  legend.replaceChildren(frag);
+ }
+
+ const tilesBox=$('weekTiles');
+ if(tilesBox){
+  const frag=document.createDocumentFragment();
+  for(const t of sum.tiles){
+   const tile=el('div','fun-tile');
+   const n=el('div','fun-num');n.append(document.createTextNode(t.value),el('small','',t.unit));
+   tile.append(el('div','fun-head',t.label),n,el('p','fun-sub',t.basis));
+   frag.append(tile);
+  }
+  tilesBox.replaceChildren(frag);
+ }
+
+ const list=$('weekNotes');
+ if(list){
+  list.replaceChildren(...notes.map(n=>{
+   const li=el('li');li.append(el('span','note-k',n.label),el('b','note-v',n.value),el('span','note-d',n.detail));return li;
+  }));
+  $('notesCard').hidden=!notes.length;
+ }
+}
+
+/** Draw the 分享图 and download it (local canvas only). Ink on paper, one signal colour taken from the page's accent. */
+function exportThrottleShareCard(){
+ if(!view||!delight)return;
+ const v=view,dark=ui.isDark?ui.isDark():document.documentElement.getAttribute('data-theme')==='dark';
+ const sum=summaryOf(v);
+ const hide=$('hideUps')?$('hideUps').checked:true;
+ const notes=delight.computeWeekNotes(weekRecord(v)).filter(n=>!(hide&&n.ups)&&n.id!=='brakes');
+ const W=1200,H=760,F=ui.FONT||'system-ui,"PingFang SC","Microsoft YaHei",sans-serif';
+ const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
+ const c=canvas.getContext('2d');if(!c)return;
+ const paper=dark?'#121216':'#f4f3f0',ink=dark?'#f5f6f9':'#171922',sub=dark?'#b8bcc8':'#545969',track=dark?'#2b2d36':'#dcdad5';
+ let signal='#fb7299';
+ try{const a=getComputedStyle(document.documentElement).getPropertyValue('--ui-accent').trim();if(a){c.fillStyle='#000';c.fillStyle=a;if(c.fillStyle!=='#000000')signal=a;}}catch(_){}
+ const font=(wt,px)=>{c.font=`${wt} ${px}px ${F}`;};
+ c.fillStyle=paper;c.fillRect(0,0,W,H);
+ c.textBaseline='alphabetic';c.textAlign='left';
+ c.fillStyle=ink;font(600,32);c.fillText('哔哩节流阀 · 本周观看',72,96);
+ c.fillStyle=sub;font(400,22);c.fillText(st.range(v.wk),72,134);
+
+ const cx=270,cy=420,radii=[126,88],sw=30,colors=[signal,ink];
+ sum.rings.forEach((r,i)=>{
+  c.lineWidth=sw;c.lineCap='butt';c.strokeStyle=track;c.beginPath();c.arc(cx,cy,radii[i],0,Math.PI*2);c.stroke();
+  if(!r.hasFill)return;
+  const g=delight.ringGeometry(r.progress,radii[i],sw);
+  c.lineCap='round';c.strokeStyle=colors[i];c.beginPath();c.arc(cx,cy,radii[i],-Math.PI/2,-Math.PI/2+Math.max(.02,g.visual)*Math.PI*2);c.stroke();
+ });
+ c.textAlign='center';c.fillStyle=ink;font(600,36);c.fillText(sum.center.value,cx,cy+8);
+ c.fillStyle=sub;font(400,20);c.fillText(sum.center.label,cx,cy+38);c.textAlign='left';
+
+ let y=206;
+ sum.rings.forEach((r,i)=>{
+  c.fillStyle=colors[i];c.beginPath();c.arc(500,y+6,8,0,Math.PI*2);c.fill();
+  c.fillStyle=ink;font(600,26);c.fillText(r.label,524,y+14);
+  c.textAlign='right';font(600,28);c.fillText(r.valueText,1128,y+14);c.textAlign='left';
+  c.fillStyle=sub;font(400,19);c.fillText(r.targetText,524,y+44);
+  y+=84;
+ });
+ c.fillStyle=track;c.fillRect(500,y-12,628,2);
+ y+=28;
+ const lines=[['踩刹车',sum.tiles[0].value+' 次'],...notes.map(n=>[n.label,n.value+(n.id==='up'?' · '+n.detail:'')])].slice(0,5);
+ for(const [k,val] of lines){
+  c.fillStyle=sub;font(400,21);c.fillText(k,500,y);
+  c.fillStyle=ink;font(500,23);c.textAlign='right';
+  let t=val;while(c.measureText(t).width>400&&t.length>3)t=t.slice(0,-2);if(t!==val)t+='…';
+  c.fillText(t,1128,y);c.textAlign='left';y+=40;
+ }
+ const conv=sum.tiles.filter(t=>t.id==='films'||t.id==='episodes').map(t=>`≈ ${t.value} ${t.unit}${t.id==='films'?'电影（按 2 小时）':'番剧（按 24 分钟）'}`);
+ if(conv.length){c.fillStyle=sub;font(400,19);c.fillText(conv.join('  ·  '),72,H-92);}
+ c.fillStyle=sub;font(400,17);c.fillText('哔哩节流阀 BiliThrottle · 数据只存在本机',72,H-52);
+
+ canvas.toBlob(b=>{
+  if(!b)return;
+  downloadBlob(b,'观看周报-分享图-'+v.wk+'.png');
+  const m=$('throttleShareMsg');if(m)ui.flash(m,'已保存「观看周报-分享图-'+v.wk+'.png」。','ok');
+ },'image/png');
+}

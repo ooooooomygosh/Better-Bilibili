@@ -243,7 +243,7 @@
     const safely = (f) => { try { return f(); } catch (_) { return "不可读取"; } };
     const parse = (s) => { try { return JSON.parse(s); } catch (_) { return String(s); } };
     const sections = [
-      ["环境", {BiliThrottle:"3.3.4",upstream:"2026.12.1.1",package:"BiliThrottle / MV3 extension",browser:navigator.userAgent,page:location.origin+location.pathname,at:new Date().toISOString()}],
+      ["环境", {BiliThrottle:"3.4.0",upstream:"2026.12.1.1",package:"BiliThrottle / MV3 extension",browser:navigator.userAgent,page:location.origin+location.pathname,at:new Date().toISOString()}],
       ["设置",latestSettings || "未加载"]
     ];
     if (root.__biliThreadRipperDebug?.report) sections.push(["视频接管",safely(()=>parse(root.__biliThreadRipperDebug.report()))]);
@@ -481,6 +481,7 @@
 
     // The live thread count: asking for stats makes the page send fresh ones.
     const refresh = () => {
+      if (document.hidden) return;
       activeCount.textContent = String(Math.max(0, Math.trunc(Number(latestStats?.activeThreads) || 0)));
       post("get-stats");
     };
@@ -688,7 +689,7 @@
     let poll = 0;
     function keep() {
       const want = wanted && Boolean(loadedAt) && !quickPanelPresent();
-      if (want && !poll) poll = setInterval(apply, 2000);
+      if (want && !poll) poll = setInterval(() => { if (!document.hidden) apply(); }, 2000);
       else if (!want && poll) { clearInterval(poll); poll = 0; }
     }
     function apply() {

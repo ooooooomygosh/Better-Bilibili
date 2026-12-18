@@ -50,7 +50,7 @@
   const on = () => /(^|\s)home(\s|$)/.test(html.getAttribute('data-btr-slate') || '') && /(^|\s)hero(\s|$)/.test(html.getAttribute('data-btr-slate') || '')
     && html.hasAttribute('data-btr-home-clean') && !html.hasAttribute('data-btr-home-fallback');
   const homeOn = () => /(^|\s)home(\s|$)/.test(html.getAttribute('data-btr-slate') || '') && html.hasAttribute('data-btr-home-clean') && !html.hasAttribute('data-btr-home-fallback');
-  const isHome = () => /^\/(?:index\.html)?$/.test(site ? site.withoutLanguage(location.pathname) : location.pathname);
+  const isHome = () => site?.isHomePath ? site.isHomePath(location.pathname) : /^\/(?:index\.html)?$/.test(location.pathname);
   if (!isHome()) return;
   const timers = new WeakMap();
   let gridObserver = null, watched = null;

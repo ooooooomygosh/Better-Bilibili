@@ -156,7 +156,8 @@
       if (dock?.contains(target) || target.id === 'btr-quick-slot' || target.id === 'btr-slate-back') node = dock;
       else if (transport?.contains(target)) node = transport;
       else if (target.shadowRoot) node = e.composedPath().find(n => n.classList?.contains('btr-sheet'));
-      else node = slate.kind === 'home' ? target.closest?.('.bili-video-card__image') : null;
+      else node = slate.kind === 'home' ? target.closest?.('.bili-video-card__image')
+        : slate.kind === 'watch' ? target.closest?.('.video-page-card-small .pic-box') : null;
       if (node !== illuminated) clearReflection();
       previousTarget = target;
     }
@@ -397,7 +398,11 @@
   // Only the content plane moves. The fixed header and the dialog stay in
   // viewport coordinates even when the user opens the palette halfway down a feed.
   let depth = null, returning = false;
-  function recede(show) {
+  const receding = new Set();
+  // Several sheets can ask at once (the palette over a sheet that is closing): the page comes back with the last one.
+  function recede(show, owner = 'sheet') {
+    if (show) receding.add(owner); else receding.delete(owner);
+    if (!show && receding.size) return;
     if (!show && depth) {
       const a = depth;
       if (returning) return;
@@ -484,6 +489,7 @@
     const hasPlayer = slate.kind === 'watch' || ['playlist', 'episode'].includes(html.dataset.btrSurface);
     watchCounts(enabled && hasPlayer && moving() ? controls || document.querySelector('.bpx-player-sending-area') : null);
     if (!moving() || solid.matches) clearReflection();
+    touch(enabled && moving());
     if (listening === enabled) return;
     listening = enabled;
     if (enabled) {
@@ -495,7 +501,123 @@
       document.removeEventListener('pointerleave', clearReflection);
     }
   }
-  Object.assign(ui.effects, {sheet, gesture, roll, recede, spring, rubber, island, stageView, sync});
+  /* ---------- r15 · touch: press, success, the rail's light ----------
+   * Native controls sink under the pointer by an amount that shrinks with their size (a 36px button .95, a rail card
+   * .99) and come back on the glass spring from wherever the press left them, so a quick tap never snaps. A like, coin
+   * or favourite the person just pressed answers with one bloom of the accent from its icon. Script-only
+   * (Web Animations on the independent scale property: B 站's own transforms and transitions are left alone), loaded at
+   * idle with this file, nothing at all under reduced motion. */
+  const SPRING = 'linear(0,.05,.166,.31,.457,.593,.709,.804,.877,.931,.968,.993,1.008,1.016,1.02,1.02,1.018,1.015,1.012,1.009,1.007,1.005,1.003,1.002,1)';
+  const PRESSABLE = [
+    '#arc_toolbar_report .video-toolbar-left-item', '.bpx-player-ctrl-btn', '.right-container .video-page-card-small',
+    '.bili-header .right-entry-item', '.bili-header .channel-link',
+    '.feed-roll-btn', '.roll-btn', '#btr-slate-back'
+  ].join(',');
+  const TOOLBAR = '#arc_toolbar_report :is(.video-like,.video-coin,.video-fav)';
+  let pressing = null;
+  function press(e) {
+    if (!moving() || !e.isPrimary || e.button !== 0 || e.pointerType === 'touch' || !active()) return;
+    const node = e.target.closest?.(PRESSABLE);
+    if (!node || node.closest('.bpx-player-ctrl-progress,[data-btr-pressing]')) return;
+    // A press inside a control's own pop-up (the volume slider, the quality menu) moves that, not the button.
+    const inner = e.target.closest('[class*=panel],[class*=popup],[class*=menu],[class*=slider],[class*=volume]');
+    if (inner && inner !== node && node.contains(inner)) return;
+    letGo();
+    const r = node.getBoundingClientRect(), big = Math.max(r.width, r.height);
+    if (!big) return;
+    const depth = 1 - Math.min(.06, 2.2 / big);
+    pressing = {node, animation: node.animate([{scale: 1}, {scale: depth}], {duration: 110, easing: 'cubic-bezier(.3,.7,.4,1)', fill: 'forwards'})};
+    if (node.closest(TOOLBAR)) armSuccess();
+  }
+  function letGo() {
+    const p = pressing;
+    pressing = null;
+    if (!p?.node.isConnected) return p?.animation.cancel();
+    const from = parseFloat(getComputedStyle(p.node).scale) || 1;
+    p.animation.cancel();
+    if (from < 1) p.node.animate([{scale: from}, {scale: 1}], {duration: 420, easing: SPRING});
+  }
+  // The state flips when B 站 has heard back (a coin only after its dialog): watched for a while after the press.
+  const armed = new Map();
+  let disarm = 0;
+  const success = new MutationObserver(changes => {
+    for (const {target} of changes) {
+      const was = armed.get(target);
+      if (was === undefined) continue;
+      const on = target.classList.contains('on');
+      if (on && !was) { armed.delete(target); bloom(target); } else armed.set(target, on);
+    }
+    if (!armed.size) success.disconnect();
+  });
+  function armSuccess() {
+    // 三连 (a long press on 点赞) turns all three on: every one of them is watched.
+    for (const n of document.querySelectorAll(TOOLBAR)) if (!armed.has(n)) {
+      armed.set(n, n.classList.contains('on'));
+      success.observe(n, {attributes: true, attributeFilter: ['class']});
+    }
+    clearTimeout(disarm);
+    disarm = setTimeout(() => { armed.clear(); success.disconnect(); }, 12000);
+  }
+  function bloom(node) {
+    if (!moving() || document.hidden) return;
+    const icon = node.querySelector(':scope > svg,[class$="-icon"]') || node;
+    const r = icon.getBoundingClientRect();
+    if (!r.width || r.bottom < 0 || r.top > innerHeight) return;
+    icon.animate([{scale: 1}, {scale: 1.32, offset: .28}, {scale: .93, offset: .58}, {scale: 1.03, offset: .8}, {scale: 1}],
+      {duration: 560, easing: 'cubic-bezier(.3,.6,.35,1)'});
+    const d = Math.max(r.width, r.height) * 2.6, ring = document.createElement('i');
+    ring.setAttribute('aria-hidden', 'true'); ring.dataset.btrFlowOwned = '';
+    ring.style.cssText = 'position:fixed;z-index:2147482000;pointer-events:none;border-radius:50%;contain:strict;' +
+      'left:' + (r.left + r.width / 2 - d / 2) + 'px;top:' + (r.top + r.height / 2 - d / 2) + 'px;width:' + d + 'px;height:' + d + 'px;' +
+      'background:radial-gradient(closest-side,color-mix(in srgb,var(--sl-amb-accent,var(--sl-pink,#fb7299)) 34%,transparent),transparent);' +
+      'box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--sl-amb-accent,var(--sl-pink,#fb7299)) 55%,transparent)';
+    document.body.append(ring);
+    ring.animate([{opacity: .9, scale: .35}, {opacity: 0, scale: 1}], {duration: 620, easing: 'cubic-bezier(.2,.7,.3,1)'}).finished
+      .finally(() => ring.remove()).catch(() => {});
+  }
+  let touching = false;
+  function touch(on) {
+    if (touching === on) return;
+    touching = on;
+    const how = on ? 'addEventListener' : 'removeEventListener';
+    document[how]('pointerdown', press, {capture: true, passive: true});
+    for (const t of ['pointerup', 'pointercancel', 'dragstart']) document[how](t, letGo, {capture: true, passive: true});
+  }
+  /* Rules that only matter once someone points or clicks, adopted with this file (at idle) rather than injected with
+   * every page: the rail covers' reflection (pointer above: the homepage's covers carry the same light), and the
+   * list pages' hand-over to the player (slate-boot.js flies): the homepage's sheet, travelling copy and press
+   * (slate.css), whose selectors name the homepage, repeated for 热门, 排行, 分区, 历史 … Reduced motion: the sheet fades
+   * in and the cover stays where it was (data-btr-leaving=still). slate-boot.js hands over on those pages only once
+   * this sheet is in (ui.effects.listFlight). */
+  const later = new CSSStyleSheet();
+  const list = 'html[data-btr-slate~=other][data-btr-leaving]';
+  later.replaceSync(
+    '@media (prefers-reduced-motion:no-preference){html[data-btr-slate~=watch][data-btr-slate~=motion] .right-container .video-page-card-small .pic-box{position:relative}' +
+    'html[data-btr-slate~=watch][data-btr-slate~=motion] .right-container .video-page-card-small .pic-box::after{content:"";position:absolute;inset:0;z-index:3;border-radius:inherit;pointer-events:none;' +
+    'background:radial-gradient(ellipse 96px 64px at var(--btr-ray,-300px -300px),rgb(255 255 255 / .16),transparent)}' +
+    'html[data-btr-slate~=other][data-btr-slate~=motion] [data-btr-pressing] img:not([data-btr-lifted]){scale:var(--sl-m-press,.985);transition:scale var(--sl-m-d-press,100ms) var(--sl-ease-out)}}' +
+    list + ' #btr-slate-scrim{display:block;position:fixed;inset:0;z-index:1001;pointer-events:none;background:var(--sl-paper);animation:sl-vt-in 250ms cubic-bezier(.24,.01,.4,1) both}' +
+    list + ' #btr-slate-held{display:block;visibility:hidden;position:fixed;z-index:1001;margin:0;overflow:hidden;pointer-events:none;border-radius:var(--sl-r-cover);' +
+    'background:transparent;box-shadow:var(--sl-shadow-lift);animation:sl-held-lift var(--sl-dur-3) var(--sl-ease-out) both}' +
+    list + ' #btr-slate-held[data-btr-ready]{visibility:visible}' +
+    'html[data-btr-slate~=other][data-btr-leaving=still] #btr-slate-held{animation:none}' +
+    'html[data-btr-slate~=other][data-btr-leaving=still] #btr-slate-scrim{animation:sl-vt-in var(--sl-dur-2) linear both}' +
+    'html[data-btr-slate~=other] img[data-btr-lifted]{visibility:hidden!important}' +
+    '@media (forced-colors:active){' + list + ' #btr-slate-scrim{background:Canvas}}');
+  // Adopted only while the 场记 look is on, and again when it comes back, so turning it off leaves no adopted sheet.
+  let laterOn = null;
+  const adoptLater = () => {
+    const on = ui.isSlate();
+    if (on === laterOn) return;
+    laterOn = on;
+    if (on && !document.adoptedStyleSheets.includes(later)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, later];
+    if (!on) document.adoptedStyleSheets = document.adoptedStyleSheets.filter(s => s !== later);
+    ui.effects.listFlight = on;
+  };
+  ui.onSlate(adoptLater);
+  adoptLater();
+
+  Object.assign(ui.effects, {sheet, gesture, roll, recede, spring, rubber, island, stageView, sync, bloom});
   solid.addEventListener('change', sync);
   ui.reduced.addEventListener('change', sync);
   slate.on(sync);

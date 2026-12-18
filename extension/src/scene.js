@@ -54,8 +54,8 @@
   }
   function render() {
     const root = document.documentElement, on = cfg.sceneMode !== 'normal';
-    const path = globalThis.__BTR_BILIBILI_SITE__?.withoutLanguage(location.pathname) || location.pathname;
-    const home = location.hostname === 'www.bilibili.com' && /^\/(?:index\.html)?$/i.test(path);
+    const site = globalThis.__BTR_BILIBILI_SITE__, path = site?.withoutLanguage(location.pathname) ?? location.pathname;
+    const home = location.hostname === 'www.bilibili.com' && (site ? site.isHomePath(location.pathname) : /^\/(?:index\.html)?$/i.test(path));
     const video = location.hostname === 'www.bilibili.com' && /^\/(?:video|bangumi\/play|list|medialist)\//i.test(path);
     // Build the replacement before hiding the feed; a failed mount must leave the site usable.
     hub?.remove(); badge?.remove(); hub = badge = null;

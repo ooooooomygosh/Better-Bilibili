@@ -1,123 +1,381 @@
-/* Shared navigation, content and type for desktop sections. Page switches swap
- * an adopted stylesheet. No global reset, no interaction with the login form. */
+/* Shared shell for the desktop sections (search, 热门, 空间, 动态, 历史, 专栏, 番剧, 直播, 消息…): the same capsule header
+ * as the homepage and the video page, a warm paper with a faint light of the colour in play over the top, B 站's header
+ * popovers, sign-in sheet and dialogs as glass, and the shared card rules. Page switches swap an adopted stylesheet.
+ * No global reset, never display/visibility on B 站's content (the capsule's own exceptions are listed where they are),
+ * no behaviour: B 站's login form, popovers and dialogs keep every handler, only their paint changes.
+ *
+ * Tokens. On www.bilibili.com slate.css is loaded too (as <html data-btr-slate~=other>): every motion, glass and depth
+ * token here reads the 场记 one first (--sl-*), so there is one source of truth. search., space., t., live. and message.
+ * have no slate.css: the fallbacks are the same values, light and dark. Only the paper is the section's own: warm
+ * grey, the same three steps as the feed's canvas in slate.css (r15), tinted with the colour in play exactly as the feed tints its own. */
 @scope ([data-btr-surface]) {
   :scope {
-    --btr-page-bg:#f5f6f9;
-    --btr-page-card:#fff;
-    --btr-page-well:#e9ecf2;
-    --btr-page-ink:#151821;
-    --btr-page-sub:#5b6272;
-    --btr-page-rule:rgb(25 35 56 / .10);
+    /* Paper in three steps, warm: canvas, raised card (lighter), sunk well (darker). Ink 15.7 / sub 6.0:1 on the canvas (5.5 on the well). */
+    --btr-page-bg-0:#f4f3f0;--btr-page-card-0:#fdfcfa;--btr-page-well-0:#eae8e3;
+    --btr-page-amb:var(--sl-amb-accent,var(--btr-page-bg-0));--btr-page-amt:3%;
+    --btr-page-bg:color-mix(in oklab,var(--btr-page-bg-0),var(--btr-page-amb) var(--btr-page-amt));
+    --btr-page-card:color-mix(in oklab,var(--btr-page-card-0),var(--btr-page-amb) calc(var(--btr-page-amt) * .6));
+    --btr-page-well:color-mix(in oklab,var(--btr-page-well-0),var(--btr-page-amb) var(--btr-page-amt));
+    --btr-page-ink:#1a191e;
+    --btr-page-sub:#5d5b63;
+    --btr-page-rule:rgb(44 38 30 / .10);
+    --btr-page-rule-2:rgb(44 38 30 / .18);
     --btr-page-tint:var(--sl-amb-ink,#af285a);
-    --btr-page-shadow:0 2px 4px -2px rgb(15 22 41 / .06),0 16px 36px -20px rgb(15 22 41 / .18);
-    --btr-page-glass:rgb(255 255 255 / .74);
-    --btr-page-lens:blur(24px) saturate(165%);
-    --btr-page-radius:20px;
+    --btr-page-hover:color-mix(in oklab,var(--btr-page-ink) 6%,transparent);
+    --btr-page-press:color-mix(in oklab,var(--btr-page-ink) 12%,transparent);
+    --btr-page-selected:color-mix(in oklab,var(--btr-page-ink) 8%,transparent);
+    /* Depth: content casts a hairline and a soft, warm, layered shadow; lifted cards take the colour in play. */
+    --btr-page-shadow:0 0 0 .5px rgb(44 38 30 / .07),0 1px 2px rgb(44 38 30 / .05),0 4px 10px -4px rgb(44 38 30 / .08),0 18px 36px -18px rgb(44 38 30 / .18);
+    --btr-page-lift:var(--sl-shadow-lift-card,0 24px 40px -16px color-mix(in oklab,var(--sl-amb-accent,#141620) 42%,rgba(20,20,22,.5)),0 8px 16px -8px rgba(20,20,22,.2),0 0 0 .5px rgba(20,20,22,.08));
+    /* Glass, the 场记 tiers: T1 the capsule, T3 sheets, popovers, menus and dialogs. */
+    --btr-page-glass:var(--sl-g-tint-1,rgba(255,255,255,.5));
+    --btr-page-glass-settle:var(--sl-g-settle,rgba(255,255,255,.48));
+    --btr-page-glass-3:var(--sl-g-tint-3,rgba(251,252,255,.72));
+    --btr-page-glass-solid:var(--sl-glass-solid,#f8f7f4);
+    --btr-page-lens:var(--sl-g-filter-1,blur(32px) saturate(190%) brightness(1.05));
+    --btr-page-lens-3:var(--sl-g-filter-3,blur(36px) saturate(190%) brightness(1.05));
+    --btr-page-edge:var(--sl-g-edge,inset 0 1px 0 rgba(255,255,255,.8),inset 0 -1px 0 rgba(255,255,255,.28),inset 0 0 0 .5px rgba(255,255,255,.45),inset 0 10px 16px -12px rgba(255,255,255,.9),inset 0 -10px 16px -14px rgba(20,20,22,.14));
+    --btr-page-outline:var(--sl-g-outline,0 0 0 .5px rgba(20,20,22,.12));
+    --btr-page-sheen:var(--sl-g-sheen,linear-gradient(172deg,rgba(255,255,255,.34),rgba(255,255,255,0) 46%),radial-gradient(120% 140% at 100% 0,rgba(255,255,255,.18),transparent 60%));
+    --btr-page-float:var(--sl-g-shadow-1,0 0 0 .5px rgba(20,20,22,.12),0 1px 2px rgba(30,26,20,.08),0 6px 16px -6px rgba(30,26,20,.14),0 24px 48px -20px rgba(30,26,20,.24));
+    --btr-page-float-3:var(--sl-g-shadow-3,0 0 0 .5px rgba(20,20,22,.12),0 36px 86px -22px rgb(8 16 40 / .27),0 8px 24px -10px rgb(8 16 40 / .16));
+    --btr-page-scrim:var(--sl-g-scrim,rgb(12 16 28 / .28));
+    --btr-page-rim:var(--btr-page-edge),var(--btr-page-outline);
+    /* Shape: the 场记 radii; nested corners are the outer radius less the gap between them. */
+    --btr-page-radius:20px;--btr-page-r-panel:var(--sl-r-panel,24px);--btr-page-r-sheet:var(--sl-r-xl,16px);--btr-page-r-control:var(--sl-r-l,12px);
+    /* The sections' own short stack (each family a run of font matching on every text node): system first. */
     --btr-page-font:system-ui,-apple-system,"PingFang SC","Microsoft YaHei UI",sans-serif;
+    --btr-page-display:var(--btr-page-font);
     --btr-page-gutter:clamp(24px,3vw,64px);
     --btr-page-width:min(2020px,calc(100% - 2 * var(--btr-page-gutter)));
-    --btr-page-ease:cubic-bezier(.18,.78,.18,1);
-    --btr-page-spring:linear(0,.11,.34,.56,.741,.862,.94,.985,1.009,1.015,1.011,1.004,1);
-    --btr-page-rim:inset 0 1px 0 rgb(255 255 255 / .62),inset 0 0 0 .6px rgb(255 255 255 / .42),0 0 0 .5px var(--btr-page-rule);
+    /* The capsule: 56 high, 6 inside, 44 items, 16 from the top. */
+    --btr-page-dock-top:var(--sl-dock-top,16px);--btr-page-dock-h:var(--sl-dock-h,56px);--btr-page-dock-pad:var(--sl-dock-pad,6px);--btr-page-dock-item:var(--sl-dock-item,44px);
+    /* Motion: the three 场记 curves and four durations, nothing of the sections' own. */
+    --btr-page-ease:var(--sl-ease-out,linear(0,0.079,0.236,0.403,0.551,0.671,0.764,0.833,0.883,0.919,0.945,0.962,0.974,0.983,0.988,0.992,0.995,0.997,0.998,0.998,1));
+    --btr-page-spring:var(--sl-ease-glass,linear(0,0.05,0.166,0.31,0.457,0.593,0.709,0.804,0.877,0.931,0.968,0.993,1.008,1.016,1.02,1.02,1.018,1.015,1.012,1.009,1.007,1.005,1.003,1.002,1));
+    --btr-page-ease-in:var(--sl-ease-in,cubic-bezier(.4,0,1,1));
+    --btr-page-dur-1:var(--sl-dur-1,100ms);--btr-page-dur-2:var(--sl-dur-2,180ms);--btr-page-dur-3:var(--sl-dur-3,280ms);--btr-page-dur-4:var(--sl-dur-4,460ms);
+    /* The light over the top: the colours in play (theme picker or the last cover), a quiet default without one. */
+    --btr-page-c1:var(--sl-amb-c1,oklch(.78 .09 12));--btr-page-c2:var(--sl-amb-c2,oklch(.8 .07 248));--btr-page-c3:var(--sl-amb-c3,oklch(.84 .06 70));
+    --btr-page-bloom:calc(18% * var(--sl-amb-int,1));
+    --btr-page-glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath fill-rule='evenodd' d='M3.73252 2.67094C3.33229 2.28484 3.33229 1.64373 3.73252 1.25764C4.11291 0.890684 4.71552 0.890684 5.09591 1.25764L7.21723 3.30403C7.27749 3.36218 7.32869 3.4261 7.37081 3.49407H10.5789C10.6211 3.4261 10.6723 3.36218 10.7325 3.30403L12.8538 1.25764C13.2342 0.890684 13.8368 0.890684 14.2172 1.25764C14.6175 1.64373 14.6175 2.28484 14.2172 2.67094L13.364 3.49407H14C16.2091 3.49407 18 5.28493 18 7.49407V12.9996C18 15.2087 16.2091 16.9996 14 16.9996H4C1.79086 16.9996 0 15.2087 0 12.9996V7.49406C0 5.28492 1.79086 3.49407 4 3.49407H4.58579L3.73252 2.67094ZM4 5.42343C2.89543 5.42343 2 6.31886 2 7.42343V13.0702C2 14.1748 2.89543 15.0702 4 15.0702H14C15.1046 15.0702 16 14.1748 16 13.0702V7.42343C16 6.31886 15.1046 5.42343 14 5.42343H4ZM5 9.31747C5 8.76519 5.44772 8.31747 6 8.31747C6.55228 8.31747 7 8.76519 7 9.31747V10.2115C7 10.7638 6.55228 11.2115 6 11.2115C5.44772 11.2115 5 10.7638 5 10.2115V9.31747ZM12 8.31747C11.4477 8.31747 11 8.76519 11 9.31747V10.2115C11 10.7638 11.4477 11.2115 12 11.2115C12.5523 11.2115 13 10.7638 13 10.2115V9.31747C13 8.76519 12.5523 8.31747 12 8.31747Z'/%3E%3C/svg%3E");
     color-scheme:light;
   }
   :scope[data-btr-surface-dark] {
-    --btr-page-bg:#101115;
-    --btr-page-card:#1c1f27;
-    --btr-page-well:#252935;
-    --btr-page-ink:#f5f6fb;
-    --btr-page-sub:#b2b9ca;
-    --btr-page-rule:rgb(208 220 255 / .14);
+    /* Layered charcoal, never black: each step up one shade lighter. Ink 16.9 / sub 9.1:1 on the canvas (7.3 on the well). */
+    --btr-page-bg-0:#101115;--btr-page-card-0:#20232a;--btr-page-well-0:#26262e;--btr-page-amt:7%;
+    --btr-page-ink:#f4f3f6;
+    --btr-page-sub:#b6b4bf;
+    --btr-page-rule:rgb(236 232 224 / .11);
+    --btr-page-rule-2:rgb(236 232 224 / .19);
     --btr-page-tint:var(--sl-amb-ink,#ff95b9);
-    --btr-page-shadow:0 2px 6px -2px rgb(0 0 0 / .27),0 18px 40px -20px rgb(0 0 0 / .54);
-    --btr-page-glass:rgb(26 29 37 / .78);
-    --btr-page-rim:inset 0 1px 0 rgb(255 255 255 / .18),inset 0 0 0 .5px rgb(255 255 255 / .08),0 0 0 .5px rgb(0 0 0 / .4);
+    --btr-page-shadow:inset 0 .5px 0 rgb(255 255 255 / .06),0 0 0 .5px rgb(0 0 0 / .5),0 2px 6px -2px rgb(0 0 0 / .3),0 18px 40px -18px rgb(0 0 0 / .6);
+    --btr-page-lift:var(--sl-shadow-lift-card,0 26px 44px -16px color-mix(in oklab,var(--sl-amb-accent,#000) 36%,rgba(0,0,0,.78)),0 8px 18px -8px rgba(0,0,0,.5),0 0 0 .5px rgba(255,255,255,.07));
+    --btr-page-glass:var(--sl-g-tint-1,rgba(26,29,37,.5));
+    --btr-page-glass-settle:var(--sl-g-settle,rgba(18,20,26,.52));
+    --btr-page-glass-3:var(--sl-g-tint-3,rgba(29,31,39,.72));
+    --btr-page-glass-solid:var(--sl-glass-solid,#1d1d21);
+    --btr-page-lens:var(--sl-g-filter-1,blur(32px) saturate(160%) brightness(.88));
+    --btr-page-lens-3:var(--sl-g-filter-3,blur(36px) saturate(160%) brightness(.88));
+    --btr-page-edge:var(--sl-g-edge,inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(255,255,255,.05),inset 0 0 0 .5px rgba(255,255,255,.1),inset 0 10px 16px -12px rgba(255,255,255,.1),inset 0 -10px 16px -14px rgba(0,0,0,.55));
+    --btr-page-outline:var(--sl-g-outline,0 0 0 .5px rgba(0,0,0,.7));
+    --btr-page-sheen:var(--sl-g-sheen,linear-gradient(172deg,rgba(255,255,255,.09),rgba(255,255,255,0) 46%),radial-gradient(120% 140% at 100% 0,rgba(255,255,255,.05),transparent 60%));
+    --btr-page-float:var(--sl-g-shadow-1,0 0 0 .5px rgba(0,0,0,.7),0 2px 4px rgba(0,0,0,.35),0 10px 24px -8px rgba(0,0,0,.55),0 28px 56px -22px rgba(0,0,0,.6));
+    --btr-page-float-3:var(--sl-g-shadow-3,0 0 0 .5px rgba(0,0,0,.7),0 24px 48px -20px rgba(0,0,0,.72),0 4px 12px -4px rgba(0,0,0,.4));
+    --btr-page-scrim:var(--sl-g-scrim,rgb(0 0 0 / .42));
+    --btr-page-bloom:calc(30% * var(--sl-amb-int,1));
     color-scheme:dark;
   }
-  :scope,body {background-color:var(--btr-page-bg)!important;color:var(--btr-page-ink);font-family:var(--btr-page-font)!important;font-optical-sizing:auto}
-  :scope:not([data-btr-surface=room]) :is(#app,#__next,.international-header,.bili-header__bar) {
-    --bg1:var(--btr-page-bg);--bg2:var(--btr-page-card);--bg3:var(--btr-page-well);
-    --text1:var(--btr-page-ink);--text2:var(--btr-page-sub);--text3:var(--btr-page-sub);--line_regular:var(--btr-page-rule);
-    --graph_weak:var(--btr-page-well);--graph_bg_regular:var(--btr-page-well);
+
+  /* ---------- canvas ----------
+   * The paper is <html>'s; <body> is clear so the light (a negative z-index child of the root, above the paper, below
+   * the page) shows wherever B 站 paints nothing. Static, painted once per palette; a palette change fades it. */
+  :scope {background-color:var(--btr-page-bg)!important;color:var(--btr-page-ink);transition:background-color var(--btr-page-dur-4) var(--btr-page-ease)}
+  body {background-color:transparent!important;color:var(--btr-page-ink);font-family:var(--btr-page-font)!important;font-optical-sizing:auto;-webkit-font-smoothing:antialiased}
+  :scope::before {
+    content:"";position:absolute;z-index:-1;left:0;top:0;width:100%;height:min(760px,92vh);pointer-events:none;
+    background:radial-gradient(52% 74% at 16% 0,color-mix(in oklab,var(--btr-page-c1) var(--btr-page-bloom),transparent),transparent 72%),
+      radial-gradient(46% 66% at 86% 0,color-mix(in oklab,var(--btr-page-c2) calc(var(--btr-page-bloom) * .85),transparent),transparent 70%),
+      radial-gradient(70% 52% at 50% 18%,color-mix(in oklab,var(--btr-page-c3) calc(var(--btr-page-bloom) * .45),transparent),transparent 76%);
+    opacity:1;transition:opacity var(--btr-page-dur-4) var(--btr-page-ease);
   }
-  ::selection{background:color-mix(in srgb,var(--btr-page-tint) 23%,transparent)}
-  :is(button,a,input,select,[role=button],[role=tab]):focus-visible {outline:2px solid var(--btr-page-tint)!important;outline-offset:3px}
+  :scope[data-btr-amb-swap]::before {opacity:0;transition:opacity var(--btr-page-dur-2) var(--btr-page-ease-in)}
+  :scope:not([data-btr-surface=room]) :is(#app,#__next,.international-header,.bili-header__bar,#internationalHeader) {
+    --bg1:var(--btr-page-bg);--bg2:var(--btr-page-card);--bg3:var(--btr-page-well);--bg1_float:var(--btr-page-card);--bg2_float:var(--btr-page-well);
+    --text1:var(--btr-page-ink);--text2:var(--btr-page-sub);--text3:var(--btr-page-sub);--line_regular:var(--btr-page-rule);--line_light:var(--btr-page-rule);--line_bold:var(--btr-page-rule-2);
+    --graph_weak:var(--btr-page-well);--graph_bg_regular:var(--btr-page-well);--graph_bg_thin:var(--btr-page-well);
+  }
+  :scope {scrollbar-color:color-mix(in oklab,var(--btr-page-ink) 24%,transparent) transparent}
+  ::selection {background:color-mix(in srgb,var(--btr-page-tint) 23%,transparent)}
+  :is(button,a,input,select,textarea,[role=button],[role=tab]):focus-visible {outline:2px solid var(--btr-page-tint)!important;outline-offset:2px}
+
+  /* ---------- the capsule (T1) ----------
+   * The homepage's capsule on every section: centred by its margins, as wide as its entries, 56 high, glass body on
+   * ::before (the one backdrop filter, the tint, rim and lens as inset shadows), the settle tint on ::after, the outer
+   * shadow on the bar. Fixed, like the homepage's, so it stays with every scroll position (B 站 lets some sections'
+   * bars scroll away); the header box keeps the capsule's height and gap in the flow. */
+  .bili-header .bili-header__banner {height:0!important;min-height:0!important;padding:0!important;overflow:hidden!important;background:none!important}
+  .bili-header .bili-header__banner>* {display:none!important} /* exception: the banner art, as on the homepage */
+  .bili-header {min-height:calc(var(--btr-page-dock-top) * 2 + var(--btr-page-dock-h))!important;background:none!important}
   .bili-header__bar:not(#btr-none) {
-    box-sizing:border-box!important;margin:0 auto!important;
-    width:calc(100% - 40px)!important;max-width:1680px!important;min-width:0!important;
-    height:56px!important;min-height:56px!important;top:12px!important;left:0!important;right:0!important;
-    padding:0 clamp(14px,1.35vw,25px)!important;
-    border:0!important;border-radius:28px!important;background:none!important;
-    font-family:var(--btr-page-font)!important;color:var(--btr-page-ink)!important;
-    box-shadow:var(--btr-page-rim),var(--btr-page-shadow)!important;
-    isolation:isolate;
+    position:fixed!important;box-sizing:border-box!important;top:var(--btr-page-dock-top)!important;left:0!important;right:0!important;margin:0 auto!important;z-index:1002!important;transform:none!important;
+    width:fit-content!important;min-width:0!important;max-width:calc(100vw - 48px)!important;height:var(--btr-page-dock-h)!important;min-height:0!important;padding:var(--btr-page-dock-pad)!important;
+    display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:4px!important;white-space:nowrap!important;isolation:isolate;
+    border:0!important;border-radius:999px!important;background:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+    box-shadow:var(--btr-page-float)!important;color:var(--btr-page-ink)!important;font-family:var(--btr-page-font)!important;
   }
   .bili-header__bar:not(#btr-none)::before {
-    content:"";display:block!important;position:absolute!important;inset:0!important;z-index:-1!important;
-    border-radius:inherit;pointer-events:none;
-    backdrop-filter:var(--btr-optics,var(--btr-page-lens));
-    background:radial-gradient(ellipse 150px 62px at var(--btr-ray,-500px -200px),rgb(255 255 255 / .23),transparent),var(--btr-page-glass);
+    content:""!important;display:block!important;position:absolute!important;inset:0!important;z-index:-1!important;border-radius:inherit!important;pointer-events:none!important;
+    background:radial-gradient(ellipse 124px 60px at var(--btr-ray,-450px -100px),rgb(255 255 255 / .26),transparent),var(--btr-page-sheen),var(--btr-page-glass);
+    -webkit-backdrop-filter:var(--btr-page-lens);backdrop-filter:var(--btr-optics,var(--btr-page-lens));box-shadow:var(--btr-page-edge);
   }
-  .bili-header__bar :is(.left-entry__item-trigger,.default-entry,.entry-title,.right-entry__item a,.right-entry__item,.trigger-text,.entry-title span,.right-entry__item span,.mini-header__title,.right-entry__item-trigger,.header-avatar-unlogin-entry):not(.upload-entry__trigger) {
-    text-shadow:none!important;color:var(--btr-page-ink)!important;font-weight:510;
+  .bili-header__bar:not(#btr-none)::after {
+    content:""!important;display:block!important;position:absolute!important;inset:0!important;z-index:-2!important;border-radius:inherit!important;pointer-events:none!important;
+    background:var(--btr-page-glass-settle);opacity:0;
   }
-  .bili-header__bar :is(.left-entry,.right-entry,.left-entry-main,.right-entry__main,.menu-right,.menu-left){list-style:none!important;margin-block:0!important}
-  .bili-header__bar :is(.right-entry,.left-entry) :is(.left-entry__item-trigger,.right-entry__item-trigger){border-radius:15px}
-  .bili-header__bar .right-entry__item .right-entry__outside,.bili-header__bar .right-entry__item .right-entry-icon,
-  .bili-header__bar :is(.left-entry,.right-entry) .entry-title svg {color:var(--btr-page-ink)!important}
+  .bili-header__bar .left-entry,.bili-header__bar .right-entry,.bili-header__bar .menu-left,.bili-header__bar .menu-right,.bili-header__bar .left-entry-main,.bili-header__bar .right-entry__main {
+    list-style:none!important;flex:none!important;margin:0!important;padding:0!important;height:var(--btr-page-dock-item)!important;width:auto!important;min-width:0!important;
+    display:flex!important;align-items:center!important;gap:4px!important;background:none!important;box-shadow:none!important;
+  }
+  .bili-header__bar :is(.left-entry__item,.right-entry__item,.right-entry>li,.left-entry>li,.v-popover-wrap) {margin:0!important;padding:0!important;width:auto!important;min-width:0!important;height:auto!important}
+  .bili-header__bar .right-entry::before {content:"";flex:none;width:1px;height:20px;margin:0 4px;background:var(--btr-page-rule-2)}
+  /* Brand: the pink 首页 glyph and its word, whichever variant B 站 mounts (the domestic logo, the overseas one, the
+   * wordmark of the fixed header). */
+  .bili-header__bar .left-entry__item-trigger,.bili-header__bar .left-entry__title {
+    height:var(--btr-page-dock-item)!important;min-height:0!important;padding:0 12px 0 8px!important;gap:8px!important;border-radius:999px!important;
+    display:flex!important;align-items:center!important;color:var(--btr-page-ink)!important;animation:none!important;
+    transition:background-color var(--btr-page-dur-2) var(--btr-page-ease),scale var(--btr-page-dur-3) var(--btr-page-spring)!important;
+  }
+  .bili-header__bar :is(.home-page-panel-entry .big-logo,.left-entry__title>svg) {
+    flex:none!important;width:24px!important;height:24px!important;margin:0!important;padding:0!important;background:var(--sl-pink,#fb7299)!important;
+    -webkit-mask:var(--btr-page-glyph) center/24px 24px no-repeat!important;mask:var(--btr-page-glyph) center/24px 24px no-repeat!important;
+  }
+  .bili-header__bar .home-page-panel-entry .big-logo>* {opacity:0!important} /* the logo art under the glyph's mask */
+  .bili-header__bar .home-page-entry .left-entry__item-trigger svg {width:24px!important;height:24px!important;margin:0!important;color:var(--sl-pink,#fb7299)!important}
+  .bili-header__bar .left-entry :is(.trigger-text,.default-entry span,.mini-header__title>span) {margin:0!important;font:600 15px/20px var(--btr-page-font)!important;letter-spacing:-.01em!important;color:var(--btr-page-ink)!important;text-shadow:none!important}
+  .bili-header__bar .home-page-panel-entry .trigger-text:empty::before {content:"首页"}
+  /* Entries: 44px round icon buttons in ink; hover the 6% ink layer, press 12% and a .97 squeeze on the glass spring.
+   * Words stay in the accessible name. */
+  .bili-header__bar .right-entry__item-trigger,.bili-header__bar .right-entry__outside,.bili-header__bar .default-entry,.bili-header__bar .entry-title {
+    color:var(--btr-page-ink)!important;width:var(--btr-page-dock-item)!important;min-width:var(--btr-page-dock-item)!important;height:var(--btr-page-dock-item)!important;
+    padding:0!important;margin:0!important;border-radius:50%!important;display:flex!important;align-items:center!important;justify-content:center!important;opacity:.86;text-shadow:none!important;
+    transition:background-color var(--btr-page-dur-2) var(--btr-page-ease),opacity var(--btr-page-dur-2) var(--btr-page-ease),scale var(--btr-page-dur-3) var(--btr-page-spring)!important;
+  }
+  .bili-header__bar .left-entry__item-trigger:hover,.bili-header__bar .left-entry__title:hover,.bili-header__bar .right-entry__item-trigger:hover,.bili-header__bar .right-entry__outside:hover,.bili-header__bar .default-entry:hover,.bili-header__bar .entry-title:hover,.bili-header__bar .header-avatar-unlogin-entry:hover {background:var(--btr-page-hover)!important;opacity:1}
+  .bili-header__bar .left-entry__item-trigger:active,.bili-header__bar .left-entry__title:active,.bili-header__bar .right-entry__item-trigger:active,.bili-header__bar .right-entry__outside:active,.bili-header__bar .default-entry:active,.bili-header__bar .entry-title:active,.bili-header__bar .header-avatar-unlogin-entry:active {background:var(--btr-page-press)!important;scale:.97;transition-duration:var(--btr-page-dur-1)!important}
+  .bili-header__bar :is(svg,.right-entry-icon) {color:currentColor!important}
+  .bili-header__bar .right-entry .trigger-icon,.bili-header__bar .right-entry .right-entry-icon {width:20px!important;height:20px!important;margin:0!important}
+  /* The capsule's exceptions to "never hide B 站's content", the homepage's own list: the logo art and chevrons the glyph
+   * replaces, the entries' words, and the entries it has no room for (reachable from the avatar menu, the quick panel
+   * and the palette). */
+  .bili-header__bar :is(.home-page-panel-entry :is(.big-logo__logo,.big-logo__logo-overseas,.big-logo__switch,.trigger-arrow),.right-entry :is(.trigger-text,.right-entry-text),
+    .left-entry__title>svg>*,.mini-header__title>svg,.left-entry__item:not(:first-child),.left-entry>li:not(:first-child),.upload-entry,.right-entry-item--upload,.vip-wrap,
+    .right-entry .right-entry__item:has(.trigger-text):is(:nth-last-child(2))) {display:none!important}
+  /* The header's search, on the sections that keep it: a 44px well, the magnifier first; typing turns it into a card. */
+  .bili-header__bar .center-search-container:has(#nav-searchform),.bili-header__bar .menu-center:has(#nav-searchform) {flex:none!important;width:320px!important;min-width:0!important;margin:0!important;padding:0!important;height:var(--btr-page-dock-item)!important;display:flex!important;background:none!important}
+  .bili-header__bar .center-search__bar {width:100%!important;max-width:none!important;margin:0!important}
   .bili-header__bar #nav-searchform {
-    background:color-mix(in srgb,var(--btr-page-sub) 9%,transparent)!important;border:0!important;
-    border-radius:21px!important;color:var(--btr-page-ink)!important;opacity:1!important;
+    height:var(--btr-page-dock-item)!important;border-radius:999px!important;border:0!important;background:var(--btr-page-hover)!important;box-shadow:none!important;opacity:1!important;
+    padding:0 16px 0 4px!important;display:flex!important;align-items:center!important;gap:4px!important;color:var(--btr-page-ink)!important;
+    transition:background-color var(--btr-page-dur-2) var(--btr-page-ease),box-shadow var(--btr-page-dur-2) var(--btr-page-ease)!important;
   }
-  .bili-header__bar #nav-searchform:focus-within {background:var(--btr-page-card)!important;box-shadow:0 0 0 2px color-mix(in srgb,var(--btr-page-tint) 48%,transparent)}
-  .bili-header__bar #nav-searchform :is(.nav-search-content,.nav-search-input,.nav-search-btn){border-radius:20px!important;color:var(--btr-page-ink)!important;background:transparent!important}
-  .bili-header__bar :is(.upload-entry__trigger,.header-avatar-unlogin-entry){border-radius:99px!important}
-  .bili-header__bar .header-avatar-unlogin-entry{background:var(--btr-page-well)!important}
-  .bili-header__bar .upload-entry__trigger,.bili-header__bar .upload-entry__trigger span{background-color:var(--btr-page-ink)!important;color:var(--btr-page-bg)!important}
-  .bili-header__bar :is(.right-entry-item,.right-entry-item .right-entry__outside,.right-entry-item .right-entry-text,.right-entry-item .right-entry-icon,.right-entry-item .right-entry__outside>span,.left-entry .entry-title) {
-    color:var(--btr-page-ink)!important;text-shadow:none!important;
+  .bili-header__bar #nav-searchform:hover {background:var(--btr-page-selected)!important}
+  .bili-header__bar #nav-searchform:focus-within {background:var(--btr-page-card)!important;box-shadow:inset 0 0 0 1px var(--btr-page-ink),0 0 0 4px color-mix(in srgb,var(--btr-page-tint) 18%,transparent)!important}
+  .bili-header__bar #nav-searchform .nav-search-content,.bili-header__bar #nav-searchform .nav-search-input {background:transparent!important;border:0!important;height:var(--btr-page-dock-item)!important;padding:0!important;color:var(--btr-page-ink)!important;font:400 14px/20px var(--btr-page-font)!important}
+  .bili-header__bar .nav-search-input::placeholder {color:var(--btr-page-sub)!important}
+  .bili-header__bar .nav-search-btn {order:-1!important;position:static!important;inset:auto!important;transform:none!important;flex:none!important;width:36px!important;height:36px!important;margin:0!important;padding:0!important;display:grid!important;place-items:center!important;background:transparent!important;border:0!important;border-radius:50%!important;color:var(--btr-page-sub)!important}
+  .bili-header__bar .nav-search-btn svg {width:16px!important;height:16px!important}
+  /* The avatar (or 登录) closes the row. */
+  .bili-header__bar .header-avatar-wrap,.bili-header__bar .header-avatar-unlogin-wrap {order:99!important;margin:0!important;width:auto!important;height:var(--btr-page-dock-item)!important;display:flex!important;align-items:center!important}
+  .bili-header__bar .header-avatar-wrap--container,.bili-header__bar .header-entry-mini,.bili-header__bar .header-entry-avatar {width:var(--btr-page-dock-item)!important;height:var(--btr-page-dock-item)!important}
+  .bili-header__bar .header-avatar-unlogin-entry {
+    width:auto!important;height:32px!important;margin:0 6px 0 4px!important;padding:0 12px!important;border-radius:999px!important;background:none!important;
+    color:var(--btr-page-ink)!important;box-shadow:inset 0 0 0 1px var(--btr-page-rule-2)!important;font:500 14px/32px var(--btr-page-font)!important;
+    transition:background-color var(--btr-page-dur-2) var(--btr-page-ease),scale var(--btr-page-dur-3) var(--btr-page-spring)!important;
   }
-  .bili-header__bar .right-entry .upload-entry__trigger :is(span,div,b,svg),.bili-header__bar .upload-entry__trigger span span{color:var(--btr-page-bg)!important;background:transparent!important}
-  .bili-header__bar .login-panel-popover,
-  .bili-header__bar .v-popover-content>.login-tip,
-  .bili-header__bar :is(.header-entry-avatar .v-popover-content,.search-panel,.search-suggest,.avatar-panel-popover) {
-    border:0!important;border-radius:22px!important;background:var(--btr-page-card)!important;
-    box-shadow:var(--btr-page-rim),0 22px 64px -20px rgb(9 13 31 / .34)!important;
+  .bili-header__bar [class*=red-num],.bili-header__bar [class*=red-point] {background:var(--sl-pink-badge,#d6336c)!important;color:#fff!important;box-shadow:0 0 0 2px var(--btr-page-glass-solid)!important}
+
+  /* The section's own header row under the capsule (channel pages) and the header's holder never paint a slab. */
+  :is(.bili-header .bili-header__channel,#bili-header-container,#biliMainHeader,#BiliMainHeader) {background:none!important}
+  /* Search's own sticky header (logo, a second field, 搜索) slides in over the capsule as the results scroll: the capsule
+   * carries the header's search on every section, so this duplicate is the one more header exception. */
+  .search-fixed-header.search-sticky-header {display:none!important}
+
+  /* ---------- B 站's header popovers (T3) ----------
+   * They grow from their entry (.96, the glass spring) and leave in 100ms; one backdrop filter each. B 站's blue is
+   * one variable here, --brand_blue: in the panels it is ink, so current tabs, links and 播放全部 read as ink. */
+  .bili-header__bar .v-popover {padding-top:14px!important;opacity:1!important;transform-origin:50% 0!important;white-space:normal!important;transition:scale var(--btr-page-dur-3) var(--btr-page-spring)!important}
+  .bili-header__bar .v-popover:is(.v-popover_bottom-enter-from,.v-popover_bottom-leave-to) {scale:.96}
+  .bili-header__bar .v-popover-content {
+    border:0!important;border-radius:var(--btr-page-r-sheet)!important;background:var(--btr-page-glass-3)!important;
+    -webkit-backdrop-filter:var(--btr-page-lens-3);backdrop-filter:var(--btr-page-lens-3);
+    box-shadow:var(--btr-page-edge),var(--btr-page-float-3)!important;color:var(--btr-page-ink);
+    animation:btr-page-pop-in var(--btr-page-dur-2) var(--btr-page-ease) both;--brand_blue:var(--btr-page-ink);
   }
-  :is(.bili-video-card,.bili-feed-card,.bili-video-card__details,.video-card,.video-page-card-small) {font-family:var(--btr-page-font)!important}
-  :is(.bili-video-card__image,.bili-cover-card,.bili-video-card__skeleton--cover,.bili-skeleton-card__cover,.bili-cover-card__thumbnail) {
-    border-radius:16px!important;box-shadow:0 0 0 .5px var(--btr-page-rule);
+  .bili-header__bar .v-popover.v-popover_bottom-leave-active .v-popover-content {animation:btr-page-pop-out var(--btr-page-dur-1) var(--btr-page-ease-in) both}
+  .bili-header__bar .v-popover-content :is(.v-popover-content>*,.panel-v2,.history-tip,.login-panel-popover,.avatar-panel-popover) {background-color:transparent!important;border-radius:var(--btr-page-r-sheet)!important;box-shadow:none!important}
+  .bili-header__bar .v-popover-content .tab-item--active {background:var(--btr-page-selected)!important;color:var(--btr-page-ink)!important}
+  .bili-header__bar .v-popover-content .vip-entry-btn {background:var(--btr-page-card)!important}
+  .bili-header__bar .search-panel,.bili-header__bar .search-suggest {
+    border:0!important;border-radius:var(--btr-page-r-sheet)!important;background:var(--btr-page-glass-3)!important;
+    -webkit-backdrop-filter:var(--btr-page-lens-3);backdrop-filter:var(--btr-page-lens-3);box-shadow:var(--btr-page-edge),var(--btr-page-float-3)!important;
   }
-  .bili-video-card .bili-video-card__image--wrap{border-radius:inherit!important}
-  .bili-video-card>.bili-video-card__cover,.bili-video-card__wrap>.bili-video-card__cover {border-radius:16px!important;overflow:visible!important}
+  /* The sign-in prompt under 登录: ink words, the 场记 accent for the four reasons, one ink button. */
+  .bili-header__bar .login-panel-popover {color:var(--btr-page-ink)!important}
+  .bili-header__bar .login-panel-popover .title {color:var(--btr-page-ink)!important;font:600 15px/20px var(--btr-page-display)!important;letter-spacing:-.01em}
+  .bili-header__bar .login-panel-popover .lt-text {color:var(--btr-page-sub)!important}
+  .bili-header__bar .login-panel-popover .login-tip-content-item-icon {color:var(--btr-page-tint)!important;fill:currentColor}
+  .bili-header__bar .login-panel-popover .login-btn {
+    background:var(--btr-page-ink)!important;color:var(--btr-page-bg-0)!important;border:0!important;border-radius:var(--btr-page-r-control)!important;font-weight:560!important;
+    box-shadow:0 1px 2px rgb(0 0 0 / .14),0 8px 18px -8px rgb(0 0 0 / .32)!important;transition:scale var(--btr-page-dur-3) var(--btr-page-spring),opacity var(--btr-page-dur-2) var(--btr-page-ease)!important;
+  }
+  .bili-header__bar .login-panel-popover .login-btn:hover {opacity:.9}
+  .bili-header__bar .login-panel-popover .login-btn:active {scale:.97;transition-duration:var(--btr-page-dur-1)!important}
+  .bili-header__bar .login-panel-popover .register-tip {color:var(--btr-page-sub)!important}
+  .bili-header__bar .login-panel-popover .register-exper {color:var(--btr-page-tint)!important}
+  .bili-header__bar .v-popover-content>.login-tip {background:none!important;color:var(--btr-page-ink)!important}
+
+  /* B 站's sign-in nudge at the bottom right (登录哔哩哔哩…): a T3 glass card with ink words and one ink button. */
+  .lt-row .lt-col {background:none!important;box-shadow:none!important}
+  .lt-row .login-tip {
+    box-sizing:border-box;border:0!important;border-radius:var(--btr-page-radius)!important;background:var(--btr-page-glass-3)!important;color:var(--btr-page-ink)!important;
+    -webkit-backdrop-filter:var(--btr-page-lens-3);backdrop-filter:var(--btr-page-lens-3);box-shadow:var(--btr-page-edge),var(--btr-page-float-3)!important;
+    animation:btr-page-sheet-in var(--btr-page-dur-4) var(--btr-page-spring) both;
+  }
+  .lt-row .login-tip .title {color:var(--btr-page-ink)!important;font:600 15px/22px var(--btr-page-display)!important;letter-spacing:-.01em}
+  .lt-row .login-tip .desc {color:var(--btr-page-sub)!important}
+  .lt-row .login-tip .close {color:var(--btr-page-sub)!important;border-radius:50%;transition:background-color var(--btr-page-dur-2) var(--btr-page-ease)}
+  .lt-row .login-tip .close:hover {background:var(--btr-page-hover)!important;color:var(--btr-page-ink)!important}
+  .lt-row .login-tip .login-btn {
+    background:var(--btr-page-ink)!important;color:var(--btr-page-bg-0)!important;border:0!important;border-radius:var(--btr-page-r-control)!important;font-weight:560!important;
+    transition:scale var(--btr-page-dur-3) var(--btr-page-spring),opacity var(--btr-page-dur-2) var(--btr-page-ease)!important;
+  }
+  .lt-row .login-tip .login-btn:active {scale:.97;transition-duration:var(--btr-page-dur-1)!important}
+
+  /* ---------- the sign-in sheet (B 站's mini login) ----------
+   * A glass sheet over a plain scrim (the sheet is the one surface that filters); it grows into place like every sheet.
+   * The QR code stays on white, whatever the theme: it has to scan. Fields, buttons and links keep their handlers. */
+  .bili-mini-mask:not(#btr-none) {--bg1:var(--btr-page-card);--bg2:var(--btr-page-card);--bg3:var(--btr-page-well);--text1:var(--btr-page-ink);--text2:var(--btr-page-sub);--text3:var(--btr-page-sub);--line_regular:var(--btr-page-rule);background:var(--btr-page-scrim)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  .bili-mini-mask:not(#btr-none) .bili-mini-content-wp {
+    border:0!important;border-radius:var(--btr-page-r-panel)!important;background:var(--btr-page-glass-3)!important;color:var(--btr-page-ink)!important;
+    -webkit-backdrop-filter:var(--btr-page-lens-3);backdrop-filter:var(--btr-page-lens-3);box-shadow:var(--btr-page-edge),var(--btr-page-float-3)!important;
+    font-family:var(--btr-page-font)!important;animation:btr-page-sheet-in var(--btr-page-dur-4) var(--btr-page-spring) both;
+  }
+  .bili-mini-mask:not(#btr-none) :is(.login-scan-title,.login-tab-item.active-tab,.form_info,.body__title) {color:var(--btr-page-ink)!important}
+  .bili-mini-mask:not(#btr-none) .login-scan-title {font:600 15px/20px var(--btr-page-display)!important}
+  .bili-mini-mask:not(#btr-none) :is(.login-scan-desc,.login-tab-item:not(.active-tab),.login-sns-title,.login-sns-name,.login-agreement-wp p) {color:var(--btr-page-sub)!important}
+  .bili-mini-mask:not(#btr-none) .login-tab-item.active-tab {font-weight:600!important}
+  .bili-mini-mask:not(#btr-none) .login-tab-line,.bili-mini-mask:not(#btr-none) .bili-mini-line,.bili-mini-mask:not(#btr-none) .form__separator-line {background:var(--btr-page-rule)!important;border-color:var(--btr-page-rule)!important}
+  .bili-mini-mask:not(#btr-none) .login-scan-box {background:#fff!important;border:0!important;border-radius:var(--btr-page-r-control)!important;box-shadow:0 0 0 .5px rgb(0 0 0 / .08),0 6px 18px -8px rgb(0 0 0 / .2)!important}
+  .bili-mini-mask:not(#btr-none) .tab__form {background:var(--btr-page-hover)!important;border:0!important;border-radius:var(--btr-page-r-control)!important;overflow:hidden}
+  .bili-mini-mask:not(#btr-none) .tab__form :is(input,.form__item) {background:transparent!important;box-shadow:none!important;color:var(--btr-page-ink)!important;caret-color:var(--btr-page-tint)}
+  .bili-mini-mask:not(#btr-none) .tab__form input:-webkit-autofill {box-shadow:inset 0 0 0 1000px var(--btr-page-card)!important;-webkit-text-fill-color:var(--btr-page-ink)}
+  .bili-mini-mask:not(#btr-none) .tab__form input::placeholder {color:var(--btr-page-sub)!important}
+  .bili-mini-mask:not(#btr-none) .tab__form .clickable,.bili-mini-mask:not(#btr-none) .link_word {color:var(--btr-page-tint)!important}
+  .bili-mini-mask:not(#btr-none) .btn_primary,.bili-mini-mask:not(#btr-none) .btn_other {border-radius:var(--btr-page-r-control)!important;transition:scale var(--btr-page-dur-3) var(--btr-page-spring),opacity var(--btr-page-dur-2) var(--btr-page-ease)!important}
+  .bili-mini-mask:not(#btr-none) .btn_primary {background:var(--btr-page-ink)!important;color:var(--btr-page-bg-0)!important;border:0!important}
+  .bili-mini-mask:not(#btr-none) .btn_primary.disabled {opacity:.38}
+  .bili-mini-mask:not(#btr-none) .btn_other {background:transparent!important;color:var(--btr-page-ink)!important;border:0!important;box-shadow:inset 0 0 0 1px var(--btr-page-rule-2)!important}
+  .bili-mini-mask:not(#btr-none) :is(.btn_primary:not(.disabled),.btn_other):active {scale:.97;transition-duration:var(--btr-page-dur-1)!important}
+  .bili-mini-mask:not(#btr-none) .bili-mini-close-icon {border-radius:50%!important;color:var(--btr-page-sub)!important;transition:background-color var(--btr-page-dur-2) var(--btr-page-ease)!important}
+  .bili-mini-mask:not(#btr-none) .bili-mini-close-icon:hover {background:var(--btr-page-hover)!important;color:var(--btr-page-ink)!important}
+  .bili-mini-mask:not(#btr-none) .dialog__outline {border-radius:var(--btr-page-r-sheet)!important;background:var(--btr-page-card)!important;box-shadow:var(--btr-page-float-3)!important}
+
+  /* ---------- floating parts of B 站's own kit: popovers, dropdowns, dialogs (T3) ---------- */
+  .vui_popover-content,.vui_dropdown--popover {
+    border:0!important;border-radius:var(--btr-page-r-control)!important;background:var(--btr-page-glass-3)!important;color:var(--btr-page-ink)!important;
+    -webkit-backdrop-filter:var(--btr-page-lens-3);backdrop-filter:var(--btr-page-lens-3);box-shadow:var(--btr-page-edge),var(--btr-page-float-3)!important;
+  }
+  .vui_dialog--mask {background:var(--btr-page-scrim)!important}
+  .vui_dialog--content {
+    border:0!important;border-radius:var(--btr-page-r-panel)!important;background:var(--btr-page-glass-3)!important;color:var(--btr-page-ink)!important;
+    -webkit-backdrop-filter:var(--btr-page-lens-3);backdrop-filter:var(--btr-page-lens-3);box-shadow:var(--btr-page-edge),var(--btr-page-float-3)!important;
+  }
+  .vui_dialog--btn-confirm {background:var(--btr-page-ink)!important;color:var(--btr-page-bg-0)!important;border-color:transparent!important;border-radius:var(--btr-page-r-control)!important}
+  .vui_dialog--btn-cancel {border-radius:var(--btr-page-r-control)!important}
+
+  /* ---------- the older header (稍后再看, 消息 and a few others: #internationalHeader) ----------
+   * Its own layout stays; the bar floats 16px down as one glass capsule across the page. */
+  #internationalHeader .mini-header {background:none!important;box-shadow:none!important;height:calc(var(--btr-page-dock-top) * 2 + var(--btr-page-dock-h))!important}
+  #internationalHeader .mini-header__content {
+    box-sizing:border-box!important;position:relative!important;isolation:isolate;margin:var(--btr-page-dock-top) auto 0!important;
+    width:min(1680px,calc(100% - 48px))!important;max-width:none!important;height:var(--btr-page-dock-h)!important;padding:0 20px!important;
+    border-radius:999px!important;background:none!important;box-shadow:var(--btr-page-float)!important;color:var(--btr-page-ink)!important;
+  }
+  #internationalHeader .mini-header__content::before {
+    content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;
+    background:var(--btr-page-sheen),var(--btr-page-glass);-webkit-backdrop-filter:var(--btr-page-lens);backdrop-filter:var(--btr-page-lens);box-shadow:var(--btr-page-edge);
+  }
+  #internationalHeader .mini-header :is(.nav-link-item>a,.nav-link-item .t,.nav-user-center .item .name,.nav-user-center .item>a,.mini-header__title) {color:var(--btr-page-ink)!important;text-shadow:none!important}
+  #internationalHeader .mini-header :is(.nav-search,#nav_searchform) {background:var(--btr-page-hover)!important;border:0!important;border-radius:999px!important}
+  #internationalHeader .mini-header :is(.nav-search-keyword,.nav-search input) {background:transparent!important;color:var(--btr-page-ink)!important}
+
+  /* ---------- shared cards ---------- */
+  .bili-video-card,.bili-feed-card,.bili-video-card__details,.video-card,.video-page-card-small {font-family:var(--btr-page-font)!important}
+  .bili-video-card__image,.bili-cover-card,.bili-video-card__skeleton--cover,.bili-skeleton-card__cover,.bili-cover-card__thumbnail {
+    border-radius:var(--sl-r-cover,16px)!important;box-shadow:0 0 0 .5px var(--btr-page-rule);
+  }
+  .bili-video-card .bili-video-card__image--wrap {border-radius:inherit!important}
+  .bili-video-card>.bili-video-card__cover,.bili-video-card__wrap>.bili-video-card__cover {border-radius:var(--sl-r-cover,16px)!important;overflow:visible!important}
   .bili-video-card__title {height:auto!important;max-height:44px!important;min-height:22px}
   .bili-video-card__subtitle {height:auto!important;min-height:20px}
   :is(.bili-video-card__info--tit,.bili-video-card__title,.bili-video-card__title a,.bili-video-card__info--tit a) {
-    font:550 15px/22px var(--btr-page-font)!important;letter-spacing:-.009em;
-    color:var(--btr-page-ink)!important;text-wrap:pretty;line-break:strict;
+    font:550 15px/22px var(--btr-page-font)!important;letter-spacing:-.009em;color:var(--btr-page-ink)!important;text-wrap:pretty;line-break:strict;
   }
-  :is(.bili-video-card__info--owner,.bili-video-card__info--author,.bili-video-card__author,.bili-video-card__subtitle,.bili-video-card__info--date) {
+  .bili-video-card__info--owner,.bili-video-card__info--author,.bili-video-card__author,.bili-video-card__subtitle,.bili-video-card__info--date {
     color:var(--btr-page-sub)!important;font:430 13px/20px var(--btr-page-font)!important;
   }
-  :is(.bili-video-card__stats,.bili-cover-card__stat,.bili-video-card__stats__duration,.video-stat){font-variant-numeric:tabular-nums}
-  :is(.bili-video-card__stats__duration,.bili-cover-card__stat--duration){border-radius:6px;font-size:12px;font-weight:560}
-  .bili-video-card :is(.bili-video-card__info--owner,.bili-video-card__author):hover{color:var(--btr-page-tint)!important}
+  .bili-video-card__stats,.bili-cover-card__stat,.bili-video-card__stats__duration,.video-stat {font-variant-numeric:tabular-nums}
+  .bili-video-card__stats__duration,.bili-cover-card__stat--duration {border-radius:6px;font-size:12px;font-weight:560}
+  .bili-video-card .bili-video-card__info--owner:hover,.bili-video-card .bili-video-card__author:hover {color:var(--btr-page-tint)!important}
+  /* Loading blanks: one quiet tinted fill in the card's own geometry. Still: B 站 keeps these blanks in every card,
+   * so any loop here would run on every card for the life of the page. */
+  .bili-video-card__skeleton--cover,.bili-video-card__skeleton--text,.bili-video-card__skeleton--light,.bili-video-card__skeleton--info,.bili-skeleton-card__cover {background:var(--btr-page-well)!important;background-image:none!important}
+
   :scope[data-btr-surface-motion] {
-    & :is(.bili-video-card__image,.bili-cover-card,.cover-picture,.card-list>.video-card,.rank-item .content,.bili-header__bar button,.vui_button) {
-      transition:translate 320ms var(--btr-page-spring),scale 320ms var(--btr-page-spring),box-shadow 220ms var(--btr-page-ease);
+    & .bili-video-card__image,& .bili-cover-card,& .cover-picture,& .card-list>.video-card,& .rank-item .content,& .vui_button {
+      transition:translate var(--btr-page-dur-4) var(--btr-page-spring),scale var(--btr-page-dur-4) var(--btr-page-spring),box-shadow var(--btr-page-dur-3) var(--btr-page-ease);
     }
-    & :is(.bili-video-card:hover .bili-video-card__image,.bili-cover-card:hover,.cover-picture:hover) {
-      translate:0 -3px;box-shadow:var(--btr-page-shadow)
-    }
-    & :is(.bili-video-card:active .bili-video-card__image,.bili-cover-card:active,.bili-header__bar button:active,.vui_button:active) {
-      scale:.972;transition-duration:85ms;
-    }
+    & :is(.bili-video-card__image,.bili-cover-card) img {transition:scale var(--btr-page-dur-4) var(--btr-page-ease)}
+    & :is(.bili-video-card:hover .bili-video-card__image,.bili-cover-card:hover,.cover-picture:hover) {translate:0 var(--sl-move-lift,-6px);scale:var(--sl-scale-grow,1.025);box-shadow:var(--btr-page-lift)}
+    & :is(.bili-video-card:hover .bili-video-card__image,.bili-cover-card:hover) img {scale:var(--sl-scale-zoom,1.04)}
+    & :is(.bili-video-card:active .bili-video-card__image,.bili-cover-card:active,.vui_button:active) {scale:.985;transition-duration:var(--btr-page-dur-1)}
+  }
+  /* The capsule settles as the section scrolls: .96 of its size and a denser tint, on a scroll timeline on the
+   * compositor (scale and ::after's opacity). No scroll timelines or less motion: at rest. */
+  @supports (animation-timeline:scroll()) {
+    :scope[data-btr-surface-motion] .bili-header__bar:not(#btr-none) {animation:btr-page-settle linear both!important;animation-timeline:scroll(root)!important;animation-range:0 96px!important}
+    :scope[data-btr-surface-motion] .bili-header__bar:not(#btr-none)::after {animation:btr-page-tint linear both;animation-timeline:scroll(root);animation-range:0 96px}
   }
   @media(max-width:1240px) {
-    .bili-header__bar:not(#btr-none){width:calc(100% - 22px)!important;padding-inline:12px!important}
+    .bili-header__bar:not(#btr-none) {max-width:calc(100vw - 22px)!important}
+    .bili-header__bar .center-search-container:has(#nav-searchform),.bili-header__bar .menu-center:has(#nav-searchform) {width:240px!important}
+  }
+  /* Narrow windows: still one capsule row (the section sheets' older two-row header grids are outranked here, the
+   * capsule being this sheet's), the search narrowing first. */
+  @media(max-width:940px) {
+    :is(#biliMainHeader,.bili-header):not(#btr-none) {height:auto!important}
+    .bili-header__bar:not(#btr-none):not(#btr-none) {display:flex!important;height:var(--btr-page-dock-h)!important;grid-template:none!important}
+    .bili-header__bar:not(#btr-none):not(#btr-none) .menu-left,.bili-header__bar:not(#btr-none):not(#btr-none) .left-entry {grid-area:auto!important;justify-self:auto!important;height:var(--btr-page-dock-item)!important}
+  }
+  @media(max-width:760px) {
+    .bili-header__bar .center-search-container:has(#nav-searchform),.bili-header__bar .menu-center:has(#nav-searchform) {width:150px!important}
+  }
+  @media(prefers-reduced-motion:reduce) {
+    .bili-header__bar .v-popover,.bili-mini-mask .bili-mini-content-wp {transition:none!important;scale:none!important}
+    .bili-mini-mask .bili-mini-content-wp {animation-name:btr-page-pop-in}
   }
   @media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active) {
-    :scope,:scope[data-btr-surface-dark]{--btr-page-glass:var(--btr-page-card);--btr-page-lens:none}
-    .bili-header__bar:not(#btr-none)::before{background:var(--btr-page-card);backdrop-filter:none}
+    :scope,:scope[data-btr-surface-dark] {--btr-page-glass:var(--btr-page-glass-solid);--btr-page-glass-3:var(--btr-page-glass-solid);--btr-page-glass-settle:transparent;--btr-page-lens:none;--btr-page-lens-3:none;--btr-page-sheen:none}
+    :is(.bili-header__bar:not(#btr-none),#internationalHeader .mini-header__content)::before {background:var(--btr-page-glass-solid)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+    :scope::before {display:none}
+  }
+  @media(forced-colors:active) {
+    :is(.bili-header__bar:not(#btr-none),.bili-header__bar .v-popover-content,.bili-mini-content-wp,.vui_popover-content,.vui_dialog--content,#internationalHeader .mini-header__content,.lt-row .login-tip) {border:1px solid CanvasText!important}
   }
 }
+@keyframes btr-page-pop-in {from{opacity:0}}
+@keyframes btr-page-pop-out {to{opacity:0}}
+@keyframes btr-page-sheet-in {from{opacity:0;scale:.96}}
+@keyframes btr-page-settle {to{scale:.96}}
+@keyframes btr-page-tint {to{opacity:1}}

@@ -94,7 +94,7 @@ main.r-wrap{padding-top:24px;padding-bottom:48px}
 .r-empty p{max-width:460px;margin:0 auto}
 .r-empty .actions{justify-content:center}
 .r-foot{text-align:center;margin-top:22px}
-body.report.is-empty :is(.r-hero,.r-grid,.r-hours,main>.actions){display:none}
+body.report.is-empty :is(.r-hero,.r-delight-grid,.r-grid,.r-hours,main>.actions){display:none}
 
 /* Share dialog */
 .r-share .modal{width:min(480px,100%)}
@@ -151,4 +151,53 @@ body.report.is-empty :is(.r-hero,.r-grid,.r-hours,main>.actions){display:none}
  .r-bars .cur,.r-bars .cur.top{fill:Highlight}
  .r-bars .last{fill:GrayText}
  .r-ups .bar i,.r-strip i b{forced-color-adjust:none;background:Highlight}
+}
+
+/* 观影时光机 · 本周两环 + 数字块 + 本周记录. Ink and the page's one accent; no glow, no gradient. */
+.r-delight-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;margin-top:18px}
+.r-delight-grid .card{margin:0;padding:22px}
+.r-rings-card{position:relative}
+.r-rings-body{display:grid;grid-template-columns:168px minmax(0,1fr);gap:20px;align-items:center;margin-top:16px}
+.r-rings-stage{position:relative;width:168px;height:168px;display:grid;place-items:center}
+.r-rings-stage svg{width:168px;height:168px;overflow:visible;display:block}
+.r-rings-stage .ring-track{fill:none;stroke:var(--ui-track);opacity:.55}
+.r-rings-stage .ring-arc{fill:none;stroke-linecap:round;transform:rotate(-90deg);transform-origin:84px 84px;transition:stroke-dashoffset 860ms cubic-bezier(.22,1,.36,1);cursor:pointer}
+.r-rings-stage .ring-arc:focus-visible{outline:2px solid var(--ui-accent);outline-offset:3px}
+.r-rings-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;text-align:center;padding:0 38px}
+.r-rings-center strong{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.2}
+.r-rings-center span{font-size:11px;color:var(--btr-text2);margin-top:2px}
+.r-ring-legend{display:grid;gap:10px}
+.r-ring-row{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;background:var(--btr-soft);transition:background-color 160ms ease}
+.r-ring-row:hover,.r-ring-row.active{background:var(--ui-tint)}
+.r-ring-dot{width:10px;height:10px;border-radius:999px}
+.r-ring-meta b{display:block;font-size:14px;font-weight:600;line-height:1.25}
+.r-ring-meta small{display:block;font-size:12px;color:var(--btr-text2);margin-top:1px}
+.r-ring-val{text-align:right;font-variant-numeric:tabular-nums}
+.r-ring-val strong{display:block;font-size:15px;font-weight:600;line-height:1.2}
+.r-ring-tip{position:absolute;left:22px;bottom:14px;z-index:4;padding:8px 12px;border-radius:12px;font-size:12px;line-height:1.4;color:var(--btr-text);background:var(--btr-g3-tint,var(--btr-card));backdrop-filter:var(--btr-g3-filter,blur(20px));box-shadow:var(--btr-g-edge),var(--btr-g-shadow-1);pointer-events:none;max-width:calc(100% - 44px)}
+.r-throttle-msg{margin-top:10px;min-height:16px}
+.r-throttle-msg:empty{display:none}
+.r-fun-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
+.fun-tile{padding:12px 13px;border-radius:14px;background:var(--btr-soft);border:1px solid var(--btr-line)}
+.fun-head{color:var(--btr-text2);font-size:12px;font-weight:500}
+.fun-num{margin-top:6px;font-size:24px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+.fun-num small{font-size:12px;font-weight:500;color:var(--btr-text2);margin-left:4px}
+.fun-sub{margin-top:6px;font-size:11px;color:var(--btr-text2);line-height:1.35}
+.r-note-list{list-style:none;margin:14px 0 0;padding:0;display:grid}
+.r-note-list li{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:14px;row-gap:2px;padding:11px 0;border-top:1px solid var(--btr-line)}
+.r-note-list li:first-child{border-top:0}
+.note-k{font-size:13px;color:var(--btr-text2)}
+.note-v{font-size:15px;font-weight:600;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.note-d{grid-column:1 / -1;font-size:12px;color:var(--btr-text2)}
+@media(max-width:900px){
+ .r-delight-grid{grid-template-columns:1fr}
+}
+@media(max-width:610px){
+ .r-rings-body{grid-template-columns:1fr;justify-items:center}
+ .r-ring-legend{width:100%}
+ .r-fun-grid{grid-template-columns:1fr}
+ .r-delight-grid .card{padding:16px}
+}
+@media(prefers-reduced-motion:reduce){
+ .r-rings-stage .ring-arc,.r-ring-row{transition:none!important}
 }

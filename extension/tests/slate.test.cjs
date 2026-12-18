@@ -528,7 +528,9 @@ test('manifest: the redesign switches on at document_start, its styles are scope
       '@scope (html[data-btr-slate~=watch][data-btr-cinema])',
       '@scope (html[data-btr-slate~=watch][data-btr-cinema=wide])',
       '@scope (html:is([data-btr-slate~=home],[data-btr-slate~=watch],[data-btr-surface=playlist],[data-btr-surface=episode]))',
-      '@scope (html[data-btr-slate~=watch],html[data-btr-surface=playlist],html[data-btr-surface=episode])'
+      '@scope (html[data-btr-slate~=watch],html[data-btr-surface=playlist],html[data-btr-surface=episode])',
+      // 消息中心 (slate-message.css): only once slate-surface.js names the route, never with the redesign off.
+      '@scope (html[data-btr-surface=message])'
     ]);
     while (text.includes('@scope')) {
       const start = text.indexOf('@scope'), brace = text.indexOf('{', start);

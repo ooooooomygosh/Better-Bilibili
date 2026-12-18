@@ -1,6 +1,16 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>哔哩节流阀</title><script src="../src/ui-kit.js"></script><script src="../src/accent.js"></script><link rel="stylesheet" href="common.css"></head><body class="popup">
 <header class="p-head"><img src="../icons/icon-48.png" alt="" width="28" height="28"><h1>哔哩节流阀</h1><span class="grow"></span><button type="button" id="options" class="small"><svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h8m6 0h4M3 17h4m6 0h8M11 7a3 3 0 1 1 6 0 3 3 0 1 1-6 0ZM7 17a3 3 0 1 1 6 0 3 3 0 1 1-6 0Z"/></svg>完整设置</button></header>
 <a class="p-update" id="update" target="_blank" rel="noopener" hidden><b id="updateVer"></b><span id="updateNotes"></span><i aria-hidden="true">去下载</i></a>
+<section class="p-hero-card" id="popupHero" aria-label="今日观看">
+<div class="p-hero-top">
+<div class="p-ring-mini" id="popupRing" aria-hidden="true"></div>
+<div class="p-hero-meta"><div class="p-hero-row"><span class="p-hero-lbl">今日观看</span><span class="p-mode-pill" id="popupModeBadge">日常模式</span></div><div class="p-hero-val"><strong id="popupTodayMin">—</strong><small id="popupTodayUnit"></small></div><div class="p-hero-sub" id="popupTarget">—</div></div>
+<div class="p-spark" id="popupSpark" role="img" aria-label="近 7 天观看趋势"></div>
+</div>
+<div class="p-quick-strip">
+<div class="p-pill-group" id="popupThemePills" role="radiogroup" aria-label="深浅外观"><button type="button" role="radio" data-theme-val="light" aria-checked="false">浅色</button><button type="button" role="radio" data-theme-val="dark" aria-checked="false">深色</button><button type="button" role="radio" data-theme-val="system" aria-checked="false">跟随系统</button></div>
+</div>
+</section>
 <div class="metrics" id="metrics" hidden><div class="metric"><strong id="speed">0.00</strong><span>下载 MiB/s</span></div><div class="metric"><strong id="buffer">0.0</strong><span>已缓冲 / 秒</span></div><div class="metric"><strong id="threads">0</strong><span>在途请求</span></div></div>
 <p id="profile" class="state-line" aria-live="polite">打开 B 站视频后，这里显示下载速度和缓冲。</p>
 <div class="p-list">
@@ -21,4 +31,4 @@
 </div></details>
 <p id="warning" class="fine"></p><p id="message" class="fine" role="status"></p>
 <p class="p-foot"><span data-version></span> · <a href="welcome.html" target="_blank">使用指南</a></p>
-<script src="../src/focus-core.js"></script><script src="../src/scene-core.js"></script><script src="scene-controls.js"></script><script src="numerals.js"></script><script src="popup.js"></script></body></html>
+<script src="../src/focus-core.js"></script><script src="../src/scene-core.js"></script><script src="scene-controls.js"></script><script src="numerals.js"></script><script src="../src/stats-core.js"></script><script src="studio-delight-core.js"></script><script src="popup.js"></script><script src="sheen.js"></script></body></html>

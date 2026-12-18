@@ -54,7 +54,7 @@ button:not(:disabled):active{scale:.965;transition-duration:55ms}
 .field .dot:active,.field .dot.moving{cursor:grabbing;z-index:2;scale:1.15}
 .row{display:flex;gap:8px;align-items:center;justify-content:space-between}
 .sub{color:var(--sub);font-size:12px;line-height:18px}
-.pre{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
+.pre{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
 .pre button{position:relative;display:grid;justify-items:center;gap:5px;padding:0;border-radius:9px;color:var(--sub);font-size:11px}
 .pre button::before{content:'';width:100%;height:26px;border-radius:9px;background:var(--swatch);box-shadow:inset 0 0 0 .5px var(--line);transition:scale 150ms ease}
 .pre button[aria-pressed=true]::before{outline:1.5px solid var(--ink);outline-offset:1.5px}

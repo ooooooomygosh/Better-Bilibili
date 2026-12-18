@@ -106,9 +106,11 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
         dlg, entry = page.locator(SHEET), page.locator(SHEET + ' input')
         expect(doc).to_have_attribute('data-btr-surface', 'search')
         expect(page.locator('#btr-dock-lens')).to_have_count(1)
+        # r15: slate-material.js also adopts its interaction sheet (press feedback, list-page hand-over) at idle while 场记 is on.
+        page.wait_for_timeout(1500)
         initial = page.evaluate('document.adoptedStyleSheets.length')
-        assert initial == 2
-        ok('search loads just the shared and browse sheets with one lens')
+        assert initial == 3
+        ok('search loads the shared and browse sheets, plus the material interaction sheet, with one lens')
 
         field.focus()
         page.keyboard.press('/')
@@ -254,10 +256,10 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
         expect(doc).to_have_attribute('data-btr-surface', 'rank')
         page.evaluate("history.pushState({},'','/read/home')")
         expect(doc).to_have_attribute('data-btr-surface', 'article')
-        assert page.evaluate('document.adoptedStyleSheets.length') == 2
+        assert page.evaluate('document.adoptedStyleSheets.length') == 3
         page.evaluate("history.pushState({},'','/')")
         expect(doc).not_to_have_attribute('data-btr-surface', 'article')
-        assert page.evaluate('document.adoptedStyleSheets.length') == 0
+        assert page.evaluate('document.adoptedStyleSheets.length') == 1  # only the material interaction sheet stays
         ok('same-document navigation swaps browse and reader styles and releases both on home')
 
         # A resize leaves the old series title's inline width in the native
@@ -266,6 +268,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
         expect(doc).to_have_attribute('data-btr-surface', 'media')
         page.locator('main').evaluate("""el=>{
           document.querySelector('header').id='biliMainHeader';
+          // r15: the real series page wraps its bar in .bili-header, whose min-height reserves the capsule's space.
+          document.querySelector('header').classList.add('bili-header');
           const content=document.createElement('div');
           content.id='app';
           content.innerHTML='<div class="media-info-wrp" style="min-width:1160px"><div class="media-info-content"><div class="media-info-inner">'

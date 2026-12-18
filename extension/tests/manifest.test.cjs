@@ -101,6 +101,16 @@ test('page kinds: the homepage bundle stays off video pages, the video bundle of
     for (const f of HOME_ONLY) assert.ok(has(URLS[k], f), `${f} on ${k}`);
     for (const f of VIDEO_ONLY) assert.ok(!has(URLS[k], f), `${f} not on ${k}`);
   }
+  // Every homepage form bilibili-site.js accepts (each known language, with and without a slash, a query or
+  // index.html) gets the homepage bundle; the scripts and the manifest must agree on what a homepage is.
+  const site = require('../src/bilibili-site.js');
+  for (const lang of ['', 'zh-Hans', 'zh-Hant', 'en', 'ja', 'th', 'vi', 'id', 'ar', 'pt', 'es', 'tr', 'ru', 'ms']) {
+    const base = 'https://www.bilibili.com' + (lang ? '/' + lang : '');
+    for (const url of [...(lang ? [base, base + '?spm_id_from=x'] : []), base + '/', base + '/?spm_id_from=x', base + '/index.html']) {
+      assert.ok(site.isHomePath(new URL(url).pathname), `isHomePath ${url}`);
+      for (const f of HOME_ONLY) assert.ok(has(url, f), `${f} on ${url}`);
+    }
+  }
   for (const k of VIDEO_KINDS) {
     for (const f of HOME_ONLY) assert.ok(!has(URLS[k], f), `${f} not on ${k}`);
     for (const f of ['src/page-hook.js', 'src/telemetry-relay.js', 'src/slate-watch.js', 'src/slate-watch.css']) assert.ok(has(URLS[k], f), `${f} on ${k}`);
@@ -131,7 +141,7 @@ test('same-document moves stay within one page kind (content scripts are not inj
 test('场记 stylesheets cascade in order: slate.css, then the page kind\'s own sheet', () => {
   assert.deepEqual(load(URLS.home).css, ['src/slate.css', 'src/slate-home.css', 'src/slate-stream.css']);
   assert.deepEqual(load(URLS.video).css, ['src/slate.css', 'src/slate-watch.css']);
-  assert.deepEqual(load(URLS.popular).css, ['src/slate.css', 'src/slate-home.css', 'src/slate-stream.css']);
+  assert.deepEqual(load(URLS.popular).css, ['src/slate.css']);
   // The video page's cores precede slate-boot.js at document_start; lifecycle precedes every feature script.
   const v = isolated(URLS.video);
   for (const f of ['src/slate-watch-core.js', 'src/slate-outline-core.js', 'src/studio-core.js', 'src/slate-core.js', 'src/ui-kit.js', 'src/bilibili-site.js'])
@@ -166,6 +176,12 @@ test('lazily loaded bundles: web-accessible with dynamic URLs only, where they a
   for (let i = 1001; i <= 1031; i++) assert.equal(zones[i].length, 1);
   for (let i = 2001; i <= 2205; i++) assert.equal(zones[i].length, 2);
   files.add('src/zones.json');
+  // r16: need.js's island bundles (asked for by slate-entry.js per page kind, and by Spotlight's 番茄钟 rows) load the
+  // island files, and slate-hud.js fetches its sheet.
+  const ISLAND = ['src/slate-island-core.js', 'src/slate-hud.js', 'src/slate-timer.js', 'src/slate-tilt.js'];
+  for (const f of [...ISLAND, 'src/slate-hud.css']) files.add(f);
+  assert.match(read('src/need.js'), new RegExp("'island': Object\\.freeze\\(\\[" + ISLAND.map(f => "'" + f + "'").join(', ') + "\\]\\)"), 'need.js island bundle');
+  for (const b of ['island-hud', 'island-tilt', 'island-timer']) assert.ok(read('src/slate-entry.js').includes("'" + b + "'") && read('src/need.js').includes("'" + b + "'"), b + ' is asked for by slate-entry.js');
   assert.deepEqual([...new Set(war.flatMap(w => w.resources))].sort(), [...files].sort(), 'exactly the scripts, styles and zone data loaded on demand');
   for (const f of files) {
     assert.ok(fs.existsSync(path.join(EXT, f)), f);
