@@ -6,7 +6,7 @@
 
 <p><b>Bilibili, a little faster, a little cleaner, and a little more restrained.</b></p>
 
-<p>A redesigned home page and player　·　Faster start-up　·　Ads and clutter hidden　·　A watch limit you can hold yourself to</p>
+<p>A redesigned home and player　·　Faster start-up　·　Ads and clutter hidden　·　Watch limits that hold</p>
 
 <p><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.5.0/BiliThrottle-3.5.0.zip"><b>Download 3.5.0</b></a>　·　<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4">19 s demo</a>　·　<a href="#install">Install</a>　·　<a href="extension/CHANGELOG.md">Changelog</a>　·　<a href="README.md">简体中文</a></p>
 
