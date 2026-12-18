@@ -936,6 +936,9 @@
     box-shadow:var(--btr-page-rim),var(--btr-th-card)!important;
   }
 
+  /* B 站's dark gives the avatar cell a solid fill that pokes out of the translucent capsule. */
+  :scope[data-btr-surface=live] .link-navbar .user-panel {background:transparent!important}
+
   /* Live home: the featured player floats like the watch page slab. */
   .v2-main-scroll .main-player {
     border-radius:var(--btr-th-r-player)!important;

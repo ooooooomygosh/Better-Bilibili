@@ -1,12 +1,12 @@
 <div align="center">
 
-<sub>3.4.0　 /　PANORAMA　　·　　Chrome & Edge 114+</sub>
+<sub>3.5.0　 /　RESUME　　·　　Chrome & Edge 114+</sub>
 
 <h1>BiliThrottle</h1>
 
 <p>Open a video from your feed. Come back to the very same card.</p>
 
-<p><strong><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.4.0/BiliThrottle-3.4.0.zip">Download 3.4.0</a>　·　<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4">19 s demo ↗</a>　·　<a href="#install">Install & update</a>　·　<a href="README.md">简体中文</a></strong></p>
+<p><strong><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.5.0/BiliThrottle-3.5.0.zip">Download 3.5.0</a>　·　<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4">19 s demo ↗</a>　·　<a href="#install">Install & update</a>　·　<a href="README.md">简体中文</a></strong></p>
 
 <a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4"><img src="docs/media/guangying-player.jpg" width="100%" alt="Sunset on the player and toolbar. Download the demo video"></a>
 
@@ -233,6 +233,7 @@ Presets are included for DeepSeek, OpenAI, Claude, Gemini, Tongyi Qianwen, Zhipu
 **Viewing tools.** A clapperboard sits left of the picture-in-picture button in the control bar. It opens a small menu that also works in web fullscreen and fullscreen:
 
 - **Grab a frame**: the current picture at the video's own resolution, copied or saved as PNG.
+- **Subtitle stitch**: the first frame whole, then only the subtitle band of each frame you add, stacked into one tall image; band height and position are adjustable, and Bilibili's CC line is drawn in.
 - **Mark this moment**: a note and a tick on the progress bar; click it to jump back. Each part and each episode keeps its own marks.
 - **A-B loop**: two clicks set the ends; the loop is checked every frame.
 - **Danmaku mini window**: the video keeps playing in an always-on-top window with the danmaku still flying; close it and the video returns. Needs Chrome / Edge 116 or later.
@@ -240,6 +241,8 @@ Presets are included for DeepSeek, OpenAI, Claude, Gemini, Tongyi Qianwen, Zhipu
 - **Cover** and **ambient light** (off / cover / picture); bangumi pages add **cinema mode**.
 
 **Island HUD.** Volume, speed and seeks show in a small glass capsule above the picture, then fade.
+
+**Watched progress and Continue.** Covers on the homepage, search, 热门, 排行, zones, the video page's side column and uploader spaces carry a thin line at the bottom showing how far you got; the homepage's 推荐 row ends with the latest video you left part-way, one click to carry on. The progress comes from your own watch history and is cached on this machine only.
 
 **Small extras** are under 播放 in settings and change nothing about Bilibili by default:
 
@@ -264,7 +267,8 @@ All in the "场记界面" group under "外观与快捷键" in settings:
 | 转场和入场动画 | Never plays when the system asks for reduced motion |
 | 玻璃控制条 | The player control bar floats over the picture |
 | 命令面板 | <kbd>/</kbd> or <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd>; also jumps to a time (`12:30`, `+30s`), opens a zone, previews colours and starts a focus timer |
-| 观影工具 | The clapperboard in the control bar: frame grab, moments, A-B loop, danmaku mini window, zoom, cover |
+| 观影工具 | The clapperboard in the control bar: frame grab, subtitle stitch, moments, A-B loop, danmaku mini window, zoom, cover |
+| 看过的进度 | The progress line on covers and the homepage's 继续看 |
 | 灵动控制岛 | The glass capsule for volume, speed and seeks |
 | 卡片 3D 微倾 | Video cards tilt slightly toward the pointer |
 
@@ -299,7 +303,7 @@ Only real playback in the main player counts, across all tabs. When the limit is
 
 ## Install
 
-1. [Download the standard ZIP](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.4.0/BiliThrottle-3.4.0.zip) and extract it. The `-store.zip` package is for store submissions.
+1. [Download the standard ZIP](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.5.0/BiliThrottle-3.5.0.zip) and extract it. The `-store.zip` package is for store submissions.
 2. Open `edge://extensions/` or `chrome://extensions/` and enable Developer mode.
 3. Select **Load unpacked** and choose the folder containing `manifest.json`.
 

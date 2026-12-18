@@ -513,7 +513,10 @@
   const PLAIN_KEY = 'btr-theme-plain', PLAIN_FOR = 7 * 864e5;
   const plainKind = () => (location.pathname.split('/')[1] || '').replace(/^\d+$/, '#');
   function plainMap() { try { return {...JSON.parse(lsGet(PLAIN_KEY))}; } catch (_) { return {}; } }
-  function plainKept() { const at = plainMap()[plainKind()]; return typeof at === 'number' && Date.now() - at < PLAIN_FOR; }
+  function plainKept() {
+    if (document.documentElement?.hasAttribute('data-btr-surface')) return false;
+    const at = plainMap()[plainKind()]; return typeof at === 'number' && Date.now() - at < PLAIN_FOR;
+  }
   // html[data-btr-theme-plain]: for settings-panel.js, in the page's world, where B 站's own bili_dark can stay.
   function markPlain() { const h = document.documentElement; if (TOP && h && h.hasAttribute('data-btr-theme-plain') !== plain) h.toggleAttribute('data-btr-theme-plain', plain); }
   function keepPlain(on) {
@@ -524,7 +527,7 @@
   /** On a page marked dark: true it stays light, false it went dark, null nothing to go by. */
   function paintsLight() {
     const html = document.documentElement, body = document.body;
-    if (html.hasAttribute('data-btr-slate')) return false;
+    if (html.hasAttribute('data-btr-slate') || html.hasAttribute('data-btr-surface')) return false;
     if (!body || pageTheme(pageState()) !== true) return null;
     const scheme = getComputedStyle(html).colorScheme || '';
     const canvasDark = /dark/.test(scheme) && (!/light/.test(scheme) || darkOS.matches);
@@ -725,6 +728,18 @@ html[data-btr-slate~=watch]:not([data-btr-slate-back]) #btr-quick-slot{visibilit
 }}
 html[data-btr-slate][data-btr-vt] #btr-quick-slot{view-transition-name:btr-dock-slot}
 #btr-quick-slot{view-transition-class:btr-dock-part}
+/* Section pages (html[data-btr-surface], slate-surface.css): the capsule keeps room for the theme button alone, and the
+   slot is the same centred box on the same scroll timeline. Subdomains have no --sl-* tokens: the page's own stand in. */
+html[data-btr-surface][data-btr-quick-slot~=section] .bili-header__bar:not(#btr-none){padding-right:calc(var(--btr-page-dock-pad,6px) + 48px)!important}
+/* 分区 pages: B 站's channel header lets the avatar overhang its own box by about 20px. */
+html[data-btr-surface=channel][data-btr-quick-slot~=section] .bili-header__bar:not(#btr-none){padding-right:calc(var(--btr-page-dock-pad,6px) + 68px)!important}
+html[data-btr-surface][data-btr-quick-slot~=section] #btr-quick-slot[data-ready]{display:block;left:0;right:0;margin:0 auto;width:var(--btr-q-w,0px);top:var(--btr-page-dock-top,16px);height:var(--btr-page-dock-h,56px)}
+html[data-btr-surface] #btr-quick-slot{--sl-dock-pad:var(--btr-page-dock-pad,6px);--sl-dock-item:44px;--sl-ink:var(--btr-page-ink,#141416);--sl-ink-2:var(--btr-page-sub,#46484f);
+  --sl-state-hover:color-mix(in oklab,var(--btr-page-ink,#141416) 7%,transparent);--sl-state-press:color-mix(in oklab,var(--btr-page-ink,#141416) 11%,transparent)}
+@supports (animation-timeline:scroll()){
+  html[data-btr-surface-motion][data-btr-quick-slot~=section] #btr-quick-slot{animation:btr-slot-settle linear both;animation-timeline:scroll(root);animation-range:0 96px}
+  @keyframes btr-slot-settle{to{scale:.96}}
+}
 ::view-transition-group(btr-dock-slot){animation-duration:var(--sl-m-d-fly);animation-timing-function:var(--sl-m-ease-fly)}
 html[data-btr-slate][data-btr-vt=back]::view-transition-group(btr-dock-slot){animation-duration:var(--sl-m-d-fly-back)}
 ::view-transition-old(btr-dock-slot),::view-transition-new(btr-dock-slot){inset-inline:auto 0;inline-size:auto;block-size:100%}
@@ -1009,6 +1024,31 @@ ${FLIP}
     // so is the slot. Homepage: the capsule is B 站's bar, and the slot shows with its first frame (the observer).
     if (kind === 'watch' && document.documentElement.style.getPropertyValue('--sl-dock-min')) s.width(0);
     return true;
+  }
+  /** Section pages (搜索、热门、排行、分区、空间、动态、历史、消息…): the capsule ends with the same sun / moon button,
+   * alone (the quick panel keeps its floating button there; AI 模式 belongs to the homepage). Live draws its own header. */
+  function sectionSlot() {
+    if (!inPage || !TOP) return;
+    const html = document.documentElement, surface = html.dataset.btrSurface || '', kind = slateKind();
+    const want = !!surface && !/^(?:live|room)$/.test(surface) && kind !== 'home' && kind !== 'watch' && isSlate();
+    if (!want) {
+      if (slotCtl?.section) { slotCtl.host.remove(); slotCtl = null; html.removeAttribute('data-btr-quick-slot'); }
+      return;
+    }
+    if (slotCtl?.host.isConnected) return;
+    const c = buildSlot(false);
+    c.section = true; c.ai.hidden = true; c.entryOn(false);
+    html.setAttribute('data-btr-quick-slot', 'noentry section');
+  }
+  /** The section shell has a dark look of its own: a page it now paints stops being `plain` (live, where ui-kit started
+   * before the shell's sheets arrived and the page was remembered as one that stays light). */
+  function shellNotPlain() {
+    if (!plain || !document.documentElement.hasAttribute('data-btr-surface')) return;
+    plain = false; looked = false; keepPlain(false); markPlain(); resolve('page');
+  }
+  if (inPage && TOP && document.documentElement) {
+    document.addEventListener('btr-surface-ready', () => { shellNotPlain(); sectionSlot(); });
+    onSlate(() => sectionSlot());
   }
   if (WWW && typeof MutationObserver === 'function' && document.documentElement) {
     try {

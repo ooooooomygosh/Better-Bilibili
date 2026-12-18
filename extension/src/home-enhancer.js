@@ -258,6 +258,20 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
 .ask:focus-within{width:400px;box-shadow:inset 0 0 0 1px var(--sl-ink);background:var(--sl-card);color:var(--sl-ink)}
 .ask svg{flex:none;width:16px;height:16px;color:var(--sl-ink-2)}
 .ask input{flex:1;min-width:0;height:100%;border:0;outline:0;padding:0;background:none;font:var(--sl-t-meta);color:var(--sl-ink)}
+/* 继续看: the newest unfinished video, a thumbnail with its progress and two short lines, as tall as the controls. */
+.resume{display:flex;align-items:center;gap:10px;height:40px;max-width:300px;min-width:0;padding:0 14px 0 4px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--sl-rule-2);
+  color:var(--sl-ink-2);text-decoration:none;transition:background-color var(--sl-dur-2) var(--sl-ease-out),box-shadow var(--sl-dur-2) var(--sl-ease-out),scale .26s var(--sl-ease-glass)}
+.resume[hidden]{display:none}
+.resume:hover{background:var(--sl-state-hover);box-shadow:inset 0 0 0 1px var(--sl-ink-4);color:var(--sl-ink)}
+:host([data-motion]) .resume:active{scale:.97;transition-duration:.06s}
+.resume .th{position:relative;flex:none;width:56px;height:32px;border-radius:999px 8px 8px 999px;overflow:hidden;background:var(--sl-fill-well)}
+.resume .th img{display:block;width:100%;height:100%;object-fit:cover}
+.resume .th i{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgb(10 10 14/.35)}
+.resume .th i::after{content:"";position:absolute;inset:0 auto 0 0;width:calc(var(--p,0) * 100%);border-radius:0 3px 3px 0;background:var(--sl-pink)}
+.resume .tx{display:flex;flex-direction:column;min-width:0;line-height:16px}
+.resume small{font:400 12px/16px var(--sl-sans);color:var(--sl-ink-3);white-space:nowrap;font-variant-numeric:tabular-nums}
+.resume b{font:500 13px/17px var(--sl-sans);color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:1279px){.resume{display:none}}
 .ask input::placeholder{color:var(--sl-ink-3);opacity:1}
 .ask button{flex:none;min-height:0;height:28px;padding:0 var(--sl-s-3,12px);border:0;border-radius:var(--sl-r-s);background:var(--sl-ink);color:var(--sl-paper);font:600 12px/1 var(--sl-sans);display:none}
 .ask:focus-within button{display:grid;place-items:center}
@@ -905,11 +919,65 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     // unseen until there is a second batch, keeps its place on the outer side, so nothing in the row moves when it shows.
     // ai-feed.js hands focus back here when the control it was on goes (回到推荐, 取消搜索, Esc).
     document.addEventListener('btr-ai-ask-focus',e=>{if(!ask.isConnected||ask.hidden)return;const t=e.detail?.text;if(t){ai.value=t;ai.scrollIntoView({block:'center'});}ai.focus({preventScroll:true});if(t)ai.setSelectionRange(t.length,t.length);});
-    right.append(hist,note,modes,ask);
+    const resume=el('a','resume');resume.hidden=true;
+    right.append(resume,hist,note,modes,ask);
     m.append(h1,chan,right);
-    Object.assign(refs,{mast:m,mChan:chan,mNote:note,mLive:live,mNoteSig:'',mHist:hist,mCnt:cnt,mBack:back,mNext:next,mModeB:mb,mModeI:mi,mAsk:ask});
+    Object.assign(refs,{mResume:resume,mast:m,mChan:chan,mNote:note,mLive:live,mNoteSig:'',mHist:hist,mCnt:cnt,mBack:back,mNext:next,mModeB:mb,mModeI:mi,mAsk:ask});
     shadow.append(m);
+    resumeStart();
   }
+
+  /* ---------- 继续看 ----------
+     The newest video in the owner's own history that was left part-way, in the masthead: B 站 resumes it where it
+     stopped. Drawn at mount from this origin's mirror, so the row does not move when the fresh answer arrives at idle.
+     Logged out: nothing, no request. Off with 看过的进度 (slateSeen). */
+  const RESUME_KEY='btr-resume', R_DAY=864e5;
+  let resumeAsked=false, resumeOn=true;
+  const signedIn=()=>/(?:^|;\s*)DedeUserID=\d+/.test(document.cookie);
+  /** One history item → what the pill shows, or null when it is not worth resuming. */
+  function resumeOf(it,now=Date.now()) {
+    const h=it?.history||{}, dur=+it?.duration||0, at=+it?.progress||0, when=(+it?.view_at||0)*1000;
+    if(!/^(?:archive|pgc)$/.test(h.business||'')||at<=10||dur<60||at>dur-20||now-when>7*R_DAY)return null;
+    const href=h.business==='pgc'&&h.epid?`https://www.bilibili.com/bangumi/play/ep${h.epid}`
+      :/^BV\w{10}$/.test(h.bvid||'')?`https://www.bilibili.com/video/${h.bvid}/${h.page>1?`?p=${h.page}`:''}`:'';
+    if(!href)return null;
+    const title=String(h.business==='pgc'&&it.show_title?`${it.title} ${it.show_title}`:it.title||'').trim();
+    const cover=String(it.cover||it.covers?.[0]||'').replace(/^http:/,'https:');
+    return title?{href,title,cover:/^https:\/\/[\w.]+\.hdslb\.com\//.test(cover)?cover:'',at,dur,when}:null;
+  }
+  function drawResume(r) {
+    const a=refs.mResume;if(!a)return;
+    if(!r||!resumeOn||!signedIn()){a.hidden=true;a.replaceChildren();return;}
+    const left=Math.max(1,Math.round((r.dur-r.at)/60));
+    const th=el('span','th'),img=el('img'),bar=el('i'),tx=el('span','tx');
+    img.alt='';img.decoding='async';img.referrerPolicy='no-referrer';if(r.cover)img.src=`${r.cover}@112w_64h_1c.webp`;
+    bar.style.setProperty('--p',String(Math.min(1,r.at/r.dur).toFixed(3)));th.append(img,bar);
+    tx.append(el('small',null,`继续看 · 还剩 ${left} 分钟`),el('b',null,r.title));
+    a.href=r.href;a.title=`${r.title}\n看到 ${Math.floor(r.at/60)}:${String(r.at%60).padStart(2,'0')}，点一下接着看`;
+    a.setAttribute('aria-label',`继续看：${r.title}，还剩 ${left} 分钟`);
+    a.replaceChildren(th,tx);a.hidden=false;
+  }
+  function resumeStart() {
+    let cached=null;try{cached=JSON.parse(localStorage.getItem(RESUME_KEY)||'null');}catch(_){}
+    if(cached&&Date.now()-(cached.when||0)<7*R_DAY)drawResume(cached);
+    chrome.storage.sync.get({slateSeen:true}).then(v=>{resumeOn=v.slateSeen!==false;if(!resumeOn)drawResume(null);}).catch(()=>{});
+    if(resumeAsked||!signedIn())return;
+    resumeAsked=true;
+    const ask=async()=>{
+      if(!resumeOn)return;
+      try{
+        const r=await fetch('https://api.bilibili.com/x/web-interface/history/cursor?ps=12&type=all',{credentials:'include'});
+        const j=await r.json();if(j?.code!==0)return;
+        const pick=(j.data?.list||[]).map(it=>resumeOf(it)).find(Boolean)||null;
+        try{if(pick)localStorage.setItem(RESUME_KEY,JSON.stringify(pick));else localStorage.removeItem(RESUME_KEY);}catch(_){}
+        drawResume(pick);
+      }catch(_){/* offline or blocked: the mirror stays */}
+    };
+    const later=()=>typeof requestIdleCallback==='function'?requestIdleCallback(ask,{timeout:4000}):setTimeout(ask,1500);
+    if(document.readyState==='complete')later();else addEventListener('load',later,{once:true});
+  }
+  chrome.storage.onChanged.addListener((c,area)=>{if(area==='sync'&&c.slateSeen){resumeOn=c.slateSeen.newValue!==false;if(!resumeOn)drawResume(null);else{let x=null;try{x=JSON.parse(localStorage.getItem(RESUME_KEY)||'null');}catch(_){}drawResume(x);}}});
+
   function renderMast() {
     const on=slateOn();
     bar.toggleAttribute('data-slate',on);

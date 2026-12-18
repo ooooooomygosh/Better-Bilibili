@@ -50,8 +50,15 @@ async function prepareExtension(reason) {
 const prepareSafely = ({reason} = {}) => prepareExtension(reason).catch(e => console.warn("BiliThrottle: prepare failed", e));
 chrome.runtime.onInstalled.addListener(prepareSafely);
 // New users get a short tour of what the extension does and where its switches live.
-chrome.runtime.onInstalled.addListener(({reason}) => {
+chrome.runtime.onInstalled.addListener(({reason, previousVersion}) => {
   if (reason === "install") chrome.tabs.create({url: chrome.runtime.getURL("ui/welcome.html")}).catch(() => {});
+  // An update to a new minor version leaves a note: the next B 站 page shows it once (slate-entry.js), and
+  // ui/whatsnew.html marks it read. Patch updates stay quiet.
+  if (reason === "update") {
+    const minor = v => String(v || "").split(".").slice(0, 2).join(".");
+    const now = minor(chrome.runtime.getManifest().version);
+    if (previousVersion && minor(previousVersion) !== now) chrome.storage.local.set({btrNews: {v: now, at: Date.now()}}).catch(() => {});
+  }
 });
 chrome.runtime.onStartup.addListener(prepareSafely);
 
@@ -75,6 +82,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const current = stats.weekKey(Date.now());
     const week = stats.weekKey(requested) === requested && requested <= current && requested >= stats.addDays(current, -7 * (stats.WEEKS_KEPT - 1)) ? requested : '';
     openExtensionPage("ui/report.html", week).then(sendResponse, e => sendResponse({ok: false, error: String(e?.message || e)}));
+    return true;
+  }
+  if (sender.id === chrome.runtime.id && message?.type === 'flow-open-news') {
+    openExtensionPage("ui/whatsnew.html", "").then(sendResponse, e => sendResponse({ok: false, error: String(e?.message || e)}));
     return true;
   }
   if (sender.id === chrome.runtime.id && message?.type === 'flow-open-welcome') {
