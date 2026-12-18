@@ -21,14 +21,16 @@
   <img src="docs/media/home-light.webp" width="100%" alt="The BiliThrottle home page: the most-watched video of the batch fills the first cell, watched covers carry a thin progress line, and Continue watching sits at the top right">
 </picture>
 
+<div align="center">
 <table>
 <tr>
-<td align="center" width="25%"><h3>1.2 s</h3><sub>First video frame<br>2.4 s in 2.x</sub></td>
-<td align="center" width="25%"><h3>0.8 s</h3><sub>Home page LCP<br>2.7 s in 2.x</sub></td>
-<td align="center" width="25%"><h3>32 ms</h3><sub>Style recalculation per second of playback<br>108 ms in 3.3</sub></td>
-<td align="center" width="25%"><h3>0</h3><sub>Analytics calls<br>and no server of its own</sub></td>
+<td align="center"><h3>1.2 s</h3><sub>First video frame<br>2.4 s in 2.x</sub></td>
+<td align="center"><h3>0.8 s</h3><sub>Home page LCP<br>2.7 s in 2.x</sub></td>
+<td align="center"><h3>32 ms</h3><sub>Style recalc per second played<br>108 ms in 3.3</sub></td>
+<td align="center"><h3>0</h3><sub>Analytics calls<br>no server of its own</sub></td>
 </tr>
 </table>
+</div>
 
 The interface is in Chinese, as is Bilibili. Names in quotes below, such as 继续看, are the labels you will see.
 

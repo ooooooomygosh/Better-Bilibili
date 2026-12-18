@@ -21,14 +21,16 @@
   <img src="docs/media/home-light.webp" width="100%" alt="哔哩节流阀的首页：一批推荐里播放最多的视频放大在第一格，看过的视频封面底部有一条进度细线，右上角是「继续看」">
 </picture>
 
+<div align="center">
 <table>
 <tr>
-<td align="center" width="25%"><h3>1.2 秒</h3><sub>视频首帧<br>2.x 是 2.4 秒</sub></td>
-<td align="center" width="25%"><h3>0.8 秒</h3><sub>首页最大内容绘制<br>2.x 是 2.7 秒</sub></td>
-<td align="center" width="25%"><h3>32 ms</h3><sub>播放时每秒的样式重算<br>3.3 是 108 ms</sub></td>
-<td align="center" width="25%"><h3>0 次</h3><sub>统计上报<br>也没有自己的服务器</sub></td>
+<td align="center"><h3>1.2 秒</h3><sub>视频首帧<br>2.x 是 2.4 秒</sub></td>
+<td align="center"><h3>0.8 秒</h3><sub>首页最大内容绘制<br>2.x 是 2.7 秒</sub></td>
+<td align="center"><h3>32 ms</h3><sub>播放时每秒样式重算<br>3.3 是 108 ms</sub></td>
+<td align="center"><h3>0 次</h3><sub>统计上报<br>没有自己的服务器</sub></td>
 </tr>
 </table>
+</div>
 
 <a id="new"></a>
 
