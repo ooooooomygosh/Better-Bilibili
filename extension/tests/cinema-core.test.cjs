@@ -162,3 +162,32 @@ test('tools: mounted after the player is built, inside it, without touching the 
     assert.ok(!fs.existsSync(path.join(__dirname, '..', f)), f);
   }
 });
+
+test('台词拼图: first frame whole, later frames their bottom band, one width', () => {
+  const f = {w: 1920, h: 1080};
+  const one = core.stitchPlan([f], 0.2);
+  assert.deepEqual(one, {width: 1920, height: 1080, parts: [{sy: 0, sh: 1080, dy: 0, dh: 1080}]});
+  const three = core.stitchPlan([f, f, f], 0.2);
+  assert.equal(three.parts[1].sy, 864);
+  assert.equal(three.parts[1].sh, 216);
+  assert.equal(three.parts[2].dy, 1080 + 216);
+  assert.equal(three.height, 1080 + 216 * 2);
+  const capped = core.stitchPlan([{w: 3840, h: 2160}, {w: 1280, h: 720}], 0.25, 1920);
+  assert.equal(capped.width, 1920, 'capped to maxWidth');
+  assert.equal(capped.parts[0].dh, 1080);
+  assert.equal(capped.parts[1].dh, Math.round(180 * 1920 / 1280), 'a smaller frame is scaled up to the same width');
+  assert.deepEqual(core.stitchPlan([], 0.2), {width: 0, height: 0, parts: []});
+  assert.equal(core.clampBand(0.01), core.BAND_MIN);
+  assert.equal(core.clampBand(2), core.BAND_MAX);
+  assert.equal(core.clampBand('x'), core.BAND_DEFAULT);
+  assert.equal(core.clampBand(null), core.BAND_DEFAULT);
+  const raised = core.stitchPlan([f, f], 0.2, 1920, 0.7);
+  assert.deepEqual(raised.parts[1], {sy: 540, sh: 216, dy: 1080, dh: 216}, 'the band ends at 70% of the frame');
+  assert.equal(core.clampAt(0.1), core.AT_MIN);
+  assert.equal(core.clampAt(0.31, 0.4), 0.4, 'the band never starts above the frame');
+  assert.equal(core.clampAt(undefined), 1);
+  assert.equal(core.defaultAt(1080, 1920), 0.82, 'portrait: subtitles sit higher');
+  assert.equal(core.defaultAt(1920, 1080), 1);
+  assert.equal(core.cleanLine('  第一句\n 第二句  '), '第一句 第二句');
+  assert.equal(core.snapName('BV1xx#p2', 65, '_拼图'), 'BV1xx_p2_01-05_拼图.png');
+});

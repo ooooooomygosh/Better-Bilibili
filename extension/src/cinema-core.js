@@ -35,9 +35,9 @@
     if (m) return m[1].toLowerCase() + m[2];
     return '';
   }
-  function snapName(key, sec) {
+  function snapName(key, sec, suffix = '') {
     const safe = String(key || 'bilibili').replace('#', '_').replace(/[^0-9A-Za-z_-]/g, '') || 'bilibili';
-    return `${safe}_${formatTime(sec).replace(/:/g, '-')}.png`;
+    return `${safe}_${formatTime(sec).replace(/:/g, '-')}${suffix}.png`;
   }
 
   /* ---------- A-B loop ---------- */
@@ -188,7 +188,38 @@
   }
   const panBy = (v, dx, dy, w, h) => clampView({z: v.z, x: v.x + dx, y: v.y + dy}, w, h);
 
-  const api = Object.freeze({MAX_MOMENTS, MAX_VIDEOS, MIN_AB_SPAN, formatTime, mediaKey, snapName, abIdle, abNext, abJump,
+  /* ---------- 台词拼图 ---------- */
+  // The classic subtitle stitch: the first frame whole, then only the bottom band of each later frame, where the line
+  // sits. band: that band's share of the frame height.
+  const STITCH_MAX = 12, BAND_MIN = 0.08, BAND_MAX = 0.4, BAND_DEFAULT = 0.18;
+  const num = v => (v !== null && v !== '' && Number.isFinite(+v) ? +v : NaN);
+  const clampBand = f => (Number.isNaN(num(f)) ? BAND_DEFAULT : Math.min(BAND_MAX, Math.max(BAND_MIN, num(f))));
+  /** Where the band's bottom edge sits, as a share of the frame height: 1 is the bottom (landscape subtitles); a
+   * portrait video's line usually sits higher. */
+  const AT_MIN = 0.3;
+  const clampAt = (at, band = BAND_DEFAULT) => (Number.isNaN(num(at)) ? 1 : Math.min(1, Math.max(Math.max(AT_MIN, clampBand(band)), num(at))));
+  const defaultAt = (w, h) => (h > w ? 0.82 : 1);
+  /** frames: [{w, h}] source sizes. Every frame is scaled to one width (the first frame's, at most maxWidth).
+   * Returns {width, height, parts: [{sy, sh, dy, dh}]}: source rows sy..sy+sh drawn at dy, dh tall. */
+  function stitchPlan(frames, band = BAND_DEFAULT, maxWidth = 1920, at = 1) {
+    const list = (frames || []).filter(f => f && f.w > 0 && f.h > 0);
+    if (!list.length) return {width: 0, height: 0, parts: []};
+    const width = Math.round(Math.min(maxWidth, list[0].w)), b = clampBand(band), a = clampAt(at, b);
+    let y = 0;
+    const parts = list.map((f, i) => {
+      const bottom = Math.round(f.h * a), sy = i ? Math.max(0, bottom - Math.round(f.h * b)) : 0, sh = (i ? bottom : f.h) - sy;
+      const dh = Math.max(1, Math.round(sh * width / f.w));
+      const part = {sy, sh, dy: y, dh};
+      y += dh;
+      return part;
+    });
+    return {width, height: y, parts};
+  }
+  /** The line to draw for a frame whose subtitle is B 站's own overlay (CC), not burnt into the picture. */
+  const cleanLine = text => String(text || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+
+  const api = Object.freeze({MAX_MOMENTS, MAX_VIDEOS, MIN_AB_SPAN, STITCH_MAX, BAND_MIN, BAND_MAX, BAND_DEFAULT, AT_MIN, clampBand, clampAt, defaultAt, stitchPlan, cleanLine,
+    formatTime, mediaKey, snapName, abIdle, abNext, abJump,
     cleanMoments, addMoment, removeMoment, pruneStore, parseDanmaku, thin, stage, place, position, after, ZMIN, ZMAX, clampView, zoomAt, panBy});
   root.__BTR_CINEMA_CORE__ = api;
   if (typeof module === 'object' && module.exports) module.exports = api;

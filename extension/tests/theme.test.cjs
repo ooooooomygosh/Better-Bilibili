@@ -79,7 +79,9 @@ test('an unchanged cookie never overrides the page: a page B 站 draws light sta
 });
 
 test('one listener family, no timers: the resolver never polls, and slate-boot stays the one writer of data-btr-slate-dark', () => {
-  const sec = SRC.slice(SRC.indexOf('the theme: one answer'), SRC.indexOf('场记 or classic: which look'));
+  const from = SRC.indexOf('Theme is shared by the page and shadow roots'), to = SRC.indexOf('场记 or classic: which look');
+  assert.ok(from > 0 && to > from + 2000, 'the resolver section is found');
+  const sec = SRC.slice(from, to);
   assert.doesNotMatch(sec, /setInterval|setTimeout|requestAnimationFrame/);
   assert.doesNotMatch(sec, /data-btr-slate-dark/);
   assert.doesNotMatch(sec, /document\.cookie\s*=/, 'the cookie is read, never written');
@@ -89,6 +91,10 @@ test('one listener family, no timers: the resolver never polls, and slate-boot s
     const s = fs.readFileSync(path.join(__dirname, '../src', f), 'utf8');
     assert.doesNotMatch(s, /matchMedia\(['"]\(prefers-color-scheme/, `${f} keeps a theme listener of its own`);
   }
+  // A page the section shell paints (html[data-btr-surface], live included) is never `plain`: the shell has a dark look.
+  assert.match(SRC, /if \(html\.hasAttribute\('data-btr-slate'\) \|\| html\.hasAttribute\('data-btr-surface'\)\) return false;/);
+  assert.match(SRC, /function plainKept\(\) \{\n    if \(document\.documentElement\?\.hasAttribute\('data-btr-surface'\)\) return false;/);
+  assert.match(SRC, /addEventListener\('btr-surface-ready', \(\) => \{ shellNotPlain\(\); sectionSlot\(\); \}\)/);
 });
 
 test('the shared panel sheet keeps both palettes and never substitutes a custom scope', () => {

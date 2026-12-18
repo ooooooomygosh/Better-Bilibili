@@ -27,7 +27,7 @@
   .message-sidebar__title {justify-content:flex-start!important;height:56px!important;padding:0 14px!important;font:650 22px/28px var(--btr-page-display)!important;letter-spacing:-.025em;color:var(--btr-page-ink)!important}
   .message-sidebar__title .message-sidebar__icon {color:var(--btr-page-tint)!important}
   .message-sidebar ul {padding:0!important;margin:0!important;display:grid;gap:2px}
-  .message-sidebar ul li {height:42px!important;padding:0!important;color:var(--btr-page-sub)!important;font:560 14px/20px var(--btr-page-font)!important}
+  .message-sidebar ul li {height:42px!important;padding:0 12px 0 40px!important;color:var(--btr-page-sub)!important;font:560 14px/20px var(--btr-page-font)!important}
   .message-sidebar__item {
     position:relative;isolation:isolate;height:100%;box-sizing:border-box;padding:0 12px 0 40px;border-radius:14px;
     transition:color var(--btr-page-dur-2) var(--btr-page-ease);
@@ -40,7 +40,9 @@
   .message-sidebar__item:active::before {scale:.98}
   .message-sidebar__item.is-active {color:var(--btr-page-ink)!important;font-weight:620}
   .message-sidebar__item.is-active::before {opacity:1;scale:1}
+  /* B 站 positions the icon against the row (absolute, left:2px): it gets its own 40px column; the 6px dot sits at the icon's centre. */
   .message-sidebar__item-icon {left:14px!important}
+  .message-sidebar__item-icon.dot {left:17px!important}
   .message-sidebar__item-icon svg,.message-sidebar ul li:hover .message-sidebar__item-icon svg {color:currentColor!important}
   .message-sidebar__item.is-active .message-sidebar__item-icon svg {color:var(--btr-page-tint)!important}
   .message-sidebar__item-icon.dot,.message-sidebar ul li:hover .message-sidebar__item-icon.dot {background:currentColor!important;opacity:.55}
@@ -65,6 +67,13 @@
   .message-content__wrapper:not(.m-infinite-scroll) {padding-right:0!important}
   .system .message-content {background:none!important;box-shadow:none!important;padding:0!important;overflow:visible}
   .message-box-shadow {border-radius:20px!important;background:var(--btr-page-card)!important;box-shadow:var(--btr-page-shadow)!important}
+  /* The list's inner box would draw a second card edge inside the first. */
+  .message-content__inner.message-box-shadow {border-radius:0!important;background:none!important;box-shadow:none!important}
+  /* 设置: the sections already sit in the list's one card, so they go flat inside it (some are empty, a card each looked torn). */
+  .config .message-content .message-box-shadow {border-radius:0!important;background:none!important;box-shadow:none!important}
+  .config-section__header {color:var(--btr-page-ink)!important;font-weight:560}
+  .config-block {border-color:var(--btr-page-rule)!important}
+  .config .config-content:not(:last-child) .config-block:last-child:not(:empty) {border-bottom:1px solid var(--btr-page-rule)}
 
   /* Rows: rounded inside the card; hover is a layer under the row (opacity only), below its day heading. */
   .interaction-item,.love-item {position:relative;isolation:isolate;border-radius:16px;--btr-msg-head:0px}
@@ -87,6 +96,14 @@
   .interaction-item__reference {
     border-left:0!important;margin:10px 0 4px!important;padding:8px 12px!important;border-radius:10px;
     background:color-mix(in oklab,var(--btr-page-ink) 5%,transparent);color:var(--btr-page-sub)!important;font-size:13px!important;line-height:20px!important;
+  }
+  /* A text original (not a cover image) is B 站's 60px column of four tiny lines; it becomes a quote block, three lines.
+     Its bottom inset is a transparent border, not padding: the clipped fourth line would show through padding. */
+  .interaction-item__content:has(> .interaction-item__cover > .bili-ellipsis) {padding-right:156px}
+  .interaction-item__cover > .bili-ellipsis {
+    position:absolute;top:0;right:0;width:136px!important;height:auto!important;max-height:none;box-sizing:border-box;padding:8px 10px 0;border-bottom:8px solid transparent;border-radius:10px;
+    background:color-mix(in oklab,var(--btr-page-ink) 5%,transparent);color:var(--btr-page-sub)!important;font-size:12px!important;line-height:18px!important;
+    display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:3!important;overflow:hidden;overflow-wrap:anywhere;white-space:normal;
   }
   .notify-item {border-radius:16px}
   .notify-item__title {color:var(--btr-page-ink)!important;font:620 14px/22px var(--btr-page-font)!important}
@@ -120,18 +137,67 @@
   .message-section__header {color:var(--btr-page-sub)!important;border-bottom-color:var(--btr-page-rule)!important}
 
   /* ---------- 私信 (B 站's IM, hashed module classes matched by prefix) ---------- */
-  .whisper .message-content {padding:0!important;background:none!important;box-shadow:none!important;overflow:visible}
-  [class^="_IM_"] {border-radius:var(--btr-page-r-panel,24px)!important;background:var(--btr-page-card)!important;box-shadow:var(--btr-page-shadow)!important;overflow:hidden}
-  [class^="_Sidebar_"] {border-right-color:var(--btr-page-rule)!important}
-  [class^="_ChatWindow_"] {background:color-mix(in oklab,var(--btr-page-bg) 60%,var(--btr-page-card))!important;border-radius:0!important}
-  [class^="_ChatHeader_"] {border-bottom-color:var(--btr-page-rule)!important;color:var(--btr-page-ink)!important;font-weight:600}
-  [class^="_SessionItem_"]:not([class^="_SessionItem__"]) {width:calc(100% - 16px)!important;margin:2px 8px;border-radius:14px;transition:background-color var(--btr-page-dur-2) var(--btr-page-ease)}
+  /* B 站 gives .whisper, .message-content, the wrapper, the inner box and .im-container height:100% in a chain; the sheet's
+   * height:auto on .message-content broke it and the IM shrank to its empty-state picture. It fills the main column now,
+   * the session list scrolling inside it. */
+  .message-main > .whisper {flex:1 1 0;min-height:0;height:auto!important;display:flex;flex-direction:column}
+  .whisper .message-content {flex:1 1 0;min-height:0;height:auto!important;margin-top:12px;padding:0!important;background:none!important;box-shadow:none!important;overflow:visible}
+  .whisper :is(.message-content__wrapper,.message-content__inner,.im-container,[class^="_IM_"]) {height:100%!important;box-sizing:border-box}
+  .whisper .message-content__inner {padding:0!important}
+  [class^="_IM_"] {border-radius:var(--btr-page-r-panel,24px)!important;background:var(--btr-page-card)!important;box-shadow:var(--btr-page-shadow)!important;overflow:visible!important}
+  /* B 站 paints every scroller with its own surface variable; the panel's card shows through instead. */
+  [class^="_InfiniteScroll_"],[class^="_ChatList_"] {background:transparent!important}
+  [class^="_Sidebar_"] {border-radius:var(--btr-page-r-panel,24px) 0 0 var(--btr-page-r-panel,24px);border-right:1px solid var(--btr-page-rule)!important;background:color-mix(in oklab,var(--btr-page-well) 42%,var(--btr-page-card))}
+  [class^="_SidebarHeader_"] {height:44px!important;box-sizing:border-box;padding:0 24px!important;border-bottom:1px solid var(--btr-page-rule)!important;color:var(--btr-page-sub)!important;font:560 12px/18px var(--btr-page-font)!important;letter-spacing:.02em}
+  [class^="_ChatWindow_"] {background:var(--btr-page-card)!important;border-radius:0 var(--btr-page-r-panel,24px) var(--btr-page-r-panel,24px) 0!important}
+  [class^="_ChatHeader_"] {height:44px!important;border-bottom-color:var(--btr-page-rule)!important;color:var(--btr-page-ink)!important;font:600 14px/20px var(--btr-page-font)!important}
+  [class^="_MoreAction_"] {border-radius:8px;color:var(--btr-page-sub)!important;transition:background-color var(--btr-page-dur-2) var(--btr-page-ease),color var(--btr-page-dur-2) var(--btr-page-ease)}
+  [class^="_MoreAction_"]:hover {background:var(--btr-page-hover);color:var(--btr-page-ink)!important}
+  /* Session rows: 64 high, rounded inside the list, a 28px left gutter for B 站's slide-in remove button. */
+  [class^="_SessionItem_"]:not([class^="_SessionItem__"]) {width:calc(100% - 16px)!important;margin:2px 8px;padding:12px 12px 12px 28px!important;border-radius:14px;transition:background-color var(--btr-page-dur-2) var(--btr-page-ease)}
   [class^="_SessionItem_"]:not([class^="_SessionItem__"]):hover {background-color:var(--btr-page-hover)!important}
-  [class*="_SessionItemIsActive_"] {background-color:var(--btr-page-selected)!important}
+  [class^="_SessionItem_"][class*="_SessionItemIsActive_"] {background-color:var(--btr-page-selected)!important}
   [class^="_SessionItem__Avatar"] {border-radius:50%}
-  [class^="_MsgText_"]:not([class^="_MsgText__"]) {background:var(--btr-page-card)!important;color:var(--btr-page-ink)!important;border-radius:6px 18px 18px!important;box-shadow:0 0 0 .5px var(--btr-page-rule),0 1px 2px rgb(0 0 0 / .04)}
-  [class*="_MsgTextIsMe_"] {background:var(--btr-page-ink)!important;color:var(--btr-page-bg-0,#fff)!important;border-radius:18px 6px 18px 18px!important;box-shadow:none}
-  [class*="_MsgTextIsMe_"] a {color:inherit!important;text-decoration:underline;text-underline-offset:2px}
+  [class^="_SessionItem__Title_"] {padding-right:26px}
+  [class^="_SessionItem__Name_"] {width:auto!important;min-width:0;flex:0 1 auto;color:var(--btr-page-ink)!important;font-weight:500}
+  [class^="_SessionItem__Message_"],[class^="_SessionItem__Arrow_"] {color:var(--btr-page-sub)!important}
+  [class^="_SessionItem__RedAlert_"] {color:var(--btr-page-tint)!important}
+  [class^="_SessionItem__Notification_"] {top:14px!important}
+  [class^="_SessionItem__NotificationNumber_"] {min-width:18px!important;height:18px!important;border-radius:9px!important;background:var(--sl-pink-badge,#d6336c)!important;color:#fff!important;font:600 11px/18px var(--btr-page-font)!important;font-variant-numeric:tabular-nums}
+  :is([class^="_SessionItem__NotificationDot_"],[class^="_SessionItem__NotificationDndDot_"]) {background-color:var(--sl-pink-badge,#d6336c)!important}
+  [class^="_SessionItem__Remove_"] {color:var(--btr-page-sub)!important}
+  /* The chat's ⋮ menu: a small sheet with the page's own depth. */
+  [class^="_SettingMenu_"] {border-radius:var(--btr-page-r-control,12px)!important;padding:4px;background:var(--btr-page-glass-solid)!important;box-shadow:var(--btr-page-float)!important;overflow:hidden}
+  [class^="_MenuOption_"]:not([class^="_MenuOption__"]) {border-radius:8px;color:var(--btr-page-ink)!important;transition:background-color var(--btr-page-dur-2) var(--btr-page-ease)}
+  [class^="_MenuOption_"]:not([class^="_MenuOption__"]):hover {background:var(--btr-page-hover)!important}
+  /* Bubbles: theirs a faint ink wash on the card, mine solid ink; no outlines, a small corner at the speaker. */
+  [class^="_Msg__Time_"] {color:var(--btr-page-sub)!important;font-variant-numeric:tabular-nums}
+  [class^="_Msg__SenderName_"] {color:var(--btr-page-sub)!important}
+  [class^="_MsgText_"]:not([class^="_MsgText__"]) {background:color-mix(in oklab,var(--btr-page-ink) 6%,var(--btr-page-card))!important;color:var(--btr-page-ink)!important;border-radius:6px 18px 18px!important;padding:9px 16px!important;box-shadow:none}
+  [class^="_MsgText_"][class*="_MsgTextIsMe_"] {background:var(--btr-page-ink)!important;color:var(--btr-page-bg-0,#fff)!important;border-radius:18px 6px 18px 18px!important}
+  [class^="_MsgText_"][class*="_MsgTextIsMe_"] :is(a,[class^="_MsgText__Tip_"]) {color:inherit!important;text-decoration:underline;text-underline-offset:2px}
+  [class^="_MsgText__Div_"] {background:var(--btr-page-rule)!important}
+  [class^="_MsgText__Tip_"] {color:var(--btr-page-sub)!important}
+  [class^="_ChatPlaceholder_"] p {color:var(--btr-page-sub)!important;font-size:13px}
+  :scope[data-btr-surface-dark] [class^="_ChatPlaceholder_"] img {opacity:.5}
+  /* Cards the system sends into a chat (login notices and the like). */
+  [class^="_MsgNotify_"]:not([class^="_MsgNotify__"]) {border-radius:16px!important;background:color-mix(in oklab,var(--btr-page-ink) 4%,var(--btr-page-card))!important;box-shadow:0 0 0 .5px var(--btr-page-rule)!important;overflow:hidden}
+  [class^="_MsgNotify__Title_"] {color:var(--btr-page-ink)!important;font-weight:600}
+  [class^="_MsgNotify__Text_"] {color:var(--btr-page-sub)!important}
+  [class^="_MsgNotify__Jump_"] {border-top-color:var(--btr-page-rule)!important;color:var(--btr-page-ink)!important;transition:background-color var(--btr-page-dur-2) var(--btr-page-ease)}
+  [class^="_MsgNotify__Jump_"]:hover {background:var(--btr-page-hover)}
+  /* Send area: a hairline above, quiet tools, one ink button that goes flat while there is nothing to send. */
+  [class^="_ChatFooter_"] {border-top-color:var(--btr-page-rule)!important}
+  [class^="_MessageSendBox__ToolBtn_"] {color:var(--btr-page-sub)!important;transition:color var(--btr-page-dur-2) var(--btr-page-ease)}
+  [class^="_MessageSendBox__ToolBtn_"]:hover {color:var(--btr-page-ink)!important}
+  [class^="_MessageSendBox__Indicator_"] {color:var(--btr-page-sub)!important;font-variant-numeric:tabular-nums}
+  [class^="_MessageSendBox__SendBtn_"] {
+    width:80px!important;height:32px!important;box-sizing:border-box;border:0!important;border-radius:10px!important;background:var(--btr-page-ink)!important;color:var(--btr-page-bg-0,#fff)!important;font:560 13px/32px var(--btr-page-font)!important;
+    transition:scale var(--btr-page-dur-3) var(--btr-page-spring),opacity var(--btr-page-dur-2) var(--btr-page-ease),background-color var(--btr-page-dur-2) var(--btr-page-ease)!important;
+  }
+  [class^="_MessageSendBox__SendBtn_"]:not([class*="_IsDisabled_"]):hover {opacity:.9}
+  [class^="_MessageSendBox__SendBtn_"]:not([class*="_IsDisabled_"]):active {scale:.97;transition-duration:var(--btr-page-dur-1)!important}
+  [class^="_MessageSendBox__SendBtn_"][class*="_IsDisabled_"] {background:var(--btr-page-hover)!important;color:var(--btr-page-sub)!important}
 
   @media (prefers-reduced-motion:reduce) {
     .message-sidebar__item::before {scale:none!important;transition:opacity var(--btr-page-dur-2) linear}

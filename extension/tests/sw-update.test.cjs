@@ -141,3 +141,26 @@ test('no new permission is needed for the check, and other extensions cannot ask
   const sw = boot({fetch: github(release('v2.9.1')).fetch, manifest: {version: '2.9.0'}});
   assert.equal(await sw.send({type: 'update-state'}, {id: 'other'}), undefined);
 });
+
+test('a minor or major update leaves one 新东西 note; a patch update and a fresh install stay quiet', async () => {
+  const note = async (manifest, details) => {
+    const sw = boot({quiet: true, manifest});
+    sw.install(details); await sw.settle();
+    return sw.data.local.btrNews;
+  };
+  const n = await note({version: '3.5.0'}, {reason: 'update', previousVersion: '3.4.0'});
+  assert.equal(n.v, '3.5');
+  assert.ok(Math.abs(n.at - Date.now()) < 5000);
+  assert.equal(n.shown, undefined, 'not shown yet: the next B 站 page shows it');
+  assert.equal((await note({version: '4.0.0'}, {reason: 'update', previousVersion: '3.5.2'})).v, '4.0');
+  assert.equal(await note({version: '3.5.1'}, {reason: 'update', previousVersion: '3.5.0'}), undefined);
+  assert.equal(await note({version: '3.5.0'}, {reason: 'install'}), undefined);
+  // The note's button opens the guide page through the worker.
+  const opened = [];
+  const sw = boot({quiet: true, manifest: {version: '3.5.0'}});
+  sw.chrome.tabs.create = async o => { opened.push(o.url); };
+  const r = await sw.send({type: 'flow-open-news'});
+  assert.deepEqual(opened, ['ui/whatsnew.html']);
+  assert.equal(r.ok, true);
+  assert.equal(await sw.send({type: 'flow-open-news'}, {id: 'someone-else'}), undefined, 'only the extension itself');
+});

@@ -308,7 +308,7 @@ test('换一批 review fixes: own batches survive B 站 noise, presses never wai
  // B 站's own 换一换 (its button, its keyboard path) is measured like a cold press of ours.
  assert.match(en,/if\(begin\(\)\)transaction\.cold=event\.timeStamp\|\|performance\.now\(\);/);
  // DS-H-1: the time line sits right before the switch; the take control keeps its place on the outer side.
- assert.match(en,/right\.append\(hist,note,modes,ask\);/);
+ assert.match(en,/right\.append\(resume,hist,note,modes,ask\);/);
  // DS-H-2: B 站's ⋮ popover is the T3 glass and sits 8px off the ⋮ button (B 站 places it 6px off), on either side.
  assert.match(src('slate-home.css'),/\.bili-video-card__info--popover\{min-width:180px;margin-block:2px;[^}]*background:var\(--sl-g-tint-3\)!important;[^}]*backdrop-filter:var\(--sl-g-filter-3\)/);
  // DS-T1-2: both homepage shadow sheets drop their transitions while <html data-btr-theme-flip> is up.

@@ -151,7 +151,15 @@
     background:none!important;color:var(--btr-page-ink)!important;
   }
   .bili-header__banner {min-height:82px!important;height:82px!important;visibility:hidden!important;pointer-events:none}
-  .bili-header .bili-header__channel {padding-block:14px!important;background:none!important}
+  /* The zone header is a second row under the capsule (B 站's own row would sit under it): one glass-free paper card,
+   * centred like the capsule, so the page has one header and the zone links stay reachable. */
+  .bili-header.large-header {height:auto!important;min-height:0!important}
+  .bili-header .bili-header__channel {
+    box-sizing:border-box!important;height:auto!important;width:fit-content!important;max-width:calc(100% - 48px)!important;
+    margin:calc(var(--btr-page-dock-top) * 2 + var(--btr-page-dock-h)) auto 0!important;padding:14px 22px!important;
+    border-radius:var(--btr-page-r-panel);background:var(--btr-page-card)!important;box-shadow:var(--btr-page-shadow);
+  }
+  .bili-header__channel .right-channel-container {min-width:0}
   .channel-items__left .channel-link {
     border:0!important;background:transparent!important;color:var(--btr-page-sub)!important;
     font:490 14px/22px var(--btr-page-font)!important;border-radius:20px!important;
@@ -612,6 +620,8 @@
     display:inline-flex!important;align-items:center;gap:6px;
     height:34px!important;padding:0 15px!important;border-radius:999px;
   }
+  /* B 站 zeroes the first tab's left padding (nav-pl0); the pill needs it back or the label touches its edge. */
+  .search-tabs .vui_tabs--nav.vui_tabs--nav .vui_tabs--nav-item .vui_tabs--nav-link.vui_tabs--nav-link.vui_tabs--nav-link {padding-left:15px!important}
   .search-tabs .vui_tabs--nav-item,.search-tabs .vui_tabs--nav-link,.search-tabs .vui_tabs--nav-text {font-weight:520}
   .search-tabs .vui_tabs--nav-item:not(.vui_tabs--nav-item-active):hover .vui_tabs--nav-link,.search-tabs .vui_tabs--nav-item:not(.vui_tabs--nav-item-active):hover .vui_tabs--nav-text {color:var(--btr-page-ink)!important}
   .search-tabs .vui_tabs--nav-item-active .vui_tabs--nav-link,.search-tabs .vui_tabs--nav-item-active .vui_tabs--nav-text {font-weight:630;color:var(--btr-page-ink)!important}

@@ -39,11 +39,33 @@
       const go = () => need('cinema').catch(() => {});
       if (typeof requestIdleCallback === 'function') requestIdleCallback(go, {timeout: 2500}); else setTimeout(go, 300);
     }
+    // 看过的进度: wherever video cards are listed, after load and at idle (seen.js then waits for B 站's cards).
+    if (kind === 'home' || kind === 'watch' || /^(?:search|popular|rank|channel|space|playlist)$/.test(surface || '')) {
+      const go = () => need('seen').catch(() => {});
+      const later = () => (typeof requestIdleCallback === 'function' ? requestIdleCallback(go, {timeout: 4000}) : setTimeout(go, 1200));
+      if (document.readyState === 'complete') later(); else addEventListener('load', later, {once: true});
+    }
     if (surface === 'article') need('excerpts').catch(() => {});
     if (/^(?:search|popular|rank)$/.test(surface)) idle();
     if (slate?.settings.slatePalette) need('palette').catch(() => {});
   }
   document.addEventListener('btr-surface-ready', sync);
+
+  // After an update to a new minor version: one note on the first B 站 page opened, pointing at 这一版的新东西.
+  // The service worker leaves {v, at} in storage.local; the note is marked shown as it appears, read on the page.
+  const news = () => {
+    if (document.hidden || document.prerendering) return;
+    chrome.storage.local.get({btrNews: null}).then(({btrNews: n}) => {
+      if (!n || n.shown || n.read || Date.now() - (n.at || 0) > 14 * 864e5) return;
+      chrome.storage.local.set({btrNews: {...n, shown: true}}).catch(() => {});
+      const open = () => chrome.runtime.sendMessage({type: 'flow-open-news'}).catch(() => {});
+      ui.toast({title: `哔哩节流阀更新到 ${n.v}`, text: '消息中心重做，封面能看出上次看到哪里，播放器里多了台词拼图。',
+        actions: [{label: '看看新东西', primary: true, fn: open}], timeout: 14000, key: 'btr-news'});
+    }).catch(() => {});
+  };
+  const newsLater = () => setTimeout(news, 2600);
+  if (document.readyState === 'complete') newsLater(); else addEventListener('load', newsLater, {once: true});
+
   if (slate) {
     slate.on(sync);
     if (document.prerendering) document.addEventListener('prerenderingchange', sync, {once: true});

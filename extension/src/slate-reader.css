@@ -4,6 +4,10 @@
   .page-home,.article-holder,.article-content,.opus-detail,.opus-container,.opus-module-content,.opus-module-author,.opus-detail-container {
     background-color:transparent!important;color:var(--btr-page-ink);font-family:var(--btr-page-font);
   }
+  /* B 站's fixed backdrop (pale blue with a corner picture) sits over the shell's paper; it is light in dark mode too. */
+  #app>.bg,#app>.bgc {background:none!important}
+  /* The column began right under the capsule (B 站 expects a 64px bar, the capsule box is 88 with its gap). */
+  :scope[data-btr-surface=opus] #app {padding-top:24px}
   .page-home .main {max-width:100%!important;width:100%!important;margin:auto!important}
   .page-home .main>.content {
     width:min(920px,calc(100% - 2 * var(--btr-page-gutter)))!important;

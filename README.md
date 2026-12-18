@@ -1,12 +1,12 @@
 <div align="center">
 
-<sub>3.4.0　 /　全 景　　·　　Chrome & Edge 114+</sub>
+<sub>3.5.0　 /　回 看　　·　　Chrome & Edge 114+</sub>
 
 <h1>哔哩节流阀</h1>
 
 <p>从一张封面进入影院，回来时，刚好还在那一张。</p>
 
-<p><strong><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.4.0/BiliThrottle-3.4.0.zip">下载 3.4.0</a>　·　<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4">19 秒演示 ↗</a>　·　<a href="#install">安装与升级</a>　·　<a href="README.en.md">English</a></strong></p>
+<p><strong><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.5.0/BiliThrottle-3.5.0.zip">下载 3.5.0</a>　·　<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4">19 秒演示 ↗</a>　·　<a href="#install">安装与升级</a>　·　<a href="README.en.md">English</a></strong></p>
 
 <a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4"><img src="docs/media/guangying-player.jpg" width="100%" alt="光影播放页，晚霞映在播放器和顶栏上。点击下载演示视频"></a>
 
@@ -233,6 +233,7 @@ UP 主规则在卡片出现时检查。标签和分区结果合并更新，慢�
 **观影工具。** 控制栏 画中画 按钮左边的场记板，点开是一份小菜单，网页全屏和全屏里也能用：
 
 - **截一帧**：按视频原始分辨率截下当前画面，复制或存成 PNG。
+- **台词拼图**：第一帧完整，之后每帧只取字幕那一条，拼成一张长图；条高和位置可调，CC 字幕一起画进去。
 - **记下此刻**：写一句备注，进度条上留一个刻度，点它跳回来。分 P 和番剧每集各记各的。
 - **A-B 循环**：点两下定起止，逐帧卡点循环。
 - **弹幕小窗**：视频进到一个置顶小窗里继续播，弹幕照样飘；关掉小窗，视频回到原处。需要 Chrome / Edge 116 以上。
@@ -240,6 +241,8 @@ UP 主规则在卡片出现时检查。标签和分区结果合并更新，慢�
 - **查看封面**、**环境光**（关 / 封面 / 画面）；番剧页另有**影院模式**。
 
 **灵动控制岛。** 调音量、倍速或拖进度时，画面上方浮出一枚玻璃小胶囊，显示数值后淡出。
+
+**看过的进度与继续看。** 首页、搜索、热门、排行、分区、视频页右栏和 UP 主空间的封面底部有一条细线，标出你看到哪里；首页「推荐」一行右侧是最近一个没看完的视频，点一下接着放。进度来自你自己的历史记录，只在本机缓存。
 
 **小功能**在设置页「播放」里，默认不改变 B 站的行为：
 
@@ -264,7 +267,8 @@ UP 主规则在卡片出现时检查。标签和分区结果合并更新，慢�
 | 转场和入场动画 | 系统设了「减少动态效果」时一律不播 |
 | 玻璃控制条 | 播放器控制条浮在画面上 |
 | 命令面板 | <kbd>/</kbd> 或 <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd>；也能跳时间（`12:30`、`+30s`）、直达分区、预览配色、开番茄钟 |
-| 观影工具 | 控制栏的场记板：截图、记时刻、A-B 循环、弹幕小窗、放大、封面 |
+| 观影工具 | 控制栏的场记板：截图、台词拼图、记时刻、A-B 循环、弹幕小窗、放大、封面 |
+| 看过的进度 | 封面底部的进度线和首页的「继续看」 |
 | 灵动控制岛 | 音量、倍速和跳转的玻璃小胶囊 |
 | 卡片 3D 微倾 | 视频卡片随指针轻轻倾斜 |
 
@@ -299,7 +303,7 @@ UP 主规则在卡片出现时检查。标签和分区结果合并更新，慢�
 
 ## 安装
 
-1. [下载普通 ZIP](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.4.0/BiliThrottle-3.4.0.zip) 并解压。`-store.zip` 用于提交商店。
+1. [下载普通 ZIP](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.5.0/BiliThrottle-3.5.0.zip) 并解压。`-store.zip` 用于提交商店。
 2. 打开 `edge://extensions/` 或 `chrome://extensions/`，开启「开发者模式」。
 3. 选择「加载已解压的扩展程序」，选中直接包含 `manifest.json` 的文件夹。
 

@@ -31,6 +31,8 @@
     'excerpts': Object.freeze(['src/slate-excerpts.js']),
     'light': Object.freeze(['src/slate-light.js']),
     'cinema': Object.freeze(['src/cinema-core.js', 'src/cinema-tools.js']),
+    // 看过的进度 (cover progress lines): slate-entry.js asks for it after load on the pages with video cards.
+    'seen': Object.freeze(['src/seen-core.js', 'src/seen.js']),
     'browse': Object.freeze(['src/slate-browse.js'])
   });
   const files = new Map(), bundles = new Map();

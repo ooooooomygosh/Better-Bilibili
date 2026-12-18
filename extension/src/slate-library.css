@@ -344,6 +344,10 @@
     color:var(--btr-page-ink);font-weight:620;font-variant-numeric:tabular-nums;
   }
   #app .bili-dyn-search-trendings .trending {border-radius:11px}
+  /* The rank numbers carry an inline colour from --graph_weak, which the shell sets to the well tone: invisible on a dark card. */
+  #app .bili-dyn-search-trendings .trending .prefix {color:var(--btr-page-sub)!important}
+  /* B 站 paints #app and these list boxes in its own dark; the shell's light over the top would stop at their edge. */
+  :scope[data-btr-surface=activity] #app,:scope[data-btr-surface=later] .watchlater-list-container,:scope[data-btr-surface=later] .breadcrums-nav,:scope[data-btr-surface=later] .watchlater-list-nav {background-color:transparent!important}
 
   /* The feed reads as one magazine column: a single raised sheet, posts
      separated by inset hairlines rather than stacked boxes. Nothing clips,
@@ -472,6 +476,8 @@
   }
 }
 @scope (:root[data-btr-surface=space]) {
+  /* The page pulls its banner up by the 64px header it expects in the flow; the shell's header box is 88, so it left a 24px strip above the banner. */
+  .bili-header {min-height:64px!important}
   /* The banner's foot dissolves into the canvas: a taller scrim that reaches the canvas colour before the edge and
    * carries it a little past the edge, so no line shows where the artwork ends. */
   #app .space-header {overflow:visible}

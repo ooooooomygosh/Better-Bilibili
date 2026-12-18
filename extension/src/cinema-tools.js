@@ -2,6 +2,8 @@
  * One button in B 站's own control bar, next to 画中画, opens a small menu inside the player (so it also works in
  * web-fullscreen and fullscreen):
  *   截一帧        the current frame at the video's own resolution, as PNG: copy or save
+ *   台词拼图      the first frame whole, then the subtitle band of each frame added after it, stacked into one PNG
+ *                (a line shown by B 站's own CC overlay is drawn in, since it is not part of the picture)
  *   记下此刻      a moment per part (BV#p2, ep123) in chrome.storage.local, with a tick on the progress bar
  *   A-B 循环      set A, set B, loop until cleared (silent seeks: the HUD and the kernel know they were ours)
  *   弹幕小窗      Document Picture-in-Picture: the <video> itself moves into an always-on-top window and the public
@@ -18,12 +20,14 @@
   const core = root.__BTR_CINEMA_CORE__, ui = root.__BTR_UI__;
   if (!core || root.top !== root || root.__BTR_CINEMA__) return;
   const doc = root.document, html = doc.documentElement;
-  const PLAYER = '.bpx-player-container', STORE = 'btrMoments';
+  const PLAYER = '.bpx-player-container', STORE = 'btrMoments', SEEN = 'btrToolsSeen', TOOLS_VERSION = 2;
   const isEpisode = () => /\/bangumi\/play\//.test(location.pathname);
   const prefs = {slateTools: true, slateLight: true, slateLiveLight: false};
   let on = false, video = null, key = '', moments = [], ab = core.abIdle(), abFrame = 0;
   let button = null, menu = null, menuOpen = false, marks = null, cover = null, pip = null, zoom = null, cinema = false;
-  let tick = 0;
+  let tick = 0, toolsSeen = TOOLS_VERSION;
+  // A dot on the button until the menu has been opened once since it last gained a tool (台词拼图: version 2).
+  chrome.storage.local.get({[SEEN]: 0}).then(v => { toolsSeen = +v[SEEN] || 0; syncButton(); }).catch(() => {});
 
   /* ---------- styles: one constructed sheet, shared by every shadow root ---------- */
   const SHEET_CSS = `
@@ -36,6 +40,8 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
 .btn:focus-visible{outline:2px solid var(--sl-pink,#ff6699);outline-offset:2px;border-radius:4px}
 .btn svg{width:22px;height:22px;fill:currentColor}
 .btn[data-active]{color:var(--sl-pink,#ff6699)}
+.btn{position:relative}
+.btn[data-new]::after{content:"";position:absolute;top:0;right:5px;width:6px;height:6px;border-radius:50%;background:var(--sl-pink,#ff6699);box-shadow:0 0 0 1.5px rgba(0,0,0,.45)}
 .menu{position:absolute;right:12px;bottom:var(--dock,58px);width:248px;max-height:min(440px,calc(100% - var(--dock,58px) - 18px));overflow:auto;overscroll-behavior:contain;
   padding:6px;border-radius:10px;background:rgba(21,21,24,.92);box-shadow:0 0 0 1px hsla(0,0%,100%,.08),0 12px 32px -8px rgba(0,0,0,.6);
   -webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);transform-origin:100% 100%;
@@ -93,10 +99,25 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
 @keyframes fade{from{opacity:0}}
 .lightbox img{max-width:min(92%,1280px);max-height:calc(100% - 96px);border-radius:10px;box-shadow:0 18px 48px -12px rgba(0,0,0,.8)}
 .lightbox .acts{display:flex;gap:8px}
+.card.tall img{width:auto;max-width:84px;height:120px;object-fit:contain}
+.tray{position:absolute;left:14px;top:14px;width:216px;display:flex;flex-direction:column;gap:8px;padding:8px;border-radius:12px;pointer-events:auto;
+  background:rgba(21,21,24,.9);box-shadow:0 0 0 1px hsla(0,0%,100%,.08),0 12px 32px -8px rgba(0,0,0,.6);
+  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);animation:drop .32s cubic-bezier(.2,.9,.3,1.15) both}
+.tray .top{display:flex;align-items:baseline;justify-content:space-between;padding:0 2px;color:hsla(0,0%,100%,.55);font-size:12px}
+.tray .top b{color:#fff;font-weight:500}
+.tray .pv{max-height:min(260px,40vh);overflow:auto;border-radius:7px;background:#000;scrollbar-width:none}
+.tray .pv canvas{display:block;width:100%}
+.tray label{display:flex;align-items:center;gap:8px;padding:0 2px;color:hsla(0,0%,100%,.55);font-size:12px;white-space:nowrap}
+.tray input[type=range]{flex:1;min-width:0;accent-color:var(--sl-pink,#ff6699);height:14px}
+.tray .acts{display:flex;gap:6px}
+.tray .acts .pill{flex:1;text-align:center;line-height:18px}
+.tray .acts .x{flex:none;width:28px;display:flex;align-items:center;justify-content:center;padding:0;border-radius:6px;color:hsla(0,0%,100%,.6)}
+.tray .acts .x:hover{color:#fff;background:hsla(0,0%,100%,.12)}
+.pill:focus-visible,.tray .x:focus-visible{outline:2px solid var(--sl-pink,#ff6699);outline-offset:1px}
 .marks{position:absolute;inset:0;pointer-events:none}
 .marks i{position:absolute;top:50%;width:3px;height:9px;margin:-4.5px 0 0 -1.5px;border-radius:2px;background:var(--sl-pink,#ff6699);box-shadow:0 0 0 1px rgba(0,0,0,.35)}
-@media (prefers-reduced-motion:reduce){.menu,.card,.lightbox,.flash{animation:none}}
-@media (prefers-reduced-transparency:reduce){.menu,.card,.zoom,.lightbox{-webkit-backdrop-filter:none;backdrop-filter:none;background:#18181b}}
+@media (prefers-reduced-motion:reduce){.menu,.card,.tray,.lightbox,.flash{animation:none}}
+@media (prefers-reduced-transparency:reduce){.menu,.card,.tray,.zoom,.lightbox{-webkit-backdrop-filter:none;backdrop-filter:none;background:#18181b}}
 @media (forced-colors:active){.menu,.card,.zoom{border:1px solid CanvasText}}`;
   let sheet = null;
   const getSheet = () => {
@@ -120,6 +141,7 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
     loop: svg('<path d="M4 12a6 6 0 0 1 6-6h8m0 0-3-3m3 3-3 3M20 12a6 6 0 0 1-6 6H6m0 0 3 3m-3-3 3-3"/>'),
     pip: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><rect x="11.5" y="11" width="7" height="5.5" rx="1" fill="currentColor" stroke="none"/><path d="M6 8.5h5M6 11h3"/>'),
     zoom: svg('<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5M8 10.5h5M10.5 8v5"/>'),
+    stitch: svg('<rect x="4" y="3.5" width="16" height="9" rx="1.5"/><rect x="4" y="14.5" width="16" height="2.5" rx="1"/><rect x="4" y="19" width="16" height="2.5" rx="1"/><path d="M8 9.5h8" opacity=".6"/>'),
     cover: svg('<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 4 3.5 3-2.5 4 3.5"/>'),
     light: svg('<circle cx="12" cy="12" r="3.5"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>'),
     cinema: svg('<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 9.5h18M3 14.5h18" opacity=".4"/>'),
@@ -160,6 +182,7 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
     if (!b) return;
     b.setAttribute('aria-expanded', String(menuOpen));
     b.toggleAttribute('data-active', ab.status !== 'idle' || !!pip || (zoom?.v.z || 1) > 1 || cinema);
+    b.toggleAttribute('data-new', toolsSeen < TOOLS_VERSION && !menuOpen);
   }
 
   /* ---------- the menu ---------- */
@@ -191,6 +214,7 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
     if (want && !ensureMenu()) return;
     if (want) dock();
     menuOpen = want;
+    if (want && toolsSeen < TOOLS_VERSION) { toolsSeen = TOOLS_VERSION; chrome.storage.local.set({[SEEN]: TOOLS_VERSION}).catch(() => {}); }
     const panel = menu?.sr.querySelector('.menu');
     if (panel) {
       panel.hidden = !want;
@@ -220,6 +244,7 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
     head.lastChild.textContent = core.formatTime(t);
     const parts = [head];
     parts.push(row('snap', '截一帧', v?.videoWidth ? `${v.videoWidth}×${v.videoHeight}` : '', () => snap(), {disabled: !v}));
+    parts.push(row('stitch', '台词拼图', stitch.frames.length ? `${stitch.frames.length} 张 · 再加一帧` : '从这一帧开始', () => { toggleMenu(false); addStitch(); }, {on: stitch.frames.length > 0, disabled: !v}));
     parts.push(row('mark', '记下此刻', moments.length ? `${moments.length} 个` : '', () => { noting = true; renderMenu(); menu.sr.querySelector('.note input')?.focus(); }, {disabled: !v || !key}));
     if (noting) {
       const n = doc.createElement('div');
@@ -289,17 +314,21 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
       blob = await new Promise((resolve, reject) => c.toBlob(b => (b ? resolve(b) : reject(Error('empty'))), 'image/png'));
     } catch (_) { return say('这段画面受保护，不能截取'); }
     toggleMenu(false);
-    const t = v.currentTime, url = URL.createObjectURL(blob), name = core.snapName(key, t);
+    const t = v.currentTime;
+    showCard(blob, `${core.formatTime(t)} · ${c.width}×${c.height}`, core.snapName(key, t), true);
+  }
+  /** The result card at the picture's top right: copy or save, gone after a while unless the pointer is on it. */
+  function showCard(blob, label, name, flashIt, tall = false) {
+    const url = URL.createObjectURL(blob);
     const box = ensureMenu()?.sr;
     if (!box) return;
     card?.remove(); clearTimeout(cardTimer);
-    const flash = doc.createElement('div'); flash.className = 'flash';
-    box.append(flash); setTimeout(() => flash.remove(), 480);
+    if (flashIt) { const flash = doc.createElement('div'); flash.className = 'flash'; box.append(flash); setTimeout(() => flash.remove(), 480); }
     card = doc.createElement('div');
-    card.className = 'card'; card.style.pointerEvents = 'auto';
+    card.className = tall ? 'card tall' : 'card'; card.style.pointerEvents = 'auto';
     card.innerHTML = '<img alt="截取的画面"><div class="info"><span></span><div class="acts"><button type="button" class="pill c">复制</button><button type="button" class="pill p s">保存</button></div></div>';
     card.querySelector('img').src = url;
-    card.querySelector('span').textContent = `${core.formatTime(t)} · ${c.width}×${c.height}`;
+    card.querySelector('span').textContent = label;
     const done = () => { card?.remove(); card = null; setTimeout(() => URL.revokeObjectURL(url), 1000); };
     card.querySelector('.c').addEventListener('click', async () => {
       try { await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]); say('已复制'); done(); }
@@ -313,6 +342,114 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
     for (const type of ['pointerdown', 'click', 'dblclick']) card.addEventListener(type, e => e.stopPropagation());
     box.append(card);
     cardTimer = setTimeout(done, 6000);
+  }
+
+  /* ---------- 台词拼图 ----------
+     Each frame is kept twice: a JPEG at the video's resolution (at most 1920 wide) for the final image and a small
+     bitmap for the tray's live preview. The band (how much of each later frame) can change until it is made. */
+  const stitch = {frames: [], band: core.BAND_DEFAULT, at: 1, tray: null};
+  /** The line B 站's CC overlay shows right now (burnt-in subtitles are already in the picture). */
+  const ccLine = () => core.cleanLine([...(playerBox()?.querySelectorAll('.bpx-player-subtitle-panel-text') || [])].map(n => n.textContent).join(' '));
+  async function addStitch() {
+    const v = video;
+    if (!v?.videoWidth) return say('画面还没准备好');
+    if (stitch.frames.length >= core.STITCH_MAX) return say(`最多 ${core.STITCH_MAX} 张，先生成这一张吧`);
+    const scale = Math.min(1, 1920 / v.videoWidth), w = Math.round(v.videoWidth * scale), h = Math.round(v.videoHeight * scale);
+    const c = doc.createElement('canvas');
+    c.width = w; c.height = h;
+    let blob, thumb;
+    try {
+      c.getContext('2d').drawImage(v, 0, 0, w, h);
+      blob = await new Promise((resolve, reject) => c.toBlob(b => (b ? resolve(b) : reject(Error('empty'))), 'image/jpeg', 0.94));
+      thumb = await createImageBitmap(c, {resizeWidth: 432, resizeQuality: 'medium'});
+    } catch (_) { return say('这段画面受保护，不能截取'); }
+    if (!stitch.frames.length) stitch.at = core.defaultAt(w, h);
+    stitch.frames.push({blob, thumb, w, h, t: v.currentTime, line: ccLine()});
+    const flash = doc.createElement('div'); flash.className = 'flash';
+    ensureMenu()?.sr.append(flash); setTimeout(() => flash.remove(), 480);
+    drawTray();
+  }
+  /** Draw a plan onto a 2D context: pictures, then any CC line inside its own strip. */
+  function paintStitch(ctx, plan, pics) {
+    const {width} = plan, fs = Math.max(12, Math.round(width * 0.036));
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, width, plan.height);
+    plan.parts.forEach((p, i) => {
+      const f = stitch.frames[i], pic = pics[i], k = pic.width / f.w;
+      ctx.drawImage(pic, 0, p.sy * k, pic.width, p.sh * k, 0, p.dy, width, p.dh);
+      if (i) { ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillRect(0, p.dy, width, Math.max(1, Math.round(width / 720))); }
+      if (!f.line) return;
+      ctx.save();
+      ctx.font = `600 ${fs}px -apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round';
+      ctx.lineWidth = Math.max(2, fs * 0.16); ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.fillStyle = '#fff';
+      // CC sits low in the whole first frame and in the middle of each band.
+      const y = i ? p.dy + (p.dh + fs * 0.72) / 2 : p.dy + p.dh - fs * 1.1;
+      ctx.strokeText(f.line, width / 2, y, width * 0.92); ctx.fillText(f.line, width / 2, y, width * 0.92);
+      ctx.restore();
+    });
+  }
+  function drawTray() {
+    if (!stitch.frames.length) { stitch.tray?.remove(); stitch.tray = null; return; }
+    const box = ensureMenu()?.sr;
+    if (!box) return;
+    let t = stitch.tray;
+    if (!t?.isConnected) {
+      t = stitch.tray = doc.createElement('div');
+      t.className = 'tray';
+      t.setAttribute('role', 'group'); t.setAttribute('aria-label', '台词拼图');
+      t.innerHTML = '<div class="top"><span>台词拼图</span><b></b></div><div class="pv"><canvas></canvas></div>' +
+        '<label>条高<input type="range" class="band" step="0.01" aria-label="字幕条高度"></label>' +
+        '<label>位置<input type="range" class="at" step="0.01" aria-label="字幕条位置"></label>' +
+        `<div class="acts"><button type="button" class="pill add">加这一帧</button><button type="button" class="pill p make">生成</button><button type="button" class="x" aria-label="清空">${ICON.x}</button></div>`;
+      const band = t.querySelector('.band'), at = t.querySelector('.at');
+      band.min = String(core.BAND_MIN); band.max = String(core.BAND_MAX);
+      at.min = String(core.AT_MIN); at.max = '1';
+      // The position slider reads top to bottom like the picture: right is lower.
+      band.addEventListener('input', () => { stitch.band = core.clampBand(band.value); stitch.at = core.clampAt(stitch.at, stitch.band); at.value = String(stitch.at); paintPreview(); });
+      at.addEventListener('input', () => { stitch.at = core.clampAt(at.value, stitch.band); paintPreview(); });
+      t.querySelector('.add').addEventListener('click', () => addStitch());
+      t.querySelector('.make').addEventListener('click', () => makeStitch());
+      t.querySelector('.x').addEventListener('click', () => clearStitch());
+      for (const type of ['pointerdown', 'click', 'dblclick']) t.addEventListener(type, e => e.stopPropagation());
+      t.addEventListener('wheel', e => e.stopPropagation(), {passive: true});
+      t.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') clearStitch(); });
+      box.append(t);
+    }
+    t.querySelector('.band').value = String(stitch.band);
+    t.querySelector('.at').value = String(stitch.at);
+    t.querySelector('.top b').textContent = `${stitch.frames.length} 张`;
+    t.querySelector('.add').disabled = stitch.frames.length >= core.STITCH_MAX;
+    paintPreview();
+  }
+  function paintPreview() {
+    const cv = stitch.tray?.querySelector('canvas');
+    if (!cv) return;
+    const plan = core.stitchPlan(stitch.frames, stitch.band, 432, stitch.at);
+    cv.width = plan.width; cv.height = plan.height;
+    paintStitch(cv.getContext('2d'), plan, stitch.frames.map(f => f.thumb));
+    const pv = cv.parentElement; pv.scrollTop = pv.scrollHeight;
+  }
+  async function makeStitch() {
+    if (!stitch.frames.length) return;
+    const plan = core.stitchPlan(stitch.frames, stitch.band, 1920, stitch.at);
+    let blob, pics = [];
+    try {
+      pics = await Promise.all(stitch.frames.map(f => createImageBitmap(f.blob)));
+      const c = doc.createElement('canvas');
+      c.width = plan.width; c.height = plan.height;
+      paintStitch(c.getContext('2d'), plan, pics);
+      blob = await new Promise((resolve, reject) => c.toBlob(b => (b ? resolve(b) : reject(Error('empty'))), 'image/png'));
+    } catch (_) { return say('没有拼成，再试一次'); }
+    finally { for (const p of pics) p.close?.(); }
+    const first = stitch.frames[0], n = stitch.frames.length;
+    clearStitch();
+    showCard(blob, `${n} 张 · ${plan.width}×${plan.height}`, core.snapName(key, first.t, '_拼图'), false, true);
+  }
+  function clearStitch() {
+    for (const f of stitch.frames) f.thumb?.close?.();
+    stitch.frames = [];
+    drawTray();
+    if (menuOpen) renderMenu();
   }
 
   /* ---------- 记下此刻 ---------- */
@@ -830,7 +967,7 @@ button.dm[aria-pressed=false]{opacity:.5}
     on = false;
     clearInterval(tick);
     for (const [type, fn] of [['wheel', onWheel], ['pointerdown', onPointerDown], ['pointermove', onPointerMove], ['pointerup', onPointerUp], ['pointercancel', onPointerUp], ['click', onClick], ['dblclick', onDblClick], ['keydown', onKey], ['keyup', onKey]]) removeEventListener(type, fn, true);
-    closePip(); resetZoom(); setCinema(false); setAb(core.abIdle());
+    closePip(); resetZoom(); setCinema(false); setAb(core.abIdle()); clearStitch();
     toggleMenu(false);
     for (const h of [button?.h, menu?.h, marks?.h]) h?.remove();
     button = menu = marks = null; video = null; key = '';
