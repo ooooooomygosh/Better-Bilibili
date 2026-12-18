@@ -41,7 +41,7 @@
   const storageKey = 'flowHistory:' + tabKey;
   // Outside mainland China the homepage is /zh-Hans, /zh-Hant, /en …: one shared rule strips the language (bilibili-site.js).
   const pagePath = () => site ? site.withoutLanguage(location.pathname) : location.pathname;
-  const isHome = () => /^\/(?:index\.html)?$/.test(pagePath());
+  const isHome = () => site?.isHomePath ? site.isHomePath(location.pathname) : /^\/(?:index\.html)?$/.test(pagePath());
   let fallback = false; // Set when the homepage ended up without a single visible video: we step aside for this page.
   const active = () => ready && !fallback && isHome() && settings.homeEnabled && settings.sceneMode === 'normal';
   // Never touch Vue's tree before hydration has finished (see hydration-signal.js for why).

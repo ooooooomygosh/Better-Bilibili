@@ -339,7 +339,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring)
   function keep() {
     if (!video?.isConnected) attach(findVideo());
     if (video && wired !== video) { unwire(); for (const e of EVENTS) video.addEventListener(e, onTime); video.addEventListener('pause', aim); wired = video; onTime(); }
-    if (bar ? !bar.isConnected || bar.parentNode !== barTrack() : s.sbShowBar) drawBar();
+    if (!document.hidden && (bar ? !bar.isConnected || bar.parentNode !== barTrack() : s.sbShowBar)) drawBar();
   }
   function wire() {
     const active = s.sbEnabled && segs.length > 0;

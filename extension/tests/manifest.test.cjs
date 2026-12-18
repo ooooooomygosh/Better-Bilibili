@@ -131,7 +131,7 @@ test('same-document moves stay within one page kind (content scripts are not inj
 test('场记 stylesheets cascade in order: slate.css, then the page kind\'s own sheet', () => {
   assert.deepEqual(load(URLS.home).css, ['src/slate.css', 'src/slate-home.css', 'src/slate-stream.css']);
   assert.deepEqual(load(URLS.video).css, ['src/slate.css', 'src/slate-watch.css']);
-  assert.deepEqual(load(URLS.popular).css, ['src/slate.css', 'src/slate-home.css', 'src/slate-stream.css']);
+  assert.deepEqual(load(URLS.popular).css, ['src/slate.css']);
   // The video page's cores precede slate-boot.js at document_start; lifecycle precedes every feature script.
   const v = isolated(URLS.video);
   for (const f of ['src/slate-watch-core.js', 'src/slate-outline-core.js', 'src/studio-core.js', 'src/slate-core.js', 'src/ui-kit.js', 'src/bilibili-site.js'])

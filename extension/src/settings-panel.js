@@ -481,6 +481,7 @@
 
     // The live thread count: asking for stats makes the page send fresh ones.
     const refresh = () => {
+      if (document.hidden) return;
       activeCount.textContent = String(Math.max(0, Math.trunc(Number(latestStats?.activeThreads) || 0)));
       post("get-stats");
     };
@@ -688,7 +689,7 @@
     let poll = 0;
     function keep() {
       const want = wanted && Boolean(loadedAt) && !quickPanelPresent();
-      if (want && !poll) poll = setInterval(apply, 2000);
+      if (want && !poll) poll = setInterval(() => { if (!document.hidden) apply(); }, 2000);
       else if (!want && poll) { clearInterval(poll); poll = 0; }
     }
     function apply() {

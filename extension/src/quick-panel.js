@@ -44,8 +44,7 @@
   const FOCUS_KEYS = new Set(Object.keys(focus.defaults));
   const {EASE, MOTION} = ui;
   const reduced = ui.reduced;
-  const isHome = () => location.hostname === 'www.bilibili.com' &&
-    /^\/(?:index\.html)?$/.test(globalThis.__BTR_BILIBILI_SITE__?.withoutLanguage(location.pathname) || location.pathname);
+  const isHome = () => location.hostname === 'www.bilibili.com' && !!globalThis.__BTR_BILIBILI_SITE__?.isHomePath(location.pathname);
   // The overseas homepage (/zh-Hans …) has no 换一换: B 站 itself keeps appending cards to the grid.
   const isOverseasHome = () => isHome() && !!document.querySelector('.recommended-container_overseas');
   const isPlayer = () => /\/(?:video|bangumi\/play|list|medialist|festival|cheese\/play)\//.test(location.pathname) || location.hostname === 'live.bilibili.com';

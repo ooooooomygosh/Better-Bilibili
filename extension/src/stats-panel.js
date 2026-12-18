@@ -95,8 +95,10 @@
   let speeds = [], buffers = [], recent = [], order = [], seen = null, lookedAt = 0, route = null;
   const playerOf = (node) => (node instanceof Element && node.closest(".bpx-player-container")) || document.querySelector(".bpx-player-container");
 
+  const onVis = () => { if (!document.hidden && host?.isConnected) look(); };
   function close() {
     clearInterval(timer);
+    document.removeEventListener("visibilitychange", onVis);
     host?.remove();
     host = null;
   }
@@ -132,11 +134,13 @@
     (container.querySelector(".bpx-player-video-area") || container).append(host);
     look();
     timer = setInterval(look, 1000);
+    document.addEventListener("visibilitychange", onVis);
     return true;
   }
 
   // One look at BTR's numbers. Only what has changed is written.
   function look() {
+    if (document.hidden) return;
     const data = host?.isConnected ? read() : null;
     if (!data) { close(); return; }
     const { stats, settings, debug } = data;
