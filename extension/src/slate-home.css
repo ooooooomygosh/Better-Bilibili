@@ -119,7 +119,7 @@ html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]):no
  * one dark tag, and the timecode. Hover lifts the cover 4px with a soft shadow and leans the
  * picture in 3%; the title keeps its colour. Distances come from the tokens, so they are 0 without motion. */
 html[data-btr-slate~=home] :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed) {
-  & .bili-video-card{--sl-cover-lift:0px;background:none!important;font-family:var(--sl-sans);transform:none!important;contain:layout style}
+  & .bili-video-card{--sl-cover-lift:0px;background:none!important;font-family:var(--sl-sans);transform:none!important}
   & .bili-video-card__image{border-radius:var(--sl-r-cover)!important;overflow:hidden!important;background:var(--sl-sunk)!important;isolation:isolate;
     transform:translateY(var(--sl-cover-lift)) scale(var(--sl-cover-grow,1));transition:transform var(--sl-dur-3) var(--sl-ease-glass)!important}
   /* The hover shadow lives on its own layer under the cover and only its opacity changes (the compositor's job): a

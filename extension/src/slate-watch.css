@@ -664,7 +664,7 @@ html[data-btr-slate~=watch] .right-container .video-pod .video-pod__item:not(.ac
  * column's edge through text-spacing-trim; B 站 hangs the same bracket with its own text-indent (-.6em), and the two
  * together pushed the bracket out of the clamped box, where it was cut off. */
 html[data-btr-slate~=watch] .right-container .rec-list,html[data-btr-slate~=watch] .right-container .next-play{margin:0 calc(var(--sl-s-2,8px) * -1)!important}
-html[data-btr-slate~=watch] .right-container .video-page-card-small{margin:0!important;padding:var(--sl-s-2,8px)!important;border-radius:var(--sl-r-xl);transition:background-color var(--sl-dur-2);contain:layout style}
+html[data-btr-slate~=watch] .right-container .video-page-card-small{margin:0!important;padding:var(--sl-s-2,8px)!important;border-radius:var(--sl-r-xl);transition:background-color var(--sl-dur-2)}
 html[data-btr-slate~=watch] .right-container .video-page-card-small:hover{background:var(--sl-state-hover)}
 html[data-btr-slate~=watch] .right-container .video-page-card-small .card-box{display:flex!important;gap:var(--sl-s-3,12px)!important;align-items:flex-start!important;min-height:81px;height:auto!important}
 @media (max-width:1599px){html[data-btr-slate~=watch] .right-container .video-page-card-small .card-box{min-height:72px}}

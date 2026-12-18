@@ -349,7 +349,7 @@
      separated by inset hairlines rather than stacked boxes. Nothing clips,
      so the post menus and share popovers keep extending past the sheet. */
   #app .bili-dyn-list__items:has(> .bili-dyn-list__item) {padding-block:4px}
-  #app .bili-dyn-list__item {position:relative;margin:0!important;contain:layout style}
+  #app .bili-dyn-list__item {position:relative;margin:0!important}
   #app .bili-dyn-list__item > .bili-dyn-item {background-color:transparent!important;border-radius:0;box-shadow:none;border:0}
   #app .bili-dyn-list__item + .bili-dyn-list__item::before {
     content:"";position:absolute;z-index:1;top:0;inset-inline:24px;height:1px;pointer-events:none;

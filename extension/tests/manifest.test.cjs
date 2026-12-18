@@ -101,6 +101,16 @@ test('page kinds: the homepage bundle stays off video pages, the video bundle of
     for (const f of HOME_ONLY) assert.ok(has(URLS[k], f), `${f} on ${k}`);
     for (const f of VIDEO_ONLY) assert.ok(!has(URLS[k], f), `${f} not on ${k}`);
   }
+  // Every homepage form bilibili-site.js accepts (each known language, with and without a slash, a query or
+  // index.html) gets the homepage bundle; the scripts and the manifest must agree on what a homepage is.
+  const site = require('../src/bilibili-site.js');
+  for (const lang of ['', 'zh-Hans', 'zh-Hant', 'en', 'ja', 'th', 'vi', 'id', 'ar', 'pt', 'es', 'tr', 'ru', 'ms']) {
+    const base = 'https://www.bilibili.com' + (lang ? '/' + lang : '');
+    for (const url of [...(lang ? [base, base + '?spm_id_from=x'] : []), base + '/', base + '/?spm_id_from=x', base + '/index.html']) {
+      assert.ok(site.isHomePath(new URL(url).pathname), `isHomePath ${url}`);
+      for (const f of HOME_ONLY) assert.ok(has(url, f), `${f} on ${url}`);
+    }
+  }
   for (const k of VIDEO_KINDS) {
     for (const f of HOME_ONLY) assert.ok(!has(URLS[k], f), `${f} not on ${k}`);
     for (const f of ['src/page-hook.js', 'src/telemetry-relay.js', 'src/slate-watch.js', 'src/slate-watch.css']) assert.ok(has(URLS[k], f), `${f} on ${k}`);

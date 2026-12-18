@@ -67,7 +67,7 @@
   .message-box-shadow {border-radius:20px!important;background:var(--btr-page-card)!important;box-shadow:var(--btr-page-shadow)!important}
 
   /* Rows: rounded inside the card; hover is a layer under the row (opacity only), below its day heading. */
-  .interaction-item,.love-item {position:relative;isolation:isolate;border-radius:16px;--btr-msg-head:0px;contain:layout style;content-visibility:auto;contain-intrinsic-size:auto 96px}
+  .interaction-item,.love-item {position:relative;isolation:isolate;border-radius:16px;--btr-msg-head:0px}
   .interaction-item::after,.love-item::after {content:"";position:absolute;inset:var(--btr-msg-head) 0 0;z-index:-1;border-radius:16px;background:var(--btr-page-hover);opacity:0;pointer-events:none;transition:opacity var(--btr-page-dur-2) var(--btr-page-ease)}
   .interaction-item:hover::after,.love-item:hover::after {opacity:1}
   .interaction-item__right,.love-item__right {border-bottom-color:var(--btr-page-rule)!important}
@@ -88,7 +88,7 @@
     border-left:0!important;margin:10px 0 4px!important;padding:8px 12px!important;border-radius:10px;
     background:color-mix(in oklab,var(--btr-page-ink) 5%,transparent);color:var(--btr-page-sub)!important;font-size:13px!important;line-height:20px!important;
   }
-  .notify-item {border-radius:16px;contain:layout style;content-visibility:auto;contain-intrinsic-size:auto 96px}
+  .notify-item {border-radius:16px}
   .notify-item__title {color:var(--btr-page-ink)!important;font:620 14px/22px var(--btr-page-font)!important}
   .notify-item__msg {color:var(--btr-page-sub)!important;font-size:13px!important;line-height:22px!important}
   .system .system-layout .system-list .system-item {margin-bottom:12px!important}
