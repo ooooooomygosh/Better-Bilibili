@@ -606,7 +606,9 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
       area.innerHTML = '<div class="bpx-player-tooltip-item" data-name="ctrl:widescreen" style="position:fixed;left:5px;top:5px;visibility:hidden;opacity:0"><div class="bpx-player-tooltip-title">宽屏模式</div></div>';
       area.insertAdjacentHTML('beforeend', '<div class="bpx-player-tooltip-item" data-name="ctrl:fullscreen">全屏</div>');
       p.append(area); p.dataset.ctrlHidden = 'true';
-      b.previousElementSibling.tabIndex = 0; b.previousElementSibling.focus();
+      // Start from whatever sits right before 宽屏: B 站's control, or our 观影工具 button inside its shadow root.
+      const prev = b.previousElementSibling, inner = prev.shadowRoot?.querySelector('button');
+      window.tabFrom = inner ? null : prev; if (!inner) prev.tabIndex = 0; (inner || prev).focus();
       window.wideClicks = 0; b.addEventListener('click', window.countWide = () => wideClicks++);
     }""")
     tip = page.locator('.bpx-player-tooltip-item[data-name="ctrl:widescreen"]')
@@ -641,7 +643,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     wide.evaluate("""b => {
       const p = b.closest('.bpx-player-container');
       p.querySelector('.bpx-player-tooltip-area').remove(); p.dataset.ctrlHidden = 'false';
-      b.previousElementSibling.removeAttribute('tabindex'); b.removeEventListener('click', window.countWide);
+      window.tabFrom?.removeAttribute('tabindex'); b.removeEventListener('click', window.countWide);
     }""")
     ok('宽屏按钮提示影院模式，原生提示和后备文字互斥。Tab 显示焦点，Enter 各进出一次，离焦后控制栏恢复收起')
 
