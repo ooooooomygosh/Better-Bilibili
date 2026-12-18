@@ -25,7 +25,7 @@
     'material': Object.freeze(['src/slate-material.js']),
     'excerpts': Object.freeze(['src/slate-excerpts.js']),
     'light': Object.freeze(['src/slate-light.js']),
-    // 搜索、热门、排行 (slate-entry.js): the segmented-control thumb and the suggestion highlight.
+    'cinema': Object.freeze(['src/slate-ambilight.js', 'src/slate-moments.js']),
     'browse': Object.freeze(['src/slate-browse.js'])
   });
   const files = new Map(), bundles = new Map();
