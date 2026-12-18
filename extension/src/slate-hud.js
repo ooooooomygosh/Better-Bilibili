@@ -3,7 +3,8 @@
  * or the position jumps, a liquid-glass pill at the top of the picture says what changed, with rolling tabular
  * numbers, then fades. While playbackRate > 1 a compact 「2.0× 倍速中」 capsule with flowing chevrons stays under it.
  * Nothing here takes the pointer (pointer-events: none) and B 站's own controls are never touched. The wheel's own
- * volume pill (wheel-volume.js) steps aside while this HUD is on (__BTR_SLATE_HUD__.volume).
+ * volume pill (wheel-volume.js) and B 站's native .bpx-player-volume-hint step aside while this HUD is on
+ * (__BTR_SLATE_HUD__.volume); B 站 has no native seek or long-press speed hint, and other toasts are left alone.
  * Setting: chrome.storage.sync slateHud (default on), only while the 场记 look is on.
  */
 (function (root) {
@@ -136,7 +137,12 @@
   }
 
   /* ---------- media events (capturing: media events do not bubble) ---------- */
-  const mark = () => { gestureAt = performance.now(); };
+  const EDITABLE = 'input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox],[role=combobox],[role=searchbox],[role=spinbutton]';
+  const mark = e => {
+    const path = e.composedPath ? e.composedPath() : [e.target];
+    const editable = path.some(n => n.isContentEditable || n.matches?.(EDITABLE));
+    if (core.playerGesture({type: e.type, key: e.key, editable, inPlayer: path.some(n => n.matches?.(PLAYER))})) gestureAt = performance.now();
+  };
   for (const t of ['keydown', 'pointerdown', 'wheel']) root.addEventListener(t, mark, {capture: true, passive: true});
 
   const media = (type, fn) => doc.addEventListener(type, e => { if (on && isMain(e.target)) { try { fn(e.target); } catch (_) {} } }, true);
@@ -157,18 +163,19 @@
     syncSpeed(v);
   });
   const sample = v => ({time: v.currentTime, duration: v.duration, at: performance.now(), paused: v.paused, rate: v.playbackRate});
+  const silent = v => core.silentSeek(v.dataset.btrSilentSeek);
+  // prev is the last sample taken before a seek: timeupdate does not move it while the video is seeking, and seeked
+  // measures the jump against it.
   media('timeupdate', v => {
+    if (v.seeking) return;
     const now = sample(v);
-    // A jump shows up as a seek or as the next timeupdate far from where playback should be.
-    if (prev && core.seekWorth(prev, now) && performance.now() - gestureAt < 2500 && !v.seeking) show(v, 'seek', {delta: now.time - prev.time - (prev.paused ? 0 : (now.at - prev.at) / 1000 * prev.rate)});
+    // A jump without a seeked of its own shows up as the next timeupdate far from where playback should be.
+    if (prev && core.seekWorth(prev, now) && performance.now() - gestureAt < 2500 && !silent(v)) show(v, 'seek', {delta: now.time - prev.time - (prev.paused ? 0 : (now.at - prev.at) / 1000 * prev.rate)});
     prev = now;
   });
   media('seeked', v => {
     const now = sample(v);
-    if (prev && core.seekWorth(prev, {...now, at: prev.at}) && performance.now() - gestureAt < 2500) {
-      const drift = prev.paused ? 0 : 0;
-      show(v, 'seek', {delta: now.time - prev.time - drift});
-    }
+    if (prev && core.seekWorth(prev, {...now, at: prev.at}) && performance.now() - gestureAt < 2500 && !silent(v)) show(v, 'seek', {delta: now.time - prev.time});
     prev = now;
   });
   for (const t of ['loadstart', 'emptied']) media(t, v => { settling = performance.now() + 2500; prev = null; lastRate = v.playbackRate; });
@@ -177,7 +184,7 @@
   /* ---------- on / off ---------- */
   function wheelPill(hide) {
     let st = doc.getElementById(WHEEL_CSS);
-    if (hide && !st) { st = doc.createElement('style'); st.id = WHEEL_CSS; st.textContent = 'btr-wheel-volume{display:none!important}'; (doc.head || html).append(st); }
+    if (hide && !st) { st = doc.createElement('style'); st.id = WHEEL_CSS; st.textContent = 'btr-wheel-volume,html[data-btr-slate] .bpx-player-container .bpx-player-volume-hint{display:none!important}'; (doc.head || html).append(st); }
     if (!hide && st) st.remove();
   }
   function apply() {

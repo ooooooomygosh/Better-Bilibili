@@ -14,7 +14,10 @@
   const doc = root.document, html = doc.documentElement;
   const KEY = core.TIMER_KEY;
   const alive = () => { try { return !!chrome.runtime?.id; } catch (_) { return false; } };
-  let state = core.normalizeTimer(null), host = null, pill = null, card = null, tick = 0, enabled = true;
+  let state = core.normalizeTimer(null), host = null, pill = null, card = null, tick = 0, placeT = 0, enabled = true;
+  // The `end` of the finished run whose card this tab is showing (0: none). Our own storage write comes back through
+  // onChanged with announced=true; this keeps the card up until the user acts or the timer is stopped / restarted elsewhere.
+  let shownEnd = 0, claiming = false;
 
   const CSS = `
 :host{all:initial}
@@ -27,6 +30,9 @@
   opacity:0;transform:scale(.8) translateX(10px);transform-origin:100% 50%;pointer-events:none;
   transition:opacity 220ms ease,transform 460ms var(--sl-ease-glass,cubic-bezier(.2,.9,.25,1.1)),right 360ms var(--sl-ease-glass,ease-out)}
 .pill[data-on]{opacity:1;transform:none;pointer-events:auto}
+/* pages without the capsule (search, 热门 …): B 站's own header controls sit top right, so the pill rests bottom right */
+.pill[data-bottom]{top:auto;bottom:24px;transform-origin:100% 100%}
+.card[data-bottom]{top:auto;bottom:72px;transform-origin:calc(100% - 40px) 100%}
 .pill button{all:unset;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .pill .main{display:flex;align-items:center;gap:7px;height:36px;padding:0 6px 0 11px;border-radius:inherit;transition:background-color 120ms ease}
 .pill .main:hover{background:var(--sl-state-hover,rgba(20,20,22,.06))}
@@ -100,14 +106,16 @@
     // Home: the capsule is centred, the pill sits just left of it. Video page: the capsule starts at the left edge,
     // so the pill sits just right of it instead.
     let right = '16px', left = '';
-    if (r && r.width > 0) {
+    const bottom = !(r && r.width > 0);
+    if (!bottom) {
       if (r.left >= 130) right = Math.round(root.innerWidth - r.left + 10) + 'px';
       else { left = Math.round(r.right + 10) + 'px'; right = 'auto'; }
     }
-    const key = left + '|' + right;
+    const key = left + '|' + right + '|' + bottom;
     if (key === placed) return;
     placed = key;
     pill.style.right = right; pill.style.left = left;
+    pill.toggleAttribute('data-bottom', bottom); card.toggleAttribute('data-bottom', bottom);
     if (left) { card.style.left = left; card.style.right = 'auto'; } else { card.style.right = right; card.style.left = ''; }
   }
 
@@ -124,8 +132,12 @@
     if (!active) {
       if (pill) { pill.removeAttribute('data-on'); card.removeAttribute('data-on'); }
       clearTimeout(tick);
+      clearInterval(placeT); placeT = 0;
+      if (state.status === 'idle') shownEnd = 0;
       return;
     }
+    if (!placeT) placeT = setInterval(() => { if (pill?.hasAttribute('data-on') || card?.hasAttribute('data-on')) { placed = ''; place(); } }, 1000);
+    if (state.status !== 'done' || state.end !== shownEnd) shownEnd = 0;
     mount();
     placed = ''; place();
     const left = core.timerLeft(state, now);
@@ -144,16 +156,32 @@
     if (state.status === 'running') tick = setTimeout(draw, 1000 - (Date.now() % 1000) + 20);
   }
 
-  /* Only the tab in front announces the end, and only once: the announcement is written back with the state. */
+  /* One tab announces the end, once. The announcement is claimed with a re-read-then-write of the stored state, so two
+   * visible windows cannot both alert; the tab that claimed it keeps its card until the user acts. */
   function done() {
     pill.removeAttribute('data-on');
-    if (state.announced) { card.removeAttribute('data-on'); return; }
-    if (doc.visibilityState !== 'visible') return;
+    if (shownEnd && shownEnd === state.end) { showCard(); return; }
+    card.removeAttribute('data-on');
+    if (state.announced || claiming || doc.visibilityState !== 'visible' || !alive()) return;
+    claiming = true;
+    const end = state.end;
+    chrome.storage.local.get({[KEY]: null}).then(v => {
+      claiming = false;
+      const cur = core.normalizeTimer(v[KEY]);
+      if (cur.status !== 'done' || cur.end !== end) { state = cur; draw(); return; }
+      if (v[KEY]?.announced) { state = {...cur, announced: true}; draw(); return; }
+      state = {...cur, announced: true};
+      shownEnd = end;
+      chrome.storage.local.set({[KEY]: state}).catch(() => {});
+      draw();
+    }).catch(() => { claiming = false; });
+  }
+  function showCard() {
     card.querySelector('.ct').textContent = '本次观影 ' + state.minutes + ' 分钟结束，起来活动一下吧';
+    if (card.hasAttribute('data-on')) return;
     card.setAttribute('data-on', '');
-    state = {...state, announced: true};
-    if (alive()) chrome.storage.local.set({[KEY]: state}).catch(() => {});
-    setTimeout(() => card.querySelector('.more').focus({preventScroll: true, focusVisible: true}), 60);
+    // Never take focus from a comment box or any field the user is in: Space / Enter would press 「再看 5 分钟」.
+    setTimeout(() => { const a = doc.activeElement; if (!a || a === doc.body || a === html) card.querySelector('.more').focus({preventScroll: true, focusVisible: true}); }, 60);
   }
 
   function read() {
@@ -169,8 +197,7 @@
   } catch (_) {}
   doc.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'visible') read(); });
   root.addEventListener('resize', () => { placed = ''; place(); }, {passive: true});
-  // The capsule can arrive or change width after this script: follow it cheaply, only while something is shown.
-  setInterval(() => { if (pill?.hasAttribute('data-on') || card?.hasAttribute('data-on')) { placed = ''; place(); } }, 1000);
+  // The capsule can arrive or change width after this script: draw() runs a 1 s follow-up only while a timer is active.
   ui.onSlate(draw);
   read();
 

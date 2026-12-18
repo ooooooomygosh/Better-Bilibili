@@ -22,6 +22,11 @@
     // 主题色 (the quick panel's 外观 row): the picker, asked for when the row's button is pressed.
     'theme-picker': Object.freeze(['src/theme-picker.js']),
     'palette': Object.freeze(['src/slate-palette-core.js', 'src/slate-palette.js']),
+    // r16 island pieces: the focus timer is asked for by Spotlight's 番茄钟 rows and by slate-entry.js; hud and tilt by page kind.
+    'island': Object.freeze(['src/slate-island-core.js', 'src/slate-hud.js', 'src/slate-timer.js', 'src/slate-tilt.js']),
+    'island-hud': Object.freeze(['src/slate-island-core.js', 'src/slate-hud.js']),
+    'island-tilt': Object.freeze(['src/slate-island-core.js', 'src/slate-tilt.js']),
+    'island-timer': Object.freeze(['src/slate-island-core.js', 'src/slate-timer.js']),
     'material': Object.freeze(['src/slate-material.js']),
     'excerpts': Object.freeze(['src/slate-excerpts.js']),
     'light': Object.freeze(['src/slate-light.js']),

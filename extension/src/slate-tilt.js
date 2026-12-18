@@ -53,12 +53,14 @@ html[data-btr-slate-dark] [data-btr-tilt-sheen]::after{background:radial-gradien
   function cardAt(t) {
     if (!(t instanceof root.Element)) return null;
     let card = t.closest(CARD);
-    if (!card) return null;
+    if (!card || html.hasAttribute('data-btr-leaving')) return null;
+    // The press / lift / cover-fly marks sit on the outer card, so test it before stepping inside to .bili-video-card__wrap.
+    if (card.closest(SKIP) || card.querySelector(SKIP)) return null;
     // On the homepage the card itself does not take a transform (it stays flat however it is set), while the
     // .bili-video-card__wrap inside it does: lean that one.
     const inner = card.querySelector(':scope > .bili-video-card__wrap');
     if (inner) card = inner;
-    if (card.matches(SKIP) || card.querySelector(SKIP) || !card.querySelector('a[href]')) return null;
+    if (card.closest(SKIP) || !card.querySelector('a[href]')) return null;
     if (html.hasAttribute('data-btr-hover-hold')) return null;
     return card;
   }
@@ -68,7 +70,7 @@ html[data-btr-slate-dark] [data-btr-tilt-sheen]::after{background:radial-gradien
     if (!on || !last) return;
     const {x, y, target} = last;
     const card = cardAt(target);
-    if (card !== cur) { clear(cur); cur = card; }
+    if (card !== cur) { if (cur) ease(cur); cur = card; }
     if (!card) return;
     const a = core.tiltAngles(x, y, card.getBoundingClientRect());
     card.style.setProperty('--btr-tilt-x', a.rx + 'deg');
@@ -92,9 +94,22 @@ html[data-btr-slate-dark] [data-btr-tilt-sheen]::after{background:radial-gradien
     last = {x: e.clientX, y: e.clientY, target: e.target};
     if (!frame) frame = requestAnimationFrame(paint);
   }
+  // Let a card settle flat on the spring, then drop the marks.
+  function ease(c) {
+    c.style.setProperty('--btr-tilt-x', '0deg'); c.style.setProperty('--btr-tilt-y', '0deg');
+    c.setAttribute('data-btr-tilt', '');
+    const sh = sheenOf(c);
+    if (sh) sh.setAttribute('data-btr-tilt-sheen', '');
+    clearSoon(c);
+  }
   function leave() {
     last = null;
-    if (cur) { const c = cur; cur = null; c.setAttribute('data-btr-tilt', ''); clearSoon(c); }
+    if (cur) { const c = cur; cur = null; ease(c); }
+  }
+  // A press must find the card untransformed: the rect and the cover snapshot for the fly are taken from it.
+  function press() {
+    last = null;
+    if (cur) { const c = cur; cur = null; clear(c); }
   }
   function clearSoon(c) { setTimeout(() => { if (c !== cur) clear(c); }, 440); }
   const out = e => { if (!e.relatedTarget) leave(); };
@@ -108,12 +123,14 @@ html[data-btr-slate-dark] [data-btr-tilt-sheen]::after{background:radial-gradien
       style(true);
       doc.addEventListener('pointermove', move, {passive: true});
       doc.addEventListener('pointerleave', leave, {passive: true});
+      doc.addEventListener('pointerdown', press, {passive: true, capture: true});
       root.addEventListener('mouseout', out, {passive: true});
       doc.addEventListener('scroll', leave, {passive: true, capture: true});
     } else {
       style(false);
       doc.removeEventListener('pointermove', move);
       doc.removeEventListener('pointerleave', leave);
+      doc.removeEventListener('pointerdown', press, true);
       root.removeEventListener('mouseout', out);
       doc.removeEventListener('scroll', leave, true);
       clear(cur); cur = null; last = null;

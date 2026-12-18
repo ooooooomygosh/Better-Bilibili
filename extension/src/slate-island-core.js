@@ -53,6 +53,21 @@
     return true;
   }
 
+  /**
+   * Is this input a viewer's player gesture (so a volume / speed / seek change right after it may show the HUD)?
+   * e: {type, key, inPlayer, editable}. Keys count anywhere on the page unless focus is in an editable field (typing
+   * a comment never does); a wheel or press counts only inside the player.
+   */
+  const PLAYER_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', '[', ']', '<', '>', ',', '.', 'm', 'M']);
+  function playerGesture(e) {
+    if (!e || e.editable) return false;
+    if (e.type === 'keydown') return PLAYER_KEYS.has(e.key);
+    return (e.type === 'pointerdown' || e.type === 'wheel') && !!e.inPlayer;
+  }
+  /** A seek the kernel or 跳过 made on purpose stamps video.dataset.btrSilentSeek = Date.now(): no HUD for ~800 ms. */
+  const SILENT_MS = 800;
+  const silentSeek = (stamp, now = Date.now()) => { const t = Number(stamp); return t > 0 && now - t >= -50 && now - t < SILENT_MS; };
+
   /* ---------- focus timer ---------- */
   const TIMER_KEY = 'slateFocusTimer';
   const PRESETS = Object.freeze([15, 25, 45]);
@@ -188,7 +203,7 @@
     return null;
   }
 
-  const api = Object.freeze({clamp, clock, countdown, seekDelta, rateLabel, volumeView, seekWorth,
+  const api = Object.freeze({clamp, clock, countdown, seekDelta, rateLabel, volumeView, seekWorth, playerGesture, silentSeek, SILENT_MS,
     TIMER_KEY, PRESETS, IDLE, MIN_MINUTES, MAX_MINUTES, normalizeTimer, startTimer, pauseTimer, resumeTimer, resetTimer, stopTimer,
     extendTimer, timerLeft, timerProgress, timerClick, TILT_MAX, tiltAngles, tiltTransform, parseTimeJump, jumpTarget, parseTimerCommand});
   if (typeof module === 'object' && module.exports) module.exports = api;

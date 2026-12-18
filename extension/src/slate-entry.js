@@ -3,9 +3,14 @@
   'use strict';
   const ui = root.__BTR_UI__, slate = root.__BTR_SLATE__, need = root.__BTR_NEED__;
   if (window.top !== window || !ui || !need) return;
-  // r16 island (HUD, focus timer, card tilt): after load, off the load path.
-  const islandLater = () => setTimeout(() => need(['src/slate-island-core.js', 'src/slate-hud.js', 'src/slate-timer.js', 'src/slate-tilt.js']).catch(() => {}), 1500);
-  if (document.readyState === 'complete') islandLater(); else addEventListener('load', islandLater, {once: true});
+  // r16 island pieces (HUD, focus timer, card tilt): each only on the pages that use it, after load, off the load path.
+  const asked = new Set();
+  const island = name => {
+    if (asked.has(name)) return;
+    asked.add(name);
+    const go = () => setTimeout(() => need(name).catch(() => asked.delete(name)), 1500);
+    if (document.readyState === 'complete') go(); else addEventListener('load', go, {once: true});
+  };
 
   // Decoration only: loads on first interaction.
   let armed = false;
@@ -26,6 +31,9 @@
     const kind = ui.slateKind();
     if (kind === 'home' || kind === 'watch' || document.documentElement.hasAttribute('data-btr-surface')) need('material').catch(() => {});
     if (kind === 'watch') need('light').catch(() => {});
+    island('island-timer');
+    if (kind === 'watch' || document.documentElement.dataset.btrSurface === 'episode') island('island-hud');
+    if (kind === 'home' || /^(?:search|popular|rank)$/.test(document.documentElement.dataset.btrSurface || '')) island('island-tilt');
     const surface = document.documentElement.dataset.btrSurface;
     if (kind === 'watch' || surface === 'episode') {
       const go = () => need('cinema').catch(() => {});

@@ -207,17 +207,19 @@
   const island = () => root.__BTR_ISLAND_CORE__ || (typeof module === 'object' && typeof require === 'function' ? require('./slate-island-core.js') : null);
   // 分区直达: the main partitions and their pages (B 站's own channel routes).
   const ZONES = Object.freeze([
-    ['动画', 'douga', ['番剧', 'anime', 'donghua']], ['番剧', 'anime', []], ['国创', 'guochuang', ['国产动画']], ['音乐', 'music', ['yinyue']],
+    ['动画', 'douga', ['donghua']], ['番剧', 'anime', ['anime', 'fanju', '追番']], ['国创', 'guochuang', ['国产动画']], ['音乐', 'music', ['yinyue']],
     ['舞蹈', 'dance', ['wudao']], ['游戏', 'game', ['youxi']], ['知识', 'knowledge', ['zhishi']], ['科技', 'tech', ['keji']],
     ['运动', 'sports', ['体育']], ['汽车', 'car', ['qiche']], ['生活', 'life', ['shenghuo']], ['美食', 'food', ['meishi']],
     ['动物圈', 'animal', ['动物']], ['鬼畜', 'kichiku', ['guichu']], ['时尚', 'fashion', ['shishang']], ['资讯', 'information', ['zixun']],
     ['娱乐', 'ent', ['yule']], ['影视', 'cinephile', ['yingshi']], ['电影', 'movie', []], ['纪录片', 'documentary', ['jilupian']],
     ['电视剧', 'tv', []], ['综艺', 'variety', ['zongyi']], ['直播', 'live', ['zhibo']]
   ]);
+  // These channels live at the top level (/anime/, /movie/ …), not under /v/ (slate-boot.js LIST knows the same paths).
+  const TOP_ZONES = new Set(['anime', 'guochuang', 'movie', 'documentary', 'tv', 'variety']);
   function zoneOf(text) {
     const q = norm(text).replace(/^(?:分区|打开分区|去分区|前往分区)\s*|\s*分区$|\s*区$/g, '').trim();
     if (!q || q.length > 6) return null;
-    for (const [name, slug, alias] of ZONES) if (q === name || alias.includes(q)) return {name, url: slug === 'live' ? 'https://live.bilibili.com/' : `https://www.bilibili.com/v/${slug}`};
+    for (const [name, slug, alias] of ZONES) if (q === name || alias.includes(q)) return {name, url: slug === 'live' ? 'https://live.bilibili.com/' : TOP_ZONES.has(slug) ? `https://www.bilibili.com/${slug}/` : `https://www.bilibili.com/v/${slug}`};
     return null;
   }
   const LOOK = /^(?:主题|外观|配色|深色|浅色|暗色|夜间|夜间模式|日间|颜色|theme|dark|light|appearance)$/;
