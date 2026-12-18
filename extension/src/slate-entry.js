@@ -1,9 +1,11 @@
-/* Start the optional surfaces after the site has its own first frame. Search, space and live
- * pages get the keyboard entry, but never a second copy of the homepage or player CSS. */
+/* Optional surfaces after the site's first frame. */
 (function (root) {
   'use strict';
   const ui = root.__BTR_UI__, slate = root.__BTR_SLATE__, need = root.__BTR_NEED__;
   if (window.top !== window || !ui || !need) return;
+  // r16 island (HUD, focus timer, card tilt): after load, off the load path.
+  const islandLater = () => setTimeout(() => need(['src/slate-island-core.js', 'src/slate-hud.js', 'src/slate-timer.js', 'src/slate-tilt.js']).catch(() => {}), 1500);
+  if (document.readyState === 'complete') islandLater(); else addEventListener('load', islandLater, {once: true});
 
   // Decoration only: loads on first interaction.
   let armed = false;
@@ -30,7 +32,6 @@
       if (typeof requestIdleCallback === 'function') requestIdleCallback(go, {timeout: 2500}); else setTimeout(go, 300);
     }
     if (surface === 'article') need('excerpts').catch(() => {});
-    // Decoration only (segmented thumb, suggestion highlight): on first use.
     if (/^(?:search|popular|rank)$/.test(surface)) idle();
     if (slate?.settings.slatePalette) need('palette').catch(() => {});
   }
@@ -42,8 +43,6 @@
     return;
   }
 
-  // Off www, only load the palette on first use. Never take a slash or an editing shortcut
-  // away from a comment, the search field, a live-room textbox or an IME composition.
   const settings = {slateEnabled: true, slatePalette: true, slateMotion: true};
   chrome.storage.sync.get(settings).then(values => Object.assign(settings, values)).catch(() => {});
   chrome.storage.onChanged.addListener((changes, area) => {

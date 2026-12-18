@@ -67,6 +67,8 @@ const FIELDS=[
  ...row(slateCore,{key:'slateImmersive',at:'quick.slate',type:'switch',label:'自动进入影院',hint:'播放时静置约 3 秒放大画面，移动鼠标、暂停或滚动即可恢复。点播放器的宽屏键可保持放大，按 Esc 退出。',enabled:s=>s.slateEnabled,kw:'沉浸 专注 隐藏 影院'}),
  ...row(slateCore,{key:'slateCinemaSize',at:'quick.slate',type:'select',label:'影院画面大小',hint:'自动适配浏览器窗口并保留完整画面。自动进入和手动宽屏共用这个尺寸。',options:[['auto','自动适配'],['90','90%'],['80','80%']],enabled:s=>s.slateEnabled&&s.studioEnabled,kw:'沉浸 电影 影院 画幅 画面 缩放 宽屏 黑边'}),
  ...row(slateCore,{key:'slatePalette',at:'quick.slate',type:'switch',label:'命令面板',hint:'按 /、⌘ K 或 Ctrl K 搜视频、切换深浅色。在视频页输入「影院」即可切换影院模式。',enabled:s=>s.slateEnabled,kw:'命令 搜索 快捷键 ctrl k'}),
+ ...row({defaults:{slateHud:true}},{key:'slateHud',at:'quick.slate',type:'switch',label:'灵动控制岛',hint:'在播放器上方用玻璃小胶囊显示音量、倍速和跳转；倍速大于 1 时显示「倍速中」。',enabled:s=>s.slateEnabled,kw:'HUD 音量 倍速 跳转 控制岛 hud'}),
+ ...row({defaults:{slateTilt:true}},{key:'slateTilt',at:'quick.slate',type:'switch',label:'卡片 3D 微倾',hint:'鼠标停在视频卡片上时，卡片轻轻朝指针倾斜，并有一道跟随的光泽。触屏和「减少动态效果」下不启用。',enabled:s=>s.slateEnabled&&s.slateMotion,kw:'倾斜 视差 光泽 卡片 tilt'}),
  ...row(studioCore,{key:'studioEnabled',at:'play.layout',type:'switch',label:'视频放一侧，另一侧放工具和推荐',hint:'视频按窗口高度放到最大，旁边一栏放工作台、弹幕列表、选集和推荐。想隐藏、排序或调宽度，点视频页工作台右上角的布局图标。关掉就是 B 站原版。',kw:'布局 宽屏 侧栏 排版 隐藏 推荐 弹幕列表'}),
  ...row(studioCore,{key:'studioSide',at:'play.layout',type:'select',label:'视频位置',options:Object.entries(studioCore?.SIDES||{}),enabled:s=>s.studioEnabled}),
  ...row(studioCore,{key:'studioTitle',at:'play.layout',type:'select',label:'视频标题',hint:'精简是一行标题，播放器能再大一些。',options:Object.entries(studioCore?.TITLES||{}),enabled:s=>s.studioEnabled}),
@@ -124,7 +126,7 @@ const FIELDS=[
 const BY_KEY=Object.fromEntries(FIELDS.map(f=>[f.key,f]));
 const LOCAL=new Set(FIELDS.filter(f=>f.area==='local').map(f=>f.key));
 const declared=area=>Object.fromEntries(FIELDS.filter(f=>'def' in f&&(f.area==='local')===(area==='local')).map(f=>[f.key,f.def]));
-const defaults={...declared('sync'),glassIntensity:'frosted',accentMode:'auto',accentTheme:null,enabled:true,liveEnabled:false,episodeEnabled:true,autoConcurrency:true,smartPolicy:true,strategy:'auto',mode:'auto',maxAutoThreads:32,memoryBudgetMB:64,takeover:'full',...homeCore.defaults,...focusCore.defaults,filterEnabled:true,filterDedupe:true,filterDurationMin:0,filterDurationMax:0,filterViewsMin:0,filterMaxAgeDays:0,filterHideVertical:false,...cleanCore.defaults,quickFab:true,uiTheme:'system',...sbCore.defaults,...statsCore.defaults,...sceneCore.defaults,...tweaks?.defaults,...(studioCore?Object.fromEntries(Object.entries(studioCore.defaults).filter(([k])=>k!=='studioNoticeSeen')):{}),...slateCore?.defaults};
+const defaults={...declared('sync'),glassIntensity:'frosted',accentMode:'auto',accentTheme:null,enabled:true,liveEnabled:false,episodeEnabled:true,autoConcurrency:true,smartPolicy:true,strategy:'auto',mode:'auto',maxAutoThreads:32,memoryBudgetMB:64,takeover:'full',...homeCore.defaults,...focusCore.defaults,filterEnabled:true,filterDedupe:true,filterDurationMin:0,filterDurationMax:0,filterViewsMin:0,filterMaxAgeDays:0,filterHideVertical:false,...cleanCore.defaults,quickFab:true,uiTheme:'system',...sbCore.defaults,...statsCore.defaults,...sceneCore.defaults,...tweaks?.defaults,...(studioCore?Object.fromEntries(Object.entries(studioCore.defaults).filter(([k])=>k!=='studioNoticeSeen')):{}),...slateCore?.defaults,slateHud:true,slateTilt:true};
 const localDefaults=declared('local');
 const kind=k=>typeof (k in defaults?defaults[k]:localDefaults[k]);
 const known=k=>k in defaults||k in localDefaults;
