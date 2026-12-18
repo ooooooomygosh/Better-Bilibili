@@ -340,8 +340,7 @@
         "src/telemetry-relay.js"
       ],
       "css": [
-        "src/slate-watch.css",
-        "src/slate-moments.css"
+        "src/slate-watch.css"
       ],
       "run_at": "document_start",
       "world": "ISOLATED"
@@ -876,8 +875,8 @@
         "src/theme-picker.js",
         "src/slate-excerpts.js",
         "src/slate-light.js",
-        "src/slate-ambilight.js",
-        "src/slate-moments.js"
+        "src/cinema-core.js",
+        "src/cinema-tools.js"
       ],
       "matches": [
         "https://www.bilibili.com/*"

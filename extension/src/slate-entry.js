@@ -35,7 +35,7 @@
     if (kind === 'watch' || document.documentElement.dataset.btrSurface === 'episode') island('island-hud');
     if (kind === 'home' || /^(?:search|popular|rank)$/.test(document.documentElement.dataset.btrSurface || '')) island('island-tilt');
     const surface = document.documentElement.dataset.btrSurface;
-    if (kind === 'watch' || surface === 'episode') {
+    if (kind === 'watch' || surface === 'episode' || surface === 'playlist') {
       const go = () => need('cinema').catch(() => {});
       if (typeof requestIdleCallback === 'function') requestIdleCallback(go, {timeout: 2500}); else setTimeout(go, 300);
     }

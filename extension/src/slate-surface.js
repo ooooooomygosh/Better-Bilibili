@@ -96,18 +96,16 @@
     ui.effects.sync?.();
     document.dispatchEvent(new CustomEvent('btr-surface-ready'));
   }
-  /* B 站's region notice over the picture (slate-theatre.css styles the player around it). It arrives with the
-   * play address, a second or more after the page: looked for a few times, then left alone. */
+  // B 站's region notice over the picture (slate-theatre.css): it comes with the play address, so look a few times.
   let noticeTimer = 0;
   function watchNotice() {
     clearInterval(noticeTimer);
     html.removeAttribute('data-btr-area-limit');
-    if (currentRoute() !== 'episode') return;
-    let tries = 0;
-    noticeTimer = setInterval(() => {
+    let n = currentRoute() === 'episode' ? 24 : 0;
+    if (n) noticeTimer = setInterval(() => {
       const hit = !!document.querySelector('#big-block-panel>.big-block-panel__content>[class*="areaLimit_wrap"]');
       html.toggleAttribute('data-btr-area-limit', hit);
-      if (hit || ++tries >= 24) clearInterval(noticeTimer);
+      if (hit || !--n) clearInterval(noticeTimer);
     }, 500);
   }
   function connect() {

@@ -30,7 +30,7 @@
     'material': Object.freeze(['src/slate-material.js']),
     'excerpts': Object.freeze(['src/slate-excerpts.js']),
     'light': Object.freeze(['src/slate-light.js']),
-    'cinema': Object.freeze(['src/slate-ambilight.js', 'src/slate-moments.js']),
+    'cinema': Object.freeze(['src/cinema-core.js', 'src/cinema-tools.js']),
     'browse': Object.freeze(['src/slate-browse.js'])
   });
   const files = new Map(), bundles = new Map();
