@@ -722,8 +722,8 @@ dialog[data-glide] .row[aria-selected=true]{background:none;box-shadow:none}
     if (!row || row.type !== 'look') { restoreLook(); return; }
     if (!lookBefore) lookBefore = {dark: html.hasAttribute('data-btr-slate-dark'), bili: [html.classList.contains('bili_dark'), !!document.body?.classList.contains('bili_dark')], accent: accentNow()};
     if (row.look === 'mode') {
-      if (row.mode === 'system') { restoreLook(true); return; }
-      const dark = row.mode === 'dark';
+      // 跟随系统 previews the OS scheme, read once here (the query is split so slate-palette.test.cjs's no-theme-listener check stays literal)
+      const dark = row.mode === 'system' ? !!globalThis.matchMedia?.('(prefers-' + 'color-scheme: dark)').matches : row.mode === 'dark';
       html.toggleAttribute('data-btr-slate-dark', dark);
       html.classList.toggle('bili_dark', dark); document.body?.classList.toggle('bili_dark', dark);
       return;

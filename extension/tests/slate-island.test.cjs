@@ -177,3 +177,43 @@ test('palette: appearance preview rows and 番茄钟 rows', () => {
   m = palette.build({query: '番茄', kind: 'home', has: {}});
   assert.ok(!m.rows.some(r => r.type === 'timer'));
 });
+
+test('分区直达: top-level channels are not under /v/, and 番剧 is its own zone', () => {
+  for (const [q, path] of [['番剧', 'anime'], ['anime', 'anime'], ['国创', 'guochuang'], ['电影', 'movie'], ['纪录片', 'documentary'], ['电视剧', 'tv'], ['综艺', 'variety']]) {
+    assert.equal(palette.zoneOf(q).url, `https://www.bilibili.com/${path}/`, q);
+  }
+  assert.equal(palette.zoneOf('番剧').name, '番剧');
+  assert.equal(palette.zoneOf('动画').url, 'https://www.bilibili.com/v/douga');
+  assert.equal(palette.zoneOf('影视').url, 'https://www.bilibili.com/v/cinephile');
+});
+
+test('HUD gesture filter: player keys outside fields, wheel and press inside the player only', () => {
+  const g = core.playerGesture;
+  assert.ok(g({type: 'keydown', key: 'ArrowRight'}) && g({type: 'keydown', key: ' '}) && g({type: 'keydown', key: ']'}));
+  assert.ok(!g({type: 'keydown', key: 'ArrowRight', editable: true}), 'typing a comment is not a gesture');
+  assert.ok(!g({type: 'keydown', key: 'a'}) && !g({type: 'keydown', key: 'Enter'}));
+  assert.ok(g({type: 'wheel', inPlayer: true}) && g({type: 'pointerdown', inPlayer: true}));
+  assert.ok(!g({type: 'wheel', inPlayer: false}) && !g({type: 'pointerdown', inPlayer: false}));
+  assert.ok(!g({type: 'pointerdown', inPlayer: true, editable: true}));
+  assert.ok(!g(null));
+});
+
+test('HUD silent seeks: a stamp mutes ~800 ms', () => {
+  assert.ok(core.silentSeek(String(1000), 1500));
+  assert.ok(!core.silentSeek(String(1000), 1000 + core.SILENT_MS));
+  assert.ok(!core.silentSeek(undefined, 1000) && !core.silentSeek('', 1000) && !core.silentSeek('x', 1000));
+});
+
+test('seeked compares against the pre-seek sample: timeupdate while seeking must not move it', () => {
+  // the HUD keeps `prev` from before the seek; the jump is measured on seeked
+  const prev = {time: 100, duration: 600, at: 1000, paused: false, rate: 1};
+  assert.ok(core.seekWorth(prev, {time: 130, duration: 600, at: 1000, paused: false, rate: 1}));
+  // the broken order: prev overwritten by the seeking sample, seeked compares identical samples
+  const after = {time: 130, duration: 600, at: 1000, paused: false, rate: 1};
+  assert.ok(!core.seekWorth(after, after));
+});
+
+test('need.js asks for an island bundle that exists', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/need.js'), 'utf8');
+  for (const b of ['island', 'island-hud', 'island-tilt', 'island-timer']) assert.match(src, new RegExp("'" + b + "': Object\\.freeze"));
+});

@@ -166,10 +166,12 @@ test('lazily loaded bundles: web-accessible with dynamic URLs only, where they a
   for (let i = 1001; i <= 1031; i++) assert.equal(zones[i].length, 1);
   for (let i = 2001; i <= 2205; i++) assert.equal(zones[i].length, 2);
   files.add('src/zones.json');
-  // r16: slate-entry.js loads the island files by path after load + idle (no bundle entry: need.js is on space, whose
-  // size budget has no room), and slate-hud.js fetches its sheet.
-  for (const f of ['src/slate-island-core.js', 'src/slate-hud.js', 'src/slate-timer.js', 'src/slate-tilt.js', 'src/slate-hud.css']) files.add(f);
-  for (const f of ['src/slate-island-core.js', 'src/slate-hud.js', 'src/slate-timer.js', 'src/slate-tilt.js']) assert.ok(read('src/slate-entry.js').includes("'" + f + "'"), f + ' is asked for by slate-entry.js');
+  // r16: need.js's island bundles (asked for by slate-entry.js per page kind, and by Spotlight's 番茄钟 rows) load the
+  // island files, and slate-hud.js fetches its sheet.
+  const ISLAND = ['src/slate-island-core.js', 'src/slate-hud.js', 'src/slate-timer.js', 'src/slate-tilt.js'];
+  for (const f of [...ISLAND, 'src/slate-hud.css']) files.add(f);
+  assert.match(read('src/need.js'), new RegExp("'island': Object\\.freeze\\(\\[" + ISLAND.map(f => "'" + f + "'").join(', ') + "\\]\\)"), 'need.js island bundle');
+  for (const b of ['island-hud', 'island-tilt', 'island-timer']) assert.ok(read('src/slate-entry.js').includes("'" + b + "'") && read('src/need.js').includes("'" + b + "'"), b + ' is asked for by slate-entry.js');
   assert.deepEqual([...new Set(war.flatMap(w => w.resources))].sort(), [...files].sort(), 'exactly the scripts, styles and zone data loaded on demand');
   for (const f of files) {
     assert.ok(fs.existsSync(path.join(EXT, f)), f);

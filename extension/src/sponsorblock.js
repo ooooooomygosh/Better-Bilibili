@@ -292,9 +292,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring)
     const from = video.currentTime, to = Math.min(sb.skipTarget(segs, seg, done), video.duration || Infinity);
     for (const g of segs) if (g.start <= to && g.end <= to + .05 && g.end > from && g.actionType === 'skip') done.add(g.UUID);
     done.add(seg.UUID);
+    video.dataset.btrSilentSeek = Date.now(); // island HUD: a skip is not a viewer seek
     video.currentTime = to;
     const title = seg.source === 'danmaku' ? `已跳到 ${sb.fmt(to)}` : `已跳过「${label(seg)}」`;
-    toast(seg, title, `${range(seg)} · ${origin(seg)}`, [{label: '撤销', kind: 'undo', fn: () => { video.currentTime = seg.start; hideToast(); }}], s.sbToastSeconds);
+    toast(seg, title, `${range(seg)} · ${origin(seg)}`, [{label: '撤销', kind: 'undo', fn: () => { video.dataset.btrSilentSeek = Date.now(); video.currentTime = seg.start; hideToast(); }}], s.sbToastSeconds);
   }
   function prompt(seg) {
     const title = seg.source === 'danmaku' ? `跳到 ${sb.fmt(seg.end)}` : `「${label(seg)}」`;

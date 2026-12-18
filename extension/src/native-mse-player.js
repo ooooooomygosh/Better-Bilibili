@@ -1635,6 +1635,7 @@
 
     function setCurrentTimeInternal(candidate, target) {
       candidate.internalSeekTarget = Number(target) || 0;
+      video.dataset.btrSilentSeek = Date.now(); // read by the isolated-world HUD: no seek pill for the kernel's own seeks
       try { video.currentTime = target; }
       catch (_error) { candidate.internalSeekTarget = null; }
       setTimeout(() => {
@@ -2547,6 +2548,7 @@
         // At the speed the viewer has now, not the one from before the takeover.
         video.playbackRate = state.playbackRate;
         video.load();
+        video.dataset.btrSilentSeek = Date.now();
         try { video.currentTime = time; } catch (_error) {}
         // A video the viewer paused stays paused. One that was playing goes on once there is
         // something to play: Bilibili's core replaces this old source with a new one, and a
