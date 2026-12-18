@@ -19,8 +19,11 @@
     box-shadow:0 0 0 .5px var(--btr-page-rule),0 5px 13px -8px rgb(8 14 30 / .22),0 25px 65px -22px rgb(8 14 30 / .28);
   }
   /* A region notice occupies the picture. Bpx leaves a second, empty
-     toolbar behind it. Keep the original notice, hit areas and row height. */
-  .home-container:not(.player-mode-webfullscreen) .plp-player:has(#big-block-panel>.big-block-panel__content>[class*="areaLimit_wrap"]) {
+     toolbar behind it. Keep the original notice, hit areas and row height.
+     slate-surface.js finds the notice (data-btr-area-limit): a [class*=…]
+     inside :has() would re-style the whole player on every class change in
+     it, each danmaku included. */
+  :scope[data-btr-area-limit] .home-container:not(.player-mode-webfullscreen) .plp-player {
     & #big-block-panel,& .bpx-player-container,& .bpx-player-sending-bar,& .big-block-panel__bar,& .big-block-panel__bar > :empty,& .bpx-player-sending-bar > .bpx-player-sending-bar-left,& .bpx-player-sending-bar > .bpx-player-sending-bar-right {
       box-shadow:none!important;background:transparent!important;
     }

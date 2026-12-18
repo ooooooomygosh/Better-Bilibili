@@ -96,7 +96,23 @@
     ui.effects.sync?.();
     document.dispatchEvent(new CustomEvent('btr-surface-ready'));
   }
+  /* B 站's region notice over the picture (slate-theatre.css styles the player around it). It arrives with the
+   * play address, a second or more after the page: looked for a few times, then left alone. */
+  let noticeTimer = 0;
+  function watchNotice() {
+    clearInterval(noticeTimer);
+    html.removeAttribute('data-btr-area-limit');
+    if (currentRoute() !== 'episode') return;
+    let tries = 0;
+    noticeTimer = setInterval(() => {
+      const hit = !!document.querySelector('#big-block-panel>.big-block-panel__content>[class*="areaLimit_wrap"]');
+      html.toggleAttribute('data-btr-area-limit', hit);
+      if (hit || ++tries >= 24) clearInterval(noticeTimer);
+    }, 500);
+  }
   function connect() {
+    watchNotice();
+    life.onRoute(watchNotice);
     ui.onSlate(sync);
     ui.onTheme(paint);
     ui.reduced.addEventListener('change', paint);

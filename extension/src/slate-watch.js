@@ -1221,6 +1221,19 @@ ${FLIP}
     setTimeout(drawOutline, 6020);
   }, {capture: true, passive: true});
 
+  /* A folded episode with parts keeps its bar (slate-watch.css): B 站 folds the parts with an inline style, read here
+   * after its click has been handled rather than by the stylesheet. */
+  function syncFolds(scope) {
+    for (const m of (scope || document).querySelectorAll('.video-pod .multi-p')) {
+      const list = m.querySelector(':scope > .page-list');
+      m.toggleAttribute('data-btr-sl-fold', !!list && list.style.display === 'none');
+    }
+  }
+  document.addEventListener('click', e => {
+    const pod = e.button === 0 && e.target?.closest?.('.video-pod .multi-p');
+    if (pod) requestAnimationFrame(() => syncFolds(pod.parentNode));
+  }, {capture: true, passive: true});
+
   /** Whether two page keys (`BVxxxx|p`) are parts of one video. */
   function sameVideo(a, b) { return !!a && !!b && a.split('|')[0].toLowerCase() === b.split('|')[0].toLowerCase(); }
   /** The next height change of the block eases (slate-watch.css keys the ease on .ease while it runs). */
