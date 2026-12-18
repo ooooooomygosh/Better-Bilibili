@@ -108,3 +108,115 @@ function polling() {
 document.addEventListener('visibilitychange',()=>{polling();if(!document.hidden)update();});
 init().catch(e=>say(e.message,'error'));
 polling();
+
+/* ---------- 液态玻璃迷你仪表板 ---------- */
+(function initPopupDelight(){
+ const st=globalThis.__BTR_STATS_CORE__,delight=globalThis.__BTR_STUDIO_DELIGHT__,sc=globalThis.__BTR_SCENE_CORE__;
+ if(!st||!delight)return;
+ const SVG='http://www.w3.org/2000/svg';
+ const svgEl=(tag,attrs)=>{const n=document.createElementNS(SVG,tag);for(const[k,v]of Object.entries(attrs||{}))n.setAttribute(k,String(v));return n;};
+
+ function paintThemePills(val){
+  const cur=val==='light'||val==='dark'?val:'system';
+  for(const b of document.querySelectorAll('#popupThemePills button')){
+   const on=b.dataset.themeVal===cur;
+   b.setAttribute('aria-checked',String(on));
+   b.tabIndex=on?0:-1;
+  }
+ }
+
+ function paintPresetPills(activeId){
+  for(const b of document.querySelectorAll('#popupPresetPills button')){
+   b.setAttribute('aria-pressed',String(b.dataset.quickPreset===activeId));
+  }
+ }
+
+ async function refreshHero(){
+  try{
+   const now=Date.now();
+   const [items,s]=await Promise.all([
+    chrome.storage.local.get(st.storageKeys(now)),
+    chrome.storage.sync.get({enabled:true,strategy:'auto',sbEnabled:true,sceneMode:'normal',uiTheme:'system',glassIntensity:'frosted',accentMode:'auto',accentTheme:null,slateLight:true,slateImmersive:false})
+   ]);
+   document.documentElement.dataset.btrGlass=delight.normalizeGlassIntensity(s.glassIntensity);
+   paintThemePills(s.uiTheme);
+   paintPresetPills(delight.matchScenePreset(s));
+
+   const modeObj=sc?.MODES?.[sc.mode(s.sceneMode)]||{label:'日常'};
+   const badge=$('popupModeBadge');
+   if(badge)badge.textContent=modeObj.label+'模式';
+
+   const assembled=st.assemble(items,now);
+   const todayKey=st.dayKey(now);
+   const dayKeys=[];
+   for(let i=6;i>=0;i--)dayKeys.push(st.addDays(todayKey,-i));
+   const daySecs=dayKeys.map(k=>Number(assembled.days?.[k]?.s)||0);
+   const todayRec=assembled.days?.[todayKey]||{s:0,n:0,b:0,h:Array(24).fill(0)};
+   const todayEst=delight.estimateSavings({seconds:todayRec.s,videos:todayRec.n,brakes:todayRec.b,activeDays:todayRec.s>=60?1:0,hours:todayRec.h},s);
+
+   const mbNode=$('popupSavedMB'),minNode=$('popupTodayMin');
+   if(mbNode)mbNode.textContent=String(Math.round(todayEst.savedMB));
+   if(minNode)minNode.textContent='今日 '+Math.round((todayRec.s||0)/60)+' 分钟';
+
+   // Compact Activity Ring (today's saved MB vs 35 MB daily milestone)
+   const ringHost=$('popupRing');
+   if(ringHost){
+    const geom=delight.ringGeometry(todayEst.savedMB>0?Math.max(0.08,todayEst.savedMB/35):0.06,18,4.5);
+    const sv=svgEl('svg',{viewBox:'0 0 46 46',width:46,height:46});
+    const defs=svgEl('defs'),gr=svgEl('linearGradient',{id:'p-ring-g',x1:'0%',y1:'0%',x2:'100%',y2:'100%'});
+    gr.append(svgEl('stop',{offset:'0%','stop-color':'#34d399'}),svgEl('stop',{offset:'100%','stop-color':'#06b6d4'}));
+    defs.append(gr);sv.append(defs);
+    sv.append(svgEl('circle',{class:'p-ring-track',cx:23,cy:23,r:geom.radius,'stroke-width':4.5}));
+    const arc=svgEl('circle',{class:'p-ring-arc',cx:23,cy:23,r:geom.radius,'stroke-width':4.5,stroke:'url(#p-ring-g)','stroke-dasharray':geom.circumference,'stroke-dashoffset':geom.circumference});
+    sv.append(arc);
+    const lbl=document.createElement('span');lbl.className='p-ring-pct';lbl.textContent=Math.min(999,geom.pct)+'%';
+    ringHost.replaceChildren(sv,lbl);
+    requestAnimationFrame(()=>{arc.setAttribute('stroke-dashoffset',String(geom.dashOffset));});
+   }
+
+   // 7-day Sparkline
+   const sparkHost=$('popupSpark');
+   if(sparkHost){
+    const sp=delight.sparklinePoints(daySecs,78,28,4);
+    const sv=svgEl('svg',{viewBox:'0 0 78 28',width:78,height:28});
+    const defs=svgEl('defs'),gr=svgEl('linearGradient',{id:'p-spark-fill',x1:'0%',y1:'0%',x2:'0%',y2:'100%'});
+    gr.append(svgEl('stop',{offset:'0%','stop-color':'var(--ui-accent)','stop-opacity':'0.34'}),svgEl('stop',{offset:'100%','stop-color':'var(--ui-accent)','stop-opacity':'0'}));
+    defs.append(gr);sv.append(defs);
+    sv.append(svgEl('path',{d:sp.areaPath,fill:'url(#p-spark-fill)'}));
+    sv.append(svgEl('path',{d:sp.linePath,fill:'none',stroke:'var(--ui-accent)','stroke-width':'2','stroke-linecap':'round','stroke-linejoin':'round'}));
+    const last=sp.points[sp.points.length-1];
+    if(last)sv.append(svgEl('circle',{cx:last.x,cy:last.y,r:2.6,fill:'var(--ui-accent)'}));
+    sparkHost.replaceChildren(sv);
+   }
+  }catch(_){}
+ }
+
+ for(const b of document.querySelectorAll('#popupThemePills button')){
+  b.addEventListener('click',async()=>{
+   try{
+    const val=b.dataset.themeVal;
+    await chrome.storage.sync.set({uiTheme:val});
+    paintThemePills(val);
+    say(val==='light'?'已切到浅色外观。':val==='dark'?'已切到深色外观。':'外观已设为跟随系统。','ok');
+   }catch(e){say(e.message,'error');}
+  });
+ }
+
+ for(const b of document.querySelectorAll('#popupPresetPills button')){
+  b.addEventListener('click',async()=>{
+   const preset=delight.resolveScenePreset(b.dataset.quickPreset);
+   if(!preset)return;
+   try{
+    await chrome.storage.sync.set(preset.settings);
+    globalThis.__BTR_ACCENT__?.preview?.(preset.settings.accentMode,preset.settings.accentTheme);
+    document.documentElement.dataset.btrGlass=preset.settings.glassIntensity;
+    paintThemePills(preset.settings.uiTheme);
+    paintPresetPills(preset.id);
+    say('已切换为「'+preset.name+'」风格。','ok');
+   }catch(e){say(e.message,'error');}
+  });
+ }
+
+ chrome.storage.onChanged.addListener((_,area)=>{if(area==='sync'||area==='local')refreshHero();});
+ refreshHero();
+})();
