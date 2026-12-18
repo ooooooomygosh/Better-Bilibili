@@ -1,13 +1,12 @@
-/* Start the optional surfaces after the site has its own first frame. Search, space and live
- * pages get the keyboard entry, but never a second copy of the homepage or player CSS. */
+/* Optional surfaces after the site's first frame. */
 (function (root) {
   'use strict';
   const ui = root.__BTR_UI__, slate = root.__BTR_SLATE__, need = root.__BTR_NEED__;
   if (window.top !== window || !ui || !need) return;
+  // r16 island (HUD, focus timer, card tilt): after load, off the load path.
+  const islandLater = () => setTimeout(() => need(['src/slate-island-core.js', 'src/slate-hud.js', 'src/slate-timer.js', 'src/slate-tilt.js']).catch(() => {}), 1500);
+  if (document.readyState === 'complete') islandLater(); else addEventListener('load', islandLater, {once: true});
 
-  // Not at load, even in idle time: the decoration is only seen once someone uses the page (a category or sort
-  // switch, the search field and its suggestions, the keyboard), so it loads on the first interaction. Until then
-  // the stylesheet draws the static pill and row highlight.
   let armed = false;
   const onFirstUse = () => {
     armed = false;
@@ -28,7 +27,6 @@
     if (kind === 'watch') need('light').catch(() => {});
     const surface = document.documentElement.dataset.btrSurface;
     if (surface === 'article') need('excerpts').catch(() => {});
-    // Decoration only (segmented thumb, suggestion highlight): on first use.
     if (/^(?:search|popular|rank)$/.test(surface)) idle();
     if (slate?.settings.slatePalette) need('palette').catch(() => {});
   }
@@ -40,8 +38,6 @@
     return;
   }
 
-  // Off www, only load the palette on first use. Never take a slash or an editing shortcut
-  // away from a comment, the search field, a live-room textbox or an IME composition.
   const settings = {slateEnabled: true, slatePalette: true, slateMotion: true};
   chrome.storage.sync.get(settings).then(values => Object.assign(settings, values)).catch(() => {});
   chrome.storage.onChanged.addListener((changes, area) => {

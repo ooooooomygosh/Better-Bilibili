@@ -39,9 +39,9 @@
       keywords: ['原版', '旧版', '老样子', '还原', '恢复', '关闭场记', '场记', 'yhyb', 'yb', 'jb', 'yuanban', 'classic', 'off']}
   ].map(c => Object.freeze({...c, keywords: Object.freeze(c.keywords)})));
 
-  const GROUPS = Object.freeze({ask: '找一批', search: '搜索', recent: '最近看过', up: 'UP 主', queries: '最近搜过', cmd: '命令'});
+  const GROUPS = Object.freeze({ask: '找一批', search: '搜索', recent: '最近看过', up: 'UP 主', queries: '最近搜过', cmd: '命令', jump: '直达', look: '外观', focus: '专注观影'});
   const SCOPES = Object.freeze({all: '全部', video: '视频', up: 'UP 主', cmd: '命令'});
-  const IN_SCOPE = {all: ['ask', 'search', 'recent', 'up', 'queries', 'cmd'], video: ['ask', 'search', 'recent', 'queries'], up: ['search', 'up'], cmd: ['cmd']};
+  const IN_SCOPE = {all: ['ask', 'search', 'recent', 'up', 'queries', 'cmd'], video: ['ask', 'search', 'recent', 'queries'], up: ['search', 'up'], cmd: ['cmd', 'look', 'focus']};
 
   /** What people see: whitespace collapsed. */
   const tidy = q => String(q ?? '').replace(/\s+/g, ' ').trim();
@@ -202,6 +202,78 @@
     return `${d.getMonth() + 1}月${d.getDate()}日`;
   }
 
+
+  /* ---------- r16 · Spotlight extras: time jumps, 分区直达, 外观预览, 番茄钟 ---------- */
+  const island = () => root.__BTR_ISLAND_CORE__ || (typeof module === 'object' && typeof require === 'function' ? require('./slate-island-core.js') : null);
+  // 分区直达: the main partitions and their pages (B 站's own channel routes).
+  const ZONES = Object.freeze([
+    ['动画', 'douga', ['番剧', 'anime', 'donghua']], ['番剧', 'anime', []], ['国创', 'guochuang', ['国产动画']], ['音乐', 'music', ['yinyue']],
+    ['舞蹈', 'dance', ['wudao']], ['游戏', 'game', ['youxi']], ['知识', 'knowledge', ['zhishi']], ['科技', 'tech', ['keji']],
+    ['运动', 'sports', ['体育']], ['汽车', 'car', ['qiche']], ['生活', 'life', ['shenghuo']], ['美食', 'food', ['meishi']],
+    ['动物圈', 'animal', ['动物']], ['鬼畜', 'kichiku', ['guichu']], ['时尚', 'fashion', ['shishang']], ['资讯', 'information', ['zixun']],
+    ['娱乐', 'ent', ['yule']], ['影视', 'cinephile', ['yingshi']], ['电影', 'movie', []], ['纪录片', 'documentary', ['jilupian']],
+    ['电视剧', 'tv', []], ['综艺', 'variety', ['zongyi']], ['直播', 'live', ['zhibo']]
+  ]);
+  function zoneOf(text) {
+    const q = norm(text).replace(/^(?:分区|打开分区|去分区|前往分区)\s*|\s*分区$|\s*区$/g, '').trim();
+    if (!q || q.length > 6) return null;
+    for (const [name, slug, alias] of ZONES) if (q === name || alias.includes(q)) return {name, url: slug === 'live' ? 'https://live.bilibili.com/' : `https://www.bilibili.com/v/${slug}`};
+    return null;
+  }
+  const LOOK = /^(?:主题|外观|配色|深色|浅色|暗色|夜间|夜间模式|日间|颜色|theme|dark|light|appearance)$/;
+  /** Appearance rows for 「主题 / 深色 / 浅色 / 配色」: the mode, then the curated accent presets. */
+  function lookRows(text, has, presets) {
+    const q = norm(text);
+    if (!LOOK.test(q)) return [];
+    const rows = [];
+    const mode = (m, title, sub) => rows.push({key: 'look:' + m, group: 'look', type: 'look', look: 'mode', mode: m, icon: m === 'dark' ? 'moon' : m === 'light' ? 'sun' : 'auto', title, sub});
+    if (/^(?:深色|暗色|夜间|夜间模式|dark)$/.test(q)) mode('dark', '切换到深色', '选中即可预览，回车应用');
+    else if (/^(?:浅色|日间|light)$/.test(q)) mode('light', '切换到浅色', '选中即可预览，回车应用');
+    else {
+      if (!has.dark) mode('dark', '切换到深色', '选中即可预览，回车应用');
+      if (has.dark) mode('light', '切换到浅色', '选中即可预览，回车应用');
+      mode('system', '跟随系统', '深浅色跟随系统设置');
+    }
+    if (has.accent !== false) {
+      rows.push({key: 'look:auto', group: 'look', type: 'look', look: 'accent', preset: -1, icon: 'glow', title: '配色：跟随视频', sub: '用封面的颜色'});
+      (presets || []).forEach((name, i) => rows.push({key: 'look:p' + i, group: 'look', type: 'look', look: 'accent', preset: i, icon: 'palette', title: '配色：' + name, sub: '选中即可预览，回车应用'}));
+    }
+    return rows;
+  }
+  function timerRows(text, timer) {
+    const c = island();
+    const t = c && c.parseTimerCommand(text);
+    if (!t) return [];
+    const st = c.normalizeTimer(timer);
+    const row = (action, title, sub, minutes) => ({key: 'timer:' + action + (minutes || ''), group: 'focus', type: 'timer', action, minutes: minutes || 0, icon: 'timer', title, sub});
+    if (t.action) {
+      if (st.status === 'idle') return [];
+      if (t.action === 'pause' && st.status !== 'running') return [];
+      if (t.action === 'resume' && st.status !== 'paused') return [];
+      const names = {pause: '暂停番茄钟', resume: '继续番茄钟', stop: '结束番茄钟', reset: '重置番茄钟'};
+      return [row(t.action, names[t.action], '剩余 ' + c.countdown(c.timerLeft(st)))];
+    }
+    const mins = t.minutes ? [t.minutes] : c.PRESETS;
+    const rows = mins.map(m => row('start', `开始 ${m} 分钟观影番茄钟`, st.status === 'idle' ? '到时间提醒你起来活动一下' : '重新开始，替换正在进行的计时', m));
+    if (st.status !== 'idle' && !t.minutes) {
+      if (st.status === 'running') rows.push(row('pause', '暂停番茄钟', '剩余 ' + c.countdown(c.timerLeft(st))));
+      if (st.status === 'paused') rows.push(row('resume', '继续番茄钟', '剩余 ' + c.countdown(c.timerLeft(st))));
+      rows.push(row('stop', '结束番茄钟', ''));
+    }
+    return rows;
+  }
+  function seekRows(text, has) {
+    const c = island();
+    if (!c || !has.player) return [];
+    const j = c.parseTimeJump(text);
+    if (!j) return [];
+    const {target, delta} = c.jumpTarget(j, has.time || 0, has.duration || 0);
+    if (j.kind === 'by' && Math.abs(delta) < 0.5) return [];
+    const title = j.kind === 'at' ? `跳到 ${c.clock(target)}` : `${delta < 0 ? '后退' : '快进'} ${c.seekDelta(delta).slice(1)}`;
+    const end = has.duration > 0 ? ' / ' + c.clock(has.duration) : '';
+    return [{key: 'seek', group: 'jump', type: 'seek', icon: 'seek', title, sub: `当前 ${c.clock(has.time || 0)}${end} → ${c.clock(target)}${end}`, target, delta}];
+  }
+
   /* ---------- the palette's rows ---------- */
   const enc = encodeURIComponent;
   function videoRows(recent, now) {
@@ -245,8 +317,17 @@
         if (scope !== 'up') search.push({key: 'search', group: 'search', type: 'link', icon: 'search', title: `搜索「${text}」`, sub: '', url: SEARCH + enc(text), remember: text});
         if (scope !== 'video') search.push({key: 'search-up', group: 'search', type: 'link', icon: 'user', title: `搜 UP 主「${text}」`, sub: '', url: SEARCH_UP + enc(text), remember: text});
       }
+      // r16: direct actions read off the query itself lead the list.
+      const seek = want('cmd') || scope === 'all' ? seekRows(text, has) : [];
+      const zone = scope !== 'up' && scope !== 'video' && it.kind !== 'video' ? zoneOf(text) : null;
+      const jump = [...seek, ...(zone ? [{key: 'zone', group: 'jump', type: 'link', icon: 'zone', title: `打开「${zone.name}」分区`, sub: '直达分区页', url: zone.url}] : [])];
+      const look = scope === 'all' || scope === 'cmd' ? lookRows(text, has, ctx.presets) : [];
+      const focus = scope === 'all' || scope === 'cmd' ? timerRows(text, ctx.timer) : [];
       const cmdHits = want('cmd') ? scored(text, cmds).slice(0, 5) : [];
       const strong = !asking && cmdHits[0]?.score >= 75;
+      add('jump', jump);
+      add('look', look);
+      add('focus', focus);
       add('ask', ask);
       if (strong) add('cmd', cmdHits.map(h => h.item));
       add('search', search);
@@ -270,7 +351,7 @@
   }
 
   const api = Object.freeze({COMMANDS, GROUPS, SCOPES, RECENT_CAP, QUERY_CAP, commands, rank, scored, intent, isTypingTarget,
-    remember, visit, bvidOf, cleanTitle, cover, when, build, norm, tidy});
+    remember, visit, bvidOf, zoneOf, ZONES, cleanTitle, cover, when, build, norm, tidy});
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.__BTR_SLATE_PALETTE_CORE__ = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

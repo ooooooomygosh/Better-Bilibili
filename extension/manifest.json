@@ -710,7 +710,11 @@
         "src/slate-palette-core.js",
         "src/slate-palette.js",
         "src/slate-material.js",
-        "src/slate-browse.js"
+        "src/slate-browse.js",
+        "src/slate-island-core.js",
+        "src/slate-hud.js",
+        "src/slate-timer.js",
+        "src/slate-tilt.js"
       ],
       "matches": [
         "https://*.bilibili.com/*"
@@ -719,6 +723,7 @@
     },
     {
       "resources": [
+        "src/slate-hud.css",
         "src/slate-surface.css",
         "src/slate-browse.css",
         "src/slate-library.css",

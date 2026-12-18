@@ -41,7 +41,13 @@
     doc: P('M7 3.5h7l4 4v13H7zM14 3.5v4h4M10 12h5M10 16h5'),
     undo: P('M9 7 4.5 11.5 9 16M5 11.5h9a5 5 0 0 1 0 10h-2'),
     user: P('M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7.5 8a7.5 7.5 0 0 1 15 0'),
-    play: P('M7 4.5v15L19 12z')
+    play: P('M7 4.5v15L19 12z'),
+    seek: P('M4.5 13a7.5 7.5 0 1 0 2.2-5.3M4 4.5v3.6h3.6M12 9.5V13l2.4 1.6'),
+    zone: P('M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'),
+    timer: P('M12 8v4.5l3 1.8M19.5 12.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM9.5 2.5h5'),
+    sun: P('M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 2.5v2m0 15v2M2.5 12h2m15 0h2M5.3 5.3l1.4 1.4m10.6 10.6 1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4'),
+    auto: P('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 3v18'),
+    palette: P('M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.3-1-1.7-1-2.8 0-.9.7-1.5 1.7-1.5H16a4.5 4.5 0 0 0 4.5-4.5c0-3.6-3.8-6.5-8.5-6.5Z', '<circle cx="7.5" cy="11" r="1.1" fill="currentColor"/><circle cx="10.5" cy="7.5" r="1.1" fill="currentColor"/><circle cx="15" cy="8" r="1.1" fill="currentColor"/>')
   };
 
   // Every value from the token table (slate.css, inherited from <html> into this shadow root): 720 wide, radius 24,
@@ -346,6 +352,14 @@ dialog[data-glide] .row[aria-selected=true]{background:none;box-shadow:none}
     scope = id; paintScope(); update();
   }
 
+  // r16: the main video and the timer, for the time-jump and 番茄钟 rows.
+  let timer = null;
+  const mainVideo = () => Array.from(document.querySelectorAll('.bpx-player-container video, .bpx-player-container bwp-video')).find(v => !v.closest('.bili-video-card,.v-recommend-inline-player')) || null;
+  function playerFacts() {
+    const v = mainVideo();
+    const page = slate.kind === 'watch' || ['episode', 'playlist'].includes(html.dataset.btrSurface);
+    return v && page && v.readyState >= 1 ? {player: true, time: v.currentTime || 0, duration: Number.isFinite(v.duration) ? v.duration : 0} : {player: false};
+  }
   const canAsk = () => slate.kind === 'home' && aiOn && !!globalThis.__BTR_AI_FEED__ && (globalThis.__BTR_HOME_FEED__?.available?.() ?? true);
   function context() {
     const mid = /space\.bilibili\.com\/(\d{1,20})/.exec(document.querySelector(
@@ -357,7 +371,8 @@ dialog[data-glide] .row[aria-selected=true]{background:none;box-shadow:none}
       has: {aiFeed: canAsk(), quick: !!globalThis.__BTR_QUICK__, studio: !!globalThis.__BTR_STUDIO__?.active?.(), ai: !!globalThis.__BTR_AI__,
         cinema: !!player?.querySelector?.('.bpx-player-ctrl-wide'), wide: player?.dataset?.screen === 'wide',
         lighting: slate.kind === 'watch' && !!player && !!globalThis.__BTR_SLATE_WATCH__, immersive: prefs.slateImmersive, glow: prefs.slateLight,
-        dark: isDark(), ownTheme: ownTheme(), mid, quickKey: globalThis.__BTR_QUICK__?.shortcut ?? quickKey ?? ''}};
+        dark: isDark(), ownTheme: ownTheme(), mid, quickKey: globalThis.__BTR_QUICK__?.shortcut ?? quickKey ?? '',
+        ...playerFacts(), accent: !!globalThis.__BTR_ACCENT__}, timer, presets: (globalThis.__BTR_ACCENT__?.PRESETS || []).map(p => p[0])};
   }
 
   function update(resize = true) {
@@ -472,6 +487,7 @@ dialog[data-glide] .row[aria-selected=true]{background:none;box-shadow:none}
       selectedEl = cur;
     }
     glide(cur);
+    if (open && !applied) previewLook(active >= 0 ? model.rows[active] : null);
     if (cur) {
       input.setAttribute('aria-activedescendant', cur.id);
       if (scroll && dlg.open) {
@@ -525,9 +541,9 @@ dialog[data-glide] .row[aria-selected=true]{background:none;box-shadow:none}
   async function load(ticket) {
     if (!alive()) return;
     try {
-      const [loc, sync] = await Promise.all([chrome.storage.local.get({[RECENT]: [], [QUERIES]: []}), chrome.storage.sync.get({aiEnabled: false, aiFeed: true})]);
+      const [loc, sync] = await Promise.all([chrome.storage.local.get({[RECENT]: [], [QUERIES]: [], slateFocusTimer: null}), chrome.storage.sync.get({aiEnabled: false, aiFeed: true})]);
       if (ticket !== session) return;
-      recent = core.visit(loc[RECENT], null); queries = core.remember(loc[QUERIES], '');
+      recent = core.visit(loc[RECENT], null); queries = core.remember(loc[QUERIES], ''); timer = loc.slateFocusTimer;
       aiOn = sync.aiEnabled === true && sync.aiFeed !== false;
     } catch (_) {}
     // The quick panel already syncs this on startup and on return to the tab.
@@ -556,7 +572,7 @@ dialog[data-glide] .row[aria-selected=true]{background:none;box-shadow:none}
     dlg.removeAttribute('data-park');
     if (!host.isConnected) html.append(host);
     returnTo = deepActive();
-    open = true; closing = null; asking = false;
+    open = true; closing = null; asking = false; applied = false;
     scope = core.SCOPES[opts.scope] ? opts.scope : 'all';
     input.value = typeof opts.text === 'string' ? opts.text : '';
     paintScope();
@@ -634,6 +650,8 @@ dialog[data-glide] .row[aria-selected=true]{background:none;box-shadow:none}
     if (!open) return;
     open = false; closing = null; asking = false;
     ++session;
+    if (!applied) restoreLook();
+    lookBefore = null; applied = false;
     ui.effects?.recede?.(false);
     if (inPlane) {
       inPlane = false;
@@ -681,6 +699,83 @@ dialog[data-glide] .row[aria-selected=true]{background:none;box-shadow:none}
     } else if (row.type === 'query') {
       input.value = row.text; update(); input.focus();
     } else if (row.type === 'cmd') command(row, newTab);
+    else if (row.type === 'seek') {
+      const v = mainVideo(), target = row.target;
+      applied = true;
+      afterClose(() => { if (v?.isConnected) { try { v.currentTime = target; } catch (_) {} } });
+    } else if (row.type === 'look') {
+      applied = true;
+      const look = row;
+      afterClose(() => applyLook(look));
+    } else if (row.type === 'timer') {
+      applied = true;
+      const action = row.action, minutes = row.minutes;
+      afterClose(() => runTimer(action, minutes));
+    }
+  }
+
+
+  /* ---------- r16 · 实时外观预览, time jumps and the focus timer ---------- */
+  let applied = false, lookBefore = null;
+  const accentNow = () => { const a = globalThis.__BTR_ACCENT__; return a ? a.current() : null; };
+  function previewLook(row) {
+    if (!row || row.type !== 'look') { restoreLook(); return; }
+    if (!lookBefore) lookBefore = {dark: html.hasAttribute('data-btr-slate-dark'), bili: [html.classList.contains('bili_dark'), !!document.body?.classList.contains('bili_dark')], accent: accentNow()};
+    if (row.look === 'mode') {
+      if (row.mode === 'system') { restoreLook(true); return; }
+      const dark = row.mode === 'dark';
+      html.toggleAttribute('data-btr-slate-dark', dark);
+      html.classList.toggle('bili_dark', dark); document.body?.classList.toggle('bili_dark', dark);
+      return;
+    }
+    const a = globalThis.__BTR_ACCENT__;
+    if (!a) return;
+    // put the shown theme back first: an accent preview is about colour, not light or dark
+    restoreThemeOnly();
+    if (row.preset < 0) { a.preview('auto', lookBefore.accent?.theme); return; }
+    const p = a.PRESETS[row.preset];
+    if (!p) return;
+    const base = lookBefore.accent?.theme || a.normalize(null);
+    const side = {dots: p[1].map(d => ({...d})), int: base.light?.int ?? 1, grain: base.light?.grain ?? .5};
+    a.preview('custom', {light: side, dark: side});
+  }
+  function restoreThemeOnly() {
+    if (!lookBefore) return;
+    html.toggleAttribute('data-btr-slate-dark', lookBefore.dark);
+    html.classList.toggle('bili_dark', lookBefore.bili[0]); document.body?.classList.toggle('bili_dark', lookBefore.bili[1]);
+  }
+  function restoreLook(keep) {
+    if (!lookBefore) return;
+    restoreThemeOnly();
+    const a = globalThis.__BTR_ACCENT__;
+    if (a && lookBefore.accent) a.preview(lookBefore.accent.mode, lookBefore.accent.theme);
+    if (!keep) lookBefore = null;
+  }
+  function applyLook(row) {
+    restoreLook();
+    const aliveNow = alive();
+    if (row.look === 'mode') {
+      if (aliveNow) Promise.resolve(ui.setThemeMode(row.mode)).catch(() => {});
+      return;
+    }
+    const a = globalThis.__BTR_ACCENT__;
+    if (!a || !aliveNow) return;
+    if (row.preset < 0) { chrome.storage.sync.set({accentMode: 'auto'}).catch(() => {}); return; }
+    const p = a.PRESETS[row.preset];
+    if (!p) return;
+    const side = {dots: p[1].map(d => ({...d})), int: 1, grain: .5};
+    chrome.storage.sync.set({accentMode: 'custom', accentTheme: a.normalize({light: side, dark: side})}).catch(() => {});
+  }
+  function runTimer(action, minutes) {
+    const need = globalThis.__BTR_NEED__;
+    const go = () => {
+      const t = globalThis.__BTR_SLATE_TIMER__;
+      if (!t) { ui.toast({title: '计时器还没准备好', kind: 'error', timeout: 3000}); return; }
+      if (action === 'start') { t.start(minutes); ui.toast({title: `观影番茄钟 · ${minutes} 分钟`, text: '顶栏胶囊旁可以暂停或结束', kind: 'ok', key: 'slate-timer', timeout: 2200}); }
+      else t[action]?.();
+    };
+    if (globalThis.__BTR_SLATE_TIMER__ || !need) go();
+    else need('island').then(go, go);
   }
 
   function afterClose(fn) { close().then(didClose => { if (didClose) fn(); }); }
@@ -887,6 +982,8 @@ dialog[data-glide] .row[aria-selected=true]{background:none;box-shadow:none}
     openPalette();
   }, true);
 
+  // r16: the shared logic for the time-jump and 番茄钟 rows; usually already in (slate-entry.js loads it after idle).
+  if (!globalThis.__BTR_ISLAND_CORE__) globalThis.__BTR_NEED__?.('src/slate-island-core.js').then(() => { if (open && !closing) update(false); }, () => {});
   slate.on(() => {
     scheduleRecord();
     placeKey();
