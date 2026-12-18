@@ -126,7 +126,7 @@ const FIELDS=[
 const BY_KEY=Object.fromEntries(FIELDS.map(f=>[f.key,f]));
 const LOCAL=new Set(FIELDS.filter(f=>f.area==='local').map(f=>f.key));
 const declared=area=>Object.fromEntries(FIELDS.filter(f=>'def' in f&&(f.area==='local')===(area==='local')).map(f=>[f.key,f.def]));
-const defaults={...declared('sync'),glassIntensity:'frosted',accentMode:'auto',accentTheme:null,enabled:true,liveEnabled:false,episodeEnabled:true,autoConcurrency:true,smartPolicy:true,strategy:'auto',mode:'auto',maxAutoThreads:32,memoryBudgetMB:64,takeover:'full',...homeCore.defaults,...focusCore.defaults,filterEnabled:true,filterDedupe:true,filterDurationMin:0,filterDurationMax:0,filterViewsMin:0,filterMaxAgeDays:0,filterHideVertical:false,...cleanCore.defaults,quickFab:true,uiTheme:'system',...sbCore.defaults,...statsCore.defaults,...sceneCore.defaults,...tweaks?.defaults,...(studioCore?Object.fromEntries(Object.entries(studioCore.defaults).filter(([k])=>k!=='studioNoticeSeen')):{}),...slateCore?.defaults,slateHud:true,slateTilt:true};
+const defaults={...declared('sync'),accentMode:'auto',accentTheme:null,enabled:true,liveEnabled:false,episodeEnabled:true,autoConcurrency:true,smartPolicy:true,strategy:'auto',mode:'auto',maxAutoThreads:32,memoryBudgetMB:64,takeover:'full',...homeCore.defaults,...focusCore.defaults,filterEnabled:true,filterDedupe:true,filterDurationMin:0,filterDurationMax:0,filterViewsMin:0,filterMaxAgeDays:0,filterHideVertical:false,...cleanCore.defaults,quickFab:true,uiTheme:'system',...sbCore.defaults,...statsCore.defaults,...sceneCore.defaults,...tweaks?.defaults,...(studioCore?Object.fromEntries(Object.entries(studioCore.defaults).filter(([k])=>k!=='studioNoticeSeen')):{}),...slateCore?.defaults,slateHud:true,slateTilt:true};
 const localDefaults=declared('local');
 const kind=k=>typeof (k in defaults?defaults[k]:localDefaults[k]);
 const known=k=>k in defaults||k in localDefaults;
@@ -733,16 +733,14 @@ load().catch(e=>status(e.message,'error'));
 // 主题色: the picker, inline.
 try{const h=document.getElementById('accentPicker');if(h&&globalThis.__BTR_THEME_PICKER__)globalThis.__BTR_THEME_PICKER__.open({host:h});}catch(_){}
 
-/* ---------- 外观工坊：一键风格预设 + 玻璃质感强度 + 实时交互预览台 ---------- */
+/* ---------- 外观工坊：外观预设 + 实时预览台 ----------
+   A preset writes uiTheme, accentMode and accentTheme and nothing else. */
 (function initAppearanceWorkshop(){
  const delight=globalThis.__BTR_STUDIO_DELIGHT__;
  if(!delight)return;
  const grid=document.getElementById('scenePresetGrid');
- const glassSeg=document.getElementById('glassIntensitySeg');
  const stage=document.getElementById('stageViewport');
  const themeTag=document.getElementById('stageThemeTag');
- const glassTag=document.getElementById('stageGlassTag');
- const toggleBtn=document.getElementById('stageThemeToggle');
  if(!grid||!stage)return;
 
  const presetBtns=new Map();
@@ -750,7 +748,6 @@ try{const h=document.getElementById('accentPicker');if(h&&globalThis.__BTR_THEME
   const btn=document.createElement('button');
   btn.type='button';
   btn.className='scene-preset';
-  btn.dataset.presetId=p.id;
   btn.setAttribute('aria-pressed','false');
   const sw=document.createElement('span');sw.className='preset-swatches';sw.setAttribute('aria-hidden','true');
   for(const c of p.swatch){const d=document.createElement('i');d.style.background=c;sw.append(d);}
@@ -764,75 +761,39 @@ try{const h=document.getElementById('accentPicker');if(h&&globalThis.__BTR_THEME
    const resolved=delight.resolveScenePreset(p.id);
    if(!resolved)return;
    await save(resolved.settings);
-   globalThis.__BTR_ACCENT__?.preview?.(resolved.settings.accentMode,resolved.settings.accentTheme);
+   // The accent picker and every page read accentMode / accentTheme; paint now what they will read.
+   const ac=globalThis.__BTR_ACCENT__;
+   ac?.preview?.(resolved.settings.accentMode,resolved.settings.accentTheme||ac.current().theme);
    populate(cur);
    syncWorkshop();
-   status('已套用「'+p.name+'」风格预设。','ok');
+   status('已套用「'+p.name+'」。','ok');
   });
   grid.append(btn);
   presetBtns.set(p.id,btn);
  }
 
- if(glassSeg){
-  for(const b of glassSeg.querySelectorAll('button')){
-   b.addEventListener('click',async()=>{
-    const g=delight.normalizeGlassIntensity(b.dataset.glass);
-    document.documentElement.dataset.btrGlass=g;
-    await save({glassIntensity:g});
-    syncWorkshop();
-   });
-  }
- }
-
- if(toggleBtn){
-  toggleBtn.addEventListener('click',async()=>{
-   const isDark=document.documentElement.getAttribute('data-theme')==='dark';
-   const next=isDark?'light':'dark';
-   await save({uiTheme:next});
-   populate(cur);
-   syncWorkshop();
-  });
- }
-
+ // Writes only when something changed, so reading the page state can never trigger another read.
+ let last='';
  function syncWorkshop(){
-  const g=delight.normalizeGlassIntensity(cur.glassIntensity);
-  document.documentElement.dataset.btrGlass=g;
   const isDark=document.documentElement.getAttribute('data-theme')==='dark';
+  const mode=cur.uiTheme==='light'||cur.uiTheme==='dark'?cur.uiTheme:'system';
+  const ac=globalThis.__BTR_ACCENT__?.current?.()||{mode:cur.accentMode,theme:cur.accentTheme};
+  const key=[isDark,mode,ac.mode,JSON.stringify(ac.theme),cur.slateGlassPlayer,cur.slateHero,cur.slateMotion].join('|');
+  if(key===last)return;
+  last=key;
   stage.dataset.stageTheme=isDark?'dark':'light';
-  stage.dataset.stageGlass=g;
-  stage.classList.toggle('no-light',cur.slateLight===false);
   stage.classList.toggle('no-glass-player',cur.slateGlassPlayer===false);
   stage.classList.toggle('no-hero',cur.slateHero===false);
   stage.classList.toggle('no-motion',cur.slateMotion===false);
-
-  const ac=globalThis.__BTR_ACCENT__?.current?.();
-  const stateForMatch={
-   uiTheme:cur.uiTheme||(isDark?'dark':'light'),
-   glassIntensity:g,
-   accentMode:ac?.mode||cur.accentMode||'auto',
-   accentTheme:ac?.theme||cur.accentTheme,
-   slateLight:cur.slateLight!==false,
-   slateImmersive:Boolean(cur.slateImmersive)
-  };
-  const matched=delight.matchScenePreset(stateForMatch);
+  const matched=delight.matchScenePreset({uiTheme:mode,accentMode:ac.mode,accentTheme:ac.theme});
   for(const [id,btn] of presetBtns)btn.setAttribute('aria-pressed',String(id===matched));
-
-  if(glassSeg){
-   for(const b of glassSeg.querySelectorAll('button')){
-    const on=b.dataset.glass===g;
-    b.setAttribute('aria-checked',String(on));
-    b.tabIndex=on?0:-1;
-   }
-  }
-  const gInfo=delight.GLASS_INTENSITIES[g];
-  if(themeTag)themeTag.textContent=isDark?'深色画布':'浅色暖灰';
-  if(glassTag&&gInfo)glassTag.textContent=gInfo.label+'玻璃';
+  if(themeTag)themeTag.textContent=(isDark?'深色':'浅色')+(mode==='system'?'（跟随系统）':'');
  }
 
- // Re-sync live preview whenever <html> theme, accent CSS vars, or glass attribute changes (including theme-picker drags!)
- const mo=new MutationObserver(syncWorkshop);
- mo.observe(document.documentElement,{attributes:true,attributeFilter:['style','data-theme','data-btr-accent','data-btr-glass']});
- chrome.storage.onChanged.addListener((_,area)=>{if(area==='sync')setTimeout(syncWorkshop,20);});
- document.addEventListener('change',e=>{if(e.target?.closest?.('#quick'))setTimeout(syncWorkshop,20);});
+ // Theme-picker drags change <html> style; only the stage's own class / dataset writes happen above, and they are guarded by `last`.
+ const mo=new MutationObserver(()=>{last='';syncWorkshop();});
+ mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+ chrome.storage.onChanged.addListener((_,area)=>{if(area==='sync')setTimeout(()=>{last='';syncWorkshop();},20);});
+ document.addEventListener('change',e=>{if(e.target?.closest?.('#quick'))setTimeout(()=>{last='';syncWorkshop();},20);});
  setTimeout(syncWorkshop,80);
 })();

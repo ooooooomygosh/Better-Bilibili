@@ -15,8 +15,8 @@ const svg=(tag,attrs={},text)=>{const n=document.createElementNS(SVG,tag);for(co
 
 async function load(){
  const sequence=++loadSequence;
- const now=Date.now(),[items,s,rc]=await Promise.all([chrome.storage.local.get(st.storageKeys(now)),chrome.storage.sync.get(st.defaults),chrome.storage.sync.get({enabled:true,strategy:'auto',sbEnabled:true,glassIntensity:'frosted'})]);
- runtimeCfg=rc;document.documentElement.dataset.btrGlass=delight?delight.normalizeGlassIntensity(rc.glassIntensity):'frosted';
+ const now=Date.now(),[items,s,rc]=await Promise.all([chrome.storage.local.get(st.storageKeys(now)),chrome.storage.sync.get(st.defaults),chrome.storage.sync.get({focusEnabled:false,focusWeeklyHours:10})]);
+ runtimeCfg=rc;
  if(sequence!==loadSequence)return;
  raw=items;data=st.assemble(raw,now);cfg=st.settings(s);readWeekHash();render();
 }
@@ -248,7 +248,7 @@ chrome.storage.local.onChanged.addListener(c=>{
  for(const k of Object.keys(c)){if(!ours(k))continue;hit=true;if('newValue' in c[k])raw[k]=c[k].newValue;else delete raw[k];}
  if(hit&&data){data=st.assemble(raw,Date.now());render();}
 });
-chrome.storage.sync.onChanged.addListener(c=>{if(c.statsEnabled||c.enabled||c.strategy||c.sbEnabled||c.glassIntensity)load().catch(()=>{});});
+chrome.storage.sync.onChanged.addListener(c=>{if(c.statsEnabled||c.focusEnabled||c.focusWeeklyHours)load().catch(()=>{});});
 if($('saveThrottlePng'))$('saveThrottlePng').onclick=exportThrottleShareCard;
 // The page may stay open past midnight or into a new week: redraw from what is in memory once a minute.
 setInterval(()=>{if(!document.hidden&&data){data=st.assemble(raw,Date.now());render();}},60000);
@@ -257,262 +257,129 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)load().cat
 addEventListener('resize',()=>{$('tip').hidden=true;});
 load().catch(e=>{document.body.classList.add('is-empty');$('empty').hidden=false;$('emptyText').textContent=`读取统计失败：${e.message}`;});
 
-/* ---------- 观影时光机 · 活力三环 / 省流趣味换算 / 成就徽章馆 / 节流分享卡 PNG ---------- */
+/* ---------- 观影时光机 · 本周两环 / 数字块 / 本周记录 / 分享图 PNG ----------
+   Every figure is read from the recorded days (stats-core.js) or is a plain unit conversion with its basis written beside it. */
 const delight=globalThis.__BTR_STUDIO_DELIGHT__;
-let runtimeCfg={enabled:true,strategy:'auto',sbEnabled:true,glassIntensity:'frosted'};
+let runtimeCfg={focusEnabled:false,focusWeeklyHours:10};
 
-const ICON_PATHS={
- film:'M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4',
- music:'M9 18V6l11-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM20 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z',
- book:'M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5zM4 5.5v16M8 7h8M8 11h6',
- bolt:'M13 2 4.5 13H12l-1 9 8.5-11H12z',
- spark:'M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z',
- shield:'M12 3 5 6v6c0 4.6 3 7.7 7 9 4-1.3 7-4.4 7-9V6zM9.5 12.2l1.8 1.8 3.6-3.8',
- moon:'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z',
- droplet:'M12 3s6 6.6 6 11a6 6 0 1 1-12 0c0-4.4 6-11 6-11Z',
- flame:'M12 3c2.5 3.2 5 5.4 5 9.2A5 5 0 1 1 7 12.2c0-2 .9-3.6 2-5 .3 1.4 1.1 2.2 2 2.4-.3-2.4.4-4.7 1-6.6Z',
- compass:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm3.2-12.2-1.8 4.6-4.6 1.8 1.8-4.6z'
-};
-
-function makeIcon(name){
- const s=svg('svg',{viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'});
- s.append(svg('path',{d:ICON_PATHS[name]||ICON_PATHS.spark}));
- return s;
+// The week's per-day hour arrays are not part of st.week(); read them from the assembled data.
+function weekRecord(v){
+ const days=v.W.days.map(d=>({key:d.key,seconds:d.seconds,hours:data?.days?.[d.key]?.h}));
+ return {days,hours:v.W.hours,ups:v.W.ups,brakes:v.W.brakes};
 }
+const summaryOf=v=>delight.computeWeekSummary({seconds:v.W.seconds,hours:v.W.hours,brakes:v.W.brakes},v.Pfull.seconds,runtimeCfg);
 
 function renderDelight(v){
  if(!delight)return;
- const rings=delight.computeActivityRings(v.W,v.Pfull,runtimeCfg);
- const fun=delight.computeFunEquivalents(v.W,runtimeCfg);
- const ach=delight.computeAchievements(v.W,runtimeCfg);
+ const sum=summaryOf(v),notes=delight.computeWeekNotes(weekRecord(v));
 
- // 1. Concentric Activity Rings
  const stage=$('activityRings'),legend=$('ringLegend'),tip=$('ringTip');
  if(stage&&legend){
-  const radii=[68,50,32],sw=13;
-  const s=svg('svg',{viewBox:'0 0 168 168',role:'img','aria-label':'观影活力三环：'+rings.map(r=>r.label+' '+r.pct+'%').join('，')});
-  const defs=svg('defs');
-  rings.forEach((r,i)=>{
-   const g=svg('linearGradient',{id:'ring-grad-'+i,x1:'0%',y1:'0%',x2:'100%',y2:'100%'});
-   g.append(svg('stop',{offset:'0%','stop-color':r.colorStart}),svg('stop',{offset:'100%','stop-color':r.colorEnd}));
-   defs.append(g);
-  });
-  s.append(defs);
-  const arcs=[];
+  const radii=[66,44],sw=14,fills=['var(--ui-accent)','var(--btr-text2)'];
+  const s=svg('svg',{viewBox:'0 0 168 168',role:'img','aria-label':sum.rings.map(r=>`${r.label} ${r.valueText}，${r.targetText}`).join('；')});
   const rows=[];
-  const showTip=(r,idx)=>{
-   rows.forEach((n,j)=>n.classList.toggle('active',j===idx));
-   if(!tip)return;
-   tip.textContent=r.label+' '+r.pct+'% · '+r.detail;
-   tip.hidden=false;
-  };
-  const hideTip=()=>{
-   rows.forEach(n=>n.classList.remove('active'));
-   if(tip)tip.hidden=true;
-  };
-  rings.forEach((r,i)=>{
+  const showTip=(r,idx)=>{rows.forEach((n,j)=>n.classList.toggle('active',j===idx));if(tip){tip.textContent=`${r.label}：${r.detail}`;tip.hidden=false;}};
+  const hideTip=()=>{rows.forEach(n=>n.classList.remove('active'));if(tip)tip.hidden=true;};
+  const arcs=[];
+  sum.rings.forEach((r,i)=>{
    const geom=delight.ringGeometry(r.progress,radii[i],sw);
    s.append(svg('circle',{class:'ring-track',cx:84,cy:84,r:geom.radius,'stroke-width':sw}));
-   const arc=svg('circle',{
-    class:'ring-arc',cx:84,cy:84,r:geom.radius,'stroke-width':sw,
-    stroke:'url(#ring-grad-'+i+')',
-    'stroke-dasharray':String(geom.circumference),
-    'stroke-dashoffset':String(geom.circumference),
-    tabindex:0,
-    'aria-label':r.label+' '+r.pct+'%：'+r.detail
-   });
-   arc.style.color=r.colorStart;
-   arc.addEventListener('pointerenter',()=>showTip(r,i));
-   arc.addEventListener('pointerleave',hideTip);
-   arc.addEventListener('focus',()=>showTip(r,i));
-   arc.addEventListener('blur',hideTip);
-   s.append(arc);
-   arcs.push({arc,target:geom.dashOffset});
+   if(!r.hasFill)return;
+   const arc=svg('circle',{class:'ring-arc',cx:84,cy:84,r:geom.radius,'stroke-width':sw,stroke:fills[i],'stroke-dasharray':String(geom.circumference),'stroke-dashoffset':String(geom.circumference),tabindex:0,'aria-label':`${r.label} ${r.valueText}：${r.detail}`});
+   arc.addEventListener('pointerenter',()=>showTip(r,i));arc.addEventListener('pointerleave',hideTip);
+   arc.addEventListener('focus',()=>showTip(r,i));arc.addEventListener('blur',hideTip);
+   s.append(arc);arcs.push({arc,target:geom.dashOffset});
   });
-  const avgPct=Math.round(rings.reduce((a,r)=>a+Math.min(100,r.pct),0)/rings.length);
-  const center=el('div','r-rings-center');
-  center.append(el('strong','',avgPct+'%'),el('span','','综合活力'));
+  const center=el('div','r-rings-center');center.append(el('strong','',sum.center.value),el('span','',sum.center.label));
   stage.replaceChildren(s,center);
-  requestAnimationFrame(()=>{arcs.forEach(({arc,target})=>{arc.setAttribute('stroke-dashoffset',String(target));});});
-
+  requestAnimationFrame(()=>{arcs.forEach(({arc,target})=>arc.setAttribute('stroke-dashoffset',String(target)));});
   const frag=document.createDocumentFragment();
-  rings.forEach((r,i)=>{
+  sum.rings.forEach((r,i)=>{
    const row=el('div','r-ring-row');
-   const dot=el('span','r-ring-dot');dot.style.background=r.colorStart;dot.style.color=r.colorStart;
+   const dot=el('span','r-ring-dot');dot.style.background=fills[i];
    const meta=el('div','r-ring-meta');meta.append(el('b','',r.label),el('small','',r.targetText));
-   const val=el('div','r-ring-val');val.append(el('strong','',r.valueText),el('span','',r.pct+'%'));
+   const val=el('div','r-ring-val');val.append(el('strong','',r.valueText));
    row.append(dot,meta,val);
-   row.addEventListener('pointerenter',()=>showTip(r,i));
-   row.addEventListener('pointerleave',hideTip);
-   rows.push(row);
-   frag.append(row);
+   row.addEventListener('pointerenter',()=>showTip(r,i));row.addEventListener('pointerleave',hideTip);
+   rows.push(row);frag.append(row);
   });
   legend.replaceChildren(frag);
  }
 
- // 2. Fun Equivalents
- const funBox=$('funEquivalents');
- if(funBox){
+ const tilesBox=$('weekTiles');
+ if(tilesBox){
   const frag=document.createDocumentFragment();
-  for(const item of fun){
+  for(const t of sum.tiles){
    const tile=el('div','fun-tile');
-   const head=el('div','fun-head');
-   const ic=el('span','fun-icon');ic.append(makeIcon(item.icon));
-   head.append(ic,el('span','',item.title));
-   const num=el('div','fun-num');num.append(document.createTextNode(item.value),el('small','',item.unit));
-   tile.append(head,num,el('p','fun-sub',item.subtitle));
+   const n=el('div','fun-num');n.append(document.createTextNode(t.value),el('small','',t.unit));
+   tile.append(el('div','fun-head',t.label),n,el('p','fun-sub',t.basis));
    frag.append(tile);
   }
-  funBox.replaceChildren(frag);
+  tilesBox.replaceChildren(frag);
  }
 
- // 3. Achievements Gallery
- const badgeBox=$('badgeGrid'),badgeCount=$('badgeCount');
- if(badgeCount)badgeCount.textContent='已解锁 '+ach.unlockedCount+' / '+ach.totalCount;
- if(badgeBox){
-  const frag=document.createDocumentFragment();
-  for(const b of ach.badges){
-   const card=el('div','badge-card tier-'+b.tier+(b.unlocked?' unlocked':' locked'));
-   const emb=el('div','badge-emblem');emb.append(makeIcon(b.icon));
-   const body=el('div','badge-body');
-   const title=el('div','badge-title');
-   title.append(el('span','',b.name),el('span','badge-tag',b.unlocked?'已解锁':'未解锁'));
-   const bar=el('div','badge-bar');const fill=el('i');fill.style.width=Math.round(b.progress*100)+'%';bar.append(fill);
-   body.append(title,el('p','badge-desc',b.desc),bar,el('p','badge-prog',b.progressText));
-   card.append(emb,body);
-   frag.append(card);
-  }
-  badgeBox.replaceChildren(frag);
+ const list=$('weekNotes');
+ if(list){
+  list.replaceChildren(...notes.map(n=>{
+   const li=el('li');li.append(el('span','note-k',n.label),el('b','note-v',n.value),el('span','note-d',n.detail));return li;
+  }));
+  $('notesCard').hidden=!notes.length;
  }
 }
 
-/** Draw and immediately download an Apple-style liquid-glass 「节流分享卡」 PNG (100% local Canvas). */
+/** Draw the 分享图 and download it (local canvas only). Ink on paper, one signal colour taken from the page's accent. */
 function exportThrottleShareCard(){
  if(!view||!delight)return;
- const v=view;
- const dark=document.documentElement.getAttribute('data-theme')==='dark';
- const rings=delight.computeActivityRings(v.W,v.Pfull,runtimeCfg);
- const fun=delight.computeFunEquivalents(v.W,runtimeCfg);
- const ach=delight.computeAchievements(v.W,runtimeCfg);
- const est=delight.estimateSavings(v.W,runtimeCfg);
+ const v=view,dark=ui.isDark?ui.isDark():document.documentElement.getAttribute('data-theme')==='dark';
+ const sum=summaryOf(v);
+ const hide=$('hideUps')?$('hideUps').checked:true;
+ const notes=delight.computeWeekNotes(weekRecord(v)).filter(n=>!(hide&&n.ups)&&n.id!=='brakes');
+ const W=1200,H=760,F=ui.FONT||'system-ui,"PingFang SC","Microsoft YaHei",sans-serif';
+ const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
+ const c=canvas.getContext('2d');if(!c)return;
+ const paper=dark?'#121216':'#f4f3f0',ink=dark?'#f5f6f9':'#171922',sub=dark?'#b8bcc8':'#545969',track=dark?'#2b2d36':'#dcdad5';
+ let signal='#fb7299';
+ try{const a=getComputedStyle(document.documentElement).getPropertyValue('--ui-accent').trim();if(a){c.fillStyle='#000';c.fillStyle=a;if(c.fillStyle!=='#000000')signal=a;}}catch(_){}
+ const font=(wt,px)=>{c.font=`${wt} ${px}px ${F}`;};
+ c.fillStyle=paper;c.fillRect(0,0,W,H);
+ c.textBaseline='alphabetic';c.textAlign='left';
+ c.fillStyle=ink;font(600,32);c.fillText('哔哩节流阀 · 本周观看',72,96);
+ c.fillStyle=sub;font(400,22);c.fillText(st.range(v.wk),72,134);
 
- const W=1200,H=760;
- const canvas=document.createElement('canvas');
- canvas.width=W;canvas.height=H;
- const ctx=canvas.getContext('2d');
- if(!ctx)return;
-
- const rrect=(x,y,w,h,r)=>{
-  ctx.beginPath();
-  ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
-  ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
- };
-
- // Background canvas: warm grey #f4f3f0 (light) or layered charcoal #121216 (dark)
- ctx.fillStyle=dark?'#121216':'#f4f3f0';
- ctx.fillRect(0,0,W,H);
-
- // Ambient accent blooms
- const g1=ctx.createRadialGradient(W*0.86,H*0.14,20,W*0.86,H*0.14,520);
- g1.addColorStop(0,dark?'rgba(139,92,246,0.34)':'rgba(99,136,214,0.22)');
- g1.addColorStop(1,'transparent');
- ctx.fillStyle=g1;ctx.fillRect(0,0,W,H);
-
- const g2=ctx.createRadialGradient(W*0.14,H*0.88,20,W*0.14,H*0.88,460);
- g2.addColorStop(0,dark?'rgba(236,72,153,0.24)':'rgba(251,114,153,0.18)');
- g2.addColorStop(1,'transparent');
- ctx.fillStyle=g2;ctx.fillRect(0,0,W,H);
-
- // Main liquid-glass shell
- rrect(48,44,W-96,H-88,36);
- ctx.fillStyle=dark?'rgba(26,28,36,0.82)':'rgba(255,255,255,0.78)';
- ctx.fill();
- ctx.strokeStyle=dark?'rgba(255,255,255,0.14)':'rgba(255,255,255,0.92)';
- ctx.lineWidth=2;ctx.stroke();
-
- const ink=dark?'#f4f5f8':'#181a20';
- const sub=dark?'#a6adb9':'#5a6170';
- const soft=dark?'rgba(255,255,255,0.06)':'rgba(24,26,32,0.045)';
-
- // Header brand & week range
- ctx.fillStyle=ink;
- ctx.font='700 32px system-ui,"PingFang SC","Microsoft YaHei",sans-serif';
- ctx.fillText('哔哩节流阀 · 观影时光机',92,116);
- ctx.fillStyle=sub;
- ctx.font='500 20px system-ui,"PingFang SC","Microsoft YaHei",sans-serif';
- ctx.fillText(st.range(v.wk)+' · 本机隐私统计',92,152);
-
- // Top badge pill
- const topB=ach.topBadge;
- const pillText=(topB&&topB.unlocked?'★ 成就：'+topB.name:'◎ 成就解锁 '+ach.unlockedCount+'/'+ach.totalCount);
- ctx.font='600 18px system-ui,"PingFang SC","Microsoft YaHei",sans-serif';
- const pw=ctx.measureText(pillText).width+42;
- rrect(W-92-pw,84,pw,44,22);
- ctx.fillStyle=dark?'rgba(251,114,153,0.22)':'rgba(251,114,153,0.14)';
- ctx.fill();
- ctx.fillStyle=dark?'#fda4af':'#d6336c';
- ctx.fillText(pillText,W-92-pw+21,112);
-
- // Left: Activity Rings
- const cx=260,cy=410,radii=[122,88,54],sw=24;
- rings.forEach((r,i)=>{
-  const geom=delight.ringGeometry(r.progress,radii[i],sw);
-  ctx.beginPath();ctx.arc(cx,cy,radii[i],0,Math.PI*2);
-  ctx.strokeStyle=dark?'rgba(255,255,255,0.09)':'rgba(24,26,32,0.08)';
-  ctx.lineWidth=sw;ctx.stroke();
-
-  const start=-Math.PI/2;
-  const end=start+Math.max(0.05,geom.visual)*Math.PI*2;
-  const rg=ctx.createLinearGradient(cx-radii[i],cy-radii[i],cx+radii[i],cy+radii[i]);
-  rg.addColorStop(0,r.colorStart);rg.addColorStop(1,r.colorEnd);
-  ctx.beginPath();ctx.arc(cx,cy,radii[i],start,end);
-  ctx.strokeStyle=rg;ctx.lineCap='round';ctx.lineWidth=sw;ctx.stroke();
+ const cx=270,cy=420,radii=[126,88],sw=30,colors=[signal,ink];
+ sum.rings.forEach((r,i)=>{
+  c.lineWidth=sw;c.lineCap='butt';c.strokeStyle=track;c.beginPath();c.arc(cx,cy,radii[i],0,Math.PI*2);c.stroke();
+  if(!r.hasFill)return;
+  const g=delight.ringGeometry(r.progress,radii[i],sw);
+  c.lineCap='round';c.strokeStyle=colors[i];c.beginPath();c.arc(cx,cy,radii[i],-Math.PI/2,-Math.PI/2+Math.max(.02,g.visual)*Math.PI*2);c.stroke();
  });
- const avgPct=Math.round(rings.reduce((a,r)=>a+Math.min(100,r.pct),0)/rings.length);
- ctx.textAlign='center';
- ctx.fillStyle=ink;ctx.font='700 40px system-ui,"PingFang SC",sans-serif';
- ctx.fillText(avgPct+'%',cx,cy+10);
- ctx.fillStyle=sub;ctx.font='500 17px system-ui,"PingFang SC",sans-serif';
- ctx.fillText('综合活力',cx,cy+36);
- ctx.textAlign='left';
+ c.textAlign='center';c.fillStyle=ink;font(600,36);c.fillText(sum.center.value,cx,cy+8);
+ c.fillStyle=sub;font(400,20);c.fillText(sum.center.label,cx,cy+38);c.textAlign='left';
 
- // Right: 3 ring metrics + 2x2 highlight tiles
- rings.forEach((r,i)=>{
-  const y=210+i*76;
-  rrect(448,y,660,62,18);ctx.fillStyle=soft;ctx.fill();
-  ctx.beginPath();ctx.arc(478,y+31,8,0,Math.PI*2);ctx.fillStyle=r.colorStart;ctx.fill();
-  ctx.fillStyle=ink;ctx.font='600 22px system-ui,"PingFang SC",sans-serif';
-  ctx.fillText(r.label,502,y+39);
-  ctx.fillStyle=sub;ctx.font='400 17px system-ui,"PingFang SC",sans-serif';
-  ctx.fillText(r.targetText,620,y+38);
-  ctx.textAlign='right';ctx.fillStyle=ink;ctx.font='700 24px system-ui,"PingFang SC",sans-serif';
-  ctx.fillText(r.valueText,1084,y+39);ctx.textAlign='left';
+ let y=206;
+ sum.rings.forEach((r,i)=>{
+  c.fillStyle=colors[i];c.beginPath();c.arc(500,y+6,8,0,Math.PI*2);c.fill();
+  c.fillStyle=ink;font(600,26);c.fillText(r.label,524,y+14);
+  c.textAlign='right';font(600,28);c.fillText(r.valueText,1128,y+14);c.textAlign='left';
+  c.fillStyle=sub;font(400,19);c.fillText(r.targetText,524,y+44);
+  y+=84;
  });
-
- const tiles=[
-  {k:'本周观看',v:st.fmt(v.W.seconds)},
-  {k:'估算省流',v:est.savedMB>=1024?(Math.round(est.savedMB/102.4)/10)+' GB':Math.round(est.savedMB)+' MB'},
-  {k:fun[0].title,v:fun[0].value+' '+fun[0].unit},
-  {k:fun[2].title,v:fun[2].value+' '+fun[2].unit}
- ];
- tiles.forEach((t,i)=>{
-  const col=i%2,row=Math.floor(i/2);
-  const x=448+col*338,y=456+row*104;
-  rrect(x,y,322,90,20);ctx.fillStyle=soft;ctx.fill();
-  ctx.fillStyle=sub;ctx.font='500 17px system-ui,"PingFang SC",sans-serif';
-  ctx.fillText(t.k,x+22,y+33);
-  ctx.fillStyle=ink;ctx.font='700 28px system-ui,"PingFang SC",sans-serif';
-  ctx.fillText(t.v,x+22,y+70);
- });
-
- // Footer
- ctx.fillStyle=sub;ctx.font='500 16px system-ui,"PingFang SC",sans-serif';
- ctx.fillText('BiliThrottle · 数据完全存放在本机浏览器，零上传',92,H-78);
+ c.fillStyle=track;c.fillRect(500,y-12,628,2);
+ y+=28;
+ const lines=[['踩刹车',sum.tiles[0].value+' 次'],...notes.map(n=>[n.label,n.value+(n.id==='up'?' · '+n.detail:'')])].slice(0,5);
+ for(const [k,val] of lines){
+  c.fillStyle=sub;font(400,21);c.fillText(k,500,y);
+  c.fillStyle=ink;font(500,23);c.textAlign='right';
+  let t=val;while(c.measureText(t).width>400&&t.length>3)t=t.slice(0,-2);if(t!==val)t+='…';
+  c.fillText(t,1128,y);c.textAlign='left';y+=40;
+ }
+ const conv=sum.tiles.filter(t=>t.id==='films'||t.id==='episodes').map(t=>`≈ ${t.value} ${t.unit}${t.id==='films'?'电影（按 2 小时）':'番剧（按 24 分钟）'}`);
+ if(conv.length){c.fillStyle=sub;font(400,19);c.fillText(conv.join('  ·  '),72,H-92);}
+ c.fillStyle=sub;font(400,17);c.fillText('哔哩节流阀 BiliThrottle · 数据只存在本机',72,H-52);
 
  canvas.toBlob(b=>{
   if(!b)return;
-  downloadBlob(b,'节流分享卡-'+v.wk+'.png');
-  const m=$('throttleShareMsg');
-  if(m)ui.flash(m,'已保存「节流分享卡-'+v.wk+'.png」。','ok');
+  downloadBlob(b,'观看周报-分享图-'+v.wk+'.png');
+  const m=$('throttleShareMsg');if(m)ui.flash(m,'已保存「观看周报-分享图-'+v.wk+'.png」。','ok');
  },'image/png');
 }

@@ -1,48 +1,23 @@
-/* BiliThrottle Studio Delight Core — pure logic for 「观影时光机」 activity rings,
- * fun bandwidth/time equivalents, achievement badges, scene presets, and glass intensity.
- * No DOM, no chrome.*: loaded by extension UI pages (report, popup, options) and node tests.
+/* BiliThrottle 观影时光机 core — pure logic for the weekly rings, the 本周记录 lines and the 外观工坊 presets.
+ * Every number is a direct readout of what stats-core.js records (seconds per day and hour, uploader seconds, brakes)
+ * or a plain unit conversion of it. No invented rates, weights or floors: with no data a ring has no fill and reads "—".
+ * No DOM, no chrome.*: loaded by the extension pages and by node tests.
  */
 (function (root) {
   'use strict';
 
   const clamp = (x, a, b) => Math.min(b, Math.max(a, Number.isFinite(+x) ? +x : a));
   const round1 = x => Math.round(x * 10) / 10;
+  const num = v => Math.max(0, Number(v) || 0);
 
-  const GLASS_INTENSITIES = Object.freeze({
-    clear: Object.freeze({
-      id: 'clear',
-      label: '清透',
-      hint: '轻薄通透，背景色彩更鲜明',
-      blurPx: 14,
-      satPct: 165,
-      lightTint: 'rgba(255,255,255,.54)',
-      darkTint: 'rgba(24,25,31,.52)'
-    }),
-    frosted: Object.freeze({
-      id: 'frosted',
-      label: '磨砂',
-      hint: '平衡通透与可读性的默认液态玻璃',
-      blurPx: 24,
-      satPct: 180,
-      lightTint: 'rgba(255,255,255,.72)',
-      darkTint: 'rgba(28,30,37,.72)'
-    }),
-    thick: Object.freeze({
-      id: 'thick',
-      label: '厚玻璃',
-      hint: '更强景深与高对比，适合沉浸观影',
-      blurPx: 36,
-      satPct: 195,
-      lightTint: 'rgba(249,248,245,.86)',
-      darkTint: 'rgba(20,21,27,.86)'
-    })
-  });
-
-  function normalizeGlassIntensity(value) {
-    return value === 'clear' || value === 'thick' ? value : 'frosted';
+  /** Duration as people say it: "6 小时 40 分", "38 分钟". Zero stays "0 分钟". */
+  function fmtDuration(sec) {
+    const m = Math.floor(num(sec) / 60);
+    if (m >= 60) return Math.floor(m / 60) + ' 小时' + (m % 60 ? ' ' + (m % 60) + ' 分' : '');
+    return m + ' 分钟';
   }
 
-  /** SVG circle geometry for Apple-style concentric Activity Rings. */
+  /** SVG circle geometry for a concentric ring. progress is a plain ratio; above 1 the ring is full and overflow says by how much. */
   function ringGeometry(progress, radius, strokeWidth = 12) {
     const r = Math.max(1, Number(radius) || 40);
     const sw = Math.max(1, Number(strokeWidth) || 12);
@@ -50,415 +25,249 @@
     const visual = clamp(raw, 0, 1);
     const overflow = raw > 1 ? clamp(raw - 1, 0, 1) : 0;
     const circumference = round1(2 * Math.PI * r);
-    const dashOffset = round1(circumference * (1 - visual));
-    const overflowOffset = round1(circumference * (1 - overflow));
     return {
       radius: r,
       strokeWidth: sw,
       circumference,
       progress: round1(raw * 100) / 100,
       visual,
-      dashOffset,
+      dashOffset: round1(circumference * (1 - visual)),
       overflow,
-      overflowOffset,
+      overflowOffset: round1(circumference * (1 - overflow)),
       pct: Math.round(raw * 100),
       angleDeg: Math.round(visual * 360),
       complete: raw >= 1
     };
   }
 
+  /** Seconds between 23:00 and 05:00 (hours 23, 0, 1, 2, 3, 4) in a 24-slot hour array. */
+  function nightSeconds(hours) {
+    const h = Array.isArray(hours) ? hours : [];
+    let s = num(h[23]);
+    for (let i = 0; i < 5; i++) s += num(h[i]);
+    return s;
+  }
+
   /**
-   * Estimate bandwidth saved (MB) and reclaimed focus seconds from real recorded stats + settings.
-   * Conservative, transparent heuristics when raw byte counters are not stored:
-   * - Each focus brake avoids ~12 min of binge (~21.6 MB at 1080p ~1.8 MB/min)
-   * - Economy/auto throttle trims wasted prebuffer (~0.36 MB/min of active watch, 0.58 in economy)
-   * - SponsorBlock enabled reclaims ~18s per watched video (~0.54 MB skipped segment each)
+   * What the week's 「本周观看」 ring is measured against.
+   * The 额度 is the weekly allowance of focus mode (focusEnabled && focusWeeklyHours > 0), else last week's seconds.
+   * Returns {kind: 'quota' | 'prev' | 'none', seconds, label}.
    */
-  function estimateSavings(weekStats, cfg = {}) {
-    const W = weekStats || {};
-    const seconds = Math.max(0, Number(W.seconds) || 0);
-    const videos = Math.max(0, Number(W.videos) || 0);
-    const brakes = Math.max(0, Number(W.brakes) || 0);
-    const activeDays = Math.max(0, Number(W.activeDays) || 0);
-    const hours = Array.isArray(W.hours) && W.hours.length === 24 ? W.hours : Array(24).fill(0);
+  function weekTarget(prevSeconds, cfg = {}) {
+    const hours = num(cfg.focusWeeklyHours);
+    if (cfg.focusEnabled === true && hours > 0) return {kind: 'quota', seconds: hours * 3600, label: '对比额度'};
+    const prev = num(prevSeconds);
+    if (prev > 0) return {kind: 'prev', seconds: prev, label: '对比上周'};
+    return {kind: 'none', seconds: 0, label: '对比上周'};
+  }
 
-    const mins = seconds / 60;
-    const strategy = cfg.strategy || 'auto';
-    const sbEnabled = cfg.sbEnabled !== false;
-    const throttleRate = strategy === 'economy' ? 0.58 : (cfg.enabled === false ? 0.12 : 0.36);
+  /** Daily comparison base for the popup: the weekly allowance spread over 7 days, else the mean of the 7 days before today. */
+  function dayTarget(prevSevenDays, cfg = {}) {
+    const hours = num(cfg.focusWeeklyHours);
+    if (cfg.focusEnabled === true && hours > 0) return {kind: 'quota', seconds: hours * 3600 / 7, label: '额度均摊到每天'};
+    const arr = Array.isArray(prevSevenDays) ? prevSevenDays.map(num) : [];
+    const sum = arr.reduce((a, b) => a + b, 0);
+    if (sum > 0) return {kind: 'avg', seconds: sum / arr.length, label: '对比前 ' + arr.length + ' 天日均'};
+    return {kind: 'none', seconds: 0, label: '对比前 7 天日均'};
+  }
 
-    const throttleMB = mins * throttleRate;
-    const brakeMB = brakes * 21.6;
-    const sbVideos = sbEnabled ? videos : 0;
-    const sbSeconds = sbVideos * 18;
-    const sbMB = sbVideos * 0.54;
+  /**
+   * The week's rings and number tiles.
+   *   week: {seconds, hours[24], brakes}   prevSeconds: last week's seconds   cfg: {focusEnabled, focusWeeklyHours}
+   * Ring 1 「本周观看」: seconds ÷ target. Ring 2 「深夜」: seconds in 23:00–05:00 ÷ week seconds (lower is better).
+   * A ring with nothing to measure has hasFill false and valueText "—".
+   */
+  function computeWeekSummary(week, prevSeconds, cfg = {}) {
+    const W = week || {};
+    const seconds = num(W.seconds);
+    const brakes = Math.round(num(W.brakes));
+    const target = weekTarget(prevSeconds, cfg);
 
-    const savedMB = round1(throttleMB + brakeMB + sbMB);
-    const reclaimedSeconds = Math.round(sbSeconds + brakes * 720);
+    const watchHas = seconds > 0 && target.seconds > 0;
+    const watchProgress = watchHas ? seconds / target.seconds : 0;
+    const night = nightSeconds(W.hours);
+    const nightHas = seconds > 0;
+    const nightProgress = nightHas ? clamp(night / seconds, 0, 1) : 0;
 
-    let nightSeconds = 0;
-    for (let h = 0; h < 5; h++) nightSeconds += Math.max(0, Number(hours[h]) || 0);
-    const nightRatio = seconds > 0 ? clamp(nightSeconds / seconds, 0, 1) : 0;
-    const healthyRatio = seconds > 0 ? 1 - nightRatio : 1;
+    const rings = [
+      {
+        id: 'watch',
+        label: '本周观看',
+        shortLabel: target.label,
+        progress: watchProgress,
+        hasFill: watchHas,
+        pct: watchHas ? Math.round(watchProgress * 100) : null,
+        valueText: seconds > 0 ? fmtDuration(seconds) : '—',
+        targetText: target.kind === 'none' ? '—' : target.label + ' ' + fmtDuration(target.seconds),
+        detail: watchHas ? '已达 ' + target.label.replace('对比', '') + '的 ' + Math.round(watchProgress * 100) + '%' : '暂无可对比的数据'
+      },
+      {
+        id: 'night',
+        label: '深夜占比',
+        shortLabel: '23:00–05:00',
+        progress: nightProgress,
+        hasFill: nightHas,
+        pct: nightHas ? Math.round(nightProgress * 100) : null,
+        valueText: nightHas ? Math.round(nightProgress * 100) + '%' : '—',
+        targetText: nightHas ? '23:00–05:00 共 ' + fmtDuration(night) + ' · 越小越好' : '23:00–05:00 · 越小越好',
+        detail: nightHas ? '本周 ' + fmtDuration(seconds) + '，其中 23:00–05:00 为 ' + fmtDuration(night) : '暂无记录'
+      }
+    ];
+
+    const tiles = [{id: 'brakes', label: '踩刹车', value: String(brakes), unit: '次', basis: '本周触发的限额或休息提醒'}];
+    const films = round1(seconds / 7200), eps = round1(seconds / 1440);
+    if (films > 0) tiles.push({id: 'films', label: '相当于电影', value: String(films), unit: '部', basis: '按每部 2 小时折算'});
+    if (eps > 0) tiles.push({id: 'episodes', label: '相当于番剧', value: String(eps), unit: '集', basis: '按每集 24 分钟折算'});
 
     return {
       seconds,
-      videos,
-      brakes,
-      activeDays,
-      savedMB,
-      reclaimedSeconds,
-      sbSeconds,
-      nightSeconds,
-      nightRatio: round1(nightRatio * 100) / 100,
-      healthyRatio: round1(healthyRatio * 100) / 100
+      target,
+      rings,
+      tiles,
+      center: {value: seconds > 0 ? fmtDuration(seconds) : '—', label: '本周观看'}
     };
   }
 
-  /** Three Apple Fitness-inspired concentric rings for 「观影时光机」. */
-  function computeActivityRings(weekStats, prevWeekStats, cfg = {}) {
-    const est = estimateSavings(weekStats, cfg);
-    const prevSec = Math.max(0, Number(prevWeekStats?.seconds) || 0);
-    const weekBudgetSec = Math.max(1800, Number(cfg.weekBudgetSeconds) || 7 * 3600);
-    const mbGoal = Math.max(80, Number(cfg.savedMBGoal) || 180);
+  const LATE_ORDER = h => (h < 5 ? h + 24 : h);
+  const WD = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+  const md = key => { const [, mo, d] = String(key).split('-').map(Number); return mo + '月' + d + '日'; };
+  const hourText = h => h + ':00–' + (h + 1) + ':00';
 
-    let efficiency = 0;
-    if (est.seconds > 0 || est.brakes > 0) {
-      const withinBudget = est.seconds <= weekBudgetSec
-        ? 0.72 + 0.28 * (1 - est.seconds / (weekBudgetSec * 1.35))
-        : Math.max(0.25, (weekBudgetSec / est.seconds) * 0.8);
-      const brakeBonus = Math.min(0.25, est.brakes * 0.08);
-      const dropBonus = prevSec > 600 && est.seconds < prevSec ? Math.min(0.15, ((prevSec - est.seconds) / prevSec) * 0.3) : 0;
-      efficiency = clamp(withinBudget + brakeBonus + dropBonus, 0.08, 1.25);
+  /**
+   * 「本周记录」: up to five plain lines, each only when its data exists.
+   *   rec: {days: [{key, seconds, hours[24]}], hours[24], ups: [{name, seconds}], brakes}
+   * Lines: {id, label, value, detail}. The 'up' line carries ups:true so a share card can leave it out.
+   */
+  function computeWeekNotes(rec) {
+    const R = rec || {};
+    const days = Array.isArray(R.days) ? R.days : [];
+    const out = [];
+
+    let longest = null;
+    days.forEach((d, i) => {
+      const s = num(d && d.seconds);
+      if (s > 0 && (!longest || s > longest.seconds)) longest = {key: d.key, seconds: s, i};
+    });
+    if (longest) out.push({id: 'longest', label: '最长一天', value: Math.floor(longest.seconds / 60) + ' 分钟', detail: (WD[longest.i] || '') + ' · ' + md(longest.key)});
+
+    const up = Array.isArray(R.ups) ? R.ups.find(u => u && num(u.seconds) > 0 && u.name) : null;
+    if (up) out.push({id: 'up', label: '最常看的 UP', value: up.name, detail: Math.floor(num(up.seconds) / 60) + ' 分钟', ups: true});
+
+    const hours = Array.isArray(R.hours) ? R.hours : [];
+    let late = -1;
+    for (let h = 0; h < 24; h++) if (num(hours[h]) > 0 && (late < 0 || LATE_ORDER(h) > LATE_ORDER(late))) late = h;
+    if (late >= 0) out.push({id: 'late', label: '最晚还在看', value: hourText(late), detail: '这个钟点本周共 ' + Math.max(1, Math.floor(num(hours[late]) / 60)) + ' 分钟'});
+
+    const watched = days.filter(d => num(d && d.seconds) > 0 && Array.isArray(d.hours));
+    if (watched.length) {
+      const early = watched.filter(d => num(d.hours[23]) === 0).length;
+      out.push({id: 'early', label: '23 点后没再看', value: early + ' / ' + watched.length + ' 天', detail: '有观看记录的天数里，23:00 之后没有记录的'});
     }
 
-    const savedProgress = est.savedMB > 0 ? clamp(est.savedMB / mbGoal, 0.05, 1.5) : 0;
-
-    let focusProgress = 0;
-    if (est.seconds > 0 || est.brakes > 0) {
-      const dayScore = Math.min(1, est.activeDays / 5) * 0.45;
-      const rhythmScore = est.healthyRatio * 0.4;
-      const sbBrakeScore = Math.min(1, (est.brakes * 0.35) + (cfg.sbEnabled !== false ? 0.25 : 0)) * 0.35;
-      focusProgress = clamp(dayScore + rhythmScore + sbBrakeScore, 0.1, 1.2);
-    }
-
-    const fmtMB = mb => mb >= 1024 ? round1(mb / 1024) + ' GB' : Math.round(mb) + ' MB';
-
-    return [
-      {
-        id: 'efficiency',
-        label: '节流效率',
-        shortLabel: '效率',
-        progress: round1(efficiency * 100) / 100,
-        pct: Math.round(efficiency * 100),
-        valueText: Math.round(efficiency * 100) + '%',
-        targetText: est.seconds <= weekBudgetSec ? '节奏稳健' : '超出周参考线',
-        detail: '本周观看 ' + Math.round(est.seconds / 60) + ' 分钟，踩刹车 ' + est.brakes + ' 次',
-        colorStart: '#34d399',
-        colorEnd: '#06b6d4'
-      },
-      {
-        id: 'bandwidth',
-        label: '省流目标',
-        shortLabel: '省流',
-        progress: round1(savedProgress * 100) / 100,
-        pct: Math.round(savedProgress * 100),
-        valueText: fmtMB(est.savedMB),
-        targetText: '目标 ' + mbGoal + ' MB',
-        detail: '估算减少无效缓冲与跳过片段约 ' + est.savedMB + ' MB',
-        colorStart: '#fbbf24',
-        colorEnd: '#f97316'
-      },
-      {
-        id: 'focus',
-        label: '专注节拍',
-        shortLabel: '专注',
-        progress: round1(focusProgress * 100) / 100,
-        pct: Math.round(focusProgress * 100),
-        valueText: Math.round(est.reclaimedSeconds / 60) + ' 分钟',
-        targetText: '非深夜占比 ' + Math.round(est.healthyRatio * 100) + '%',
-        detail: '累计找回专注约 ' + Math.round(est.reclaimedSeconds / 60) + ' 分钟 · 活跃 ' + est.activeDays + ' 天',
-        colorStart: '#fb7185',
-        colorEnd: '#ec4899'
-      }
-    ];
+    const brakes = Math.round(num(R.brakes));
+    if (brakes > 0) out.push({id: 'brakes', label: '踩刹车', value: brakes + ' 次', detail: '限额或休息提醒触发'});
+    return out;
   }
 
-  /** Fun, real-data-backed equivalents for 「省流趣味换算」. */
-  function computeFunEquivalents(weekStats, cfg = {}) {
-    const est = estimateSavings(weekStats, cfg);
-    const shortFilms = round1(est.savedMB / 65);
-    const songs = Math.max(0, Math.round(est.savedMB / 8.5));
-    const reclaimedMins = Math.max(0, Math.round(est.reclaimedSeconds / 60));
-    const bookPages = Math.max(0, Math.round(reclaimedMins / 1.5));
-    const phoneCharges = round1((est.savedMB * 0.008) + (reclaimedMins * 0.012));
-    const savedLabel = est.savedMB >= 1024 ? round1(est.savedMB / 1024) + ' GB' : Math.round(est.savedMB) + ' MB';
-
-    return [
-      {
-        id: 'films',
-        icon: 'film',
-        title: '等效 1080P 短片',
-        value: shortFilms >= 10 ? String(Math.round(shortFilms)) : String(shortFilms),
-        unit: '集',
-        subtitle: '估算省下约 ' + savedLabel + ' 流量'
-      },
-      {
-        id: 'songs',
-        icon: 'music',
-        title: '等效高品质音乐',
-        value: String(songs),
-        unit: '首',
-        subtitle: '按每首约 8.5 MB 换算'
-      },
-      {
-        id: 'focus',
-        icon: 'book',
-        title: '找回的专注时间',
-        value: String(reclaimedMins),
-        unit: '分钟',
-        subtitle: bookPages > 0 ? '足够静心读完约 ' + bookPages + ' 页书' : '开启空降助手或刹车即可累计'
-      },
-      {
-        id: 'energy',
-        icon: 'bolt',
-        title: '设备减负等效',
-        value: phoneCharges >= 1 ? String(phoneCharges) : Math.round(phoneCharges * 100) + '%',
-        unit: phoneCharges >= 1 ? '次满电' : '电量',
-        subtitle: '减少冗余缓冲与无效亮屏 · ' + est.activeDays + ' 天记录'
-      }
-    ];
-  }
-
-  /** Curated achievement badge gallery for 「成就徽章馆」. */
-  function computeAchievements(weekStats, cfg = {}) {
-    const W = weekStats || {};
-    const est = estimateSavings(W, cfg);
-    const mins = Math.floor(est.seconds / 60);
-    const upCount = Array.isArray(W.ups) ? W.ups.length : 0;
-    const avgPerVideoMin = est.videos > 0 ? (est.seconds / est.videos) / 60 : 0;
-    const avgDailyMin = est.activeDays > 0 ? (est.seconds / est.activeDays) / 60 : 0;
-
-    const badges = [
-      {
-        id: 'first-mile',
-        icon: 'spark',
-        name: '初见节拍',
-        desc: '本周留下 ≥ 10 分钟真实观影记录',
-        tier: 'bronze',
-        unlocked: mins >= 10,
-        progress: clamp(mins / 10, 0, 1),
-        progressText: mins >= 10 ? '已达成' : mins + ' / 10 分钟'
-      },
-      {
-        id: 'brake-master',
-        icon: 'shield',
-        name: '稳健车手',
-        desc: '成功踩下自律刹车 ≥ 1 次，或日均观看 ≤ 60 分钟',
-        tier: 'gold',
-        unlocked: est.brakes >= 1 || (mins >= 10 && avgDailyMin <= 60),
-        progress: est.brakes >= 1 ? 1 : (mins >= 10 ? clamp(60 / Math.max(60, avgDailyMin), 0, 1) : 0),
-        progressText: est.brakes >= 1 ? '已踩刹车 ' + est.brakes + ' 次' : (mins >= 10 && avgDailyMin <= 60 ? '日均克制达标' : '继续保持温和节奏')
-      },
-      {
-        id: 'early-bird',
-        icon: 'moon',
-        name: '告别熬夜',
-        desc: '本周凌晨 0–5 点观看占比不超过 10%',
-        tier: 'silver',
-        unlocked: mins >= 10 && est.nightRatio <= 0.1,
-        progress: mins >= 10 ? clamp(1 - Math.max(0, est.nightRatio - 0.1) * 2, 0, 1) : 0,
-        progressText: mins < 10 ? '需累计 10 分钟后判定' : (est.nightRatio <= 0.1 ? '凌晨占比 ' + Math.round(est.nightRatio * 100) + '%' : '当前凌晨占比 ' + Math.round(est.nightRatio * 100) + '%')
-      },
-      {
-        id: 'saver-pro',
-        icon: 'droplet',
-        name: '省流达人',
-        desc: '本周估算省流达到 100 MB',
-        tier: 'gold',
-        unlocked: est.savedMB >= 100,
-        progress: clamp(est.savedMB / 100, 0, 1),
-        progressText: est.savedMB >= 100 ? '约省 ' + Math.round(est.savedMB) + ' MB' : Math.round(est.savedMB) + ' / 100 MB'
-      },
-      {
-        id: 'focus-streak',
-        icon: 'flame',
-        name: '三日连胜',
-        desc: '本周至少 3 天留下观影节拍记录',
-        tier: 'silver',
-        unlocked: est.activeDays >= 3,
-        progress: clamp(est.activeDays / 3, 0, 1),
-        progressText: est.activeDays >= 3 ? '活跃 ' + est.activeDays + ' 天' : est.activeDays + ' / 3 天'
-      },
-      {
-        id: 'curator',
-        icon: 'compass',
-        name: '深度品鉴',
-        desc: '关注 ≥ 3 位 UP 主且单视频均看 ≥ 5 分钟',
-        tier: 'platinum',
-        unlocked: upCount >= 3 && avgPerVideoMin >= 5,
-        progress: clamp((Math.min(upCount, 3) / 3) * 0.5 + (Math.min(avgPerVideoMin, 5) / 5) * 0.5, 0, 1),
-        progressText: upCount >= 3 && avgPerVideoMin >= 5 ? upCount + ' 位 UP · 均看 ' + round1(avgPerVideoMin) + 'm' : upCount + '/3 位 UP · 均看 ' + round1(avgPerVideoMin) + 'm'
-      }
-    ];
-
-    const unlocked = badges.filter(b => b.unlocked);
-    const tierRank = {platinum: 4, gold: 3, silver: 2, bronze: 1};
-    const topBadge = unlocked.slice().sort((a, b) => (tierRank[b.tier] || 0) - (tierRank[a.tier] || 0))[0] || badges[0];
-
+  /** Today vs a daily target, for the popup's compact ring. */
+  function computeDaySummary(todaySeconds, prevSevenDays, cfg = {}) {
+    const seconds = num(todaySeconds);
+    const target = dayTarget(prevSevenDays, cfg);
+    const has = seconds > 0 && target.seconds > 0;
     return {
-      badges,
-      unlockedCount: unlocked.length,
-      totalCount: badges.length,
-      topBadge
+      seconds,
+      minutes: Math.floor(seconds / 60),
+      target,
+      hasFill: has,
+      progress: has ? seconds / target.seconds : 0,
+      pct: has ? Math.round(seconds / target.seconds * 100) : null,
+      targetText: target.kind === 'none' ? '—' : target.label + ' ' + Math.floor(target.seconds / 60) + ' 分钟'
     };
   }
 
-  /** Four one-click style presets for Options Appearance Workshop & Popup quick switcher. */
+  /* 外观工坊 presets. They write uiTheme, accentMode and accentTheme and nothing else. Dots match accent.js PRESETS. */
+  const dotsOf = (...d) => Object.freeze(d.map(x => Object.freeze({...x})));
+  const sideOf = dots => Object.freeze({dots, int: 1, grain: 0.5});
   const SCENE_PRESETS = Object.freeze([
     Object.freeze({
-      id: 'daylight',
-      name: '极简白昼',
-      tagline: '暖灰画布 · 柔和磨砂 · 均衡配色',
-      swatch: ['#f4f3f0', '#6388d6', '#9a82dc'],
+      id: 'daylight', name: '白昼', tagline: '浅色 · 晨雾',
+      swatch: ['#f4f3f0', '#6388d6'],
       settings: Object.freeze({
-        uiTheme: 'light',
-        glassIntensity: 'frosted',
-        accentMode: 'custom',
-        accentTheme: Object.freeze({
-          light: Object.freeze({dots: Object.freeze([{h: 220, c: .45}, {h: 260, c: .35}]), int: 0.9, grain: 0.35}),
-          dark: Object.freeze({dots: Object.freeze([{h: 220, c: .48}, {h: 260, c: .38}]), int: 0.95, grain: 0.4})
-        }),
-        slateEnabled: true,
-        slateLight: true,
-        slateGlassPlayer: true,
-        slateImmersive: false,
-        slateMotion: true
+        uiTheme: 'light', accentMode: 'custom',
+        accentTheme: Object.freeze({light: sideOf(dotsOf({h: 220, c: .45}, {h: 260, c: .35})), dark: sideOf(dotsOf({h: 220, c: .45}, {h: 260, c: .35}))})
       })
     }),
     Object.freeze({
-      id: 'cinema',
-      name: '影院沉浸',
-      tagline: '深炭黑底 · 暮光氛围 · 自动影院',
-      swatch: ['#121216', '#9b6bff', '#d95bb8'],
+      id: 'cinema', name: '影院', tagline: '深色 · 落日琥珀',
+      swatch: ['#121216', '#d9983a'],
       settings: Object.freeze({
-        uiTheme: 'dark',
-        glassIntensity: 'thick',
-        accentMode: 'custom',
-        accentTheme: Object.freeze({
-          light: Object.freeze({dots: Object.freeze([{h: 278, c: .65}, {h: 318, c: .5}]), int: 1.0, grain: 0.5}),
-          dark: Object.freeze({dots: Object.freeze([{h: 278, c: .72}, {h: 318, c: .55}, {h: 235, c: .45}]), int: 1.25, grain: 0.55})
-        }),
-        slateEnabled: true,
-        slateLight: true,
-        slateGlassPlayer: true,
-        slateImmersive: true,
-        slateMotion: true
+        uiTheme: 'dark', accentMode: 'custom',
+        accentTheme: Object.freeze({light: sideOf(dotsOf({h: 48, c: .78}, {h: 24, c: .68}, {h: 350, c: .48})), dark: sideOf(dotsOf({h: 48, c: .78}, {h: 24, c: .68}, {h: 350, c: .48}))})
       })
     }),
     Object.freeze({
-      id: 'neon',
-      name: '霓虹流光',
-      tagline: '暗夜清透 · 赛博青紫 · 灵动高光',
-      swatch: ['#10131c', '#22d3ee', '#a855f7'],
-      settings: Object.freeze({
-        uiTheme: 'dark',
-        glassIntensity: 'clear',
-        accentMode: 'custom',
-        accentTheme: Object.freeze({
-          light: Object.freeze({dots: Object.freeze([{h: 192, c: .75}, {h: 275, c: .65}]), int: 1.15, grain: 0.3}),
-          dark: Object.freeze({dots: Object.freeze([{h: 192, c: .82}, {h: 275, c: .72}, {h: 165, c: .58}]), int: 1.35, grain: 0.3})
-        }),
-        slateEnabled: true,
-        slateLight: true,
-        slateGlassPlayer: true,
-        slateImmersive: false,
-        slateMotion: true
-      })
-    }),
-    Object.freeze({
-      id: 'study',
-      name: '专注学习',
-      tagline: '温润低扰 · 抹茶雾绿 · 静心阅读',
-      swatch: ['#f4f3f0', '#4f9a6b', '#5da399'],
-      settings: Object.freeze({
-        uiTheme: 'light',
-        glassIntensity: 'frosted',
-        accentMode: 'custom',
-        accentTheme: Object.freeze({
-          light: Object.freeze({dots: Object.freeze([{h: 138, c: .42}, {h: 168, c: .32}]), int: 0.7, grain: 0.2}),
-          dark: Object.freeze({dots: Object.freeze([{h: 138, c: .48}, {h: 168, c: .38}]), int: 0.8, grain: 0.25})
-        }),
-        slateEnabled: true,
-        slateLight: false,
-        slateGlassPlayer: true,
-        slateImmersive: false,
-        slateMotion: false,
-        sceneMode: 'study'
-      })
+      id: 'system', name: '跟随系统', tagline: '深浅随系统 · 配色跟随视频',
+      swatch: ['#f4f3f0', '#121216'],
+      settings: Object.freeze({uiTheme: 'system', accentMode: 'auto'})
     })
   ]);
 
   function resolveScenePreset(id) {
     const found = SCENE_PRESETS.find(p => p.id === id);
     if (!found) return null;
-    return {
-      ...found,
-      settings: {
-        ...found.settings,
-        accentTheme: {
-          light: {dots: found.settings.accentTheme.light.dots.map(d => ({...d})), int: found.settings.accentTheme.light.int, grain: found.settings.accentTheme.light.grain},
-          dark: {dots: found.settings.accentTheme.dark.dots.map(d => ({...d})), int: found.settings.accentTheme.dark.int, grain: found.settings.accentTheme.dark.grain}
-        }
-      }
-    };
+    const s = found.settings, settings = {uiTheme: s.uiTheme, accentMode: s.accentMode};
+    if (s.accentTheme) {
+      const copy = side => ({dots: side.dots.map(d => ({...d})), int: side.int, grain: side.grain});
+      settings.accentTheme = {light: copy(s.accentTheme.light), dark: copy(s.accentTheme.dark)};
+    }
+    return {id: found.id, name: found.name, tagline: found.tagline, swatch: found.swatch.slice(), settings};
   }
 
+  /** The preset whose three keys the current state equals (accent dots within a small tolerance), or null. */
   function matchScenePreset(state) {
     if (!state || typeof state !== 'object') return null;
-    const glass = normalizeGlassIntensity(state.glassIntensity);
+    const mode = state.accentMode === 'custom' ? 'custom' : 'auto';
+    const theme = state.uiTheme === 'light' || state.uiTheme === 'dark' ? state.uiTheme : 'system';
     for (const p of SCENE_PRESETS) {
       const s = p.settings;
-      if (state.uiTheme !== s.uiTheme) continue;
-      if (glass !== s.glassIntensity) continue;
-      if (state.accentMode !== s.accentMode) continue;
-      if (Boolean(state.slateLight) !== Boolean(s.slateLight)) continue;
-      if (Boolean(state.slateImmersive) !== Boolean(s.slateImmersive)) continue;
-      const side = s.uiTheme === 'dark' ? 'dark' : 'light';
-      const curDot = state.accentTheme?.[side]?.dots?.[0];
-      const refDot = s.accentTheme[side].dots[0];
-      if (!curDot || Math.abs(curDot.h - refDot.h) > 6 || Math.abs(curDot.c - refDot.c) > 0.08) continue;
+      if (theme !== s.uiTheme || mode !== s.accentMode) continue;
+      if (s.accentTheme) {
+        let same = true;
+        for (const side of ['light', 'dark']) {
+          const cur = state.accentTheme && state.accentTheme[side] && state.accentTheme[side].dots, ref = s.accentTheme[side].dots;
+          if (!Array.isArray(cur) || cur.length !== ref.length) { same = false; break; }
+          if (ref.some((r, i) => Math.abs(cur[i].h - r.h) > 6 || Math.abs(cur[i].c - r.c) > 0.08)) { same = false; break; }
+        }
+        if (!same) continue;
+      }
       return p.id;
     }
     return null;
   }
 
-  /** Build a 7-point normalized sparkline path for the popup mini dashboard. */
+  /** A 7-point sparkline path for the popup (seconds per day, oldest first). The scale is the largest day; no floor. */
   function sparklinePoints(daySeconds, width = 108, height = 28, padY = 3) {
-    const arr = Array.isArray(daySeconds) && daySeconds.length ? daySeconds.map(v => Math.max(0, Number(v) || 0)) : [0, 0, 0, 0, 0, 0, 0];
-    const max = Math.max(600, ...arr);
+    const arr = Array.isArray(daySeconds) && daySeconds.length ? daySeconds.map(num) : [0, 0, 0, 0, 0, 0, 0];
+    const max = Math.max(1, ...arr);
     const n = arr.length;
     const step = n > 1 ? width / (n - 1) : 0;
     const usableH = Math.max(4, height - padY * 2);
-    const pts = arr.map((v, i) => ({
-      x: round1(i * step),
-      y: round1(height - padY - (v / max) * usableH),
-      seconds: v
-    }));
+    const pts = arr.map((v, i) => ({x: round1(i * step), y: round1(height - padY - (v / max) * usableH), seconds: v}));
     const linePath = pts.map((p, i) => (i === 0 ? 'M' : 'L') + p.x + ',' + p.y).join(' ');
     const areaPath = linePath + ' L' + pts[pts.length - 1].x + ',' + height + ' L' + pts[0].x + ',' + height + ' Z';
-    return {points: pts, linePath, areaPath, max};
+    return {points: pts, linePath, areaPath, max: arr.some(v => v > 0) ? max : 0};
   }
 
   const api = Object.freeze({
-    GLASS_INTENSITIES,
     SCENE_PRESETS,
-    normalizeGlassIntensity,
+    fmtDuration,
     ringGeometry,
-    estimateSavings,
-    computeActivityRings,
-    computeFunEquivalents,
-    computeAchievements,
+    nightSeconds,
+    weekTarget,
+    dayTarget,
+    computeWeekSummary,
+    computeWeekNotes,
+    computeDaySummary,
     resolveScenePreset,
     matchScenePreset,
     sparklinePoints
