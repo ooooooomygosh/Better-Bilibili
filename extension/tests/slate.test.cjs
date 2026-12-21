@@ -560,7 +560,7 @@ test('manifest: the redesign switches on at document_start, its styles are scope
       for (const p of parts) assert.ok(/^(html\[data-btr-slate|::view-transition|#btr-[\w-]+|\.btr-[\w-]+|@property)/.test(p) || /^(--|[a-z-]+:)/.test(p), `${css}: unscoped selector "${p}"`);
     }
   }
-  assert.deepEqual(m.permissions, ['storage','alarms','system.memory']);
+  assert.deepEqual(m.permissions, ['storage','alarms','system.memory','scripting','activeTab']);
 });
 
 test('slate-boot: the flight lands on the player studio.js lays out, a long title counted as one line', () => {

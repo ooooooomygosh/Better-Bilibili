@@ -75,7 +75,7 @@
     $('tsPressurePct').addEventListener('change', async () => { await put({pressurePct: Number($('tsPressurePct').value)}); refresh(); });
     $('tsGuard').addEventListener('change', async () => {
       if ($('tsGuard').checked) {
-        const ok = await chrome.permissions.request({permissions: ['scripting'], origins: ['https://*/*']}).catch(() => false);
+        const ok = await chrome.permissions.request({origins: ['https://*/*']}).catch(() => false);
         if (!ok) { $('tsGuard').checked = false; say(out, '没有授权，未提交的输入无法检测。', 'error'); return; }
       }
       await put({guardForms: $('tsGuard').checked}); refresh();

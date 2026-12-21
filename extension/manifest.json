@@ -8,11 +8,12 @@
   "permissions": [
     "storage",
     "alarms",
-    "system.memory"
+    "system.memory",
+    "scripting",
+    "activeTab"
   ],
   "optional_permissions": [
-    "tabs",
-    "scripting"
+    "tabs"
   ],
   "optional_host_permissions": [
     "https://*/*",

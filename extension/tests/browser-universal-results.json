@@ -1,0 +1,72 @@
+{
+ "environment": "unpacked extension (temp copy with 127.0.0.1 host access) in Playwright Chromium, local Range server throttled to 14 MiB/s per connection",
+ "tests": [
+  {
+   "test": "popup switch enables the site and registers the MAIN + bridge scripts",
+   "passed": true
+  },
+  {
+   "test": "MSE fetch Range: bytes identical, media decodes, parallel connections",
+   "passed": true,
+   "max_concurrent": 6,
+   "ms": 461,
+   "parallel": 4.4
+  },
+  {
+   "test": "site not switched on: nothing injected, one connection",
+   "passed": true,
+   "ms": 1864,
+   "speedup": 4.04
+  },
+  {
+   "test": "MSE XHR arraybuffer + blob: identical bytes, readystatechange/progress/responseURL native-like",
+   "passed": true,
+   "max_concurrent": 6,
+   "ms": 455
+  },
+  {
+   "test": "<video src> keeps playing, nothing intercepted",
+   "passed": true,
+   "time": 1.5
+  },
+  {
+   "test": "probe GET (fetch and XHR): 200 with full length, identical bytes, head asked first",
+   "passed": true,
+   "max_concurrent": 4
+  },
+  {
+   "test": "non-media GET is left alone (no Range added)",
+   "passed": true
+  },
+  {
+   "test": "server without Range: original answer reaches the page, host is not retried",
+   "passed": true,
+   "pieces_requested": 3
+  },
+  {
+   "test": "a 503 on one piece is retried transparently",
+   "passed": true
+  },
+  {
+   "test": "fetch abort cancels every piece",
+   "passed": true
+  },
+  {
+   "test": "acceleration off for the site: scripts unregistered, zero interception",
+   "passed": true
+  },
+  {
+   "test": "thread count from the options reaches the page",
+   "passed": true,
+   "max_concurrent": 6
+  },
+  {
+   "test": "options: site listed, thread choice saved, remove unregisters",
+   "passed": true
+  },
+  {
+   "test": "no uncaught exceptions in extension pages or fixtures",
+   "passed": true
+  }
+ ]
+}

@@ -45,7 +45,7 @@
     }
     return n;
   }
-  const mayGuard = async s => s.guardForms && !!chrome.scripting && await chrome.permissions.contains({permissions: ['scripting'], origins: ['https://*/*']}).catch(() => false);
+  const mayGuard = async s => s.guardForms && !!chrome.scripting && await chrome.permissions.contains({origins: ['https://*/*']}).catch(() => false);
 
   async function memory() { try { return await chrome.system.memory.getInfo(); } catch (_) { return null; } }
 

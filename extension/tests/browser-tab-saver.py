@@ -46,7 +46,7 @@ def _rss(profile):
 def patched_copy(dst):
     shutil.copytree(ROOT, dst, ignore=shutil.ignore_patterns('tests', 'docs'))
     m = json.loads((dst / 'manifest.json').read_text())
-    m['permissions'] += ['tabs', 'scripting']; m.pop('optional_permissions', None)
+    m['permissions'] += [p for p in ['tabs', 'scripting'] if p not in m['permissions']]; m.pop('optional_permissions', None)
     m['host_permissions'] = ['https://*/*', 'http://127.0.0.1/*', 'http://localhost/*']
     (dst / 'manifest.json').write_text(json.dumps(m))
 
