@@ -46,3 +46,17 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## AMD FidelityFX Super Resolution 1.0（FSR1，通用播放器的超分）
+
+- 项目：https://github.com/GPUOpen-Effects/FidelityFX-FSR
+- Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.
+- 许可证：MIT（全文见 `extension/src/vp-sr.js` 开头的注释）
+- `extension/src/vp-sr.js` 的 EASU / RCAS 着色器移植自 FSR1，经由 web-fsr（https://github.com/Hajime-san/web-fsr，Copyright (c) 2023 Hajime-san，MIT；其着色器基于 goingdigital 的 Shadertoy https://www.shadertoy.com/view/stXSWB，原文标注 MIT）改写为 GLSL ES 3.0。
+
+## Anime4K（通用播放器的动画超分）
+
+- 项目：https://github.com/bloc97/Anime4K
+- Copyright (c) 2019 bloc97
+- 许可证：MIT
+- `extension/src/vp-sr.js` 的动画线条模式按 Anime4K v0.9 的 Push → ComputeGradient → PushGrad 流程改写。

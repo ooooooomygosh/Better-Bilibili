@@ -6,6 +6,7 @@ importScripts("filter-core.js");
 importScripts('commands-background.js');
 importScripts('tab-saver-core.js', 'tab-saver.js');
 importScripts('universal-background.js');
+importScripts('vp-background.js');
 
 const BADGE_COLOR = "#fb7299";
 

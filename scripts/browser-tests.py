@@ -40,6 +40,7 @@ SUITES = [
     'media-smoke.py',
     'browser-tab-saver.py',
     'browser-universal.py',
+    'browser-vp.py',
 ]
 for name in SUITES:
     print(f'Running {name}', flush=True)
