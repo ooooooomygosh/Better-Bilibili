@@ -15,7 +15,7 @@ with sync_playwright() as p:
 if os.name == 'posix':
     import tempfile
     wrapper = Path(tempfile.mkdtemp(prefix='btr-chrome-')) / 'chrome'
-    wrapper.write_text(f'#!/bin/sh\nexec "{executable}" "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost" "$@"\n')
+    wrapper.write_text(f'#!/bin/sh\nexec "{executable}" "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1" "$@"\n')
     wrapper.chmod(0o755)
     executable = str(wrapper)
 env = {**os.environ, 'CHROMIUM_PATH': executable}
