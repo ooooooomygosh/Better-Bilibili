@@ -512,7 +512,9 @@ try:
             got = FILES['/v/all_low.mp4'][:r['bytes']]
             assert r['sha'] == hashlib.sha256(got).hexdigest(), r
             assert r['stats']['hits'] + r['stats']['joins'] >= 6 and r['stats']['misses'] <= 2, r['stats']
-            assert r['stats']['prefetchBytes'] < 0.6 * len(FILES['/v/all_low.mp4']), r['stats']   # not the whole file
+            # Not the whole file: after 12 s of a 180 s file the read-ahead stops near its ~90 s goal (about 0.6 of the
+            # bytes, more where the encoder came in under its bitrate), well short of the end.
+            assert r['stats']['prefetchBytes'] < 0.8 * len(FILES['/v/all_low.mp4']) and r['stats']['aheadSeconds'] < 140, r['stats']
             ok('MSE player reading one file by ranges: read ahead by ranges, answers cut from memory, bytes identical',
                bytes_mb=round(r['bytes'] / MIB, 1), hits=r['stats']['hits'], joins=r['stats']['joins'], seconds_ahead=r['stats']['aheadSeconds'])
             pg.close()
