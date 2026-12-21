@@ -24,7 +24,8 @@ if not shutil.which('ffmpeg'):
     print('SKIP browser-universal: ffmpeg is not installed', flush=True)
     raise SystemExit(0)
 MIB = 1048576
-RATE = 14 * MIB           # legacy paths: bytes a second per connection
+RATE = 8 * MIB            # legacy paths: bytes a second per connection; slow enough that the head
+                          # measures well under the split threshold even when the first writes arrive together
 T_RATE = int(1.5 * MIB)   # /t/
 results = []
 def ok(name, **extra):
