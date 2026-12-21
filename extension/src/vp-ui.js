@@ -66,6 +66,8 @@
   ICON.more = ICON.more.replace('stroke-width="1.7"', 'stroke-width="3"');
 
   /* ---------- keyboard: one listener for every controller ---------- */
+  const SITE_PLAYERS = /(^|\.)(youtube\.com|youtube-nocookie\.com|vimeo\.com|ted\.com|dailymotion\.com|twitch\.tv|netflix\.com)$/i;
+  const LITE_KEYS = new Set(['[', ']', '{', '}', '\\']);
   const editable = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.getAttribute?.('role') === 'textbox');
   function onKey(e) {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -76,6 +78,8 @@
   }
 
   /* ---------- discovery ---------- */
+  // Videos in shadow roots too (vp-boot.js walks them); the boot script runs first in this world.
+  const allVideos = () => (typeof globalThis.__BTR_VP_DEEP__ === 'function' ? globalThis.__BTR_VP_DEEP__() : [...document.querySelectorAll('video')]);
   function consider(v) {
     if (!(v instanceof HTMLVideoElement) || ctls.has(v) || !v.isConnected || ctls.size >= 8) return;
     const r = v.getBoundingClientRect();
@@ -83,8 +87,28 @@
     if (v.closest('btr-vp')) return;
     ctls.set(v, controller(v));
   }
-  const onMedia = e => consider(e.target);
-  let timer = 0;
+  // Two videos in one frame (TED runs its ad in a second <video> over the talk): one overlay, on the one that plays;
+  // on a tie the later one, which is the film rather than the ad or poster preview.
+  function covered(v) {
+    if (ctls.size < 2) return false;
+    const r = v.getBoundingClientRect();
+    if (!r.width) return false;
+    const score = x => (x.paused ? 0 : 4) + (x.readyState >= 2 ? 2 : 0), mine = score(v);
+    for (const o of ctls.keys()) {
+      if (o === v || !o.isConnected) continue;
+      const q = o.getBoundingClientRect();
+      const ix = Math.min(r.right, q.right) - Math.max(r.left, q.left), iy = Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top);
+      if (ix <= 0 || iy <= 0 || ix * iy < 0.8 * Math.min(r.width * r.height, q.width * q.height)) continue;
+      const s = score(o);
+      if (s > mine || s === mine && v.compareDocumentPosition(o) & Node.DOCUMENT_POSITION_FOLLOWING) return true;
+    }
+    return false;
+  }
+  const onMedia = e => {
+    consider(e.target);
+    if (ctls.size > 1) for (const c of ctls.values()) c.place();
+  };
+  let timer = 0, deepTimer = 0;
   function sweep() {
     for (const [v, c] of ctls) if (!v.isConnected) { c.destroy(); ctls.delete(v); }
     if (document.visibilityState === 'visible') for (const c of ctls.values()) c.place();
@@ -93,10 +117,16 @@
     if (start.done) return;
     start.done = true;
     readSite().then(() => {
-      for (const e of ['loadedmetadata', 'play', 'playing', 'resize']) document.addEventListener(e, onMedia, true);
+      for (const e of ['loadedmetadata', 'play', 'playing', 'pause', 'resize']) document.addEventListener(e, onMedia, true);
       window.addEventListener('keydown', onKey, true);
-      for (const v of document.querySelectorAll('video')) consider(v);
+      for (const v of allVideos()) consider(v);
       timer = setInterval(sweep, 1000);
+      // Players built later inside shadow roots send no media events to the document: look again after a click and
+      // now and then while the tab is in front.
+      let soon = 0, beat = 0;
+      const rescan = () => { for (const v of allVideos()) consider(v); };
+      document.addEventListener('pointerdown', () => { clearTimeout(soon); soon = setTimeout(rescan, 1200); }, true);
+      deepTimer = setInterval(() => { if (document.visibilityState === 'visible' && ++beat <= 30) rescan(); }, 10000);
       chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.vpSites) site = core.siteSettings(ch.vpSites.newValue, ORIGIN); });
     });
   }
@@ -117,12 +147,12 @@
     <div class="bar">
       <div class="prog" role="slider" tabindex="0" aria-label="进度" aria-valuemin="0">
         <div class="track"><div class="bufs"></div><div class="loop" hidden></div><div class="played"></div></div>
-        <div class="mark" data-ab="a" hidden></div><div class="mark" data-ab="b" hidden></div><div class="knob"></div><div class="tip">00:00</div>
+        <div class="mark" data-ab="a" hidden></div><div class="mark" data-ab="b" hidden></div><div class="knob"></div><div class="tip"><canvas width="320" height="180" hidden></canvas><b>00:00</b></div>
       </div>
       <div class="row">
         <button class="btn" data-act="play" aria-label="播放">${ICON.play}</button>
         <div class="vol"><button class="btn" data-act="mute" aria-label="静音">${ICON.vol}</button><input type="range" min="0" max="1" step="0.01" aria-label="音量"></div>
-        <span class="time"><span class="cur">00:00</span> / <span class="dur">00:00</span></span>
+        <span class="time"><span class="cur">00:00</span><span class="of"> / <span class="dur">00:00</span></span></span>
         <span class="grow"></span>
         <button class="btn" data-menu="speed" aria-haspopup="menu" aria-label="倍速"><span class="lbl">1×</span></button>
         <button class="btn mid-only" data-menu="sub" aria-haspopup="menu"><span class="lbl">字幕</span></button>
@@ -141,7 +171,7 @@
   <div class="back"><button class="pill" data-menu="lite" aria-haspopup="menu">节流阀</button></div>
 </div>`;
     const $ = s => shadow.querySelector(s);
-    const root = $('.root'), menuEl = $('.menu'), prog = $('.prog'), played = $('.played'), knob = $('.knob'), tip = $('.tip'),
+    const root = $('.root'), menuEl = $('.menu'), prog = $('.prog'), played = $('.played'), knob = $('.knob'), tip = $('.tip b'), barEl = $('.bar'),
       cur = $('.cur'), dur = $('.dur'), hud = $('.hud'), hold = $('.hold'), toastEl = $('.toast'), volInput = $('.vol input'), srLayer = $('.sr'), cuesEl = $('.cues');
     const attr = (el, k, on) => { if (on) el.setAttribute(k, typeof on === 'string' ? on : ''); else el.removeAttribute(k); };
     const cleanups = [];
@@ -152,24 +182,41 @@
     let holding = false, bright = 1, abA = null, abB = null;
     let hovering = false, hoverAt = 0, overBar = false, menuName = '', dragging = false;
     let fsOurs = false, fsSaved = null, sr = null, srState = null, hidden = [];
-    let hideTimer = 0, toastTimer = 0, hudTimer = 0, rafId = 0;
+    let hideTimer = 0, toastTimer = 0, hudTimer = 0, rafId = 0, pageInput = 0, focusAt = 0;
     const hadControls = video.hasAttribute('controls');
     const sub = {}; // filled by vp-asr.js
 
     /* ----- placement: same parent as the video, pinned to its box ----- */
+    // Full: right after the video. Lite: last in the player box, so the site's own layers (Vimeo, TED) stay under our
+    // pill and menu; the rest of the host lets every pointer through.
+    let anchor = null;
+    function liteBox() {
+      if (!anchor || !anchor.isConnected || !anchor.contains(video)) anchor = playerBox() || video.parentElement;
+      return anchor;
+    }
+    function placed() {
+      if (mode === 'lite') { const b = liteBox(); return host.parentNode === b && !host.nextElementSibling && b.contains(video); }
+      return host.parentNode === video.parentNode && host.previousSibling === video;
+    }
     function insert() {
-      video.after(host);
+      const b = mode === 'lite' ? liteBox() : null;
+      if (b) b.append(host); else video.after(host);
       host.style.cssText = 'position:absolute!important;display:block!important;margin:0!important;padding:0!important;border:0!important;z-index:2147483000!important;left:0;top:0;width:0;height:0;pointer-events:none!important;transform:none!important;';
     }
     let last = '';
     function place() {
       if (fsOurs) return;
-      if (host.parentNode !== video.parentNode || host.previousSibling !== video) {
+      if (!placed()) {
         // The video was moved (多画面's move mode, or the site re-rendered): stay out of the way until it is back.
         if (video.parentNode && !globalThis.__BTR_VP_MULTI__?.isOpen?.()) insert(); else { host.style.setProperty('display', 'none', 'important'); return; }
       }
-      const siteFs = document.fullscreenElement && document.fullscreenElement !== host.parentElement && document.fullscreenElement.contains(video);
-      if (siteFs || video.offsetParent === null && getComputedStyle(video).position !== 'fixed') { host.style.setProperty('display', 'none', 'important'); last = ''; return; }
+      // The site's own fullscreen: stay when it took our host along (its player box), step aside when only the bare
+      // video went fullscreen.
+      const fe = document.fullscreenElement, siteFs = fe && !fe.contains(host) && (fe === video || fe.contains(video));
+      if (siteFs || video.offsetParent === null && getComputedStyle(video).position !== 'fixed' || covered(video)) {
+        if (menuName) closeMenu();
+        host.style.setProperty('display', 'none', 'important'); last = ''; return;
+      }
       host.style.setProperty('display', 'block', 'important');
       const fixed = getComputedStyle(video).position === 'fixed';
       host.style.setProperty('position', fixed ? 'fixed' : 'absolute', 'important');
@@ -183,23 +230,42 @@
       host.style.top = (parseFloat(host.style.top) || 0) + vr.top - hr.top + 'px';
       hr = host.getBoundingClientRect();
       last = `${vr.left},${vr.top},${vr.width},${vr.height},${hr.left},${hr.top}`;
-      attr(root, 'data-small', vr.width < 420);
-      attr(root, 'data-narrow', vr.width < 560);
-      for (const el of shadow.querySelectorAll('.wide-only')) el.hidden = vr.width < 720;
+      sizeClasses(vr.width);
       sr?.layout();
     }
 
+    // Small players keep play, time, speed, ⋯ and fullscreen in the bar; the rest moves into ⋯ (renderMenu reads data-narrow).
+    function sizeClasses(w) {
+      attr(root, 'data-small', w <= 480);
+      attr(root, 'data-narrow', w < 600);
+      attr(root, 'data-tiny', w < 360);
+      for (const el of shadow.querySelectorAll('.wide-only')) el.hidden = w < 720;
+      $('[data-act=pip]').hidden = !document.pictureInPictureEnabled || video.disablePictureInPicture || w < 360;
+      lift();
+    }
+    // Menus, toasts, the strip sheet and lifted subtitles sit a fixed gap above the bar's real top (CSS --lift).
+    function lift() {
+      const h = root.clientHeight, top = barEl.offsetTop;
+      if (h > 0 && top > 0) root.style.setProperty('--lift', `${Math.round(h - top)}px`);
+    }
+
     /* ----- site UI over the video (full mode hides it, lite gives it back) ----- */
-    function siteOverlays() {
-      const vr = video.getBoundingClientRect(), out = [];
-      if (vr.width < 2) return out;
-      // The player box: the highest ancestor (up to 4) that is still about the video's size.
-      let box = video.parentElement;
-      for (let i = 0, p = box?.parentElement; i < 3 && p && p !== document.body; i++, p = p.parentElement) {
+    // The player box: the highest ancestor (up to 4) that is still about the video's size; null when even the parent
+    // is a whole page section.
+    function playerBox() {
+      const vr = video.getBoundingClientRect();
+      let box = null;
+      for (let i = 0, p = video.parentElement; i < 4 && p && p !== document.body && p !== document.documentElement; i++, p = p.parentElement) {
         const r = p.getBoundingClientRect();
         if (Math.abs(r.width - vr.width) > 24 || Math.abs(r.height - vr.height) > 80) break;
         box = p;
       }
+      return box;
+    }
+    function siteOverlays() {
+      const vr = video.getBoundingClientRect(), out = [];
+      if (vr.width < 2) return out;
+      const box = playerBox() || video.parentElement;
       if (!box) return out;
       for (const el of [...box.querySelectorAll('*')].slice(0, 600)) {
         if (el === video || el === host || el.contains(video) || out.some(o => o.contains(el))) continue;
@@ -210,8 +276,13 @@
       }
       return out;
     }
+    // Lite where the site draws its own player: big players whose controls matter (chapters, quality, ads, their own
+    // shortcuts), any player box holding buttons or sliders, or anything drawn over the video.
     function hasSiteUi() {
       if (hadControls) return false;
+      if (SITE_PLAYERS.test(location.hostname)) return true;
+      const box = playerBox();
+      if (box) for (const el of box.querySelectorAll('button,[role=button],[role=slider],input[type=range]')) if (el !== host && !host.contains(el)) return true;
       const r = video.getBoundingClientRect();
       const probe = (x, y) => { const el = document.elementFromPoint(x, y); return el && el !== video && el !== host && !el.contains(video); };
       return probe(r.left + r.width / 2, r.bottom - 18) || probe(r.left + r.width / 2, r.top + r.height / 2);
@@ -219,6 +290,7 @@
     function setMode(m, save) {
       mode = m;
       attr(root, 'data-native', m === 'lite');
+      if (host.isConnected && !placed() && video.parentNode) { insert(); last = ''; place(); }
       if (m === 'full') {
         if (video.hasAttribute('controls')) video.removeAttribute('controls');
         hidden = siteOverlays().map(el => [el, el.style.getPropertyValue('visibility'), el.style.getPropertyPriority('visibility')]);
@@ -248,7 +320,7 @@
     }
     function hideChrome(force) {
       clearTimeout(hideTimer);
-      if (!force && (menuName || dragging || overBar || (video.paused && hovering))) { hideTimer = setTimeout(() => hideChrome(), 2400); return; }
+      if (!force && (menuName || dragging || overBar || (video.paused && hovering) || (performance.now() - focusAt < 6000 && shadow.activeElement?.closest?.('.bar,.top') && shadow.activeElement.matches(':focus-visible')))) { hideTimer = setTimeout(() => hideChrome(), 2400); return; }
       attr(root, 'data-chrome', false);
       if (fsOurs && !force) attr(root, 'data-hide-cursor', true);
     }
@@ -263,7 +335,7 @@
         knob.style.translate = `${p * prog.clientWidth}px 0`;
         cur.textContent = core.formatTime(t, d >= 3600);
       }
-      dur.textContent = Number.isFinite(d) ? core.formatTime(d) : '直播';
+      dur.textContent = Number.isFinite(d) ? core.formatTime(d) : d === Infinity ? '直播' : '--:--';
       prog.setAttribute('aria-valuemax', String(Math.round(d || 0)));
       prog.setAttribute('aria-valuenow', String(Math.round(t)));
     }
@@ -288,7 +360,7 @@
       $('[data-act=fs]').innerHTML = fsOurs ? ICON.unfs : ICON.fs;
       attr($('[data-menu=sr]'), 'aria-pressed', sr ? 'true' : 'false');
       attr($('[data-menu=sub]'), 'aria-pressed', sub.active ? 'true' : 'false');
-      $('[data-act=pip]').hidden = !document.pictureInPictureEnabled || video.disablePictureInPicture;
+      $('[data-act=pip]').hidden = !document.pictureInPictureEnabled || video.disablePictureInPicture || root.hasAttribute('data-tiny');
     }
     function abMarks() {
       const d = video.duration, ok = d > 0 && Number.isFinite(d);
@@ -351,7 +423,7 @@
       const now = performance.now(), r = video.playbackRate;
       if (Math.abs(r - desired) < 0.011) return;
       if (now - echoAt < 400 && now - lastInput > 1000) return;
-      if (now - lastInput < 1000) { desired = core.clampSpeed(r); syncButtons(); return; } // the viewer used the site's own speed control
+      if (now - lastInput < 1000 || now - pageInput < 1200) { desired = core.clampSpeed(r); syncButtons(); if (menuName === 'speed') renderMenu(); return; } // the viewer used the site's own speed control
       // The site put its own rate back: answer at most four times in three seconds, then let it be.
       if (now - fightStart > 3000) { fightStart = now; fights = 0; }
       if (++fights <= 4) applyRate();
@@ -369,7 +441,8 @@
       const rest = (video.style.getPropertyValue('filter') || '').replace(/brightness\([^)]*\)\s*/g, '').trim();
       const next = [f, rest].filter(Boolean).join(' ');
       if (next) video.style.setProperty('filter', next, video.style.getPropertyPriority('filter')); else video.style.removeProperty('filter');
-      srLayer.style.filter = f;
+      // Brightness reaches the 超分 picture only, never the compare line and its labels.
+      srLayer.style.setProperty('--vp-bright', f || 'none');
       showHud(`${Math.round(bright * 100)}`, '亮度', (bright - 0.4) / 1.2);
     }
     function startHold() {
@@ -401,8 +474,7 @@
         fsOurs = true;
         video.style.cssText += ';position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;margin:0!important;object-fit:contain!important;background:#000!important;z-index:2147482999!important;transform:none!important;';
         host.style.cssText += ';position:fixed!important;inset:0!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;display:block!important;';
-        attr(root, 'data-small', false); attr(root, 'data-narrow', false);
-        for (const el of shadow.querySelectorAll('.wide-only')) el.hidden = false;
+        sizeClasses(innerWidth);
       } else if (fsOurs && fe !== host.parentElement) {
         fsOurs = false;
         if (fsSaved.video == null) video.removeAttribute('style'); else video.setAttribute('style', fsSaved.video);
@@ -452,7 +524,7 @@
     }
     function checkLoop() { if (abA != null && abB != null && video.currentTime >= abB) video.currentTime = abA; }
     async function multiView() {
-      const vids = [...document.querySelectorAll('video')].filter(v => v.isConnected && v.readyState > 0 && v.getBoundingClientRect().width >= 120);
+      const vids = allVideos().filter(v => v.isConnected && v.readyState > 0 && v.getBoundingClientRect().width >= 120);
       if (vids.length < 2) { openMenu('multi1'); return; }
       if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
       try {
@@ -493,7 +565,7 @@
           if (menuName === 'sr') renderMenu();
         }});
       }
-      srLayer.style.filter = bright === 1 ? '' : `brightness(${bright})`;
+      srLayer.style.setProperty('--vp-bright', bright === 1 ? 'none' : `brightness(${bright})`);
       saveSite({sr: m, srLevel: level});
       syncButtons();
       if (menuName === 'sr') renderMenu();
@@ -502,26 +574,30 @@
     /* ----- menus ----- */
     function openMenu(name, btn) {
       if (menuName === name) { closeMenu(); return; }
+      const wasOpen = !!menuName;
       menuName = name;
-      renderMenu();
       const top = name === 'lite' || mode === 'lite';
       attr(menuEl, 'data-top', top);
-      menuEl.style.top = top ? '48px' : '';
-      menuEl.style.bottom = top ? 'auto' : '';
-      menuEl.style.left = top ? '12px' : '';
-      menuEl.style.right = top ? 'auto' : '';
-      if (btn && !top) {
-        const r = btn.getBoundingClientRect(), m = root.getBoundingClientRect();
-        menuEl.style.setProperty('--ox', `${Math.max(10, Math.min(95, 100 - (m.right - 12 - (r.left + r.width / 2)) / Math.max(1, menuEl.offsetWidth) * 100))}%`);
-      } else menuEl.style.setProperty('--ox', top ? '10%' : '90%');
-      menuEl.style.transformOrigin = top ? '10% 0' : '';
+      lift();
+      renderMenu();
+      // Grow from the trigger: its centre in the card's own (untransformed) box. A card already open keeps its origin
+      // so switching menus does not jump.
+      const trig = btn || (top ? $('.back .pill') : $('[data-menu=more]'));
+      if (trig && !wasOpen) {
+        const r = trig.getBoundingClientRect(), m = root.getBoundingClientRect();
+        const x = r.left + r.width / 2 - m.left - menuEl.offsetLeft, y = r.top + r.height / 2 - m.top - menuEl.offsetTop;
+        menuEl.style.setProperty('--ox', `${Math.round(Math.max(0, Math.min(menuEl.offsetWidth, x)))}px`);
+        menuEl.style.setProperty('--oy', `${Math.round(y)}px`);
+      }
       attr(menuEl, 'data-open', true);
+      attr(root, 'data-menu-open', true);
       showChrome();
     }
     function closeMenu() {
       if (!menuName) return;
       menuName = '';
       attr(menuEl, 'data-open', false);
+      attr(root, 'data-menu-open', false);
       showChrome();
     }
     const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
@@ -538,8 +614,8 @@
         const st = sr?.stats?.();
         const m = sr ? site.sr : '';
         html = `<h3>超分辨率</h3><div class="seg">${[['', '关'], ['fsr', '通用'], ['anime', '动画']].map(([k, l]) => `<button class="chip" role="menuitemradio" aria-checked="${m === k}" data-sr="${k}">${l}</button>`).join('')}</div>
-<h3 style="margin-top:10px">强度</h3><div class="seg">${[['soft', '柔和'], ['std', '标准'], ['sharp', '锐利'], ['fast', '省电']].map(([k, l]) => `<button class="chip" role="menuitemradio" aria-checked="${site.srLevel === k}" data-level="${k}" ${sr ? '' : 'disabled'}>${l}</button>`).join('')}</div>
-<button class="item" role="menuitemcheckbox" aria-checked="${!!(sr && sr.__split)}" data-split ${sr && !st?.fallback ? '' : 'disabled'}>左右对比原画<small>拖动中线</small></button>
+<h3 class="gap">强度</h3><div class="seg">${[['soft', '柔和'], ['std', '标准'], ['sharp', '锐利'], ['fast', '省电']].map(([k, l]) => `<button class="chip" role="menuitemradio" aria-checked="${site.srLevel === k}" data-level="${k}" ${sr ? '' : 'disabled'}>${l}</button>`).join('')}</div>
+<button class="item" role="menuitemcheckbox" aria-checked="${!!(sr && sr.__split)}" data-split ${sr && !st?.fallback ? '' : 'disabled'}>左右对比原画<small>拖动中线</small><span class="sw" aria-hidden="true"></span></button>
 ${srState && srState.kind !== 'ok' ? `<p class="note bad">${esc(srState.message)}</p>` : ''}
 ${st && !st.fallback ? `<p class="stat">${st.fps} fps · GPU ${Number(st.gpuMs).toFixed(1)} ms<br>${st.inW}×${st.inH} → ${st.outW}×${st.outH}</p>` : ''}
 <p class="note">通用适合实拍，动画会把线条收得更利落。画面在本机显卡上处理，不上传。</p>`;
@@ -557,7 +633,7 @@ ${st && !st.fallback ? `<p class="stat">${st.fps} fps · GPU ${Number(st.gpuMs).
 <button class="item" data-do="ab">${abA == null ? 'A-B 循环：设 A 点' : abB == null ? 'A-B 循环：设 B 点' : 'A-B 循环：取消'}</button>
 <button class="item" data-do="queue">加入多画面页</button>
 ${n === 'more' ? '<div class="sep"></div><button class="item" data-do="lite">用网站的控件<small>这个网站会记住</small></button>' : ''}
-<div class="sep"></div>${bufferLine()}<p class="note">空格 播放 · ←/→ 5 秒 · ↑/↓ 音量 · F 全屏 · P 画中画 · S 截图 · M 静音 · 拖动视频：横向调进度，左侧竖向调亮度，右侧竖向调音量；长按 ${site.holdSpeed}×</p>`;
+<div class="sep"></div>${bufferLine()}<p class="note">${n === 'lite' ? '[ ] 换档，\\ 回到 1×。其余快捷键归网站自己的播放器。' : `空格 播放 · ←/→ 5 秒 · ↑/↓ 音量 · F 全屏 · P 画中画 · S 截图 · M 静音 · 拖动视频：横向调进度，左侧竖向调亮度，右侧竖向调音量；长按 ${site.holdSpeed}×`}</p>`;
       } else if (n === 'multi1') {
         html = `<h3>多画面</h3><p class="note">这个页面只有一个视频。可以把它加进多画面页，再从其他标签页添加视频。</p><button class="item" data-do="queue">加入多画面页</button>`;
       }
@@ -677,6 +753,9 @@ ${n === 'more' ? '<div class="sep"></div><button class="item" data-do="lite">用
     }
     function key(e) {
       const k = e.key, d = video.duration;
+      // Lite: the site's player keeps its own shortcuts (space, arrows, F, M…); only the speed keys are ours.
+      // Esc still closes our own card.
+      if (mode === 'lite' && !LITE_KEYS.has(k) && !(k === 'Escape' && menuName)) return false;
       lastInput = performance.now();
       keyTarget = api;
       switch (k) {
@@ -708,18 +787,71 @@ ${n === 'more' ? '<div class="sep"></div><button class="item" data-do="lite">用
     }
 
     /* ----- progress bar scrubbing ----- */
-    let scrubAt = 0;
+    // While dragging, the playhead follows the pointer at once; the video seeks to the latest position each time the
+    // previous seek lands, so a slow decoder never queues up stale seeks.
+    let scrubWant = null;
     const timeAtX = x => { const r = prog.getBoundingClientRect(); const d = video.duration; return Number.isFinite(d) ? Math.max(0, Math.min(1, (x - r.left) / r.width)) * d : 0; };
+    function scrubSeek(t) {
+      scrubWant = t;
+      if (video.seeking) return;
+      video.currentTime = t;
+      scrubWant = null;
+    }
+    on(video, 'seeked', () => { if (scrubWant != null && dragging) scrubSeek(scrubWant); });
+    // A frame above the time while hovering the bar: a muted second copy of a direct (http/https) file seeks for it.
+    // Streams (blob:/MSE) show the time alone. The copy is dropped a few seconds after the pointer leaves.
+    const thumbCanvas = $('.tip canvas');
+    let thumb = null, thumbIdle = 0;
+    function thumbAt(t) {
+      const src = video.currentSrc || video.src, d = video.duration;
+      if (!/^https?:\/\//.test(src) || !(d >= 20) || !Number.isFinite(d)) { thumbCanvas.hidden = true; return; }
+      clearTimeout(thumbIdle);
+      if (!thumb || thumb.src !== src) {
+        dropThumb();
+        const v = document.createElement('video');
+        thumb = {v, src, want: null, busy: false, ok: false};
+        v.muted = true; v.preload = 'auto'; v.playsInline = true; v.disableRemotePlayback = true;
+        const draw = () => {
+          const c = thumbCanvas.getContext('2d'), W = thumbCanvas.width, H = thumbCanvas.height, vw = v.videoWidth, vh = v.videoHeight;
+          if (!vw || !vh) return;
+          const k = Math.min(W / vw, H / vh), w = vw * k, h = vh * k;
+          c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
+          c.drawImage(v, (W - w) / 2, (H - h) / 2, w, h);
+          thumb.ok = true;
+          thumbCanvas.hidden = false;
+        };
+        const next = () => {
+          if (!thumb || thumb.v !== v) return;
+          thumb.busy = false;
+          if (thumb.want != null) { const w = thumb.want; thumb.want = null; thumb.busy = true; v.currentTime = w; }
+        };
+        v.addEventListener('seeked', () => { draw(); next(); });
+        v.addEventListener('loadedmetadata', next);
+        v.addEventListener('error', () => { thumbCanvas.hidden = true; dropThumb(); thumb = {src, dead: true}; });
+        v.src = src;
+        thumb.busy = true;
+      }
+      if (thumb.dead) return;
+      if (thumb.busy) thumb.want = t;
+      else { thumb.busy = true; thumb.v.currentTime = t; }
+    }
+    function dropThumb() {
+      if (thumb?.v) { thumb.v.removeAttribute('src'); thumb.v.load(); }
+      thumb = null;
+    }
+    cleanups.push(() => { clearTimeout(thumbIdle); dropThumb(); });
     function progHover(e) {
       const r = prog.getBoundingClientRect(), t = timeAtX(e.clientX);
       tip.textContent = core.formatTime(t, video.duration >= 3600);
-      tip.style.left = `${Math.max(24, Math.min(r.width - 24, e.clientX - r.left))}px`;
+      const half = thumbCanvas.hidden ? 24 : 82;
+      tip.parentElement.style.left = `${Math.max(half, Math.min(r.width - half, e.clientX - r.left))}px`;
+      thumbAt(t);
       if (dragging && prog.hasAttribute('data-drag')) {
         const d = video.duration;
         played.style.transform = `scaleX(${t / d})`;
         knob.style.translate = `${t / d * r.width}px 0`;
         cur.textContent = core.formatTime(t, d >= 3600);
-        if (performance.now() - scrubAt > 120) { scrubAt = performance.now(); video.currentTime = t; }
+        scrubSeek(t);
       }
     }
     function progDown(e) {
@@ -734,6 +866,7 @@ ${n === 'more' ? '<div class="sep"></div><button class="item" data-do="lite">用
       if (!prog.hasAttribute('data-drag')) return;
       attr(prog, 'data-drag', false);
       dragging = false;
+      scrubWant = null;
       video.currentTime = timeAtX(e.clientX);
       tickOnce();
       showChrome();
@@ -746,7 +879,7 @@ ${n === 'more' ? '<div class="sep"></div><button class="item" data-do="lite">用
     on(root, 'pointercancel', cancel);
     on(root, 'lostpointercapture', e => { if (g && g.id === e.pointerId && !g.dead) up(e); });
     on(root, 'pointerenter', () => { hovering = true; enterAt = performance.now(); place(); if (mode === 'full') showChrome(); attr(root, 'data-hover', true); });
-    on(root, 'pointerleave', () => { hovering = false; attr(root, 'data-hover', false); if (!menuName && !dragging) { clearTimeout(hideTimer); hideTimer = setTimeout(() => hideChrome(), 700); } });
+    on(root, 'pointerleave', () => { hovering = false; overBar = false; attr(root, 'data-hover', false); if (!menuName && !dragging) { clearTimeout(hideTimer); hideTimer = setTimeout(() => hideChrome(), 700); } });
     on(root, 'wheel', wheel, {passive: false});
     on(root, 'dblclick', e => { if (mode === 'full' && !inChrome(e)) { e.preventDefault(); toggleFs(); } });
     on(root, 'contextmenu', e => { if (g?.hold) e.preventDefault(); });
@@ -769,6 +902,8 @@ ${n === 'more' ? '<div class="sep"></div><button class="item" data-do="lite">用
       showChrome();
     });
     on(menuEl, 'input', onMenuInput);
+    // Keyboard focus landing in the bar shows it (and keeps it while it stays there).
+    on(root, 'focusin', e => { if (mode === 'full' && e.target.matches?.(':focus-visible')) { focusAt = performance.now(); keyTarget = api; showChrome(); } });
     on(volInput, 'input', () => { lastInput = performance.now(); setVolume(+volInput.value, false); });
     on($('.bar'), 'pointerenter', () => { overBar = true; });
     on($('.bar'), 'pointerleave', () => { overBar = false; });
@@ -777,13 +912,13 @@ ${n === 'more' ? '<div class="sep"></div><button class="item" data-do="lite">用
     on(prog, 'pointerdown', progDown);
     on(prog, 'pointermove', progHover);
     on(prog, 'pointerup', progUp);
+    on(prog, 'pointerleave', () => { clearTimeout(thumbIdle); thumbIdle = setTimeout(() => { dropThumb(); thumbCanvas.hidden = true; }, 6000); });
     on(prog, 'keydown', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); seekTo(video.currentTime + (e.key === 'ArrowLeft' ? -5 : 5)); } });
     // The site must not see our pointer traffic (its own hover UI would wake up under ours).
     for (const ev of ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'wheel', 'touchstart', 'touchend']) {
       on(host, ev, e => { if (mode === 'full') e.stopPropagation(); });
     }
     // Lite mode: the host lets everything through, so hover is read from the video's own box.
-    const parent = video.parentElement;
     const liteHover = e => {
       if (mode !== 'lite') return;
       const r = video.getBoundingClientRect(), inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
@@ -791,7 +926,10 @@ ${n === 'more' ? '<div class="sep"></div><button class="item" data-do="lite">用
       if (inside) hoverAt = performance.now();
       attr(root, 'data-hover', inside || !!menuName);
     };
-    if (parent) { on(parent, 'pointermove', liteHover, {passive: true}); on(parent, 'pointerleave', () => { if (mode === 'lite') { hovering = false; if (!menuName) attr(root, 'data-hover', false); } }, {passive: true}); }
+    let liteFrame = 0;
+    on(document, 'pointermove', e => { if (mode === 'lite' && !liteFrame) liteFrame = requestAnimationFrame(() => { liteFrame = 0; liteHover(e); }); }, {passive: true, capture: true});
+    on(document.documentElement, 'pointerleave', () => { if (mode === 'lite') { hovering = false; if (!menuName) attr(root, 'data-hover', false); } }, {passive: true});
+    cleanups.push(() => cancelAnimationFrame(liteFrame));
 
     const media = {
       play: () => { syncButtons(); applyRate(); showChrome(); }, pause: () => { syncButtons(); showChrome(); },
@@ -802,6 +940,10 @@ ${n === 'more' ? '<div class="sep"></div><button class="item" data-do="lite">用
     };
     for (const [ev, fn] of Object.entries(media)) on(video, ev, fn);
     on(document, 'fullscreenchange', onFsChange);
+    for (const ev of ['pointerdown', 'keydown']) on(document, ev, e => {
+      if (e.defaultPrevented || /^(Shift|Control|Alt|Meta|CapsLock|Tab)$/.test(e.key || '') || e.composedPath().includes(host)) return;
+      pageInput = performance.now();
+    }, {capture: true, passive: true});
     const ro = new ResizeObserver(() => { last = ''; place(); });
     ro.observe(video);
     cleanups.push(() => ro.disconnect());
@@ -834,6 +976,13 @@ ${n === 'more' ? '<div class="sep"></div><button class="item" data-do="lite">用
     buffered();
     // Mode: the site's choice if made, otherwise by what the site draws over its video.
     setMode(site.mode || (hasSiteUi() ? 'lite' : 'full'), false);
+    // Site players often build their controls after the video: look again until the viewer has used ours.
+    if (!site.mode && mode === 'full') {
+      const recheck = () => { if (!site.mode && mode === 'full' && !lastInput && host.isConnected && hasSiteUi()) setMode('lite', false); };
+      const t1 = setTimeout(recheck, 1500), t2 = setTimeout(recheck, 5000);
+      on(video, 'playing', recheck);
+      cleanups.push(() => { clearTimeout(t1); clearTimeout(t2); });
+    }
     if (site.sr) setSr(site.sr, site.srLevel);
     host.dataset.mode = mode;
     const modeObs = new MutationObserver(() => { host.dataset.mode = mode; });
@@ -860,6 +1009,6 @@ ${n === 'more' ? '<div class="sep"></div><button class="item" data-do="lite">用
     // Test and debugging hook: the controllers' contexts by video.
     _ctx: v => ctls.get(v)?.ctx || null,
     _count: () => ctls.size,
-    stop() { clearInterval(timer); for (const c of ctls.values()) c.destroy(); ctls.clear(); window.removeEventListener('keydown', onKey, true); }
+    stop() { clearInterval(timer); clearInterval(deepTimer); for (const c of ctls.values()) c.destroy(); ctls.clear(); window.removeEventListener('keydown', onKey, true); }
   };
 })();

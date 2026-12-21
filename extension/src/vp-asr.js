@@ -319,8 +319,8 @@ ${tracks.map((t, i) => `<button class="item" role="menuitemradio" aria-checked="
 <button class="item" role="menuitemradio" aria-checked="${src?.kind === 'file'}" data-sub="file">${src?.kind === 'file' ? esc(src.name) : '载入字幕文件…'}<small>.srt .vtt</small></button>
 <button class="item" role="menuitemradio" aria-checked="${src?.kind === 'asr'}" data-sub="asr">AI 听写<small>没有字幕时用</small></button>
 <div class="sep"></div>
-<button class="item" role="menuitemcheckbox" aria-checked="${s.translate}" data-sub="tr" ${src ? '' : 'disabled'}>翻译成中文<small>用 AI 助手的模型</small></button>
-<h3 style="margin-top:8px">字号</h3><div class="seg">${[['s', '小'], ['m', '中'], ['l', '大']].map(([k, l]) => `<button class="chip" role="menuitemradio" aria-checked="${s.size === k}" data-sub="size" data-k="${k}">${l}</button>`).join('')}</div>
+<button class="item" role="menuitemcheckbox" aria-checked="${s.translate}" data-sub="tr" ${src ? '' : 'disabled'}>翻译成中文<small>用 AI 助手的模型</small><span class="sw" aria-hidden="true"></span></button>
+<h3 class="gap">字号</h3><div class="seg">${[['s', '小'], ['m', '中'], ['l', '大']].map(([k, l]) => `<button class="chip" role="menuitemradio" aria-checked="${s.size === k}" data-sub="size" data-k="${k}">${l}</button>`).join('')}</div>
 ${s.note ? `<p class="note${s.bad ? ' bad' : ''}">${esc(s.note)}${s.settings ? ' <a class="link" data-sub="settings">打开设置</a>' : ''}</p>` : ''}`;
     if (!el.__vpSub) {
       el.__vpSub = true;
