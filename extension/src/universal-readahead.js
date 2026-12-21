@@ -68,11 +68,14 @@
         meter.bytes = 0; meter.busy = 0; meter.area = 0; meter.since = now();
       }
     }
-    // While the player's buffer is short and the link is shared, one download at a time, nearest
-    // first: splitting one bottleneck four ways would only delay the segment needed next.
+    // How many downloads at once. Parallel connections pay off when each one is limited on its
+    // own; on a link with one bottleneck they only split it, and the segment the player needs
+    // next arrives later. So, once playback runs and its buffer is short: two at a time, nearest
+    // first, and one when three at once have proved no faster than one.
+    const isShared = () => meter.single > 0 && meter.multi > 0 && meter.multi < 1.4 * meter.single;
     function inflightCap() {
-      const shared = meter.single > 0 && meter.multi > 0 && meter.multi < 1.4 * meter.single;
-      return shared && playerAhead() < 8 ? 1 : MAX_INFLIGHT_PER_TRACK;
+      if (playerAhead() >= 8 || !videos().some(v => v.readyState >= 2)) return MAX_INFLIGHT_PER_TRACK;
+      return isShared() ? 1 : 2;
     }
     function noteConnection(host, bytes, ms) {
       if (bytes < 256 * 1024 || !(ms > 0)) return;
@@ -103,7 +106,23 @@
       return d;
     }
     const playing = () => videos().some(v => !v.paused && !v.ended);
-    const leadSeconds = () => Math.max(opt.minLead, opt.aheadSeconds - playerAhead());
+    // How many renditions the player can pick from for this group (bitrate ladder).
+    function ladderSize(group) {
+      let listed = 0, loaded = 0, files = 0;
+      for (const r of renditions.values()) if (r.group === group) listed += 1;
+      for (const t of tracks.values()) if (t.group === group) loaded += 1;
+      for (const f of fileInfo.values()) if (f.group === group) files += 1;
+      return Math.max(listed, loaded) + files;
+    }
+    // Seconds to fetch ahead. With a bitrate ladder the player may still be climbing it, and all
+    // that was fetched for a rendition it leaves is thrown away; so the lead grows with each
+    // request the player makes on the same rendition, full after RAMP_REQUESTS.
+    const RAMP_REQUESTS = 6;
+    function leadSeconds(entity) {
+      const full = Math.max(opt.minLead, opt.aheadSeconds - playerAhead());
+      if (!entity || entity.steady >= RAMP_REQUESTS || ladderSize(entity.group) < 2) return full;
+      return Math.min(full, opt.minLead + (opt.aheadSeconds - opt.minLead) * entity.steady / RAMP_REQUESTS);
+    }
 
     // ---- keys ------------------------------------------------------------------------------
     const segKey = (url, range) => `${stream.resourceKey(url)}|${range ? `${range.start}-${range.end}` : ""}`;
@@ -306,7 +325,7 @@
       if (!enabled || parked || track.lastIndex === null || active.get(track.group) !== track || !track.template) return;
       const running = [...jobs].filter(j => j.track === track).length, cap = inflightCap();
       if (running >= cap) return;
-      const plan = stream.planSegments(track.segments, track.lastIndex, leadSeconds(), Math.max(0, budgetLeft()),
+      const plan = stream.planSegments(track.segments, track.lastIndex, leadSeconds(track), Math.max(0, budgetLeft()),
         i => estimateSegment(track, i), i => segmentHeld(track, i));
       for (const i of plan.slice(0, cap - running)) {
         const seg = track.segments[i];
@@ -327,7 +346,7 @@
       return file.total && d > 0 ? file.total / d : 0;
     }
     function fileAheadBytes(file) {
-      const seconds = leadSeconds(), bps = fileBps(file);
+      const seconds = leadSeconds(file), bps = fileBps(file);
       return bps ? seconds * bps : stream.DEFAULTS.fileAheadBytes * seconds / opt.aheadSeconds;
     }
     function fileHeld(file, start, end) {
@@ -370,6 +389,8 @@
         for (const job of [...jobs]) if ((job.track === prev && job.sn > keepTo) || (job.file && job.file === prev)) abortJob(job);
         if (prev.kind === "segments") dropTrackPieces(prev, sn => sn <= keepTo);
       }
+      if (prev !== track) track.steady = 0;
+      track.steady = (track.steady || 0) + 1;
       active.set(track.group, track);
       if (track.lastIndex !== null && (i < track.lastIndex || i > track.lastIndex + windowCount(track) + 1)) {
         // A seek: what was fetched for the old position is of no use.
@@ -404,6 +425,8 @@
         for (const job of [...jobs]) if (job.file === prev || job.track === prev) abortJob(job);
         if (prev.kind === "file") store.drop(prev.key);
       }
+      if (prev !== file) file.steady = 0;
+      file.steady = (file.steady || 0) + 1;
       active.set(file.group, file);
       if (file.lastEnd !== null) {
         const ahead = fileAheadBytes(file) + 2 * file.chunk;
@@ -433,11 +456,7 @@
       // Several renditions to choose from: hand the bytes over at the speed they came in, so
       // the player's own bandwidth estimate stays true. A single rendition gets them at once.
       let pace = 0;
-      if (group) {
-        let siblings = 0;
-        for (const t of tracks.values()) if (t.group === group) siblings += 1;
-        if (siblings > 1) pace = meter.rate;
-      }
+      if (group && ladderSize(group) > 1) pace = meter.rate;
       return { status: whole ? 200 : 206, statusText: whole ? "OK" : "Partial Content", headers, bytes, pace };
     }
     function waitFor(list, finish) {
@@ -599,7 +618,8 @@
       return stream.statsSnapshot({
         playerAhead: playerAhead(), storeAhead: storeAhead(), cacheBytes: store.size, budgetBytes: store.limit,
         hits: s.hits, joins: s.joins, misses: s.misses, prefetched: s.prefetched, prefetchBytes: s.prefetchBytes,
-        wasted: Math.max(0, s.prefetchBytes - s.servedBytes - store.size), connections: governor.running || running
+        wasted: Math.max(0, s.prefetchBytes - s.servedBytes - store.size), connections: governor.running || running,
+        shared: isShared()
       });
     }
     // Every second while a video plays (and once after anything changed): keep read-ahead
@@ -615,7 +635,7 @@
     return {
       request, observeManifest, observeResponse, isManifest, hostRate, needBps, snapshot,
       get rate() { return meter.rate; },
-      get shared() { return meter.single > 0 && meter.multi > 0 && meter.multi < 1.4 * meter.single; },
+      get shared() { return isShared(); },
       setEnabled(on) { enabled = on !== false; if (!enabled) clearAll(); },
       setAhead(seconds) { if (seconds > 0) opt.aheadSeconds = seconds; },
       noteTransfer: noteConnection,

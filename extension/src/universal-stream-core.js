@@ -538,7 +538,9 @@
 
   // ---- players' buffer goals ---------------------------------------------------------------------
   const GOALS = Object.freeze({
-    hls: { maxBufferLength: 90, maxMaxBufferLength: 180, maxBufferSize: 200 * 1000 * 1000 },
+    // hls.js aims for max(8 · maxBufferSize / bitrate, maxBufferLength) seconds, so its byte
+    // limit is left as it is: raising it would buffer minutes past the goal on a low bitrate.
+    hls: { maxBufferLength: 90, maxMaxBufferLength: 180 },
     dash: { bufferTimeAtTopQuality: 90, bufferTimeAtTopQualityLongForm: 180 },
     shaka: { bufferingGoal: 90 },
     vhs: { GOAL_BUFFER_LENGTH: 60, MAX_GOAL_BUFFER_LENGTH: 120 }
@@ -548,7 +550,7 @@
     const f = Math.max(0.34, Math.min(1, (Number(budgetBytes) || 256 * MIB) / (256 * MIB)));
     const s = v => Math.round(v * f);
     return {
-      hls: { maxBufferLength: s(90), maxMaxBufferLength: s(180), maxBufferSize: Math.round(200 * 1000 * 1000 * f) },
+      hls: { maxBufferLength: s(90), maxMaxBufferLength: s(180) },
       dash: { bufferTimeAtTopQuality: s(90), bufferTimeAtTopQualityLongForm: s(180) },
       shaka: { bufferingGoal: s(90) },
       vhs: { GOAL_BUFFER_LENGTH: s(60), MAX_GOAL_BUFFER_LENGTH: s(120) }
@@ -599,6 +601,7 @@
     const lookups = s.hits + s.joins + s.misses;
     return {
       aheadSeconds: Math.round((s.playerAhead + s.storeAhead) * 10) / 10,
+      aheadSec: Math.round((s.playerAhead + s.storeAhead) * 10) / 10,   // the name the 通用播放器 overlay reads
       playerAheadSeconds: Math.round(s.playerAhead * 10) / 10,
       storeAheadSeconds: Math.round(s.storeAhead * 10) / 10,
       cacheBytes: s.cacheBytes,
@@ -606,7 +609,8 @@
       hits: s.hits, joins: s.joins, misses: s.misses,
       hitRate: lookups ? Math.round(((s.hits + s.joins) / lookups) * 1000) / 1000 : 0,
       prefetched: s.prefetched, prefetchBytes: s.prefetchBytes, wasted: s.wasted,
-      connections: s.connections
+      connections: s.connections,
+      sharedLink: Boolean(s.shared)   // three connections at once were no faster than one
     };
   }
 

@@ -17,13 +17,20 @@ PLAY_S = int(os.environ.get('BTR_PLAY_S', '60'))
 STREAMS = [
     ('hls.js · Mux test stream (HLS, TS)', 'hls', 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8'),
     ('dash.js · Akamai bbb_30fps (DASH SegmentTemplate)', 'dash', 'https://dash.akamaized.net/akamai/bbb_30fps/bbb_30fps.mpd'),
-    ('shaka · angel-one (DASH)', 'shaka', 'https://storage.googleapis.com/shaka-demo-assets/angel-one/dash.mpd'),
+    ('shaka · Sintel (DASH, 888 s)', 'shaka', 'https://storage.googleapis.com/shaka-demo-assets/sintel/dash.mpd'),
 ]
+ONLY = [x for x in os.environ.get('BTR_REAL_ONLY', '').split(',') if x]
 LIBS = {'hls': os.environ.get('BTR_HLSJS'), 'dash': os.environ.get('BTR_DASHJS'), 'shaka': os.environ.get('BTR_SHAKA')}
 
 PAGE = r'''<!doctype html><meta charset="utf-8"><video id="v" muted playsinline style="width:320px"></video><script src="/lib/%s.js"></script><script>
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let lastStats = null;
+// Every media request the player makes, timed to its last byte: [url tail, ms].
+const reqs = []; const pageFetch = window.fetch;
+window.fetch = function (input, init) {
+  const url = String(input && input.url || input), t = performance.now();
+  return pageFetch.apply(this, arguments).then(r => { r.clone().arrayBuffer().then(b => reqs.push([url.split('/').slice(-2).join('/'), Math.round(performance.now() - t), b.byteLength]), () => {}); return r; });
+};
 window.addEventListener('btr-universal-stats', e => { lastStats = JSON.parse(e.detail); });
 const ahead = () => { const b = v.buffered, t = v.currentTime; for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.3 && b.end(i) > t) return b.end(i) - t; return 0; };
 window.run = async (kind, url, seconds) => {
@@ -39,7 +46,8 @@ window.run = async (kind, url, seconds) => {
   while (performance.now() - t0 < seconds * 1000) { await sleep(2000); samples.push([+ahead().toFixed(1), lastStats ? lastStats.aheadSeconds : null]); }
   if (stallAt) stallMs += performance.now() - stallAt;
   const s = await new Promise(r => { const t = setTimeout(() => r(lastStats), 1500); window.addEventListener('btr-universal-stats', e => { clearTimeout(t); r(JSON.parse(e.detail)); }, { once: true }); window.dispatchEvent(new CustomEvent('btr-universal-stats-request')); });
-  const out = { goal, startMs: started === null ? null : Math.round(started), waiting, stallMs: Math.round(stallMs), position: +v.currentTime.toFixed(1), samples, stats: s, error: v.error && v.error.code };
+  const out = { goal, startMs: started === null ? null : Math.round(started), waiting, stallMs: Math.round(stallMs), position: +v.currentTime.toFixed(1), samples, stats: s, error: v.error && v.error.code,
+    requests: reqs.length, slowest: [...reqs].sort((a, b) => b[1] - a[1]).slice(0, 4) };
   try { player.destroy ? await player.destroy() : player.reset(); } catch (e) {}
   return out;
 };
@@ -79,6 +87,7 @@ try:
         sw.evaluate("o => chrome.storage.sync.set({universalSites: [o], universalSiteFlags: {[o]: {accel: true, player: true}}})", ENABLED)
         sw.evaluate("() => new Promise(r => { const t = setInterval(async () => { if ((await chrome.scripting.getRegisteredContentScripts()).length >= 2) { clearInterval(t); r(); } }, 100); })")
         for name, kind, url in STREAMS:
+            if ONLY and kind not in ONLY: continue
             if not LIBS[kind]: print('SKIP', name, '(no local copy of the player)'); continue
             row = {'stream': name, 'url': url, 'seconds': PLAY_S}
             for label, origin in (('ext', ENABLED), ('native', CONTROL)):

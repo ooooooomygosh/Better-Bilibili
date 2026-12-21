@@ -242,7 +242,7 @@ test('shouldSplit: a fast connection is never split; a slow one with much left i
 // ---- buffer goals -----------------------------------------------------------------------------
 test('raise*: goals go up, a higher value of the site stays', () => {
   const h = st.raiseHlsConfig({ maxBufferLength: 10, maxMaxBufferLength: 600, debug: true });
-  assert.equal(h.maxBufferLength, 90); assert.equal(h.maxMaxBufferLength, 600); assert.equal(h.maxBufferSize, 200e6); assert.equal(h.debug, true);
+  assert.equal(h.maxBufferLength, 90); assert.equal(h.maxMaxBufferLength, 600); assert.equal(h.maxBufferSize, undefined); assert.equal(h.debug, true);
   assert.equal(st.raiseHlsConfig(undefined).maxBufferLength, 90);
   const d = st.raiseDashSettings({ streaming: { buffer: { bufferTimeAtTopQuality: 200 }, abr: { x: 1 } } });
   assert.equal(d.streaming.buffer.bufferTimeAtTopQuality, 200); assert.equal(d.streaming.buffer.bufferTimeAtTopQualityLongForm, 180); assert.deepEqual(d.streaming.abr, { x: 1 });
@@ -273,7 +273,7 @@ test('goals hook: hls.js assigned later, subclass, statics and instanceof intact
     globalThis.c = new P2P({ maxBufferLength: 5 });
     globalThis.ok = [globalThis.Hls.isSupported(), globalThis.Hls.Events.X, a instanceof Hls, a instanceof globalThis.Hls, c instanceof globalThis.Hls];
   `, w);
-  assert.equal(w.a.config.maxBufferLength, 90); assert.equal(w.a.config.maxBufferSize, 200e6); assert.equal(w.a.config.maxMaxBufferLength, 600);
+  assert.equal(w.a.config.maxBufferLength, 90); assert.notEqual(w.a.config.maxBufferSize, 200e6); assert.equal(w.a.config.maxMaxBufferLength, 600);
   assert.equal(w.b.config.maxBufferLength, 300); assert.equal(w.b.config.startLevel, 2);
   assert.equal(w.c.config.maxBufferLength, 90);
   assert.deepEqual([...w.ok], [true, 'x', true, true, true]);
@@ -329,6 +329,7 @@ function fakeNet({ segBytes = 300000, delayMs = 15, fail = () => false } = {}) {
   return { fetch, log, content };
 }
 const settle = ms => new Promise(r => setTimeout(r, ms));
+async function until(cond, ms = 3000) { for (let t = 0; t < ms && !cond(); t += 25) await settle(25); await settle(60); }
 function playlist(base, n, dur = 4) {
   let t = '#EXTM3U\n#EXT-X-TARGETDURATION:4\n';
   for (let i = 0; i < n; i += 1) t += `#EXTINF:${dur},\n${base}${i}.ts\n`;
@@ -371,14 +372,19 @@ test('engine: rendition switch stops the old one (short tail kept); seek far awa
   ra.observeManifest('https://c.example.com/high.m3u8', playlist('high', 100));
   const tpl = { credentials: 'same-origin' };
   ra.request({ url: 'https://c.example.com/low0.ts', headers: hdrs(), template: tpl });
-  await settle(300);
   const { store } = ra._debug;
   const held = prefix => store.keys().filter(k => k.includes(prefix)).length;
-  assert.ok(held('/low') >= 10, String(held('/low')));
+  await until(() => held('/low') >= 5);
+  // A ladder of two: the first request on a rendition fetches about 28 s ahead (ramp), not 90.
+  const first = held('/low');
+  assert.ok(first >= 5 && first <= 9, String(first));
   ra.request({ url: 'https://c.example.com/high1.ts', headers: hdrs(), template: tpl });
-  await settle(300);
+  await until(() => held('/high') >= 5);
   assert.ok(held('/low') <= 2, `old rendition kept ${held('/low')}`);   // tail: low1, low2
-  assert.ok(held('/high') >= 10, String(held('/high')));
+  assert.ok(held('/high') >= 5, String(held('/high')));
+  for (let k = 2; k <= 7; k += 1) ra.request({ url: `https://c.example.com/high${k}.ts`, headers: hdrs(), template: tpl });
+  await until(() => held('/high') >= 18);
+  assert.ok(held('/high') >= 18, `lead grows while the player stays: ${held('/high')}`);
   const before = net.log.length;
   ra.request({ url: 'https://c.example.com/high60.ts', headers: hdrs(), template: tpl });
   await settle(300);
@@ -407,7 +413,9 @@ test('engine: a plain file read by ranges is read ahead; later ranges are cut fr
   const url = 'https://c.example.com/file.mp4';
   const tpl = { credentials: 'omit' };
   assert.equal(ra.request({ url, headers: hdrs({ Range: `bytes=0-${MIB - 1}` }), template: tpl }), null);
-  await settle(200);
+  // The first chunk goes alone (its speed tells a shared link from per-connection limits), the
+  // next ones follow. (The fake server spends a while making its 64 MiB file.)
+  for (let t = 0; t < 100 && ra._debug.store.size < 2 * MIB; t += 1) await settle(50);
   const ranges = net.log.filter(e => e.url === url).map(e => e.range);
   assert.equal(ranges[0], `bytes=${MIB}-${2 * MIB - 1}`);
   // A request that does not line up with the chunks is answered across two of them.

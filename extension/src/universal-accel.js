@@ -34,12 +34,13 @@
 
   // ---- settings and statistics, through the isolated bridge (universal-bridge.js) ----------
   // The page and the 通用播放器 overlay read the same numbers: `btr-universal-stats` on window,
-  // detail a JSON string (see statsSnapshot in universal-stream-core.js); dispatching
+  // detail a JSON string (statsSnapshot in universal-stream-core.js; the overlay reads aheadSec,
+  // cacheBytes and connections); dispatching
   // `btr-universal-stats-request` on window asks for one at once.
   const doc = root.document;
   let statsTimer = 0, readahead = null, lastAhead = null;
   function emitStats() {
-    const merged = { ...stats.snapshot(), ...(lastAhead || {}) };
+    const merged = { aheadSec: 0, cacheBytes: 0, connections: 0, ...stats.snapshot(), ...(lastAhead || {}) };
     const detail = JSON.stringify(merged);
     try { doc.dispatchEvent(new CustomEvent("__btr_ua_stats", { detail })); } catch (_error) { /* page gone */ }
     try { root.dispatchEvent(new CustomEvent("btr-universal-stats", { detail })); } catch (_error) { /* page gone */ }
