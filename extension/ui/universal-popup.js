@@ -23,9 +23,11 @@
     chrome.tabs.sendMessage(tab.id, {type: 'universal-stats-ping'}).catch(() => {});
     const key = `uaStats:${tab.id}`;
     const frames = Object.values((await chrome.storage.session.get(key))[key] || {});
-    const total = frames.reduce((n, f) => ({bytes: n.bytes + f.bytes, requests: n.requests + f.requests, parallel: Math.max(n.parallel, f.parallel)}), {bytes: 0, requests: 0, parallel: 0});
-    $('uniStats').textContent = total.requests
-      ? `已加速 ${(total.bytes / 1048576).toFixed(1)} MB · 平均 ${total.parallel} 路并发`
+    const total = frames.reduce((n, f) => ({bytes: n.bytes + (f.bytes || 0), requests: n.requests + (f.requests || 0), parallel: Math.max(n.parallel, f.parallel || 0),
+      ahead: Math.max(n.ahead, f.aheadSeconds || 0), served: n.served + (f.hits || 0) + (f.joins || 0)}), {bytes: 0, requests: 0, parallel: 0, ahead: 0, served: 0});
+    $('uniStats').textContent = total.ahead >= 1 || total.served
+      ? `已提前缓冲 ${Math.round(total.ahead)} 秒${total.served ? ` · ${total.served} 段直接从内存取` : ''}`
+      : total.requests ? `已加速 ${(total.bytes / 1048576).toFixed(1)} MB · 平均 ${total.parallel} 路并发`
       : $('uniAccel').checked ? '刷新页面后生效，播放视频时这里显示数据' : '已关闭';
   }
 

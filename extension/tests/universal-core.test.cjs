@@ -22,11 +22,11 @@ test('classify: open-ended and multi ranges are left alone', () => {
   assert.equal(core.classify(req({ headers: { range: 'bytes=0-9,20-29' } })).reason, 'range-form');
   assert.equal(core.classify(req({ headers: { range: 'bytes=-500' } })).reason, 'range-form');
 });
-test('classify: segment-looking GET is probed', () => {
+test('classify: segment-looking GET is a segment', () => {
   for (const name of ['a.m4s', 'a.mp4', 'a.m4v', 'a.m4a', 'a.ts', 'a.aac', 'a.webm', 'a.mkv', 'a.cmfv', 'a.cmfa', 'A.TS']) {
-    assert.equal(core.classify(req({ url: `https://c.example.com/p/${name}?token=1` })).action, 'probe', name);
+    assert.equal(core.classify(req({ url: `https://c.example.com/p/${name}?token=1` })).action, 'segment', name);
   }
-  assert.equal(core.classify(req({ url: 'https://c.example.com/range/0-99/seg' })).action, 'probe');
+  assert.equal(core.classify(req({ url: 'https://c.example.com/range/0-99/seg' })).action, 'segment');
 });
 test('classify: manifests, APIs, images and range-query URLs are not touched', () => {
   for (const url of ['https://a.com/x.m3u8', 'https://a.com/x.mpd', 'https://a.com/api/v1/list', 'https://a.com/x.json', 'https://a.com/p.jpg',
@@ -48,7 +48,7 @@ test('classify: Bilibili pages and hosts are never touched', () => {
   assert.equal(core.classify(req({ pageHost: 'www.bilibili.com' })).reason, 'bilibili');
   assert.equal(core.classify(req({ pageHost: 'player.bilibili.com' })).reason, 'bilibili');
   assert.equal(core.classify(req({ url: 'https://upos-sz.bilivideo.com/a.m4s' })).reason, 'bilibili');
-  assert.equal(core.classify(req({ pageHost: 'notbilibili.com.evil.org' })).action, 'probe');
+  assert.equal(core.classify(req({ pageHost: 'notbilibili.com.evil.org' })).action, 'segment');
 });
 
 test('planPieces: covers the range exactly, evenly, within bounds', () => {
@@ -81,18 +81,6 @@ test('validatePiece', () => {
   assert.equal(core.validatePiece(piece, 206, h({ 'content-encoding': 'gzip' })).reason, 'encoded');
   assert.deepEqual(core.validatePiece(piece, 206, h({})), { ok: true, total: null });
   assert.equal(core.validatePiece(piece, 503, h({})).reason, 'status-503');
-});
-
-test('probeOutcome', () => {
-  const h = o => new Headers(o);
-  assert.deepEqual(core.probeOutcome(MIB, 200, h({})), { kind: 'whole' });
-  assert.deepEqual(core.probeOutcome(MIB, 206, h({ 'content-range': `bytes 0-${MIB - 1}/${5 * MIB}` })), { kind: 'partial', total: 5 * MIB, head: MIB });
-  assert.deepEqual(core.probeOutcome(MIB, 206, h({ 'content-range': 'bytes 0-299/300' })), { kind: 'partial', total: 300, head: 300 });
-  assert.equal(core.probeOutcome(MIB, 206, h({})).kind, 'fail');
-  assert.equal(core.probeOutcome(MIB, 206, h({ 'content-range': 'bytes 0-99/*' })).kind, 'fail');
-  assert.equal(core.probeOutcome(MIB, 206, h({ 'content-range': 'bytes 0-99/5000000' })).reason, 'probe-length');
-  assert.equal(core.probeOutcome(MIB, 416, h({})).kind, 'fail');
-  assert.equal(core.probeOutcome(MIB, 403, h({})).kind, 'fail');
 });
 
 test('synthesizeHeaders', () => {

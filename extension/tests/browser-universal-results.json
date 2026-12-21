@@ -1,28 +1,118 @@
 {
- "environment": "unpacked extension (temp copy with 127.0.0.1 host access) in Playwright Chromium, local Range server throttled to 14 MiB/s per connection",
+ "environment": "unpacked extension (temp copy with 127.0.0.1 host access) in Playwright Chromium; local Range server: legacy paths 14 MiB/s per connection, /t/ 1.5 MiB/s per connection, /u/ unthrottled, /j/ jittery, /s/ one shared cap; second port cross-origin",
  "tests": [
   {
    "test": "popup switch enables the site and registers the MAIN + bridge scripts",
    "passed": true
   },
   {
-   "test": "MSE fetch Range: bytes identical, media decodes, parallel connections",
+   "test": "HLS XHR player, cross-origin: segments ahead fetched in parallel, served from memory, bytes identical",
    "passed": true,
-   "max_concurrent": 6,
-   "ms": 461,
-   "parallel": 4.4
+   "segments": 28,
+   "hits": 25,
+   "joins": 1,
+   "prefetched": 57,
+   "hit_rate": 0.963,
+   "seconds_ahead_peak": 92.8,
+   "reached_80s_after_ms": 9008,
+   "cache_mb": 29.6,
+   "budget_mb": 256
   },
   {
-   "test": "site not switched on: nothing injected, one connection",
+   "test": "site not switched on: nothing injected, one request per segment the player asked for",
    "passed": true,
-   "ms": 1864,
-   "speedup": 4.04
+   "requests": 27,
+   "seconds_ahead_peak": 31.1,
+   "waiting": 0
+  },
+  {
+   "test": "DASH fetch player: rendition switch stops prefetching the old one",
+   "passed": true,
+   "high_after_switch": 0,
+   "low_after_switch": 45
+  },
+  {
+   "test": "seek far away: prefetch moves to the new position, the old one stops",
+   "passed": true,
+   "old_region_after_seek": 0,
+   "new_region": 29
+  },
+  {
+   "test": "memory budget follows deviceMemory and holds",
+   "passed": true,
+   "budget_mb": 32,
+   "peak_cache_mb": 29.6
+  },
+  {
+   "test": "MSE player reading one file by ranges: read ahead by ranges, answers cut from memory, bytes identical",
+   "passed": true,
+   "bytes_mb": 5.0,
+   "hits": 6,
+   "joins": 3,
+   "seconds_ahead": 97
+  },
+  {
+   "test": "EXT-X-BYTERANGE playlist: byte-range segments read ahead and served",
+   "passed": true,
+   "hits": 13,
+   "joins": 6
+  },
+  {
+   "test": "fast CDN (unthrottled): a full-file GET and a run of segments are not slower than native",
+   "passed": true,
+   "full_get_mb": 38,
+   "full_ms_ext": 111,
+   "full_ms_native": 92,
+   "segments_ms_ext": 73,
+   "segments_ms_native": 96
+  },
+  {
+   "test": "stutter test, per-connection throttle 1.15x the 4x-speed bitrate with random pauses, 180 s at 4x",
+   "passed": true,
+   "waiting_ext": 0,
+   "stall_s_ext": 0.0,
+   "waiting_native": 20,
+   "stall_s_native": 18.6,
+   "played_s_ext": 180,
+   "played_s_native": 180,
+   "start_ms_ext": 360,
+   "start_ms_native": 360
+  },
+  {
+   "test": "stutter test, one shared cap 1.3x the 4x-speed bitrate with a 4 s outage every 20 s, 180 s at 4x",
+   "passed": true,
+   "waiting_ext": 2,
+   "stall_s_ext": 0.4,
+   "waiting_native": 0,
+   "stall_s_native": 0.0
+  },
+  {
+   "test": "real hls.js: buffer goal raised to 90 s, segments served from memory, plays",
+   "passed": true,
+   "ahead_ext": 168,
+   "ahead_native": 128,
+   "hits": 87,
+   "joins": 2
+  },
+  {
+   "test": "MSE fetch Range: bytes identical, media decodes, parallel connections",
+   "passed": true,
+   "max_concurrent": 4,
+   "ms": 714,
+   "hits": 4,
+   "joins": 1
+  },
+  {
+   "test": "control: one connection",
+   "passed": true,
+   "ms": 1882,
+   "speedup": 2.64
   },
   {
    "test": "MSE XHR arraybuffer + blob: identical bytes, readystatechange/progress/responseURL native-like",
    "passed": true,
-   "max_concurrent": 6,
-   "ms": 455
+   "max_concurrent": 4,
+   "ms": 678
   },
   {
    "test": "<video src> keeps playing, nothing intercepted",
@@ -30,25 +120,26 @@
    "time": 1.5
   },
   {
-   "test": "probe GET (fetch and XHR): 200 with full length, identical bytes, head asked first",
+   "test": "GET with no Range on a slow connection: head streams, tail over extra connections, bytes identical",
    "passed": true,
-   "max_concurrent": 4
+   "connections": 4,
+   "ms": 550,
+   "native_estimate_ms": 1575
   },
   {
    "test": "non-media GET is left alone (no Range added)",
    "passed": true
   },
   {
-   "test": "server without Range: original answer reaches the page, host is not retried",
-   "passed": true,
-   "pieces_requested": 3
-  },
-  {
-   "test": "a 503 on one piece is retried transparently",
+   "test": "server without Range: the original answer reaches the page",
    "passed": true
   },
   {
-   "test": "fetch abort cancels every piece",
+   "test": "a 503 on one request ahead is not used; bytes stay identical",
+   "passed": true
+  },
+  {
+   "test": "fetch abort cancels every connection",
    "passed": true
   },
   {
@@ -58,10 +149,19 @@
   {
    "test": "thread count from the options reaches the page",
    "passed": true,
-   "max_concurrent": 6
+   "max_concurrent": 5
   },
   {
-   "test": "options: site listed, thread choice saved, remove unregisters",
+   "test": "让播放器多缓冲一些 off: the player keeps its own goal",
+   "passed": true
+  },
+  {
+   "test": "popup row shows the seconds buffered ahead",
+   "passed": true,
+   "text": "已提前缓冲 92 秒 · 17 段直接从内存取"
+  },
+  {
+   "test": "options: site listed, buffer switch and thread choice saved, remove unregisters",
    "passed": true
   },
   {
