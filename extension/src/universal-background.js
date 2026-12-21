@@ -18,7 +18,7 @@
   const PREFIX = 'btr-u:';
 
   const UNIVERSAL_SCRIPTS = [
-    {id: 'accel', js: ['src/universal-core.js', 'src/universal-accel.js'], world: 'MAIN', allFrames: true, runAt: 'document_start', flag: 'accel'},
+    {id: 'accel', js: ['src/universal-core.js', 'src/universal-stream-core.js', 'src/universal-goals.js', 'src/universal-readahead.js', 'src/universal-accel.js'], world: 'MAIN', allFrames: true, runAt: 'document_start', flag: 'accel'},
     {id: 'accel-bridge', js: ['src/universal-bridge.js'], world: 'ISOLATED', allFrames: true, runAt: 'document_start', flag: 'accel'}
   ];
   globalThis.UNIVERSAL_SCRIPTS = UNIVERSAL_SCRIPTS;

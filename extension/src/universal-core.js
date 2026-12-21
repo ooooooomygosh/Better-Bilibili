@@ -18,7 +18,6 @@
 
   const DEFAULTS = Object.freeze({
     minRangeBytes: MIB,        // an explicit Range shorter than this is left alone
-    probeBytes: MIB,           // the first piece of a request that names no range
     minPieceBytes: 512 * 1024,
     maxPieceBytes: 8 * MIB,
     perHost: 6,
@@ -65,7 +64,7 @@
   // What to do with a request. `req`: { url, method, headers, hasBody, mode, hasIntegrity,
   // pageHost }. `headers` is a Headers or a plain object. The answer is
   //   { action: "range", range }   an explicit single range, long enough to cut
-  //   { action: "probe" }          a GET for a segment-looking address: ask for the head first
+  //   { action: "segment" }        a GET for a segment-looking address that names no range
   //   { action: "skip", reason }   leave it to the browser
   function classify(req, options) {
     const opt = { ...DEFAULTS, ...(options || {}) };
@@ -87,7 +86,7 @@
       if (RANGE_QUERY_RE.test(url.search)) return skip("range-query");
       return { action: "range", range };
     }
-    return looksLikeSegment(url) ? { action: "probe" } : skip("not-media");
+    return looksLikeSegment(url) ? { action: "segment" } : skip("not-media");
   }
 
   // Cut [start, end] into pieces of an even size: no piece under minPieceBytes, none over
@@ -133,19 +132,6 @@
     return { ok: true, total };
   }
 
-  // The first answer to a request that named no range, asked with bytes=0-(probe - 1).
-  //   whole    200: the server ignores Range. Hand the response to the page as it is.
-  //   partial  206 with a known total: fetch the rest in pieces
-  //   fail     anything else (hidden Content-Range, 416, errors): ask again natively
-  function probeOutcome(probeLength, status, headers) {
-    if (status === 200) return { kind: "whole" };
-    if (status !== 206) return { kind: "fail", reason: `status-${status}` };
-    const cr = parseContentRange(headerGet(headers, "content-range"));
-    if (!cr || cr.total === null || cr.start !== 0) return { kind: "fail", reason: "content-range" };
-    if (cr.end !== Math.min(probeLength, cr.total) - 1) return { kind: "fail", reason: "probe-length" };
-    return { kind: "partial", total: cr.total, head: cr.length };
-  }
-
   // The headers the page sees on the response we build: the source's, with the body-describing
   // ones replaced. `source` is an iterable of [name, value]. status 206 for an explicit range,
   // 200 for a request that named none.
@@ -163,26 +149,35 @@
     return out;
   }
 
-  // Connection budget: per host and overall, FIFO. The per-host limit adapts: it starts low,
-  // grows after pieces that went well, halves after a failure, and a host that keeps failing
-  // (or ignores Range) is left to the browser for a while.
+  // Connection budget: per host and overall. The per-host limit adapts: it starts low, grows
+  // after pieces that went well, halves after a failure, and a host that keeps failing (or
+  // ignores Range) is left to the browser for a while.
+  // Two queue classes, as in the Bilibili kernel (idm-downloader.js): what the player waits for
+  // goes first, in arrival order; read-ahead (`opts.prefetch`) after it, highest priority
+  // first, and it never takes the last slot of a host or the last two overall, so a request
+  // the player makes always finds a connection soon. `opts` is kept: a read-ahead the player
+  // starts waiting for is promoted by clearing `prefetch` and calling kick().
   function createGovernor(options) {
     const opt = { ...DEFAULTS, ...(options || {}) };
     const clock = options && options.now ? options.now : () => Date.now();
     let perHost = opt.perHost, global = opt.global, adaptive = opt.adaptive !== false && !opt.fixed;
     const hosts = new Map();
-    let running = 0;
+    let running = 0, seq = 0;
     const queue = [];
     function host(name) {
       let h = hosts.get(name);
       if (!h) { h = { limit: adaptive ? Math.min(4, perHost) : perHost, running: 0, good: 0, bad: 0, offUntil: 0 }; hosts.set(name, h); }
       return h;
     }
+    const order = (a, b) => (a.opts.prefetch ? 1 : 0) - (b.opts.prefetch ? 1 : 0)
+      || (a.opts.prefetch ? (b.opts.priority || 0) - (a.opts.priority || 0) : 0) || a.seq - b.seq;
     function drain() {
+      queue.sort(order);
       for (let i = 0; i < queue.length && running < global;) {
         const item = queue[i], h = host(item.host);
         if (item.signal && item.signal.aborted) { queue.splice(i, 1); item.reject(item.signal.reason); continue; }
-        if (h.running >= h.limit) { i += 1; continue; }
+        const cap = item.opts.prefetch ? Math.max(1, h.limit - 1) : h.limit;
+        if (h.running >= cap || (item.opts.prefetch && running >= Math.max(1, global - 2))) { i += 1; continue; }
         queue.splice(i, 1);
         h.running += 1; running += 1;
         let released = false;
@@ -190,10 +185,10 @@
       }
     }
     return {
-      acquire(name, signal) {
+      acquire(name, signal, opts) {
         return new Promise((resolve, reject) => {
           if (signal && signal.aborted) { reject(signal.reason); return; }
-          const item = { host: name, signal, resolve, reject };
+          const item = { host: name, signal, resolve, reject, opts: opts || {}, seq: seq++ };
           queue.push(item);
           if (signal) signal.addEventListener("abort", () => {
             const at = queue.indexOf(item);
@@ -202,6 +197,9 @@
           drain();
         });
       },
+      kick() { drain(); },
+      queued(name) { return queue.filter(item => item.host === name).length; },
+      active(name) { return host(name).running; },
       success(name) {
         const h = host(name);
         h.bad = 0;
@@ -213,7 +211,7 @@
         h.limit = Math.max(1, Math.floor(h.limit / 2));
         if (++h.bad >= 3) h.offUntil = clock() + 60000;
       },
-      // A host that answers a range with 200, or hides what a probe needs.
+      // A host that answers a range with 200.
       disable(name, ms) { host(name).offUntil = clock() + (ms || 600000); },
       allowed(name) { return clock() >= host(name).offUntil; },
       limit(name) { return host(name).limit; },
@@ -273,7 +271,7 @@
 
   root.__BTR_UNIVERSAL_CORE__ = Object.freeze({
     DEFAULTS, classify, createGovernor, createStats, governorSettings, isBilibiliHost, normalizeSites,
-    normalizeThreads, parseClosedRange, parseContentRange, planPieces, probeOutcome, rangeHeader,
+    normalizeThreads, parseClosedRange, parseContentRange, planPieces, rangeHeader,
     siteOrigin, sitePattern, synthesizeHeaders, validatePiece
   });
 })(globalThis);

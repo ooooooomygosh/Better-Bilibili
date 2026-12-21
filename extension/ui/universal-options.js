@@ -5,9 +5,10 @@
   const $ = id => document.getElementById(id);
   if (!core || !$('uniSites')) return;
   async function paint() {
-    const s = await chrome.storage.sync.get({universalSites: [], universalAccelThreads: 0});
+    const s = await chrome.storage.sync.get({universalSites: [], universalAccelThreads: 0, universalMoreBuffer: true});
     const sites = core.normalizeSites(s.universalSites);
     $('uniThreads').value = String(core.normalizeThreads(s.universalAccelThreads));
+    $('uniMoreBuffer').checked = s.universalMoreBuffer !== false;
     const row = (text, button) => {
       const set = document.createElement('div'), t = document.createElement('div'), lbl = document.createElement('span');
       set.className = 'set'; t.className = 'set-text'; lbl.className = 'lbl uni-origin'; lbl.textContent = text; t.append(lbl); set.append(t);
@@ -38,6 +39,7 @@
       return set;
     }));
   }
+  $('uniMoreBuffer').addEventListener('change', () => chrome.storage.sync.set({universalMoreBuffer: $('uniMoreBuffer').checked}).catch(() => {}));
   $('uniThreads').addEventListener('change', () => chrome.storage.sync.set({universalAccelThreads: core.normalizeThreads($('uniThreads').value)}).catch(() => {}));
   chrome.storage.onChanged.addListener((_c, area) => { if (area === 'sync') paint(); });
   paint();

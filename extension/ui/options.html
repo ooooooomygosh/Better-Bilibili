@@ -133,9 +133,10 @@
 </section>
 
 <section class="sec" id="universal"><div class="sec-head"><h2>其他网站</h2></div>
-<p class="sec-desc">在别的视频网站上，用同样的分段并发下载加速视频。网站要在它的页面里用弹窗里的「在这个网站启用」逐个打开；这里可以查看和移除。</p>
+<p class="sec-desc">在别的视频网站上，边看边把后面的内容提前下好，几段同时下，播放时直接从内存取。网站要在它的页面里用弹窗里的「在这个网站启用」逐个打开；这里可以查看和移除。</p>
 <div class="group" data-title="已启用的网站" id="uniSites"><div class="set" id="uniEmpty" data-kw="其他网站 未启用"><div class="set-text"><span class="lbl uni-origin">还没有启用任何网站。</span></div></div></div>
-<div class="group"><div class="set" data-kw="线程 并发 其他网站"><div class="set-text"><label class="lbl" for="uniThreads">每个网站的连接数</label><p class="hint">自动会按服务器的反应增减，最多 6 个；手动选择则固定使用。</p></div><div class="set-ctl"><select id="uniThreads"><option value="0">自动</option><option value="4">4</option><option value="8">8</option><option value="16">16</option></select></div></div></div>
+<div class="group"><div class="set" data-kw="缓冲 提前 其他网站 播放器"><div class="set-text"><label class="lbl" for="uniMoreBuffer">让播放器多缓冲一些</label><p class="hint" id="uniMoreBufferHint">常见播放器默认只缓冲 10 到 30 秒，打开后放宽到 90 秒左右，内存少的电脑会少一些。</p></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="uniMoreBuffer" aria-describedby="uniMoreBufferHint"><span></span></span></div></div>
+<div class="set" data-kw="线程 并发 其他网站"><div class="set-text"><label class="lbl" for="uniThreads">每个网站的连接数</label><p class="hint">自动会按服务器的反应增减，最多 6 个；手动选择则固定使用。</p></div><div class="set-ctl"><select id="uniThreads"><option value="0">自动</option><option value="4">4</option><option value="8">8</option><option value="16">16</option></select></div></div></div>
 </section>
 
 <section class="sec" id="quick"><div class="sec-head"><h2>外观与快捷键</h2></div>
