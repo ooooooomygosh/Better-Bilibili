@@ -12,7 +12,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function boot(opts = {}) {
   const data = opts.data || {sync: {}, local: {}};
   const ops = {sync: {get: 0, set: 0, remove: 0, bytes: 0}, local: {get: 0, set: 0, remove: 0, bytes: 0, keys: []}, tabsOnUpdated: 0};
-  const generic = [], perArea = {sync: [], local: []}, messages = [], relayed = [], started = [], installed = [];
+  const generic = [], perArea = {sync: [], local: []}, messages = [], relayed = [], started = [], installed = [], alarmed = [];
   const fail = {localSet: null};
   const fire = (name, ch) => {
     if (!Object.keys(ch).length) return;
@@ -55,6 +55,7 @@ function boot(opts = {}) {
     storage: {sync: area('sync'), local: area('local'), onChanged: {addListener: f => generic.push(f)}},
     runtime: {id: 'ext', onInstalled: ev(installed), onStartup: ev(started), onMessage: {addListener: f => messages.push(f)}, getURL: p => p, openOptionsPage() {},
       getContexts: async () => [], getManifest: () => opts.manifest || {version: '2.9.0'}},
+    alarms: {onAlarm: {addListener: f => alarmed.push(f)}, get: async () => undefined, create: async () => {}, clear: async () => true},
     action: {onClicked: ev(), setBadgeBackgroundColor: async () => {}, setBadgeText: async () => {}},
     tabs: {onUpdated: {addListener() { ops.tabsOnUpdated++; }},
       create: async () => {}, remove: async () => {}, sendMessage: async (tabId, msg, o) => { relayed.push({tabId, msg: copy(msg), frameId: o?.frameId}); }}
@@ -76,7 +77,7 @@ function boot(opts = {}) {
   const resetOps = () => { for (const a of ['sync', 'local']) for (const k of Object.keys(ops[a])) ops[a][k] = Array.isArray(ops[a][k]) ? [] : 0; };
   // The worker must be reachable through the area events alone; the generic one would deliver every local write.
   const listeners = () => ({generic: generic.length, sync: perArea.sync.length, local: perArea.local.length});
-  return {data, send, settle, chrome, ops, relayed, resetOps, listeners, ctx,
+  return {data, send, settle, fireAlarm: a => alarmed.forEach(f => f(a)), chrome, ops, relayed, resetOps, listeners, ctx,
     failLocalSet(v = true) { fail.localSet = v; },
     startup() { started.forEach(f => f()); }, install(details = {reason: 'update'}) { installed.forEach(f => f(details)); },
     /** A new worker over the same storage, as after Chrome stopped the idle one. */

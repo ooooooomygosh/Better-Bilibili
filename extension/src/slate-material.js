@@ -507,7 +507,9 @@
    * or favourite the person just pressed answers with one bloom of the accent from its icon. Script-only
    * (Web Animations on the independent scale property: B 站's own transforms and transitions are left alone), loaded at
    * idle with this file, nothing at all under reduced motion. */
-  const SPRING = 'linear(0,.05,.166,.31,.457,.593,.709,.804,.877,.931,.968,.993,1.008,1.016,1.02,1.02,1.018,1.015,1.012,1.009,1.007,1.005,1.003,1.002,1)';
+  // The shared snappy spring (ui-kit.js ui.motion; slate.css --sl-spring-snappy): presses come back on it everywhere.
+  const SPRING = ui.motion?.CURVE.snappy || 'linear(0,.05,.166,.31,.457,.593,.709,.804,.877,.931,.968,.993,1.008,1.016,1.02,1.02,1.018,1.015,1.012,1.009,1.007,1.005,1.003,1.002,1)';
+  const RELEASE_MS = ui.motion?.SPRINGS.snappy.ms + 60 || 420, PRESS_MS = ui.motion?.PRESS_MS || 110;
   const PRESSABLE = [
     '#arc_toolbar_report .video-toolbar-left-item', '.bpx-player-ctrl-btn', '.right-container .video-page-card-small',
     '.bili-header .right-entry-item', '.bili-header .channel-link',
@@ -526,7 +528,7 @@
     const r = node.getBoundingClientRect(), big = Math.max(r.width, r.height);
     if (!big) return;
     const depth = 1 - Math.min(.06, 2.2 / big);
-    pressing = {node, animation: node.animate([{scale: 1}, {scale: depth}], {duration: 110, easing: 'cubic-bezier(.3,.7,.4,1)', fill: 'forwards'})};
+    pressing = {node, animation: node.animate([{scale: 1}, {scale: depth}], {duration: PRESS_MS, easing: 'cubic-bezier(.3,.7,.4,1)', fill: 'forwards'})};
     if (node.closest(TOOLBAR)) armSuccess();
   }
   function letGo() {
@@ -535,7 +537,7 @@
     if (!p?.node.isConnected) return p?.animation.cancel();
     const from = parseFloat(getComputedStyle(p.node).scale) || 1;
     p.animation.cancel();
-    if (from < 1) p.node.animate([{scale: from}, {scale: 1}], {duration: 420, easing: SPRING});
+    if (from < 1) p.node.animate([{scale: from}, {scale: 1}], {duration: RELEASE_MS, easing: SPRING});
   }
   // The state flips when B 站 has heard back (a coin only after its dialog): watched for a while after the press.
   const armed = new Map();

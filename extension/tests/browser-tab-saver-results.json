@@ -1,0 +1,167 @@
+{
+ "passed": 32,
+ "memory_mb": {
+  "full": {
+   "before_mb": 1619,
+   "after_mb": 1251
+  },
+  "plain": {
+   "before_mb": 1815,
+   "after_mb": 1009
+  }
+ },
+ "results": [
+  {
+   "test": "full: off by default, nothing sleeps",
+   "passed": true
+  },
+  {
+   "test": "full: no alarm while off",
+   "passed": true
+  },
+  {
+   "test": "full: turning it on creates the alarm",
+   "passed": true
+  },
+  {
+   "test": "full: idle tabs sleep, pinned / audible / active stay awake",
+   "passed": true,
+   "slept": [
+    "idle1",
+    "idle2",
+    "idle3",
+    "idle4"
+   ]
+  },
+  {
+   "test": "full: whitelisted host (localhost) stays awake",
+   "passed": true
+  },
+  {
+   "test": "full: a tab with typed-in text stays awake",
+   "passed": true
+  },
+  {
+   "test": "full: total browser memory before/after",
+   "passed": true,
+   "before_mb": 1619,
+   "after_mb": 1251,
+   "freed_mb": 368,
+   "tabs_slept": 4
+  },
+  {
+   "test": "full: a slept tab wakes on click",
+   "passed": true
+  },
+  {
+   "test": "full: a sweep before the idle time is up does nothing",
+   "passed": true
+  },
+  {
+   "test": "full: 现在让其他标签页休眠 spares the front and the pinned tab",
+   "passed": true,
+   "slept_now": 1
+  },
+  {
+   "test": "full: turning it off clears the alarm",
+   "passed": true
+  },
+  {
+   "test": "full: options switch turns it on (storage + alarm)",
+   "passed": true
+  },
+  {
+   "test": "full: options idle time saved",
+   "passed": true
+  },
+  {
+   "test": "full: options shows the sleeping count",
+   "passed": true
+  },
+  {
+   "test": "full: whitelist add (Enter) and remove in the options page",
+   "passed": true
+  },
+  {
+   "test": "full: popup row shows count and switch state",
+   "passed": true
+  },
+  {
+   "test": "full: no script errors on the options and popup pages",
+   "passed": true
+  },
+  {
+   "test": "plain: off by default, nothing sleeps",
+   "passed": true
+  },
+  {
+   "test": "plain: no alarm while off",
+   "passed": true
+  },
+  {
+   "test": "plain: turning it on creates the alarm",
+   "passed": true
+  },
+  {
+   "test": "plain: idle tabs sleep, pinned / audible / active stay awake",
+   "passed": true,
+   "slept": [
+    "form",
+    "idle1",
+    "idle2",
+    "idle3",
+    "idle4",
+    "kept"
+   ]
+  },
+  {
+   "test": "plain: total browser memory before/after",
+   "passed": true,
+   "before_mb": 1815,
+   "after_mb": 1009,
+   "freed_mb": 806,
+   "tabs_slept": 6
+  },
+  {
+   "test": "plain: a slept tab wakes on click",
+   "passed": true
+  },
+  {
+   "test": "plain: a sweep before the idle time is up does nothing",
+   "passed": true
+  },
+  {
+   "test": "plain: 现在让其他标签页休眠 spares the front and the pinned tab",
+   "passed": true,
+   "slept_now": 1
+  },
+  {
+   "test": "plain: a whitelist without the tabs grant makes the worker sleep nothing",
+   "passed": true
+  },
+  {
+   "test": "plain: turning it off clears the alarm",
+   "passed": true
+  },
+  {
+   "test": "plain: options switch turns it on (storage + alarm)",
+   "passed": true
+  },
+  {
+   "test": "plain: options idle time saved",
+   "passed": true
+  },
+  {
+   "test": "plain: options shows the sleeping count",
+   "passed": true
+  },
+  {
+   "test": "plain: popup row shows count and switch state",
+   "passed": true
+  },
+  {
+   "test": "plain: no script errors on the options and popup pages",
+   "passed": true
+  }
+ ]
+}

@@ -66,22 +66,23 @@ ${ui.inkScoped('.root .fab', '.root.dark .fab')}
 .fab{position:fixed;right:22px;z-index:2147483000;width:44px;height:44px;padding:0;border-radius:50%;cursor:pointer;display:grid;place-items:center;touch-action:none;
   border:var(--btr-g-border);background:var(--btr-g1-tint);color:var(--btr-text1);
   -webkit-backdrop-filter:var(--btr-g1-filter);backdrop-filter:var(--btr-g1-filter);box-shadow:var(--btr-g-edge),var(--btr-g-shadow-1);
-  transition:background-color var(--btr-fast) var(--btr-ease),transform var(--btr-fast) var(--btr-ease)}
+  transition:background-color var(--btr-d-fade) var(--btr-ease-fade),transform var(--btr-d-snappy) var(--btr-spring-snappy)}
 .fab:hover{background:color-mix(in oklab,var(--btr-g1-tint),var(--btr-text1) 8%)}
-.fab:active{transform:scale(.97)}
+.fab:active{transform:scale(calc(var(--btr-press) - .03));transition-duration:var(--btr-d-press);transition-timing-function:ease-out}
 .fab:focus-visible{outline:var(--btr-focus-ring);outline-offset:3px}
 .fab.dragging{transition:none;cursor:grabbing}
 .fab svg.icon{width:20px;height:20px}
 .fab .ring{position:absolute;inset:-4px;width:52px;height:52px;transform:rotate(-90deg);pointer-events:none}
 .fab .ring circle{fill:none;stroke-width:2}
 .fab .ring .track{stroke:var(--btr-line)}
-.fab .ring .bar{stroke:var(--btr-text3);stroke-linecap:round;transition:stroke-dashoffset .6s var(--btr-ease)}
+.fab .ring .bar{stroke:var(--btr-text3);stroke-linecap:round;transition:stroke-dashoffset var(--btr-d-soft) var(--btr-spring-soft)}
 .fab .ring.low .bar{stroke:var(--btr-brand)}
 .tip{position:fixed;right:84px;z-index:2147483000;max-width:240px;padding:12px 14px;border-radius:14px;background:var(--bg);color:var(--fg);box-shadow:0 10px 30px rgba(0,0,0,.18);
   backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .tip b{display:block;margin-bottom:2px}
 .tip p{color:var(--muted);font-size:12px}
-.tip button{margin-top:8px;border:0;border-radius:999px;padding:4px 12px;background:var(--fill);color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.tip button{margin-top:8px;border:0;border-radius:999px;padding:4px 12px;background:var(--fill);color:#fff;font:inherit;font-size:12px;cursor:pointer;transition:transform var(--btr-d-snappy) var(--btr-spring-snappy)}
+.tip button:active{transform:scale(var(--btr-press));transition-duration:var(--btr-d-press)}
 .tip::after{content:"";position:absolute;right:-6px;top:50%;width:12px;height:12px;background:inherit;transform:translateY(-50%) rotate(45deg);border-radius:2px}
 @media(max-width:480px){.fab[aria-expanded=true]{visibility:hidden}}
 button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
@@ -411,13 +412,13 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
       const p = underSlot(240);
       tip.style.top = `${p.top}px`; tip.style.right = `${p.right}px`;
       root().append(tip);
-      ui.animate(tip, [{opacity: 0}, {opacity: 1}], {duration: MOTION.slow});
+      ui.motion?.present(tip, true, {origin: '100% 0', scale: .96, y: -6});
       return;
     }
     const a = anchor();
     tip.style.bottom = `${a.bottom + 2}px`; tip.style.right = `${a.right + a.size + 14}px`;
     root().append(tip);
-    ui.animate(tip, [{opacity: 0}, {opacity: 1}], {duration: MOTION.slow});
+    ui.motion?.present(tip, true, {origin: '100% 50%', scale: .96, y: 0});
   }
   function dismissTip() {
     if (!tip) return;

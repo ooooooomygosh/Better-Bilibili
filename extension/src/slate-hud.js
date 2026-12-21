@@ -73,8 +73,11 @@
     if (was === text) return;
     node.textContent = text;
     if (reduced() || !was) return;
-    node.style.setProperty('--dir', dir < 0 ? '-6px' : '6px');
-    node.classList.remove('roll'); void node.offsetWidth; node.classList.add('roll');
+    // A new number rolls in from the side it moved toward (snappy spring). Web Animations restart it without the
+    // forced style flush a class toggle needs, so a fast wheel costs no layout per tick.
+    node.getAnimations?.().forEach(a => a.cancel());
+    node.animate?.([{opacity: .2, transform: `translateY(${dir < 0 ? -6 : 6}px)`}, {opacity: 1, transform: 'none'}],
+      {duration: ui.motion?.SPRINGS.snappy.ms || 260, easing: ui.motion?.CURVE.snappy || 'ease-out'});
   }
 
   /** Show the pill for one change: kind 'volume' | 'speed' | 'seek'. */
@@ -102,7 +105,7 @@
       roll(n, core.seekDelta(data.delta), data.delta);
       hud.querySelector('.pos').textContent = core.clock(video.currentTime) + (video.duration > 0 ? ' / ' + core.clock(video.duration) : '');
     }
-    if (wasKind !== kind) n.classList.remove('roll');
+    if (wasKind !== kind) n.getAnimations?.().forEach(a => a.cancel());
     hud.setAttribute('data-on', '');
     speed.toggleAttribute('data-alone', false);
     clearTimeout(hideT);

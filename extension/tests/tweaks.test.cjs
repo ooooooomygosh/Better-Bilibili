@@ -126,7 +126,7 @@ test('player-tweaks is an isolated-world script on player routes, with and witho
     assert(entry.matches.includes(`https://www.bilibili.com/*/${route}/*`), route);
   }
   assert(entry.matches.every(m => m.startsWith('https://www.bilibili.com/')));
-  assert.deepEqual(manifest.permissions, ['storage']);
+  assert.deepEqual(manifest.permissions, ['storage','alarms','system.memory','scripting','activeTab']);
   assert.equal(manifest.host_permissions, undefined);
   // It works through B 站's own controls and the media element's rate; it never swaps or patches the element.
   const src = read('src/player-tweaks.js');

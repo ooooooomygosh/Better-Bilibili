@@ -49,6 +49,16 @@ with sync_playwright() as p:
   ok('Real MediaSource: seeking outside initial buffer resumes near requested position')
   page.evaluate('testPlayer.video.playbackRate=2');page.wait_for_function('testPlayer.video.playbackRate===2 && testPlayer.video.currentTime>22',timeout=5000)
   ok('Real MediaSource: playback continues at 2x rate without a codec switch')
+  # 后台标签页省内存: hidden with the video paused for two minutes, the reserve and the page's warm-start ranges are given up,
+  # and they come back to play on when the tab is shown. The two-minute timer is run at once; the page's own setTimeout is otherwise left alone.
+  page.evaluate(r'''()=>{window.idleDelays=[];const real=window.setTimeout;window.setTimeout=(f,t,...a)=>{if(t===120000){idleDelays.push(t);return real(f,0,...a)}return real(f,t,...a)};
+   const state={v:'hidden'};Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>state.v});window.setVisible=v=>{state.v=v;document.dispatchEvent(new Event('visibilitychange'))};}''')
+  page.evaluate('testPlayer.video.pause()');page.wait_for_function('testPlayer.video.paused');page.evaluate("setVisible('hidden')")
+  page.wait_for_function('testPlayer.getDebug().reserve?.parked===true',timeout=5000)
+  assert page.evaluate('idleDelays.length')>=1;assert page.evaluate('testPlayer.getDebug().reserve.bytes')==0;ok('Real MediaSource: a long-hidden paused tab gives up its in-memory reserve')
+  page.evaluate("setVisible('visible')");page.wait_for_function('testPlayer.getDebug().reserve?.parked===false',timeout=5000);ok('Real MediaSource: showing the tab takes the reserve up again')
+  page.evaluate("setVisible('hidden')");page.evaluate('testPlayer.video.play()');page.wait_for_timeout(300);assert page.evaluate('testPlayer.getDebug().reserve?.parked')!=True;ok('Real MediaSource: a hidden tab that keeps playing keeps its reserve')
+  page.evaluate("setVisible('visible')")
   assert not errors,errors;assert not page.evaluate('fatalErrors'),page.evaluate('fatalErrors');ok('Real media test: no uncaught errors or reported fatal playback errors')
   debug=page.evaluate('testPlayer.getDebug()');wire=page.evaluate('({requests:wire.requests,bytes:wire.bytes,credentials:[...wire.credentials]})')
   page.evaluate('testPlayer.destroy(false)');ok('Real MediaSource: player teardown completes')

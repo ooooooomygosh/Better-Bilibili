@@ -11,7 +11,7 @@
 <header class="n-wrap n-top">
   <p class="n-kicker"><img src="../icons/icon-128.png" alt="" width="22" height="22">哔哩节流阀 <span data-version></span></p>
   <h1>这一版的新东西</h1>
-  <p class="n-sub">封面能看出上次看到哪里，首页一点就能接着看，播放器里多了台词拼图，消息中心重排了一遍。下面每一项都写了在哪里找。</p>
+  <p class="n-sub">节流阀第一次走出 B 站：任何网站的视频都能换上我们的播放器，提前缓冲到一分半以后。闲着的标签页会自己睡下，省出内存。点开、收起、拖动，也都比以前跟手。</p>
   <div class="n-cta">
     <a class="button-link primary" href="https://www.bilibili.com/" target="_blank" rel="noopener">打开 B 站<svg class="glyph" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
     <a class="button-link" href="options.html">设置</a>
@@ -20,7 +20,101 @@
 
 <main class="n-wrap n-list">
 
-  <article class="n-item" id="seen">
+  <article class="n-item" id="player">
+    <div class="n-art" aria-hidden="true">
+      <div class="mk-player">
+        <div class="fr"><span class="hud">3×</span></div>
+        <div class="bar"><i class="pl"></i><b class="tr"><s></s></b><em>1.5×</em><em>超分</em><em>字幕</em><em>多画面</em></div>
+      </div>
+    </div>
+    <div class="n-copy">
+      <p class="n-tag">新</p>
+      <h2>其他网站的播放器</h2>
+      <p>在别的网站看视频，也能用上顺手的控制：左右拖动快进快退，左半边上下拖调亮度，右半边调音量，按住画面临时 3 倍速。倍速从 0.25 到 16，每个网站各记各的，变速不变调。还有截图、A-B 循环、画中画和取帧拼图。</p>
+      <p>YouTube、Vimeo 这类自带好用控件的网站，原来的控件不动，只多一个「节流阀」菜单。</p>
+      <p class="n-where">在那个网站点开扩展图标 · 在这个网站启用</p>
+    </div>
+  </article>
+
+  <article class="n-item" id="ahead">
+    <div class="n-art" aria-hidden="true">
+      <div class="mk-ahead">
+        <p class="t"><b>已提前缓冲 92 秒</b><span>4 路连接</span></p>
+        <div class="trk"><i class="pl"></i><i class="bf"></i><i class="hd"></i></div>
+        <p class="ax"><span>正在看</span><span>播放器自己缓冲</span><span>节流阀提前取好</span></p>
+      </div>
+    </div>
+    <div class="n-copy">
+      <p class="n-tag">新</p>
+      <h2>提前缓冲</h2>
+      <p>网页播放器通常只往后缓冲半分钟，网一抖就转圈。现在节流阀会读出视频的分段列表，开几条连接把后面一分半的内容先取回来，播放器要的时候直接从内存给。</p>
+      <p>在一条时快时慢、只比视频码率宽一点的网络上连续播三分钟，卡顿从 20 次降到 0 次。网速本来就快时不多开连接，和原来一样快。</p>
+      <p class="n-where">在这个网站启用 · 视频多线程加速</p>
+    </div>
+  </article>
+
+  <article class="n-item" id="sr">
+    <div class="n-art" aria-hidden="true">
+      <div class="mk-sr"><div class="lo"><span>原画</span></div><div class="hi"><span>超分</span></div><i class="mid"></i></div>
+    </div>
+    <div class="n-copy">
+      <p class="n-tag">新</p>
+      <h2>超分</h2>
+      <p>低清视频在本机显卡上放大锐化，两种算法：通用适合实拍，动画把线条收得更利落。拖动中线可以左右对比原画。540p 放大到 1440p 每帧只要 2 到 4 毫秒，画面不出本机。</p>
+      <p class="n-where">其他网站的播放器 · 控制栏「超分」</p>
+    </div>
+  </article>
+
+  <article class="n-item" id="subs">
+    <div class="n-art" aria-hidden="true">
+      <div class="mk-subs"><div class="fr"><p>We should leave before the rain.</p><p class="zh">我们该在下雨前走。</p></div></div>
+    </div>
+    <div class="n-copy">
+      <p class="n-tag">新</p>
+      <h2>AI 字幕</h2>
+      <p>网页自带的字幕统一换成好读的样式，也能翻成中文。没有字幕的视频，节流阀边播边听，用你在 AI 助手里设的语音识别写出字幕；直接链接的视频会提前听好。</p>
+      <p class="n-where">其他网站的播放器 · 控制栏「字幕」</p>
+    </div>
+  </article>
+
+  <article class="n-item" id="multi">
+    <div class="n-art" aria-hidden="true">
+      <div class="mk-multi"><i class="on"></i><i></i><i></i><i></i></div>
+    </div>
+    <div class="n-copy">
+      <p class="n-tag">新</p>
+      <h2>多画面</h2>
+      <p>把一页里的几个视频排进同一屏：2×2、一大三小或 3×3。点哪一格就听哪一格，其余静音，播放和暂停一起走；按 <kbd>Esc</kbd> 退出，页面回到原样。也可以在多画面页里放几个视频链接一起看。</p>
+      <p class="n-where">其他网站的播放器 · 控制栏「多画面」，或扩展图标里的「打开多画面」</p>
+    </div>
+  </article>
+
+  <article class="n-item" id="tabs">
+    <div class="n-art" aria-hidden="true">
+      <div class="mk-tabs"><p class="on"><i></i>正在看</p><p class="zz"><i></i>睡着了</p><p class="zz"><i></i>睡着了</p><p><i></i>出声中</p><p class="zz"><i></i>睡着了</p></div>
+    </div>
+    <div class="n-copy">
+      <p class="n-tag">新</p>
+      <h2>标签页省内存</h2>
+      <p>半小时没碰过的标签页，交给浏览器自带的休眠释放内存，点回去时重新载入。正在看的、固定的、在出声的不动，也可以把网站加进永不休眠，或者让填了一半的表单也不休眠。内存吃紧时先睡最久没用的。对 Edge 和其他 Chrome 内核浏览器都管用，默认不开。</p>
+      <p class="n-where">扩展图标 · 标签页省内存</p>
+    </div>
+  </article>
+
+  <article class="n-item n-small" id="motion">
+    <div class="n-art" aria-hidden="true">
+      <div class="mk-motion"><div class="pn"><p>0.75×</p><p>1×</p><p class="on">1.5×</p><p>2×</p></div><span class="bt">1.5×</span></div>
+    </div>
+    <div class="n-copy">
+      <p class="n-tag">改进</p>
+      <h2>更跟手</h2>
+      <p>菜单和面板从你点的那个按钮里长出来，收起比打开快，半路改主意会原路收回。按钮按下回弹、开关滑动都用同一套弹簧。打开快捷面板的最长卡顿从 21 毫秒降到 5 毫秒。后台暂停的 B 站视频页两分钟后释放预读的缓冲，全屏时场记板按钮和旁边的按钮一样大。</p>
+    </div>
+  </article>
+
+  <h2 class="n-sep">上一版就有，可能还没见过</h2>
+
+  <article class="n-item n-small" id="seen">
     <div class="n-art" aria-hidden="true">
       <div class="mk-covers">
         <div class="cv c1" style="--p:.34"><i>12:08</i></div>
@@ -30,14 +124,13 @@
       </div>
     </div>
     <div class="n-copy">
-      <p class="n-tag">新</p>
       <h2>看过的进度</h2>
       <p>封面底部一条细线，标出你上次看到哪里，看完的整条画满。进度来自你自己的历史记录，只在本机缓存。</p>
       <p class="n-where">首页、搜索、热门、排行、分区、视频页右栏、UP 主空间</p>
     </div>
   </article>
 
-  <article class="n-item" id="resume">
+  <article class="n-item n-small" id="resume">
     <div class="n-art" aria-hidden="true">
       <div class="mk-resume">
         <span class="row"><b>推荐</b><i></i><i></i><i></i></span>
@@ -45,14 +138,13 @@
       </div>
     </div>
     <div class="n-copy">
-      <p class="n-tag">新</p>
       <h2>继续看</h2>
       <p>首页「推荐」那一行的右边，放着你最近一个没看完的视频，带封面、进度和剩下的分钟数。点一下，从上次停下的地方接着放，番剧也一样。</p>
       <p class="n-where">首页 · 「推荐」一行右侧（窗口宽 1280 以上）</p>
     </div>
   </article>
 
-  <article class="n-item" id="stitch">
+  <article class="n-item n-small" id="stitch">
     <div class="n-art" aria-hidden="true">
       <div class="mk-stitch">
         <div class="fr"><span>今天风有点大</span></div>
@@ -62,45 +154,11 @@
       </div>
     </div>
     <div class="n-copy">
-      <p class="n-tag">新</p>
       <h2>台词拼图</h2>
       <p>几句台词拼成一张长图：第一帧完整，后面每帧只取字幕那一条。竖屏视频的字幕条会自动往上挪，条高和位置也能拖着调，左上角实时预览。B 站自己的 CC 字幕会一起画进去。</p>
       <p class="n-where">视频页 · 控制栏的场记板 → 台词拼图</p>
     </div>
   </article>
-
-  <article class="n-item" id="msg">
-    <div class="n-art" aria-hidden="true">
-      <div class="mk-msg">
-        <div class="sb"><b></b><i class="on"></i><i></i><i></i><i></i><i></i></div>
-        <div class="ls"><p><u></u><s></s></p><p class="on"><u></u><s></s></p><p><u></u><s></s></p><p><u></u><s></s></p></div>
-        <div class="ch"><q class="l"></q><q class="r"></q><q class="l s"></q><q class="r s"></q></div>
-      </div>
-    </div>
-    <div class="n-copy">
-      <p class="n-tag">重做</p>
-      <h2>消息中心</h2>
-      <p>私信列表和聊天窗口完整显示，左侧导航的图标不再压着文字。回复、@、赞和系统通知按日期分组，深色模式下整页跟着变暗。</p>
-      <p class="n-where">顶栏的信封 → 消息中心</p>
-    </div>
-  </article>
-
-  <article class="n-item" id="theme">
-    <div class="n-art" aria-hidden="true">
-      <div class="mk-theme">
-        <div class="half lt"><span class="cap"><i></i><i></i><i></i><b class="sun"></b></span></div>
-        <div class="half dk"><span class="cap"><i></i><i></i><i></i><b class="moon"></b></span></div>
-      </div>
-    </div>
-    <div class="n-copy">
-      <p class="n-tag">改进</p>
-      <h2>每一页都能换深浅色</h2>
-      <p>搜索、热门、空间、动态、消息这些页面的顶栏胶囊里也有了深浅色开关。在哪一页切换，别的标签页和子站都会跟着变，下次打开时直接是对的颜色。</p>
-      <p class="n-where">每一页的顶栏胶囊 · 月亮图标</p>
-    </div>
-  </article>
-
-  <h2 class="n-sep">上一版就有，可能还没见过</h2>
 
   <article class="n-item n-small" id="tools">
     <div class="n-art" aria-hidden="true">
@@ -120,32 +178,6 @@
     </div>
   </article>
 
-  <article class="n-item n-small" id="palette">
-    <div class="n-art" aria-hidden="true">
-      <div class="mk-palette">
-        <p class="in"><span>+30s</span><kbd>↵</kbd></p>
-        <p class="on">跳到 03:42</p>
-        <p>番茄钟 25 分钟</p>
-        <p>主题 · 影院</p>
-      </div>
-    </div>
-    <div class="n-copy">
-      <h2>指令面板</h2>
-      <p>按 <kbd>/</kbd> 或 <kbd>⌘ K</kbd> 打开。搜视频和 UP 主，输入 <code>12:30</code>、<code>+30s</code> 直接跳转，输入分区名直达，输入「番茄钟 25 分钟」开始计时。</p>
-      <p class="n-where">任何一页 · <kbd>/</kbd></p>
-    </div>
-  </article>
-
-  <article class="n-item n-small" id="island">
-    <div class="n-art" aria-hidden="true">
-      <div class="mk-island"><span class="pill"><i></i>倍速 1.5×</span></div>
-    </div>
-    <div class="n-copy">
-      <h2>灵动控制岛</h2>
-      <p>调音量、倍速或拖进度时，画面上方浮出一枚玻璃小胶囊，显示数值后自己淡出。</p>
-      <p class="n-where">视频页 · 方向键、滚轮调音量或跳转，改倍速时也会出现</p>
-    </div>
-  </article>
 </main>
 
 <footer class="n-wrap n-foot">哔哩节流阀 BiliThrottle <span data-version></span> · <a href="welcome.html">使用指南</a> · <a href="https://github.com/ooooooomygosh/Better-Bilibili/blob/main/extension/CHANGELOG.md" target="_blank" rel="noopener">完整更新记录</a></footer>

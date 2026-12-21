@@ -41,6 +41,7 @@
   // for both tracks together; 64 MB for each GB the browser reports, 4 GB when it reports none.
   const RESERVE_MAX_MB = 512;
   const RESERVE_MB_PER_GB = 64;
+  const IDLE_RELEASE_MS = 120000;
   const reserveLimitBytes = () => Math.min(RESERVE_MAX_MB, (Number(root.navigator?.deviceMemory) || 4) * RESERVE_MB_PER_GB) * 1024 * 1024;
 
   // How many seconds of video already played stay in the buffer, for a jump back. It was
@@ -1478,6 +1479,7 @@
     }
 
     function scheduleReserve(candidate, track, current) {
+      if (candidate.reserveParked) return;
       const target = downloadTarget(candidate);
       const limit = reserveLimitBytes();
       // A few at a time, like the window that fills the buffer, behind its segments.
@@ -2296,6 +2298,32 @@
         candidate.viewerPaused = true;
       }
     }, { signal: eventController.signal });
+    // 后台标签页省内存: hidden with the video paused for two minutes, the tab drops its in-memory reserve (二级缓冲) and the warm-start ranges.
+    const hiddenNow = () => document.visibilityState === "hidden";
+    let idleTimer = 0;
+    function wakeReserve() {
+      clearTimeout(idleTimer);
+      const candidate = session;
+      if (candidate?.reserveParked) { candidate.reserveParked = false; if (sessionIsCurrent(candidate)) ensureBuffer(candidate); }
+    }
+    function armIdleRelease() {
+      clearTimeout(idleTimer);
+      if (!session || session.reserveParked || !hiddenNow() || !elementPaused()) return;
+      idleTimer = setTimeout(() => {
+        const candidate = session;
+        if (!candidate || !sessionIsCurrent(candidate) || !hiddenNow() || !elementPaused()) return;
+        candidate.reserveParked = true;
+        for (const track of candidate.tracks) for (const index of [...track.prefetches.keys()]) {
+          if (index > track.nextIndex && track.ready.has(index)) { track.prefetches.delete(index); track.ready.delete(index); }
+        }
+        pageRanges.clear();
+      }, IDLE_RELEASE_MS);
+    }
+    if (typeof document?.addEventListener === "function") {
+      document.addEventListener("visibilitychange", () => (hiddenNow() ? armIdleRelease() : wakeReserve()), { signal: eventController.signal });
+      video.addEventListener("pause", armIdleRelease, { signal: eventController.signal });
+      video.addEventListener("play", wakeReserve, { signal: eventController.signal });
+    }
     video.addEventListener("loadstart", () => {
       const candidate = session;
       if (!candidate) return;
@@ -2527,6 +2555,7 @@
       destroyed = true;
       releaseElement();
       clearTimeout(seekTimer);
+      clearTimeout(idleTimer);
       stopBudgetWatch();
       headerController.abort(new DOMException("播放器已停止", "AbortError"));
       eventController.abort();
@@ -2619,7 +2648,7 @@
       playableQualities: () => selection.videos.map((item) => ({ id: Number(item.id) || 0, bandwidth: Number(item.bandwidth) || 0 })).filter((item) => item.id),
       video,
       getDebug: () => ({
-        version: "3.5.0",
+        version: "3.6.0",
         architecture: "bilibili-native-ui-progressive-mse-0.8-core",
         quality: qualityLabel(presentedVideo()),
         qualityId: Number(presentedVideo()?.id) || 0,
@@ -2662,6 +2691,7 @@
           seconds: Math.round([...(session.tracks.find((track) => track.kind === "video")?.ready || [])]
             .reduce((sum, index) => sum + (Number(session.tracks.find((track) => track.kind === "video").sidx.segments.at(index)?.durationSeconds) || 0), 0) * 10) / 10,
           bytes: reserveBytes(session),
+          parked: Boolean(session.reserveParked),
           limitBytes: reserveLimitBytes()
         } : null,
         uiBufferLimit,

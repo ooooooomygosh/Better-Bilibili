@@ -9,7 +9,7 @@ body.welcome{background:radial-gradient(ellipse 720px 320px at 24% 0,color-mix(i
 .w-sub{margin-top:5px;color:var(--btr-text2);font-size:15px}
 .w-cta{display:flex;gap:10px;flex-wrap:wrap}
 .w-cta .button-link{min-height:42px;padding-inline:19px;border-radius:999px}
-.w-cta .glyph{transition:translate .35s var(--ui-spring)}
+.w-cta .glyph{transition:translate var(--btr-d-snappy) var(--btr-spring-snappy)}
 .w-cta a:hover .glyph{translate:2px}
 main.w-wrap{padding-bottom:32px}
 main :is(section,.w-commands){margin-top:48px}

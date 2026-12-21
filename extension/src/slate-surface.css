@@ -55,6 +55,13 @@
     --btr-page-spring:var(--sl-ease-glass,linear(0,0.05,0.166,0.31,0.457,0.593,0.709,0.804,0.877,0.931,0.968,0.993,1.008,1.016,1.02,1.02,1.018,1.015,1.012,1.009,1.007,1.005,1.003,1.002,1));
     --btr-page-ease-in:var(--sl-ease-in,cubic-bezier(.4,0,1,1));
     --btr-page-dur-1:var(--sl-dur-1,100ms);--btr-page-dur-2:var(--sl-dur-2,180ms);--btr-page-dur-3:var(--sl-dur-3,280ms);--btr-page-dur-4:var(--sl-dur-4,460ms);
+    /* The shared springs (slate.css / ui-kit.js springCurve): snappy for presses and toggles, soft for popovers and sheets,
+     fade for opacity, exit for whatever leaves; a press goes in over --btr-page-dur-press. */
+    --btr-page-snappy:var(--sl-spring-snappy,linear(0,0.055,0.182,0.34,0.5,0.645,0.767,0.863,0.934,0.983,1.014,1.031,1.038,1.038,1.034,1.029,1.023,1.017,1.011,1.007,1.004,1.002,1,0.999,0.999,0.999,0.999,0.999,1));
+    --btr-page-soft:var(--sl-spring-soft,linear(0,0.041,0.137,0.258,0.384,0.504,0.611,0.703,0.779,0.84,0.888,0.924,0.951,0.97,0.984,0.993,0.999,1.002,1.004,1.005,1.005,1.005,1.004,1.004,1.003,1.002,1.002,1.001,1));
+    --btr-page-fade:var(--sl-ease-fade,linear(0,0.044,0.142,0.26,0.38,0.491,0.588,0.671,0.74,0.796,0.841,0.877,0.905,0.927,0.945,0.958,0.968,0.976,0.982,0.986,0.99,0.992,0.994,0.996,0.997,0.998,0.998,0.999,1));
+    --btr-page-exit:var(--sl-ease-exit,cubic-bezier(.3,0,.8,.15));
+    --btr-page-dur-press:var(--sl-dur-press,90ms);--btr-page-dur-snappy:var(--sl-dur-snappy,240ms);--btr-page-dur-soft:var(--sl-dur-soft,420ms);--btr-page-dur-fade:var(--sl-dur-fade,200ms);--btr-page-dur-exit:var(--sl-dur-exit,160ms);
     /* The light over the top: the colours in play (theme picker or the last cover), a quiet default without one. */
     --btr-page-c1:var(--sl-amb-c1,oklch(.78 .09 12));--btr-page-c2:var(--sl-amb-c2,oklch(.8 .07 248));--btr-page-c3:var(--sl-amb-c3,oklch(.84 .06 70));
     --btr-page-bloom:calc(18% * var(--sl-amb-int,1));
@@ -144,7 +151,7 @@
   .bili-header__bar .left-entry__item-trigger,.bili-header__bar .left-entry__title {
     height:var(--btr-page-dock-item)!important;min-height:0!important;padding:0 12px 0 8px!important;gap:8px!important;border-radius:999px!important;
     display:flex!important;align-items:center!important;color:var(--btr-page-ink)!important;animation:none!important;
-    transition:background-color var(--btr-page-dur-2) var(--btr-page-ease),scale var(--btr-page-dur-3) var(--btr-page-spring)!important;
+    transition:background-color var(--btr-page-dur-2) var(--btr-page-ease),scale var(--btr-page-dur-snappy) var(--btr-page-snappy)!important;
   }
   .bili-header__bar :is(.home-page-panel-entry .big-logo,.left-entry__title>svg) {
     flex:none!important;width:24px!important;height:24px!important;margin:0!important;padding:0!important;background:var(--sl-pink,#fb7299)!important;
@@ -159,10 +166,10 @@
   .bili-header__bar .right-entry__item-trigger,.bili-header__bar .right-entry__outside,.bili-header__bar .default-entry,.bili-header__bar .entry-title {
     color:var(--btr-page-ink)!important;width:var(--btr-page-dock-item)!important;min-width:var(--btr-page-dock-item)!important;height:var(--btr-page-dock-item)!important;
     padding:0!important;margin:0!important;border-radius:50%!important;display:flex!important;align-items:center!important;justify-content:center!important;opacity:.86;text-shadow:none!important;
-    transition:background-color var(--btr-page-dur-2) var(--btr-page-ease),opacity var(--btr-page-dur-2) var(--btr-page-ease),scale var(--btr-page-dur-3) var(--btr-page-spring)!important;
+    transition:background-color var(--btr-page-dur-2) var(--btr-page-ease),opacity var(--btr-page-dur-2) var(--btr-page-ease),scale var(--btr-page-dur-snappy) var(--btr-page-snappy)!important;
   }
   .bili-header__bar .left-entry__item-trigger:hover,.bili-header__bar .left-entry__title:hover,.bili-header__bar .right-entry__item-trigger:hover,.bili-header__bar .right-entry__outside:hover,.bili-header__bar .default-entry:hover,.bili-header__bar .entry-title:hover,.bili-header__bar .header-avatar-unlogin-entry:hover {background:var(--btr-page-hover)!important;opacity:1}
-  .bili-header__bar .left-entry__item-trigger:active,.bili-header__bar .left-entry__title:active,.bili-header__bar .right-entry__item-trigger:active,.bili-header__bar .right-entry__outside:active,.bili-header__bar .default-entry:active,.bili-header__bar .entry-title:active,.bili-header__bar .header-avatar-unlogin-entry:active {background:var(--btr-page-press)!important;scale:.97;transition-duration:var(--btr-page-dur-1)!important}
+  .bili-header__bar .left-entry__item-trigger:active,.bili-header__bar .left-entry__title:active,.bili-header__bar .right-entry__item-trigger:active,.bili-header__bar .right-entry__outside:active,.bili-header__bar .default-entry:active,.bili-header__bar .entry-title:active,.bili-header__bar .header-avatar-unlogin-entry:active {background:var(--btr-page-press)!important;scale:.97;transition-duration:var(--btr-page-dur-press)!important}
   .bili-header__bar :is(svg,.right-entry-icon) {color:currentColor!important}
   .bili-header__bar .right-entry .trigger-icon,.bili-header__bar .right-entry .right-entry-icon {width:20px!important;height:20px!important;margin:0!important}
   /* The capsule's exceptions to "never hide B 站's content", the homepage's own list: the logo art and chevrons the glyph
@@ -191,7 +198,7 @@
   .bili-header__bar .header-avatar-unlogin-entry {
     width:auto!important;height:32px!important;margin:0 6px 0 4px!important;padding:0 12px!important;border-radius:999px!important;background:none!important;
     color:var(--btr-page-ink)!important;box-shadow:inset 0 0 0 1px var(--btr-page-rule-2)!important;font:500 14px/32px var(--btr-page-font)!important;
-    transition:background-color var(--btr-page-dur-2) var(--btr-page-ease),scale var(--btr-page-dur-3) var(--btr-page-spring)!important;
+    transition:background-color var(--btr-page-dur-2) var(--btr-page-ease),scale var(--btr-page-dur-snappy) var(--btr-page-snappy)!important;
   }
   .bili-header__bar [class*=red-num],.bili-header__bar [class*=red-point] {background:var(--sl-pink-badge,#d6336c)!important;color:#fff!important;box-shadow:0 0 0 2px var(--btr-page-glass-solid)!important}
 
@@ -204,15 +211,16 @@
   /* ---------- B 站's header popovers (T3) ----------
    * They grow from their entry (.96, the glass spring) and leave in 100ms; one backdrop filter each. B 站's blue is
    * one variable here, --brand_blue: in the panels it is ink, so current tabs, links and 播放全部 read as ink. */
-  .bili-header__bar .v-popover {padding-top:14px!important;opacity:1!important;transform-origin:50% 0!important;white-space:normal!important;transition:scale var(--btr-page-dur-3) var(--btr-page-spring)!important}
+  .bili-header__bar .v-popover {padding-top:14px!important;opacity:1!important;transform-origin:50% 0!important;white-space:normal!important;transition:scale var(--btr-page-dur-soft) var(--btr-page-soft)!important}
+  .bili-header__bar .v-popover.v-popover_bottom-leave-active {transition-duration:var(--btr-page-dur-exit)!important;transition-timing-function:var(--btr-page-exit)!important}
   .bili-header__bar .v-popover:is(.v-popover_bottom-enter-from,.v-popover_bottom-leave-to) {scale:.96}
   .bili-header__bar .v-popover-content {
     border:0!important;border-radius:var(--btr-page-r-sheet)!important;background:var(--btr-page-glass-3)!important;
     -webkit-backdrop-filter:var(--btr-page-lens-3);backdrop-filter:var(--btr-page-lens-3);
     box-shadow:var(--btr-page-edge),var(--btr-page-float-3)!important;color:var(--btr-page-ink);
-    animation:btr-page-pop-in var(--btr-page-dur-2) var(--btr-page-ease) both;--brand_blue:var(--btr-page-ink);
+    animation:btr-page-pop-in var(--btr-page-dur-fade) var(--btr-page-fade) both;--brand_blue:var(--btr-page-ink);
   }
-  .bili-header__bar .v-popover.v-popover_bottom-leave-active .v-popover-content {animation:btr-page-pop-out var(--btr-page-dur-1) var(--btr-page-ease-in) both}
+  .bili-header__bar .v-popover.v-popover_bottom-leave-active .v-popover-content {animation:btr-page-pop-out var(--btr-page-dur-exit) var(--btr-page-exit) both}
   .bili-header__bar .v-popover-content :is(.v-popover-content>*,.panel-v2,.history-tip,.login-panel-popover,.avatar-panel-popover) {background-color:transparent!important;border-radius:var(--btr-page-r-sheet)!important;box-shadow:none!important}
   .bili-header__bar .v-popover-content .tab-item--active {background:var(--btr-page-selected)!important;color:var(--btr-page-ink)!important}
   .bili-header__bar .v-popover-content .vip-entry-btn {background:var(--btr-page-card)!important}
@@ -227,10 +235,10 @@
   .bili-header__bar .login-panel-popover .login-tip-content-item-icon {color:var(--btr-page-tint)!important;fill:currentColor}
   .bili-header__bar .login-panel-popover .login-btn {
     background:var(--btr-page-ink)!important;color:var(--btr-page-bg-0)!important;border:0!important;border-radius:var(--btr-page-r-control)!important;font-weight:560!important;
-    box-shadow:0 1px 2px rgb(0 0 0 / .14),0 8px 18px -8px rgb(0 0 0 / .32)!important;transition:scale var(--btr-page-dur-3) var(--btr-page-spring),opacity var(--btr-page-dur-2) var(--btr-page-ease)!important;
+    box-shadow:0 1px 2px rgb(0 0 0 / .14),0 8px 18px -8px rgb(0 0 0 / .32)!important;transition:scale var(--btr-page-dur-snappy) var(--btr-page-snappy),opacity var(--btr-page-dur-2) var(--btr-page-ease)!important;
   }
   .bili-header__bar .login-panel-popover .login-btn:hover {opacity:.9}
-  .bili-header__bar .login-panel-popover .login-btn:active {scale:.97;transition-duration:var(--btr-page-dur-1)!important}
+  .bili-header__bar .login-panel-popover .login-btn:active {scale:.97;transition-duration:var(--btr-page-dur-press)!important}
   .bili-header__bar .login-panel-popover .register-tip {color:var(--btr-page-sub)!important}
   .bili-header__bar .login-panel-popover .register-exper {color:var(--btr-page-tint)!important}
   .bili-header__bar .v-popover-content>.login-tip {background:none!important;color:var(--btr-page-ink)!important}
@@ -240,7 +248,7 @@
   .lt-row .login-tip {
     box-sizing:border-box;border:0!important;border-radius:var(--btr-page-radius)!important;background:var(--btr-page-glass-3)!important;color:var(--btr-page-ink)!important;
     -webkit-backdrop-filter:var(--btr-page-lens-3);backdrop-filter:var(--btr-page-lens-3);box-shadow:var(--btr-page-edge),var(--btr-page-float-3)!important;
-    animation:btr-page-sheet-in var(--btr-page-dur-4) var(--btr-page-spring) both;
+    animation:btr-page-sheet-in var(--btr-page-dur-soft) var(--btr-page-soft) both;
   }
   .lt-row .login-tip .title {color:var(--btr-page-ink)!important;font:600 15px/22px var(--btr-page-display)!important;letter-spacing:-.01em}
   .lt-row .login-tip .desc {color:var(--btr-page-sub)!important}
@@ -248,9 +256,9 @@
   .lt-row .login-tip .close:hover {background:var(--btr-page-hover)!important;color:var(--btr-page-ink)!important}
   .lt-row .login-tip .login-btn {
     background:var(--btr-page-ink)!important;color:var(--btr-page-bg-0)!important;border:0!important;border-radius:var(--btr-page-r-control)!important;font-weight:560!important;
-    transition:scale var(--btr-page-dur-3) var(--btr-page-spring),opacity var(--btr-page-dur-2) var(--btr-page-ease)!important;
+    transition:scale var(--btr-page-dur-snappy) var(--btr-page-snappy),opacity var(--btr-page-dur-2) var(--btr-page-ease)!important;
   }
-  .lt-row .login-tip .login-btn:active {scale:.97;transition-duration:var(--btr-page-dur-1)!important}
+  .lt-row .login-tip .login-btn:active {scale:.97;transition-duration:var(--btr-page-dur-press)!important}
 
   /* ---------- the sign-in sheet (B 站's mini login) ----------
    * A glass sheet over a plain scrim (the sheet is the one surface that filters); it grows into place like every sheet.
@@ -259,7 +267,7 @@
   .bili-mini-mask:not(#btr-none) .bili-mini-content-wp {
     border:0!important;border-radius:var(--btr-page-r-panel)!important;background:var(--btr-page-glass-3)!important;color:var(--btr-page-ink)!important;
     -webkit-backdrop-filter:var(--btr-page-lens-3);backdrop-filter:var(--btr-page-lens-3);box-shadow:var(--btr-page-edge),var(--btr-page-float-3)!important;
-    font-family:var(--btr-page-font)!important;animation:btr-page-sheet-in var(--btr-page-dur-4) var(--btr-page-spring) both;
+    font-family:var(--btr-page-font)!important;animation:btr-page-sheet-in var(--btr-page-dur-soft) var(--btr-page-soft) both;
   }
   .bili-mini-mask:not(#btr-none) :is(.login-scan-title,.login-tab-item.active-tab,.form_info,.body__title) {color:var(--btr-page-ink)!important}
   .bili-mini-mask:not(#btr-none) .login-scan-title {font:600 15px/20px var(--btr-page-display)!important}
@@ -272,11 +280,11 @@
   .bili-mini-mask:not(#btr-none) .tab__form input:-webkit-autofill {box-shadow:inset 0 0 0 1000px var(--btr-page-card)!important;-webkit-text-fill-color:var(--btr-page-ink)}
   .bili-mini-mask:not(#btr-none) .tab__form input::placeholder {color:var(--btr-page-sub)!important}
   .bili-mini-mask:not(#btr-none) .tab__form .clickable,.bili-mini-mask:not(#btr-none) .link_word {color:var(--btr-page-tint)!important}
-  .bili-mini-mask:not(#btr-none) .btn_primary,.bili-mini-mask:not(#btr-none) .btn_other {border-radius:var(--btr-page-r-control)!important;transition:scale var(--btr-page-dur-3) var(--btr-page-spring),opacity var(--btr-page-dur-2) var(--btr-page-ease)!important}
+  .bili-mini-mask:not(#btr-none) .btn_primary,.bili-mini-mask:not(#btr-none) .btn_other {border-radius:var(--btr-page-r-control)!important;transition:scale var(--btr-page-dur-snappy) var(--btr-page-snappy),opacity var(--btr-page-dur-2) var(--btr-page-ease)!important}
   .bili-mini-mask:not(#btr-none) .btn_primary {background:var(--btr-page-ink)!important;color:var(--btr-page-bg-0)!important;border:0!important}
   .bili-mini-mask:not(#btr-none) .btn_primary.disabled {opacity:.38}
   .bili-mini-mask:not(#btr-none) .btn_other {background:transparent!important;color:var(--btr-page-ink)!important;border:0!important;box-shadow:inset 0 0 0 1px var(--btr-page-rule-2)!important}
-  .bili-mini-mask:not(#btr-none) :is(.btn_primary:not(.disabled),.btn_other):active {scale:.97;transition-duration:var(--btr-page-dur-1)!important}
+  .bili-mini-mask:not(#btr-none) :is(.btn_primary:not(.disabled),.btn_other):active {scale:.97;transition-duration:var(--btr-page-dur-press)!important}
   .bili-mini-mask:not(#btr-none) .bili-mini-close-icon {border-radius:50%!important;color:var(--btr-page-sub)!important;transition:background-color var(--btr-page-dur-2) var(--btr-page-ease)!important}
   .bili-mini-mask:not(#btr-none) .bili-mini-close-icon:hover {background:var(--btr-page-hover)!important;color:var(--btr-page-ink)!important}
   .bili-mini-mask:not(#btr-none) .dialog__outline {border-radius:var(--btr-page-r-sheet)!important;background:var(--btr-page-card)!important;box-shadow:var(--btr-page-float-3)!important}
@@ -339,7 +347,7 @@
     & :is(.bili-video-card__image,.bili-cover-card) img {transition:scale var(--btr-page-dur-4) var(--btr-page-ease)}
     & :is(.bili-video-card:hover .bili-video-card__image,.bili-cover-card:hover,.cover-picture:hover) {translate:0 var(--sl-move-lift,-6px);scale:var(--sl-scale-grow,1.025);box-shadow:var(--btr-page-lift)}
     & :is(.bili-video-card:hover .bili-video-card__image,.bili-cover-card:hover) img {scale:var(--sl-scale-zoom,1.04)}
-    & :is(.bili-video-card:active .bili-video-card__image,.bili-cover-card:active,.vui_button:active) {scale:.985;transition-duration:var(--btr-page-dur-1)}
+    & :is(.bili-video-card:active .bili-video-card__image,.bili-cover-card:active,.vui_button:active) {scale:.985;transition-duration:var(--btr-page-dur-press)}
   }
   /* The capsule settles as the section scrolls: .96 of its size and a denser tint, on a scroll timeline on the
    * compositor (scale and ::after's opacity). No scroll timelines or less motion: at rest. */
@@ -362,6 +370,7 @@
     .bili-header__bar .center-search-container:has(#nav-searchform),.bili-header__bar .menu-center:has(#nav-searchform) {width:150px!important}
   }
   @media(prefers-reduced-motion:reduce) {
+    :scope {--btr-page-dur-snappy:var(--sl-dur-snappy,150ms);--btr-page-dur-soft:var(--sl-dur-soft,180ms)}
     .bili-header__bar .v-popover,.bili-mini-mask .bili-mini-content-wp {transition:none!important;scale:none!important}
     .bili-mini-mask .bili-mini-content-wp {animation-name:btr-page-pop-in}
   }

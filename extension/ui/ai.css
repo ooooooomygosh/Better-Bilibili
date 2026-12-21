@@ -22,10 +22,10 @@ body.ai{--bar-h:66px;--ai-page:var(--btr-bg2);--ai-paper:var(--btr-bg);--ai-bord
 .ai-overview a{
   min-width:0;display:grid;grid-template-columns:1fr auto;gap:5px 14px;align-content:start;
   color:var(--btr-text1);border:1px solid var(--ai-border);border-radius:17px;padding:16px;
-  background:var(--ai-paper);text-decoration:none;transition:border-color var(--btr-fast) ease,background-color var(--btr-fast) ease
+  background:var(--ai-paper);text-decoration:none;transition:border-color var(--btr-d-fade) var(--btr-ease-fade),background-color var(--btr-d-fade) var(--btr-ease-fade)
 }
 .ai-overview a:hover{background:var(--ai-tint);border-color:color-mix(in srgb,var(--ui-ink) 32%,transparent)}
-.ai-overview a::after{content:"›";transition:translate .25s var(--ui-spring);grid-column:2;grid-row:1;line-height:1.25;font-size:18px;color:var(--ai-accent)}
+.ai-overview a::after{content:"›";transition:translate var(--btr-d-snappy) var(--btr-spring-snappy);grid-column:2;grid-row:1;line-height:1.25;font-size:18px;color:var(--ai-accent)}
 .ai-overview a:hover::after{translate:2px}
 .ai-overview strong{font-size:15px;font-weight:660}
 .ai-overview span{grid-column:1/-1;color:var(--ai-sub);font-size:12.5px;line-height:1.5;overflow-wrap:anywhere}

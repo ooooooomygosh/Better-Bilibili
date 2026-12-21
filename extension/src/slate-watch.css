@@ -323,11 +323,11 @@ html[data-btr-slate~=watch] .up-panel-container .upinfo-btn-panel>.follow-btn{or
 html[data-btr-slate~=watch] .up-panel-container .upinfo-btn-panel>.default-btn:empty{display:none!important}
 html[data-btr-slate~=watch] .up-panel-container :is(.follow-btn,.new-charge-btn,.default-btn){height:40px!important;width:auto!important;min-width:0!important;margin:0!important;padding:0 var(--sl-s-4,16px) 0 var(--sl-s-3,12px)!important;border-radius:var(--sl-r-l)!important;border:0!important;
   display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:var(--sl-s-1,4px);font:var(--sl-t-control)!important;font-variant-numeric:tabular-nums;text-autospace:no-autospace;
-  background:none!important;box-shadow:inset 0 0 0 1px var(--sl-rule-2)!important;color:var(--sl-ink)!important;transition:background-color var(--sl-dur-2),transform var(--sl-dur-3) var(--sl-ease-spring),opacity var(--sl-dur-2) var(--sl-ease-out)}
+  background:none!important;box-shadow:inset 0 0 0 1px var(--sl-rule-2)!important;color:var(--sl-ink)!important;transition:background-color var(--sl-dur-2),transform var(--sl-dur-snappy,240ms) var(--sl-spring-snappy,var(--sl-ease-spring)),opacity var(--sl-dur-2) var(--sl-ease-out)}
 html[data-btr-slate~=watch] .up-panel-container .follow-btn:not(.not-follow){color:var(--sl-ink-3)!important}
 html[data-btr-slate~=watch] .up-panel-container :is(.follow-btn-inner,.follow-btn-inner *){color:inherit!important;font:inherit!important;fill:currentColor}
 html[data-btr-slate~=watch] .up-panel-container :is(.follow-btn,.new-charge-btn):hover{background:var(--sl-state-hover)!important}
-html[data-btr-slate~=watch] .up-panel-container :is(.follow-btn,.new-charge-btn):active{transform:scale(var(--sl-scale-press,.96))}
+html[data-btr-slate~=watch] .up-panel-container :is(.follow-btn,.new-charge-btn):active{transform:scale(var(--sl-scale-press,.96));transition-duration:var(--sl-dur-2),var(--sl-dur-press,90ms),var(--sl-dur-2)}
 
 /* ---------- the description card ----------
  * B 站's description and its tags drawn as one card under the byline: 24px below it, 48px above the comments, on both
@@ -385,8 +385,9 @@ html[data-btr-slate~=watch][data-btr-studio] .left-container>#btr-sl-more{displa
   transform:translateX(-100%);padding:0 2px;border:0;border-radius:var(--sl-r-xs,4px);
   background:none;cursor:pointer;font:var(--sl-t-meta);color:var(--sl-ink-2);white-space:nowrap;transition:color var(--sl-dur-2) var(--sl-ease-out)}
 html[data-btr-slate~=watch][data-btr-studio] .left-container>#btr-sl-more::after{content:"";flex:none;width:5px;height:5px;margin:-3px 1px 0;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);
-  transition:transform var(--sl-dur-3) var(--sl-ease-out),margin var(--sl-dur-3) var(--sl-ease-out)}
-html[data-btr-slate~=watch][data-btr-studio][data-btr-sl-descopen] .left-container>#btr-sl-more::after{margin-top:3px;transform:rotate(-135deg)}
+  transition:transform var(--sl-dur-snappy,240ms) var(--sl-spring-snappy,var(--sl-ease-out))}
+/* Open, the chevron turns and drops 3px (where a 3px top margin would centre it): transform only, nothing reflows. */
+html[data-btr-slate~=watch][data-btr-studio][data-btr-sl-descopen] .left-container>#btr-sl-more::after{transform:translateY(3px) rotate(-135deg)}
 html[data-btr-slate~=watch][data-btr-studio]:not([data-btr-studio-hide~=tags]) .left-container:has(>.video-tag-container .tag-link)>#btr-sl-more{margin-top:-37px;margin-bottom:15px}
 html[data-btr-slate~=watch][data-btr-studio] .left-container>#btr-sl-more:hover{color:var(--sl-ink)}
 html[data-btr-slate~=watch][data-btr-studio] .left-container>#btr-sl-more:focus-visible{outline:var(--sl-focus-ring);outline-offset:2px}
@@ -474,8 +475,8 @@ html[data-btr-slate~=watch] .right-container :is(#btr-sl-outline.still,#btr-sl-t
 /* 全部 N 段 / 收起: the page's one expander, as the description's 展开 / 收起 draws it (label, chevron, ink-2). */
 .btr-sl-ol .all{display:flex;gap:6px;color:var(--sl-ink-2)}
 .btr-sl-ol .all::after{content:"";flex:none;width:5px;height:5px;margin:-3px 1px 0;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);
-  transition:transform var(--sl-dur-3) var(--sl-ease-out),margin var(--sl-dur-3) var(--sl-ease-out)}
-.btr-sl-ol .all[aria-expanded=true]::after{margin-top:3px;transform:rotate(-135deg)}
+  transition:transform var(--sl-dur-snappy,240ms) var(--sl-spring-snappy,var(--sl-ease-out))}
+.btr-sl-ol .all[aria-expanded=true]::after{transform:translateY(6px) rotate(-135deg)}
 /* No outline yet, AI set up: one quiet offer on the caption's line (32px); it runs only on this click. A text button
  * like 全部 N 段 (label type, ink-3, a hairline underline), its hit area the line's full 32px. */
 #btr-sl-outline[data-kind=ask] .btr-sl-ol-cap{height:32px;margin:0}
@@ -966,8 +967,9 @@ html[data-btr-slate~=watch][data-btr-cinema][data-btr-quiet]:not([data-btr-vt]) 
     display:grid;place-items:center;flex:none;width:34px;height:30px;align-self:center;
     margin:0 3px;padding:0;color:white;background:transparent;border:0;border-radius:12px;cursor:pointer;
     &:is(:hover,[aria-expanded=true]) {background:rgb(255 255 255 / .17)}
+    transition:background-color var(--sl-dur-2,180ms) var(--sl-ease-out,ease),scale var(--sl-dur-snappy,240ms) var(--sl-spring-snappy,ease);
     &:focus-visible {outline:2px solid white;outline-offset:1px}
-    &:active {scale:.94}
+    &:active {scale:.94;transition-duration:var(--sl-dur-2,180ms),var(--sl-dur-press,90ms)}
   }
   :scope:not([data-btr-cinema-rest]) #playerWrap:has(#btr-cinema-compose) .bpx-player-sending-area {
     translate:0 calc(-100% - 92px);z-index:101;
@@ -1191,9 +1193,9 @@ html[data-btr-slate~=watch][data-btr-studio] #bilibili-player-placeholder-bottom
   @media (prefers-reduced-motion:no-preference) {
     :scope:is([data-btr-slate~=motion],[data-btr-surface-motion]) .bpx-player-sending-bar {
       & :is(.bpx-player-video-inputbar,.bpx-player-dm-switch,.bpx-player-dm-setting,.bpx-player-dm-btn-send) {
-        transition:background-color .2s ease,color .18s ease,box-shadow .23s ease,scale .18s ease;
+        transition:background-color .2s ease,color .18s ease,box-shadow .23s ease,scale var(--sl-dur-snappy,240ms) var(--sl-spring-snappy,ease);
       }
-      & :is(.bpx-player-dm-switch,.bpx-player-dm-setting,.bpx-player-dm-btn-send:not(.bui-disabled)):active {scale:.96}
+      & :is(.bpx-player-dm-switch,.bpx-player-dm-setting,.bpx-player-dm-btn-send:not(.bui-disabled)):active {scale:.96;transition-duration:.2s,.18s,.23s,var(--sl-dur-press,90ms)}
     }
   }
   @media (prefers-reduced-transparency:reduce),(prefers-contrast:more) {
@@ -1224,11 +1226,13 @@ html[data-btr-slate~=watch] .bpx-player-container .bpx-player-toast-item .bpx-pl
  * writes a dragged spot as left/top on the player, which these rules step aside for in the same frame (slate-watch.js
  * sets the attribute ahead of the switch, while the player is still in the page, so the first mini frame is docked). */
 html[data-btr-slate~=watch][data-btr-studio=left][data-btr-sl-minidock] .bpx-player-container[data-screen=mini]:not([style*=left],[style*=top]){left:auto!important;top:auto!important;border-radius:var(--sl-r-l)!important;overflow:hidden;
-  right:calc(var(--btr-st-pad-r,24px) + var(--btr-st-rail,360px) + var(--btr-st-gap,24px))!important;bottom:max(var(--sl-s-6,24px),var(--btr-sl-mini-lift,0px))!important}
+  right:calc(var(--btr-st-pad-r,24px) + var(--btr-st-rail,360px) + var(--btr-st-gap,24px))!important;bottom:var(--sl-s-6,24px)!important;
+  translate:0 min(0px,var(--sl-s-6,24px) - var(--btr-sl-mini-lift,0px))}
 html[data-btr-slate~=watch][data-btr-studio=right][data-btr-sl-minidock] .bpx-player-container[data-screen=mini]:not([style*=left],[style*=top]){left:auto!important;top:auto!important;border-radius:var(--sl-r-l)!important;overflow:hidden;
-  right:var(--btr-st-pad-r,24px)!important;bottom:max(var(--sl-s-6,24px),var(--btr-sl-mini-lift,0px))!important}
+  right:var(--btr-st-pad-r,24px)!important;bottom:var(--sl-s-6,24px)!important;
+  translate:0 min(0px,var(--sl-s-6,24px) - var(--btr-sl-mini-lift,0px))}
 @media (prefers-reduced-motion:no-preference){
-  html[data-btr-slate~=watch][data-btr-slate~=motion][data-btr-sl-minidock] .bpx-player-container[data-screen=mini]:not([style*=left],[style*=top]){transition:bottom var(--sl-dur-2) var(--sl-ease-quint,var(--sl-ease-out))}
+  html[data-btr-slate~=watch][data-btr-slate~=motion][data-btr-sl-minidock] .bpx-player-container[data-screen=mini]:not([style*=left],[style*=top]){transition:translate var(--sl-dur-soft,420ms) var(--sl-spring-soft,var(--sl-ease-out))}
 }
 html[data-btr-slate~=watch] .bpx-player-container .bpx-player-toast-item .bpx-player-toast-cancel{width:20px!important;height:20px!important;margin-right:4px!important;opacity:.72}
 html[data-btr-slate~=watch] .bpx-player-container .bpx-player-toast-item .bpx-player-toast-confirm:not(:has(.bpx-player-toast-confirm-login)){color:#fff!important;text-decoration:underline;text-decoration-color:rgba(255,255,255,.4);text-underline-offset:3px}

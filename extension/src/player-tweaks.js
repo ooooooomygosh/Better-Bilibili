@@ -150,6 +150,7 @@
     if (!loaded || !onPlayerPage()) return;
     let tries = 0;
     const tick = () => {
+      if (document.hidden) return;        // the player is not being looked at: wait, without using up a try
       const handoff = syncHandoff();
       applyScreen();
       if ((handoff && (screenDone || cfg.playerDefaultMode === 'normal')) || ++tries > 75) clearInterval(playerPoll);

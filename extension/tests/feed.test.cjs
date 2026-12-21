@@ -38,7 +38,7 @@ test('manifest loads feed core and infinite module before the home enhancer, the
  for(const j of ['src/home-enhancer.js','src/home-infinite.js','src/slate-home.js'])assert(!video.includes(j),`${j} is not injected on video pages`);
  const css=m.content_scripts.filter(c=>(c.css||[]).includes('src/slate-home.css'));
  assert(css.length===1&&(css[0].exclude_matches||[]).some(x=>x.includes('/video/')),'slate-home.css is homepage-side only');
- assert.deepEqual(m.permissions,['storage']);assert(!m.host_permissions);});
+ assert.deepEqual(m.permissions,['storage','alarms','system.memory','scripting','activeTab']);assert(!m.host_permissions);});
 test('quick panel runs in the top frame of every B 站 page after its cores; welcome page assets exist',()=>{const root=path.join(__dirname,'..');const m=JSON.parse(fs.readFileSync(path.join(root,'manifest.json'),'utf8'));
  const cores=['src/ui-kit.js','src/home-core.js','src/focus-core.js','src/filter-core.js','src/clean-core.js','src/sb-core.js','src/scene-core.js'];
  for(const url of ['https://www.bilibili.com/','https://www.bilibili.com/video/BV1xx411c7mD','https://search.bilibili.com/all?keyword=a','https://space.bilibili.com/1']){

@@ -12,7 +12,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -22,7 +22,7 @@ jobs:
           node-version: 26
       - run: npm ci --ignore-scripts
       - name: Install browser test tools
-        timeout-minutes: 6
+        timeout-minutes: 9
         run: |
           # The hosted runner's Azure HTTP mirror can stall for minutes per font package.
           # Keep normal apt signature verification, using Ubuntu's official HTTPS mirror.
@@ -30,6 +30,8 @@ jobs:
           printf 'Acquire::Retries "2";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/80-bilithrottle-ci > /dev/null
           python3 -m pip install -r requirements-dev.txt
           python3 -m playwright install --with-deps chromium
+          # The read-ahead and player tests cut their fixture clips with ffmpeg.
+          sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Verify sources and packaged extension
         env:
           BROWSER_RESULTS_DIR: ${{ runner.temp }}/browser-regression

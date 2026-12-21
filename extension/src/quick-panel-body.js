@@ -35,13 +35,13 @@
 .logo svg{width:20px;height:20px}
 .head h2{display:flex;align-items:baseline;gap:8px;font-size:15px;font-weight:700;line-height:1.2}
 .head small{color:var(--muted);font-size:12px;font-weight:400}
-.x{margin-left:auto;width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;display:grid;place-items:center;padding:0;transition:background-color var(--btr-fast) ease}
+.x{margin-left:auto;width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;display:grid;place-items:center;padding:0;transition:background-color var(--btr-d-fade) var(--btr-ease-fade)}
 .x:hover{background:var(--soft)}
 .tabs{position:relative;display:grid;grid-template-columns:repeat(5,1fr);margin:0 14px 6px;padding:3px;border-radius:12px;background:var(--soft)}
-.tabs button{position:relative;z-index:1;border:0;background:transparent;color:var(--muted);font:inherit;font-weight:600;padding:6px 0;border-radius:9px;cursor:pointer;transition:color var(--btr-mid) ease}
+.tabs button{position:relative;z-index:1;border:0;background:transparent;color:var(--muted);font:inherit;font-weight:600;padding:6px 0;border-radius:9px;cursor:pointer;transition:color var(--btr-d-fade) var(--btr-ease-fade)}
 .tabs button[aria-selected=true]{color:var(--fg)}
 .tabs button:focus-visible{outline:2px solid var(--fill);outline-offset:-2px}
-.tabs .slider{position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/5);border-radius:9px;background:var(--btr-bg);box-shadow:0 1px 4px rgba(0,0,0,.12);transition:transform var(--btr-mid) var(--btr-ease)}
+.tabs .slider{position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/5);border-radius:9px;background:var(--btr-bg);box-shadow:0 1px 4px rgba(0,0,0,.12);transition:transform var(--btr-d-snappy) var(--btr-spring-snappy)}
 .body{overflow:auto;padding:4px 14px 6px;overscroll-behavior:contain;flex:1 1 auto;min-height:0}
 /* Round 5: when the panel is taller than the window allows (an 800px screen), a thin quiet scroller, not a chunky gutter. */
 /* The bottom edge fades (24px) only while there is more below (data-more, from the scroll position): at the end of the
@@ -51,7 +51,7 @@
 /* The scroller as an overlay: a thin thumb, no track, shown while hovering or scrolling. */
 .body,.chips ul{scrollbar-width:thin;scrollbar-color:transparent transparent}
 .body:is(:hover,[data-scrolling]),.chips ul:hover{scrollbar-color:color-mix(in oklab,currentColor 26%,transparent) transparent}
-.page{animation:page var(--btr-mid) var(--btr-ease)}
+.page{animation:page var(--btr-d-soft) var(--btr-spring-soft)}
 @keyframes page{from{opacity:.18;transform:translateY(4px)}to{opacity:1;transform:none}}
 .lead{color:var(--muted);font-size:12px;margin:6px 2px 10px}
 .row{display:flex;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px solid var(--line)}
@@ -59,20 +59,20 @@
 .row .t{flex:1;min-width:0}
 .row .t b{display:block;font-weight:600}
 .row .t span{display:block;color:var(--muted);font-size:12px;line-height:1.45}
-.group{margin:4px 0 10px;padding:2px 12px;border-radius:14px;background:var(--soft);transition:opacity var(--btr-mid) ease}
+.group{margin:4px 0 10px;padding:2px 12px;border-radius:14px;background:var(--soft);transition:opacity var(--btr-d-fade) var(--btr-ease-fade)}
 .group.off>:not(.offhint){opacity:.45}
 .group[inert]{cursor:not-allowed}
 .offhint{display:flex;gap:6px;align-items:center;padding:8px 2px 2px;color:var(--muted);font-size:12px}
 .switch{position:relative;flex:none;width:40px;height:23px}
 .switch input{width:100%;height:100%;position:absolute;inset:0;margin:0;opacity:0;cursor:pointer;z-index:1}
-.switch i{position:absolute;inset:0;border-radius:999px;background:var(--btr-line2);transition:background-color var(--btr-mid) ease}
-.switch i::after{content:"";position:absolute;top:3px;left:3px;width:17px;height:17px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform var(--btr-mid) var(--btr-ease)}
+.switch i{position:absolute;inset:0;border-radius:999px;background:var(--btr-line2);transition:background-color var(--btr-d-fade) var(--btr-ease-fade)}
+.switch i::after{content:"";position:absolute;top:3px;left:3px;width:17px;height:17px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform var(--btr-d-snappy) var(--btr-spring-snappy)}
 .switch input:checked+i{background:var(--fill)}
 .switch input:checked+i::after{transform:translateX(17px)}
 .switch input:focus-visible+i{outline:2px solid var(--fill);outline-offset:2px}
 .seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;flex:none;padding:2px;border-radius:999px;background:var(--soft2)}
-.seg .thumb{position:absolute;inset:2px auto 2px 2px;width:calc((100% - 4px)/var(--parts,3));border-radius:inherit;background:var(--btr-bg);box-shadow:0 1px 3px rgba(0,0,0,.12);pointer-events:none;opacity:0;transition:transform 320ms var(--sl-ease-glass,var(--btr-ease))}
-.seg button{position:relative;z-index:1;min-height:27px;border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;padding:3px 9px;border-radius:inherit;cursor:pointer;transition:color var(--btr-fast) ease}
+.seg .thumb{position:absolute;inset:2px auto 2px 2px;width:calc((100% - 4px)/var(--parts,3));border-radius:inherit;background:var(--btr-bg);box-shadow:0 1px 3px rgba(0,0,0,.12);pointer-events:none;opacity:0;transition:transform var(--btr-d-snappy) var(--btr-spring-snappy)}
+.seg button{position:relative;z-index:1;min-height:27px;border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;padding:3px 9px;border-radius:inherit;cursor:pointer;transition:color var(--btr-d-fade) var(--btr-ease-fade)}
 .seg button[aria-pressed=true]{color:var(--fg)}
 .row.stack{flex-wrap:wrap;gap:8px}.row.stack .t{flex-basis:100%}.row.stack .seg{flex:1}.row.stack .seg button{min-height:30px}
 .seg button:hover{color:var(--fg)}
@@ -84,13 +84,13 @@
 .meter .track i.full{background:var(--btr-danger)}
 .meter small{color:var(--muted);font-size:12px}
 .presets{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 6px}
-.presets button{border:1px solid var(--line);background:var(--btr-bg);color:var(--fg);font:inherit;border-radius:12px;padding:8px 4px 6px;cursor:pointer;text-align:center;transition:border-color var(--btr-fast) ease,background-color var(--btr-fast) ease,transform var(--btr-fast) ease}
+.presets button{border:1px solid var(--line);background:var(--btr-bg);color:var(--fg);font:inherit;border-radius:12px;padding:8px 4px 6px;cursor:pointer;text-align:center;transition:border-color var(--btr-d-fade) var(--btr-ease-fade),background-color var(--btr-d-fade) var(--btr-ease-fade),transform var(--btr-d-fade) var(--btr-ease-fade)}
 .presets button:hover{border-color:var(--pink)}
 .presets button:active{transform:scale(.97)}
 .presets button[aria-pressed=true]{border-color:var(--fill);background:var(--btr-brand-soft);color:var(--pinkt)}
 .presets b{display:block;font-size:13px}
 .presets span{display:block;font-size:12px;color:var(--muted);line-height:1.35;margin-top:2px}
-.wide{width:100%;margin:8px 0 4px;border:0;border-radius:12px;padding:9px;background:var(--soft);color:var(--fg);font:inherit;font-weight:600;cursor:pointer;transition:background-color var(--btr-fast) ease}
+.wide{width:100%;margin:8px 0 4px;border:0;border-radius:12px;padding:9px;background:var(--soft);color:var(--fg);font:inherit;font-weight:600;cursor:pointer;transition:background-color var(--btr-d-fade) var(--btr-ease-fade)}
 .wide:hover{background:var(--soft2)}
 .lock{margin:4px 0 10px;padding:10px 12px;border-radius:14px;background:var(--btr-brand-soft);color:var(--fg)}
 .lock>b{display:flex;align-items:center;gap:6px}
@@ -108,7 +108,7 @@
 .lock input[aria-invalid]{border-color:var(--btr-danger)}
 .lock form button{border:0;border-radius:8px;padding:5px 10px;background:var(--fill);color:#fff;font:inherit;font-size:12px;cursor:pointer}
 .modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:2px 0 10px}
-.modes button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1.5px solid var(--line);background:var(--btr-bg);color:var(--fg);font:inherit;border-radius:14px;padding:10px 12px;cursor:pointer;transition:border-color var(--btr-fast) ease,background-color var(--btr-fast) ease,transform var(--btr-fast) ease}
+.modes button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1.5px solid var(--line);background:var(--btr-bg);color:var(--fg);font:inherit;border-radius:14px;padding:10px 12px;cursor:pointer;transition:border-color var(--btr-d-fade) var(--btr-ease-fade),background-color var(--btr-d-fade) var(--btr-ease-fade),transform var(--btr-d-fade) var(--btr-ease-fade)}
 .modes button:hover{border-color:var(--pink)}.modes button:active{transform:scale(.98)}
 .modes button[aria-checked=true]{border-color:var(--fill);background:var(--btr-brand-soft)}
 .modes b{font-size:13px}.modes button[aria-checked=true] b{color:var(--pinkt)}
@@ -126,7 +126,7 @@
 .chips li button:hover{background:var(--soft2);color:var(--fg)}
 .chips .empty{color:var(--muted);font-size:12px;padding:2px 0 4px}
 .chips .more{border:0;background:transparent;color:var(--pinkt);font:inherit;font-size:12px;cursor:pointer;padding:6px 0 0}
-.row .act{flex:none;border:1px solid var(--btr-line2);border-radius:8px;padding:4px 12px;background:var(--btr-bg);color:var(--fg);font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:border-color var(--btr-fast) ease,background-color var(--btr-fast) ease}
+.row .act{flex:none;border:1px solid var(--btr-line2);border-radius:8px;padding:4px 12px;background:var(--btr-bg);color:var(--fg);font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:border-color var(--btr-d-fade) var(--btr-ease-fade),background-color var(--btr-d-fade) var(--btr-ease-fade)}
 .row .act:hover{border-color:var(--pink)}
 .note .act{margin-left:6px;border:0;background:transparent;color:var(--pinkt);font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:0}
 .num{flex:none;display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
@@ -137,11 +137,12 @@
 .note.warn{background:var(--btr-warn-bg);color:var(--btr-warn-fg)}
 .note{margin:6px 2px 10px;padding:8px 10px;border-radius:10px;background:var(--soft);color:var(--muted);font-size:12px;line-height:1.5}
 .foot{display:flex;gap:4px;align-items:center;padding:8px 12px 12px;border-top:1px solid var(--line)}
-.foot button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;padding:5px 8px;border-radius:8px;cursor:pointer;transition:background-color var(--btr-fast) ease,color var(--btr-fast) ease}
+.foot button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;padding:5px 8px;border-radius:8px;cursor:pointer;transition:background-color var(--btr-d-fade) var(--btr-ease-fade),color var(--btr-d-fade) var(--btr-ease-fade)}
 .foot button:hover{background:var(--soft);color:var(--fg)}
 .foot .grow{flex:1}
-.panel{transition:opacity var(--btr-mid) var(--btr-ease)}.panel.veiled{opacity:0!important;pointer-events:none}
-@media (prefers-reduced-motion:reduce){.panel{transition:none}}
+.panel{transition:opacity var(--btr-d-fade) var(--btr-ease-fade)}.panel.veiled{opacity:0!important;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.panel{transition:none}.root.slate button:not(:disabled):active{scale:1}}
+.presets button:not(:disabled):active,.modes button:not(:disabled):active{transform:scale(var(--btr-press));transition-duration:var(--btr-d-press)}
 @media(max-width:480px){.foot{flex-wrap:wrap}}
 .root.slate .panel{border:var(--btr-g-border);border-radius:var(--btr-r-panel);background:var(--btr-g3-tint);
   -webkit-backdrop-filter:var(--btr-g3-filter);backdrop-filter:var(--btr-g3-filter);box-shadow:var(--btr-g-edge),var(--sl-g-glow,0 0 transparent),var(--btr-g-shadow-3)}
@@ -167,7 +168,7 @@
 .root.slate .tabs button{padding:6px 0;border-radius:inherit;font-weight:520;font-size:13px;color:var(--sheet-secondary)}
 .root.slate .tabs button:hover{color:var(--btr-text1);background:var(--btr-state-hover)}
 .root.slate .tabs button[aria-selected=true]{color:var(--btr-on-brand);font-weight:610;background:transparent}
-.root.slate .tabs .slider{border-radius:inherit;background:var(--btr-text1);box-shadow:0 1px 3px rgba(0,0,0,.1);transition:transform 340ms var(--sl-ease-glass,var(--btr-ease))}
+.root.slate .tabs .slider{border-radius:inherit;background:var(--btr-text1);box-shadow:0 1px 3px rgba(0,0,0,.1);transition:transform var(--btr-d-snappy) var(--btr-spring-snappy)}
 .root.slate .body{padding:0 16px 14px}
 .root.slate .sub{margin:15px 6px 6px;font-size:12px;font-weight:550;letter-spacing:.025em;color:var(--sheet-secondary)}
 .root.slate .lead{margin:9px 5px;color:var(--sheet-secondary);line-height:18px}
@@ -183,7 +184,7 @@
 .root.slate .switch{width:39px;height:24px}
 .root.slate .switch i{background:color-mix(in srgb,var(--btr-text3) 26%,transparent)}
 .root.slate .switch input:checked+i{background:var(--sheet-on)}
-.root.slate .switch i::after{top:2px;left:2px;width:20px;height:20px;background:white;box-shadow:0 1px 3px rgb(0 0 0 / .23),0 .5px 1px rgb(0 0 0 / .08);transition:transform 280ms var(--sl-ease-glass,var(--btr-ease)),scale 100ms ease}
+.root.slate .switch i::after{top:2px;left:2px;width:20px;height:20px;background:white;box-shadow:0 1px 3px rgb(0 0 0 / .23),0 .5px 1px rgb(0 0 0 / .08);transition:transform var(--btr-d-snappy) var(--btr-spring-snappy),scale var(--btr-d-press) ease-out}
 .root.slate .switch input:checked+i::after{transform:translateX(15px)}
 .root.slate .switch input:active+i::after{scale:1.12 .91}
 .root.slate .switch input:focus-visible+i,.root.slate button:focus-visible{outline:var(--btr-focus-ring);outline-offset:2px}
@@ -211,10 +212,10 @@
 .root.slate .foot button{height:30px;color:var(--sheet-secondary)}
 .root.slate .foot button:first-child{font-weight:575;color:var(--btr-text1)}
 .root.slate .foot button:hover{background:var(--btr-state-selected)}
-.root.slate button{transition:background-color 140ms ease,color 130ms ease,scale 190ms var(--btr-ease)}
-.root.slate button:not(:disabled):active{scale:.965;transition-duration:65ms}
-.root.slate .page>.group:nth-child(-n+4){animation:content 290ms var(--btr-ease) both}
-.root.slate .page>.group:nth-child(4){animation-delay:25ms}
+.root.slate button{transition:background-color var(--btr-d-fade) var(--btr-ease-fade),color var(--btr-d-fade) var(--btr-ease-fade),scale var(--btr-d-snappy) var(--btr-spring-snappy)}
+.root.slate button:not(:disabled):active{scale:var(--btr-press);transition-duration:var(--btr-d-press);transition-timing-function:ease-out}
+.root.slate .page>.group:nth-child(-n+5){animation:content var(--btr-d-soft) var(--btr-spring-soft) both}
+.root.slate .page>.group:nth-child(3){animation-delay:var(--btr-stagger)}.root.slate .page>.group:nth-child(4){animation-delay:calc(var(--btr-stagger) * 2)}.root.slate .page>.group:nth-child(5){animation-delay:calc(var(--btr-stagger) * 3)}
 .root.slate .page[style]>.group{animation:none}
 @keyframes content{from{opacity:.25;translate:0 4px}}
 @media(max-width:360px){.row{gap:7px}.seg button{padding-inline:5px}.root.slate .body{padding-inline:12px}.root.slate .foot{padding-inline:8px}.root.slate .foot button{padding-inline:5px}}
@@ -744,7 +745,7 @@
       if (effects?.sheet && ui.isSlate()) {
         effects.gesture?.(panel.querySelector('.head'), panel, close);
         effects.sheet(panel, true);
-      } else if (reverse && fallback) fallback.reverse();
+      } else if (ui.motion) fallback = ui.motion.present(panel, true, {scale: .96, y: slot ? -6 : 6}); // reverses a leaving panel where it is
       else fallback = ui.animate(panel, [{opacity: 0, transform: 'scale(.96)'}, {opacity: 1, transform: 'none'}],
         {duration: 250, easing: ui.EASE, fill: 'backwards'});
       reverse = false;
@@ -776,7 +777,9 @@
       if (shown) {
         const to = Q.panel.offsetHeight;
         if (Math.abs(to - from) > 2) {
-          heightAnim = ui.animate(Q.panel, [{height: `${from}px`}, {height: `${to}px`}], {duration: MOTION.mid});
+          // The one size change that animates (the panel's own height, inside contain:layout): critically damped so the
+          // edge never overshoots past the content, the soft spring's length.
+          heightAnim = ui.animate(Q.panel, [{height: `${from}px`}, {height: `${to}px`}], {duration: ui.motion?.SPRINGS.soft.ms || MOTION.mid, easing: ui.motion?.CURVE.fade || ui.EASE});
           const current = heightAnim;
           if (current) current.onfinish = current.oncancel = () => { if (current === heightAnim) heightAnim = null; };
         }
@@ -785,7 +788,11 @@
       tabs.forEach((b, i) => {
         const on = b.dataset.tab === Q.tab;
         b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1;
-        if (on) Q.panel.querySelector('.slider').style.transform = `translateX(${i * 100}%)`;
+        if (!on) return;
+        // Opening on a later tab puts the slider there at once; only a switch slides it.
+        const slider = Q.panel.querySelector('.slider');
+        if (enter) { slider.style.transition = 'none'; slider.style.transform = `translateX(${i * 100}%)`; void slider.offsetWidth; slider.style.transition = ''; }
+        else slider.style.transform = `translateX(${i * 100}%)`;
       });
       if (enter) reveal(Q.panel, slot);
     }
@@ -872,13 +879,14 @@
         heightAnim?.cancel(); heightAnim = null;
       };
       if (effects?.sheet && ui.isSlate()) effects.sheet(panel, false, start).then(done => { if (done) finish(); });
+      else if (ui.motion) ui.motion.present(panel, false, {scale: .97, y: 4}).then(done => { if (done) finish(); });
       else if (fallback && !ui.reduced.matches) {
         fallback.updatePlaybackRate(-1.6); fallback.play();
         fallback.finished.then(finish, finish);
       } else finish();
       // Playback rate belongs to the animation timeline, not to a wall-clock
       // deadline. Only a hidden tab can need a separate animation cleanup.
-      if (leaving === job && !effects?.sheet) job.timer = setTimeout(() => { if (document.hidden) finish(); }, 520);
+      if (leaving === job && !effects?.sheet && !ui.motion) job.timer = setTimeout(() => { if (document.hidden) finish(); }, 520);
     }
     /** The foot's entry switch follows the setting while the panel is open. */
     function refreshFoot() { const f = Q.panel?.querySelector('.foot .fabtoggle'); if (f) f.textContent = entryLabel(); }

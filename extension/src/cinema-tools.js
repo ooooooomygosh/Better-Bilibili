@@ -29,28 +29,37 @@
   // A dot on the button until the menu has been opened once since it last gained a tool (台词拼图: version 2).
   chrome.storage.local.get({[SEEN]: 0}).then(v => { toolsSeen = +v[SEEN] || 0; syncButton(); }).catch(() => {});
 
-  /* ---------- styles: one constructed sheet, shared by every shadow root ---------- */
+  /* ---------- styles: one constructed sheet, shared by every shadow root ----------
+   * Motion from the shared tokens (slate.css --sl-*, inherited through the shadow hosts; ui-kit's springs where the
+   * page has no slate.css): presses sink in --sl-dur-press and come back on the snappy spring, the menu grows from the
+   * button on the soft spring and leaves faster (ui.motion.present, reversible), cards and the tray drop in on soft. */
+  const M = ui?.motion?.CURVE || {}, SNAPPY = `var(--sl-spring-snappy,${M.snappy || 'ease-out'})`, SOFT = `var(--sl-spring-soft,${M.soft || 'ease-out'})`;
+  const FADE = `var(--sl-ease-fade,${M.fade || 'ease-out'})`;
   const SHEET_CSS = `
 :host{all:initial;font:500 13px/18px -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
 *,*::before,*::after{box-sizing:border-box}
 button{all:unset;box-sizing:border-box;cursor:pointer}
-.btn{display:flex;align-items:center;justify-content:center;width:36px;height:22px;color:hsla(0,0%,100%,.9);transition:color .15s,transform .15s}
-.btn:active{transform:scale(.92)}
+.btn{display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:hsla(0,0%,100%,.9);
+  transition:color var(--sl-dur-fade,200ms) ${FADE},transform var(--sl-dur-snappy,240ms) ${SNAPPY}}
+.btn:active{transform:scale(.9);transition-duration:var(--sl-dur-press,90ms);transition-timing-function:ease-out}
 .btn:hover,.btn[aria-expanded=true]{color:#fff}
 .btn:focus-visible{outline:2px solid var(--sl-pink,#ff6699);outline-offset:2px;border-radius:4px}
 .btn svg{width:22px;height:22px;fill:currentColor}
+:host-context(.bpx-player-container:is([data-screen=full],[data-screen=web])) .btn{align-items:flex-start}
+:host-context(.bpx-player-container:is([data-screen=full],[data-screen=web])) .btn svg{width:28px;height:28px;margin-top:1.5px}
 .btn[data-active]{color:var(--sl-pink,#ff6699)}
 .btn{position:relative}
 .btn[data-new]::after{content:"";position:absolute;top:0;right:5px;width:6px;height:6px;border-radius:50%;background:var(--sl-pink,#ff6699);box-shadow:0 0 0 1.5px rgba(0,0,0,.45)}
 .menu{position:absolute;right:12px;bottom:var(--dock,58px);width:248px;max-height:min(440px,calc(100% - var(--dock,58px) - 18px));overflow:auto;overscroll-behavior:contain;
   padding:6px;border-radius:10px;background:rgba(21,21,24,.92);box-shadow:0 0 0 1px hsla(0,0%,100%,.08),0 12px 32px -8px rgba(0,0,0,.6);
   -webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);transform-origin:100% 100%;
-  animation:in .16s cubic-bezier(.2,.9,.3,1.2) both;scrollbar-width:thin;scrollbar-color:hsla(0,0%,100%,.2) transparent}
-@keyframes in{from{opacity:0;transform:translateY(6px) scale(.97)}}
+  contain:layout paint;scrollbar-width:thin;scrollbar-color:hsla(0,0%,100%,.2) transparent}
 .menu[hidden]{display:none}
 .h{display:flex;justify-content:space-between;align-items:baseline;padding:6px 8px 8px;color:hsla(0,0%,100%,.5);font-size:12px}
-.row{display:flex;align-items:center;gap:10px;width:100%;min-height:34px;padding:6px 8px;border-radius:7px;color:hsla(0,0%,100%,.92)}
+.row{display:flex;align-items:center;gap:10px;width:100%;min-height:34px;padding:6px 8px;border-radius:7px;color:hsla(0,0%,100%,.92);
+  transition:background-color var(--sl-dur-fade,200ms) ${FADE}}
 .row:hover,.row:focus-visible{background:hsla(0,0%,100%,.09)}
+.row:not([aria-disabled=true]):active{background:hsla(0,0%,100%,.15);transition-duration:var(--sl-dur-press,90ms)}
 .row:focus-visible{outline:none;box-shadow:inset 0 0 0 1.5px var(--sl-pink,#ff6699)}
 .row svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:.86}
 .row .t{flex:1;min-width:0}
@@ -65,10 +74,10 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
 .m .go{flex:1;min-width:0;display:flex;gap:8px;overflow:hidden;white-space:nowrap}
 .m .go b{font-weight:500;color:#fff;font-variant-numeric:tabular-nums}
 .m .go i{font-style:normal;overflow:hidden;text-overflow:ellipsis;color:hsla(0,0%,100%,.6)}
-.m .x{width:22px;height:22px;display:flex;align-items:center;justify-content:center;border-radius:5px;color:hsla(0,0%,100%,.45);opacity:0}
+.m .x{width:22px;height:22px;display:flex;align-items:center;justify-content:center;border-radius:5px;color:hsla(0,0%,100%,.45);opacity:0;transition:opacity var(--sl-dur-fade,200ms) ${FADE}}
 .m:hover .x,.m .x:focus-visible{opacity:1}.m .x:hover{color:#fff;background:hsla(0,0%,100%,.12)}
 .seg{display:flex;gap:2px;padding:2px;border-radius:7px;background:hsla(0,0%,100%,.08)}
-.seg button{padding:3px 8px;border-radius:5px;color:hsla(0,0%,100%,.7);font-size:12px}
+.seg button{padding:3px 8px;border-radius:5px;color:hsla(0,0%,100%,.7);font-size:12px;transition:background-color var(--sl-dur-fade,200ms) ${FADE},color var(--sl-dur-fade,200ms) ${FADE}}
 .seg button[aria-pressed=true]{background:hsla(0,0%,100%,.9);color:#111}
 .note{display:flex;gap:6px;padding:4px 8px 8px 36px}
 .note input{all:unset;flex:1;min-width:0;height:26px;padding:0 8px;border-radius:6px;background:hsla(0,0%,100%,.1);font-size:12px;color:#fff}
@@ -76,15 +85,17 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
 .note button{padding:0 10px;border-radius:6px;background:var(--sl-pink,#ff6699);color:#fff;font-size:12px;line-height:26px}
 .card{position:absolute;top:14px;right:14px;display:flex;gap:10px;align-items:center;padding:8px 8px 8px 8px;border-radius:12px;
   background:rgba(21,21,24,.9);box-shadow:0 0 0 1px hsla(0,0%,100%,.08),0 12px 32px -8px rgba(0,0,0,.6);
-  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);animation:drop .32s cubic-bezier(.2,.9,.3,1.15) both}
-@keyframes drop{from{opacity:0;transform:translateY(-10px) scale(.96)}}
+  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);animation:drop var(--sl-dur-soft,420ms) ${SOFT} both;transform-origin:100% 0}
+@keyframes drop{from{opacity:0;transform:translateY(-8px) scale(.96)}}
 .card img{width:112px;height:63px;object-fit:cover;border-radius:7px;background:#000}
 .card .info{display:flex;flex-direction:column;gap:6px}
 .card .info span{color:hsla(0,0%,100%,.6);font-size:12px;font-variant-numeric:tabular-nums}
 .card .acts{display:flex;gap:6px}
-.pill{padding:4px 10px;border-radius:6px;background:hsla(0,0%,100%,.12);font-size:12px}.pill:hover{background:hsla(0,0%,100%,.2)}
+.pill{padding:4px 10px;border-radius:6px;background:hsla(0,0%,100%,.12);font-size:12px;
+  transition:background-color var(--sl-dur-fade,200ms) ${FADE},transform var(--sl-dur-snappy,240ms) ${SNAPPY}}.pill:hover{background:hsla(0,0%,100%,.2)}
+.pill:active{transform:scale(var(--sl-scale-press,.97));transition-duration:var(--sl-dur-press,90ms);transition-timing-function:ease-out}
 .pill.p{background:var(--sl-pink,#ff6699)}
-.flash{position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px #fff;pointer-events:none;animation:flash .42s ease-out both}
+.flash{position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px #fff;pointer-events:none;animation:flash .42s ${FADE} both}
 @keyframes flash{from{opacity:.9;background:hsla(0,0%,100%,.18)}to{opacity:0}}
 .zoom{position:absolute;left:14px;bottom:var(--dock,58px);display:flex;gap:8px;align-items:center;padding:6px 10px 6px 6px;border-radius:9px;
   background:rgba(21,21,24,.78);box-shadow:0 0 0 1px hsla(0,0%,100%,.08);font-size:12px;color:hsla(0,0%,100%,.8);pointer-events:none;
@@ -95,14 +106,15 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
 .ph{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#0b0b0d;color:hsla(0,0%,100%,.7)}
 .ph .pill{font-size:13px;padding:6px 14px}
 .lightbox{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(8,8,10,.86);
-  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);animation:fade .2s ease-out both}
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);animation:fade var(--sl-dur-fade,200ms) ${FADE} both}
+.lightbox img{animation:drop var(--sl-dur-soft,420ms) ${SOFT} both;transform-origin:50% 50%}
 @keyframes fade{from{opacity:0}}
 .lightbox img{max-width:min(92%,1280px);max-height:calc(100% - 96px);border-radius:10px;box-shadow:0 18px 48px -12px rgba(0,0,0,.8)}
 .lightbox .acts{display:flex;gap:8px}
 .card.tall img{width:auto;max-width:84px;height:120px;object-fit:contain}
 .tray{position:absolute;left:14px;top:14px;width:216px;display:flex;flex-direction:column;gap:8px;padding:8px;border-radius:12px;pointer-events:auto;
   background:rgba(21,21,24,.9);box-shadow:0 0 0 1px hsla(0,0%,100%,.08),0 12px 32px -8px rgba(0,0,0,.6);
-  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);animation:drop .32s cubic-bezier(.2,.9,.3,1.15) both}
+  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);animation:drop var(--sl-dur-soft,420ms) ${SOFT} both;transform-origin:0 0}
 .tray .top{display:flex;align-items:baseline;justify-content:space-between;padding:0 2px;color:hsla(0,0%,100%,.55);font-size:12px}
 .tray .top b{color:#fff;font-weight:500}
 .tray .pv{max-height:min(260px,40vh);overflow:auto;border-radius:7px;background:#000;scrollbar-width:none}
@@ -116,7 +128,7 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
 .pill:focus-visible,.tray .x:focus-visible{outline:2px solid var(--sl-pink,#ff6699);outline-offset:1px}
 .marks{position:absolute;inset:0;pointer-events:none}
 .marks i{position:absolute;top:50%;width:3px;height:9px;margin:-4.5px 0 0 -1.5px;border-radius:2px;background:var(--sl-pink,#ff6699);box-shadow:0 0 0 1px rgba(0,0,0,.35)}
-@media (prefers-reduced-motion:reduce){.menu,.card,.tray,.lightbox,.flash{animation:none}}
+@media (prefers-reduced-motion:reduce){.card,.tray,.lightbox,.lightbox img,.flash{animation:none}.btn:active,.pill:active{transform:none}}
 @media (prefers-reduced-transparency:reduce){.menu,.card,.tray,.zoom,.lightbox{-webkit-backdrop-filter:none;backdrop-filter:none;background:#18181b}}
 @media (forced-colors:active){.menu,.card,.zoom{border:1px solid CanvasText}}`;
   let sheet = null;
@@ -170,7 +182,10 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
     }
     button?.h.remove();
     button = host('btr-cinema-tools');
-    button.h.style.cssText = 'display:block;width:36px;height:22px;flex:none';
+    // B 站's own button class gives the box B 站's sizes in every screen mode (its bar grows in fullscreen and on large
+    // players); a fixed 36x22 box sat small and high beside the others there. The icon fills the box's height like theirs.
+    button.h.className = 'bpx-player-ctrl-btn';
+    button.h.style.cssText = 'display:block;flex:none';
     button.sr.innerHTML = `<button class="btn" type="button" aria-label="观影工具" aria-haspopup="menu" aria-expanded="false">${ICON.tools}</button>`;
     const b = button.sr.querySelector('button');
     b.addEventListener('click', e => { e.stopPropagation(); toggleMenu(); });
@@ -217,8 +232,19 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
     if (want && toolsSeen < TOOLS_VERSION) { toolsSeen = TOOLS_VERSION; chrome.storage.local.set({[SEEN]: TOOLS_VERSION}).catch(() => {}); }
     const panel = menu?.sr.querySelector('.menu');
     if (panel) {
-      panel.hidden = !want;
-      if (want) { renderMenu(); panel.querySelector('.row:not([aria-disabled=true])')?.focus({preventScroll: true}); }
+      // The menu grows out of the button and leaves faster; pressed again mid-flight it turns round where it is.
+      const trigger = button?.sr.querySelector('button');
+      if (want) {
+        const fresh = panel.hidden;
+        panel.hidden = false; panel.style.pointerEvents = 'auto';
+        if (fresh) renderMenu();
+        panel.querySelector('.row:not([aria-disabled=true])')?.focus({preventScroll: true});
+        ui?.motion?.present(panel, true, {trigger, scale: .94, y: 8});
+      } else if (!panel.hidden) {
+        panel.style.pointerEvents = 'none';
+        const leave = ui?.motion?.present(panel, false, {scale: .97, y: 4});
+        if (leave) leave.then(done => { if (done && !menuOpen) panel.hidden = true; }); else panel.hidden = true;
+      }
     }
     syncButton();
   }

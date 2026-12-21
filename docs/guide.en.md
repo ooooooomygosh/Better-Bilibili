@@ -2,9 +2,9 @@
 
 # Feature guide
 
-The README shows what each part looks like. This page has every setting and mode in detail. Version 3.5.0.
+The README shows what each part looks like. This page has every setting and mode in detail. Version 3.6.0.
 
-[Cinema](#design)　·　[Home](#journey)　·　[Filters](#clean)　·　[Segment skipping](#sponsor)　·　[AI](#ai)　·　[Player](#play)　·　[Watch limits](#brake)
+[Cinema](#design)　·　[Home](#journey)　·　[Filters](#clean)　·　[Segment skipping](#sponsor)　·　[AI](#ai)　·　[Player](#play)　·　[Watch limits](#brake)　·　[Other sites](#other)　·　[Tab memory saver](#tabs)
 
 <a id="design"></a>
 
@@ -227,6 +227,51 @@ All in the "场记界面" group under "外观与快捷键" in settings:
 | 卡片 3D 微倾 | Video cards tilt slightly toward the pointer |
 
 "视频放一侧，另一侧放工具和推荐" is under 播放, and light/dark is on the same page.
+
+<a id="other"></a>
+
+## Other sites
+
+On any site that plays video, open the extension icon. At the top is 在这个网站启用 (enable on this site). The browser asks once for access to that site; reload the page after you agree. Two parts are switched on their own:
+
+- **视频多线程加速** (multi-connection loading): read-ahead and parallel ranges.
+- **通用播放器** (the player): gestures, speed, super-resolution, subtitles, multi-view and frame strip.
+
+Nothing is injected into a site you have not turned on. Sites you have turned on are listed under 其他网站 in settings, where each can be switched off or removed and the connection count set (auto, 4, 8, 16).
+
+**Read-ahead.** A web player usually buffers about 30 seconds ahead. BiliThrottle reads the m3u8 or mpd it loads and fetches the next ~90 seconds of segments over several connections. For a player that reads one file by byte range, it reads ahead along the file. The player is served from memory when it asks, and a request that is still in flight is joined, not repeated. When it recognises hls.js, dash.js, shaka or video.js, it raises their buffer goal to about 90 seconds as well, unless the site set a higher one. A single connection that is already fast enough is not split. Memory is capped by device memory at 256 MB at most, evicting what has gone unused longest, and everything is released once the tab has been hidden with the video paused for two minutes. Live streams are read ahead too, following the live window.
+
+**The player.** It takes over the main video on the page with BiliThrottle's control bar:
+
+| Action | Effect |
+|---|---|
+| Drag sideways | Seek, with a time preview |
+| Drag up or down on the left half | Brightness |
+| Drag up or down on the right half | Volume |
+| Hold the picture | Temporary 2×, 3× or 4× until you let go |
+| <kbd>[</kbd> <kbd>]</kbd>, <kbd>Shift</kbd> with <kbd>[</kbd> <kbd>]</kbd>, <kbd>\</kbd> | Step, fine-tune, back to 1× |
+| <kbd>←</kbd> <kbd>→</kbd>, <kbd>,</kbd> <kbd>.</kbd> | Jump 5 seconds, step one frame while paused |
+
+Speeds run from 0.25× to 16×, remembered per site, with pitch kept; if the site resets the speed to 1×, it is set back. The bar also has screenshot, A-B loop, picture-in-picture and fullscreen. On sites with full controls of their own, such as YouTube, Vimeo, TED and archive.org, the player runs in lite mode: their controls and shortcuts stay, and a 节流阀 menu appears at the top right. On any site, 用网站的控件 hands control back to the site.
+
+**Super-resolution.** Upscales and sharpens on your GPU with WebGL2. 通用 (general) is FSR 1, for live action; 动画 (animation) is Anime4K, with crisper lines. Four strengths, and a draggable split to compare with the original. 540p to 1440p costs 2–4 ms a frame. For a cross-origin video without CORS the browser refuses pixel access, so a light sharpen is used instead and the menu says why.
+
+**AI subtitles.** The page's own subtitle tracks, and .srt or .vtt files loaded from the menu, get one readable style in small, medium or large, and can be translated into Chinese with the model set in the AI assistant. For a video with no subtitles, the sound is sent to the speech recognition you configured as it plays; a direct video link is transcribed a little ahead. Timing stays right through speed changes and pauses.
+
+**Multi-view.** 多画面 in the bar arranges the videos on the page into one screen: 2×2, one large and three small, or 3×3. You hear the cell you click and the rest are muted; play and pause go together. <kbd>Esc</kbd> exits and puts the page back as it was. 打开多画面 in the extension icon opens a separate page where several video links or local files play side by side.
+
+**Frame strip.** Takes 8, 16, 24 or 36 frames, evenly spaced or one per scene change, and lays them out as one sheet. Click a frame to jump there, or save or copy the sheet as an image.
+
+<a id="tabs"></a>
+
+## Tab memory saver
+
+Works across the whole browser. Turn it on from the extension icon or under 标签页省内存 in settings; it is off by default.
+
+- Tabs untouched for longer than the set time (15, 30, 60 or 120 minutes, 30 by default) are put to sleep with the browser's own discard (`chrome.tabs.discard`). The tab stays where it is and reloads when you return.
+- The tab you are on, pinned tabs and tabs playing sound are left alone. Sites can be added to a never-sleep list, and half-filled forms can be protected too.
+- When free system memory drops below the set share (12% by default), the longest-idle tabs go first, and only tabs idle for at least 3 minutes.
+- The extension icon has 现在让其他标签页休眠 (sleep other tabs now) and 这个网站永不休眠 (never sleep this site). Reading tab addresses (the `tabs` permission) is asked for only when you add an exception.
 
 <a id="brake"></a>
 

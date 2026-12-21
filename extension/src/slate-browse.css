@@ -420,7 +420,7 @@
   }
   [data-btr-b-seg][data-btr-b-ready]>.btr-b-thumb {opacity:1}
   :scope[data-btr-surface-motion] [data-btr-b-seg][data-btr-b-ready]:not([data-btr-b-fresh])>.btr-b-thumb {
-    transition:translate 460ms var(--btr-b-spring),clip-path 460ms var(--btr-b-spring),opacity 180ms var(--btr-b-out);
+    transition:translate var(--btr-page-dur-snappy,240ms) var(--btr-page-snappy,var(--btr-b-spring)),clip-path var(--btr-page-dur-snappy,240ms) var(--btr-page-snappy,var(--btr-b-spring)),opacity 180ms var(--btr-b-out);
   }
   :scope[data-btr-surface-motion] [data-btr-b-seg][data-btr-b-fresh]>.btr-b-thumb {transition:opacity 180ms var(--btr-b-out)}
 
@@ -451,10 +451,10 @@
   .vui_pagenation--btn-side[disabled] {opacity:.42;box-shadow:0 0 0 .5px var(--btr-page-rule)!important;background:transparent!important}
   .vui_pagenation--extend {color:var(--btr-page-sub)}
   :scope[data-btr-surface-motion] .vui_pagenation--btn {
-    transition:background-color 180ms var(--btr-b-out),color 180ms var(--btr-b-out),scale 360ms var(--btr-b-spring)!important;
+    transition:background-color 180ms var(--btr-b-out),color 180ms var(--btr-b-out),scale var(--btr-page-dur-snappy,240ms) var(--btr-page-snappy,var(--btr-b-spring))!important;
   }
   :scope[data-btr-surface-motion] .vui_pagenation--btn-side:not(.vui_button--disabled,[disabled]):hover {scale:1.07 1}
-  :scope[data-btr-surface-motion] .vui_pagenation--btn:not(.vui_button--disabled,[disabled]):active {scale:.94;transition-duration:90ms!important}
+  :scope[data-btr-surface-motion] .vui_pagenation--btn:not(.vui_button--disabled,[disabled]):active {scale:.94;transition-duration:var(--btr-page-dur-press,90ms)!important}
 
   /* ---------- empty states ---------- */
   .search-empty,.empty-wrap,.empty-state,.no-data,.nodata,.rank-list .no-more,.video-list .no-more,.flow-loader .no-more {
@@ -503,7 +503,7 @@
   }
   .bili-video-card:hover .bili-video-card__image::before,.bili-video-card:hover .bili-video-card__cover:has(>.bili-cover-card)::before {opacity:1}
   .bili-video-card:hover :is(.bili-video-card__cover,.bili-cover-card__thumbnail) img {transform:scale(var(--btr-b-zoom))!important;filter:brightness(var(--btr-b-bright)) saturate(var(--btr-b-sat))}
-  :scope[data-btr-surface-motion] .bili-video-card:active .bili-video-card__image,:scope[data-btr-surface-motion] .bili-video-card:active .bili-video-card__cover:has(>.bili-cover-card) {scale:.985;transition-duration:100ms!important}
+  :scope[data-btr-surface-motion] .bili-video-card:active .bili-video-card__image,:scope[data-btr-surface-motion] .bili-video-card:active .bili-video-card__cover:has(>.bili-cover-card) {scale:.985;transition-duration:var(--btr-page-dur-press,90ms)!important}
   /* The shared sheet lifts these covers 3px on hover; the home-style lift above replaces it. */
   :scope[data-btr-surface-motion] .bili-video-card:hover :is(.bili-cover-card) {translate:none}
 }
@@ -523,9 +523,9 @@
   }
   :scope[data-btr-surface-motion] .search-input-wrap.flex_between {transition:box-shadow 260ms var(--btr-b-out),border-color 260ms var(--btr-b-out)}
   .search-input-wrap .search-button {box-shadow:inset 0 .5px 0 rgb(255 255 255 / .18),0 4px 12px -6px rgb(20 20 22 / .45)!important}
-  :scope[data-btr-surface-motion] .search-input-wrap .search-button {transition:scale 320ms var(--btr-b-spring),opacity 180ms var(--btr-b-out)!important}
+  :scope[data-btr-surface-motion] .search-input-wrap .search-button {transition:scale var(--btr-page-dur-snappy,240ms) var(--btr-page-snappy,var(--btr-b-spring)),opacity 180ms var(--btr-b-out)!important}
   :scope[data-btr-surface-motion] .search-input-wrap .search-button:hover {scale:1.03}
-  :scope[data-btr-surface-motion] .search-input-wrap .search-button:active {scale:.96;transition-duration:90ms!important}
+  :scope[data-btr-surface-motion] .search-input-wrap .search-button:active {scale:.96;transition-duration:var(--btr-page-dur-press,90ms)!important}
 
   /* Focus: results and tabs step back so the field and its panel lead. */
   .search-content,.search-tabs,.search-conditions,.search-line {transition:none}
@@ -551,7 +551,7 @@
     overflow-x:hidden;
   }
   .search-input-wrap .search-panel-popover {transform-origin:50% 0}
-  :scope[data-btr-surface-motion] .search-input-wrap .search-panel-popover {animation:btr-b-panel 320ms var(--btr-b-spring) both}
+  :scope[data-btr-surface-motion] .search-input-wrap .search-panel-popover {animation:btr-b-panel var(--btr-page-dur-soft,420ms) var(--btr-page-soft,var(--btr-b-spring)) both}
   .search-input-wrap .suggestions {position:relative;margin:0!important;isolation:isolate}
   .search-input-wrap .suggest-item,.search-input-wrap .trending-item {
     position:relative;z-index:1;
@@ -573,7 +573,7 @@
     opacity:0;translate:0 var(--btr-b-y,0px);
   }
   [data-btr-b-rows]>.btr-b-rowhi[data-on] {opacity:1}
-  :scope[data-btr-surface-motion] [data-btr-b-rows]>.btr-b-rowhi {transition:translate 300ms var(--btr-b-spring),opacity 140ms var(--btr-b-out)}
+  :scope[data-btr-surface-motion] [data-btr-b-rows]>.btr-b-rowhi {transition:translate var(--btr-page-dur-snappy,240ms) var(--btr-page-snappy,var(--btr-b-spring)),opacity 140ms var(--btr-b-out)}
   :scope[data-btr-surface-motion] [data-btr-b-rows]>.btr-b-rowhi[data-jump] {transition:opacity 140ms var(--btr-b-out)}
   .search-input-wrap .header {padding:6px 12px 2px!important}
   .search-input-wrap .header .title {font-size:13px!important;font-weight:620!important;letter-spacing:.02em;color:var(--btr-page-sub)!important}
@@ -732,8 +732,8 @@
   }
   .nav-tabs .nav-tabs__item.nav-tabs__item--active a,.nav-tabs .nav-tabs__item.nav-tabs__item--active span,.nav-tabs .nav-tabs__item.nav-tabs__item--active div,.nav-tabs .nav-tabs__item.nav-tabs__item--active p {color:var(--btr-page-ink)!important}
   .nav-tabs[data-btr-b-seg] .nav-tabs__item.nav-tabs__item--active {background:transparent!important;box-shadow:none!important}
-  :scope[data-btr-surface-motion] .nav-tabs .nav-tabs__item {transition:background-color 200ms var(--btr-b-out),color 200ms var(--btr-b-out),scale 320ms var(--btr-b-spring)}
-  :scope[data-btr-surface-motion] .nav-tabs .nav-tabs__item:active {scale:.97}
+  :scope[data-btr-surface-motion] .nav-tabs .nav-tabs__item {transition:background-color 200ms var(--btr-b-out),color 200ms var(--btr-b-out),scale var(--btr-page-dur-snappy,240ms) var(--btr-page-snappy,var(--btr-b-spring))}
+  :scope[data-btr-surface-motion] .nav-tabs .nav-tabs__item:active {scale:var(--sl-scale-press,.97);transition-duration:200ms,200ms,var(--btr-page-dur-press,90ms)}
 
   .rank-tab-wrap .rank-tab, .rank-tab {
     display:inline-flex!important;width:auto!important;padding:4px!important;gap:2px!important;
