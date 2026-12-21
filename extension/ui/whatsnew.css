@@ -198,9 +198,12 @@ body.news{background:radial-gradient(ellipse 820px 360px at 18% -40px,color-mix(
 .mk-tabs .zz i{background:transparent;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--btr-text1) 22%,transparent)}
 .n-item:not(.in) .mk-tabs .zz{opacity:.3}
 
-/* 更跟手: three dots on the same spring */
-.mk-motion{display:flex;gap:14px}
-.mk-motion i{width:18px;height:18px;border-radius:50%;background:var(--ui-accent);transition:translate 700ms var(--btr-spring-snappy)}
-.mk-motion i:nth-child(2){transition-delay:60ms}.mk-motion i:nth-child(3){transition-delay:120ms}
-.n-item:not(.in) .mk-motion i{translate:0 18px}
-@media (prefers-reduced-motion:reduce){.mk-player .hud,.mk-ahead .trk i,.mk-subs p,.mk-tabs .zz,.mk-motion i{transition:none}}
+/* 更跟手: a menu growing out of the button that opened it */
+.mk-motion{display:flex;flex-direction:column;align-items:flex-end;gap:8px;width:200px}
+.mk-motion .pn{width:150px;padding:6px;border-radius:14px;background:var(--btr-bg);box-shadow:inset 0 0 0 1px var(--ui-divider),0 14px 30px -16px #0006;
+  transform-origin:calc(100% - 28px) calc(100% + 24px);transition:scale 600ms var(--btr-spring-snappy),opacity var(--btr-d-fade) var(--btr-ease-fade)}
+.mk-motion .pn p{padding:6px 10px;border-radius:8px;font-size:13px;color:var(--btr-text1);font-variant-numeric:tabular-nums}
+.mk-motion .pn .on{background:var(--btr-text1);color:var(--btr-bg)}
+.mk-motion .bt{padding:6px 14px;border-radius:10px;background:var(--ui-control);font-size:13px;font-weight:500;color:var(--btr-text1)}
+.n-item:not(.in) .mk-motion .pn{scale:.4;opacity:0}
+@media (prefers-reduced-motion:reduce){.mk-player .hud,.mk-ahead .trk i,.mk-subs p,.mk-tabs .zz,.mk-motion .pn{transition:none}}
