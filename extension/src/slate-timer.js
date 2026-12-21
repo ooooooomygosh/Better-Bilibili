@@ -28,7 +28,7 @@
   background:var(--sl-g-tint-3,rgba(251,252,255,.72));-webkit-backdrop-filter:var(--sl-g-filter-3,blur(24px) saturate(180%));backdrop-filter:var(--sl-g-filter-3,blur(24px) saturate(180%));
   box-shadow:var(--sl-g-rim,inset 0 .5px 0 #fff),var(--sl-g-glow,inset 0 0 12px rgba(255,255,255,.42)),0 0 0 .5px rgba(30,44,80,.12),0 10px 26px -12px rgba(30,44,80,.38);
   opacity:0;transform:scale(.8) translateX(10px);transform-origin:100% 50%;pointer-events:none;
-  transition:opacity 220ms ease,transform 460ms var(--sl-ease-glass,cubic-bezier(.2,.9,.25,1.1)),right 360ms var(--sl-ease-glass,ease-out)}
+  transition:opacity var(--sl-dur-fade,200ms) var(--sl-ease-fade,ease-out),transform var(--sl-dur-soft,420ms) var(--sl-spring-soft,cubic-bezier(.2,.9,.25,1.05))}
 .pill[data-on]{opacity:1;transform:none;pointer-events:auto}
 /* pages without the capsule (search, 热门 …): B 站's own header controls sit top right, so the pill rests bottom right */
 .pill[data-bottom]{top:auto;bottom:24px;transform-origin:100% 100%}
@@ -46,7 +46,7 @@
 .pill[data-paused] .time{color:var(--sl-ink-3,#5b6071)}
 .time{min-width:5ch;text-align:center}
 .pill .x{display:grid;place-items:center;width:24px;height:24px;margin-right:6px;border-radius:50%;color:var(--sl-ink-3,#5b6071);opacity:0;transform:scale(.8);
-  transition:opacity 160ms ease,transform 260ms var(--sl-ease-glass,ease-out),background-color 120ms ease}
+  transition:opacity var(--sl-dur-fade,200ms) var(--sl-ease-fade,ease-out),transform var(--sl-dur-snappy,240ms) var(--sl-spring-snappy,ease-out),background-color var(--sl-dur-fade,200ms) var(--sl-ease-fade,ease-out)}
 .pill:hover .x,.pill .x:focus-visible,.pill[data-paused] .x{opacity:1;transform:none}
 .pill .x:hover{background:var(--sl-state-hover,rgba(20,20,22,.06));color:var(--sl-ink,#141620)}
 .pill .x svg{width:12px;height:12px}
@@ -58,20 +58,20 @@
   background:var(--sl-g-tint-3,rgba(251,252,255,.72));-webkit-backdrop-filter:var(--sl-g-filter-3,blur(28px) saturate(180%));backdrop-filter:var(--sl-g-filter-3,blur(28px) saturate(180%));
   box-shadow:var(--sl-g-rim,inset 0 1px 0 #fff),var(--sl-g-glow,inset 0 0 12px rgba(255,255,255,.42)),0 0 0 .5px rgba(30,44,80,.12),var(--sl-g-shadow-3,0 24px 48px -20px rgba(20,20,22,.3));
   opacity:0;transform:scale(.72) translateY(-14px);transform-origin:calc(100% - 40px) 0;pointer-events:none;
-  transition:opacity 220ms ease,transform 520ms var(--sl-ease-glass,cubic-bezier(.2,.9,.25,1.1))}
+  transition:opacity var(--sl-dur-fade,200ms) var(--sl-ease-fade,ease-out),transform var(--sl-dur-soft,420ms) var(--sl-spring-soft,cubic-bezier(.2,.9,.25,1.05))}
 .card[data-on]{opacity:1;transform:none;pointer-events:auto}
 .card .head{display:flex;gap:12px;align-items:flex-start}
 .card .badge{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:#fff;
-  background:linear-gradient(160deg,color-mix(in oklab,var(--sl-amb-accent,var(--sl-pink,#fb7299)) 80%,#fff),var(--sl-amb-accent,var(--sl-pink,#fb7299)));
-  box-shadow:inset 0 .5px 0 rgba(255,255,255,.6),0 6px 16px -6px color-mix(in oklab,var(--sl-amb-accent,var(--sl-pink,#fb7299)) 70%,transparent)}
+  background:var(--sl-amb-accent,var(--sl-pink,#fb7299));box-shadow:inset 0 .5px 0 rgba(255,255,255,.4)}
 .card .badge svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .card b{display:block;font-size:15px;font-weight:600;line-height:21px;letter-spacing:-.01em}
 .card p{margin:2px 0 0;color:var(--sl-ink-2,#464b5b);font-size:13px;line-height:19px}
 .card .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
 .card button{all:unset;box-sizing:border-box;height:32px;padding:0 14px;border-radius:var(--sl-r-full,999px);cursor:pointer;font:500 13px/32px var(--sl-sans,system-ui,sans-serif);
-  color:var(--sl-ink,#141620);background:var(--sl-state-hover,rgba(20,20,22,.06));transition:background-color 120ms ease,transform 120ms ease}
+  color:var(--sl-ink,#141620);background:var(--sl-state-hover,rgba(20,20,22,.06));
+  transition:background-color var(--sl-dur-fade,200ms) var(--sl-ease-fade,ease-out),transform var(--sl-dur-snappy,240ms) var(--sl-spring-snappy,ease-out)}
 .card button:hover{background:var(--sl-state-press,rgba(20,20,22,.1))}
-.card button:active{transform:scale(.97)}
+.card button:active{transform:scale(var(--sl-scale-press,.97));transition-duration:var(--sl-dur-press,90ms)}
 .card button.primary{color:var(--sl-paper,#fff);background:var(--sl-ink,#141620)}
 .card button:focus-visible{outline:2px solid color-mix(in oklab,var(--sl-ink,#141416) 80%,transparent);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.pill,.card{transition:opacity 160ms linear;transform:none}.pill[data-breath] .ring{animation:none}.ring .b{transition:none}}
@@ -113,10 +113,15 @@
     }
     const key = left + '|' + right + '|' + bottom;
     if (key === placed) return;
+    const moved = !!placed && pill.hasAttribute('data-on');
     placed = key;
-    pill.style.right = right; pill.style.left = left;
-    pill.toggleAttribute('data-bottom', bottom); card.toggleAttribute('data-bottom', bottom);
-    if (left) { card.style.left = left; card.style.right = 'auto'; } else { card.style.right = right; card.style.left = ''; }
+    const apply = () => {
+      pill.style.right = right; pill.style.left = left;
+      pill.toggleAttribute('data-bottom', bottom); card.toggleAttribute('data-bottom', bottom);
+      if (left) { card.style.left = left; card.style.right = 'auto'; } else { card.style.right = right; card.style.left = ''; }
+    };
+    // A shown pill glides to its new place (FLIP on translate: composited, no animated right/left).
+    if (moved && ui.motion) ui.motion.flip([pill], apply); else apply();
   }
 
   function save(next) {

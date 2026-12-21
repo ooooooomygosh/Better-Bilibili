@@ -10,10 +10,13 @@
   const MAX_ERROR_CARDS = 3;
   const LIFETIME = 6500;
   const ERROR_LIFETIME = 20000;
-  const ENTER_MS = 600;
-  const MOVE_MS = 560;
-  const EXIT_MS = 480;
-  const EASING = "cubic-bezier(.2,.75,.25,1)";
+  // The shared motion (ui-kit.js ui.motion): cards arrive and move up on the soft spring, leave on the exit curve.
+  const MOTION = root.__BTR_UI__?.motion;
+  const ENTER_MS = MOTION?.SPRINGS.soft.ms || 420;
+  const MOVE_MS = MOTION?.SPRINGS.soft.ms || 420;
+  const EXIT_MS = 240;
+  const EASING = MOTION?.CURVE.soft || "cubic-bezier(.2,.75,.25,1)";
+  const EASE_EXIT = MOTION?.EASE_EXIT || "ease-in";
   const reducedMotion = root.matchMedia("(prefers-reduced-motion: reduce)");
   const cards = new Set();
   const leaving = new Set();
@@ -235,7 +238,7 @@
     card.node.disabled = true;
     leaving.add(card);
     if (reducedMotion.matches) { finishLeaving(card); return; }
-    card.fade = card.node.animate([{ opacity, transform }, { opacity: 0, transform: "translateX(-28px)" }], { duration: EXIT_MS, easing: "ease-in", fill: "forwards" });
+    card.fade = card.node.animate([{ opacity, transform }, { opacity: 0, transform: "translateX(-28px)" }], { duration: EXIT_MS, easing: EASE_EXIT, fill: "forwards" });
     card.fade.finished.then(() => finishLeaving(card), () => {});
     // Hidden/background tabs may suspend animation completion callbacks.
     card.exitTimer = setTimeout(() => finishLeaving(card), EXIT_MS + 80);

@@ -66,7 +66,7 @@ test('C animations: transform and opacity only, and only while motion is on', ()
   assert.match(reader, /@supports \(animation-timeline:scroll\(\)\)/);
   // New transitions never move layout. The space tab cursor is placed by the site with left and width.
   for (const t of library.match(/transition:[^;}]+/g)) {
-    if (/^transition:left 300ms/.test(t)) continue;
+    if (/^transition:left var\(--btr-page-dur-snappy/.test(t)) continue;
     assert.doesNotMatch(t, /\b(?:width|height|top|left|margin|padding)\b/, t);
   }
 });

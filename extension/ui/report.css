@@ -63,7 +63,7 @@ main.r-wrap{padding-top:24px;padding-bottom:48px}
 .r-bars .hit{fill:transparent;cursor:default;outline:none}
 .r-bars .hl.on{opacity:1}
 .r-bars .hit:focus-visible{stroke:var(--ui-ink);stroke-width:2}
-.r-bars .hl{pointer-events:none;fill:var(--btr-brand-soft);opacity:0;transition:opacity var(--btr-fast) ease}
+.r-bars .hl{pointer-events:none;fill:var(--btr-brand-soft);opacity:0;transition:opacity var(--btr-d-fade) var(--btr-ease-fade)}
 .r-tip{position:absolute;z-index:3;pointer-events:none;padding:10px 13px;border-radius:14px;background:var(--ui-sheet);backdrop-filter:var(--ui-filter);border:1px solid var(--btr-line);box-shadow:0 8px 22px rgba(0,0,0,.12);font-size:12.5px;line-height:1.55;white-space:nowrap;transform:translate(-50%,-100%)}
 .r-tip b{display:block;font-size:13px}
 .r-tip span{color:var(--btr-text2)}
@@ -79,7 +79,7 @@ main.r-wrap{padding-top:24px;padding-bottom:48px}
 .r-ups .t{font-size:13px;color:var(--btr-text2);font-variant-numeric:tabular-nums}
 .r-ups .bar{grid-column:2/4;height:4px;border-radius:999px;background:var(--btr-soft);overflow:hidden}
 .r-ups .bar i{display:block;height:100%;border-radius:inherit;background:var(--ui-accent);transform-origin:0 50%}
-.r-ups ol.enter .bar i{animation:r-grow .46s var(--btr-ease) backwards}
+.r-ups ol.enter .bar i{animation:r-grow var(--btr-d-soft) var(--btr-spring-soft) backwards}
 .r-ups .none{display:block;color:var(--btr-text3);font-size:13px;padding:18px 0}
 
 /* Hour-of-day strip */
@@ -108,7 +108,7 @@ body.report.is-empty :is(.r-hero,.r-delight-grid,.r-grid,.r-hours,main>.actions)
 
 @keyframes r-grow{from{transform:scaleX(0)}}
 @keyframes r-rise{from{transform:scaleY(0)}}
-.r-bars.enter .cur{transform-box:fill-box;transform-origin:50% 100%;animation:r-rise .45s var(--btr-ease) backwards}
+.r-bars.enter .cur{transform-box:fill-box;transform-origin:50% 100%;animation:r-rise var(--btr-d-soft) var(--btr-spring-soft) backwards}
 @media(max-width:900px){
  .r-hero,.r-grid{grid-template-columns:1fr}
  .r-hero{gap:20px}
@@ -167,14 +167,14 @@ body.report.is-empty :is(.r-hero,.r-delight-grid,.r-grid,.r-hours,main>.actions)
 .r-rings-center strong{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.2}
 .r-rings-center span{font-size:11px;color:var(--btr-text2);margin-top:2px}
 .r-ring-legend{display:grid;gap:10px}
-.r-ring-row{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;background:var(--btr-soft);transition:background-color 160ms ease}
+.r-ring-row{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;background:var(--btr-soft);transition:background-color var(--btr-d-fade) var(--btr-ease-fade)}
 .r-ring-row:hover,.r-ring-row.active{background:var(--ui-tint)}
 .r-ring-dot{width:10px;height:10px;border-radius:999px}
 .r-ring-meta b{display:block;font-size:14px;font-weight:600;line-height:1.25}
 .r-ring-meta small{display:block;font-size:12px;color:var(--btr-text2);margin-top:1px}
 .r-ring-val{text-align:right;font-variant-numeric:tabular-nums}
 .r-ring-val strong{display:block;font-size:15px;font-weight:600;line-height:1.2}
-.r-ring-tip{position:absolute;left:22px;bottom:14px;z-index:4;padding:8px 12px;border-radius:12px;font-size:12px;line-height:1.4;color:var(--btr-text);background:var(--btr-g3-tint,var(--btr-card));backdrop-filter:var(--btr-g3-filter,blur(20px));box-shadow:var(--btr-g-edge),var(--btr-g-shadow-1);pointer-events:none;max-width:calc(100% - 44px)}
+.r-ring-tip{position:absolute;left:22px;bottom:14px;z-index:4;padding:8px 12px;border-radius:12px;font-size:12px;line-height:1.4;color:var(--btr-text1);background:var(--btr-g3-tint,var(--btr-bg));backdrop-filter:var(--btr-g3-filter,blur(20px));box-shadow:var(--btr-g-edge),var(--btr-g-shadow-1);pointer-events:none;max-width:calc(100% - 44px)}
 .r-throttle-msg{margin-top:10px;min-height:16px}
 .r-throttle-msg:empty{display:none}
 .r-fun-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
