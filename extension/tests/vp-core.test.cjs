@@ -152,3 +152,24 @@ test('injected parts are plain scripts that guard against running twice', () => 
     assert.doesNotThrow(() => new Function('"use strict";' + s), f);
   }
 });
+
+test('the overlay uses ui-kit motion tokens: the same springs, durations and exit curve', () => {
+  const ui = require('../src/ui-kit.js');
+  const g = {};
+  vm.runInNewContext(read('src/vp-style.js'), {globalThis: g});
+  const m = g.__BTR_VP_MOTION__;
+  assert.equal(m.snappy, ui.motion.CURVE.snappy);
+  assert.equal(m.soft, ui.motion.CURVE.soft);
+  assert.equal(m.fade, ui.motion.CURVE.fade);
+  assert.equal(m.exit, ui.motion.EASE_EXIT);
+  assert.deepEqual({...m.ms}, {snappy: ui.motion.SPRINGS.snappy.ms, soft: ui.motion.SPRINGS.soft.ms, fade: ui.motion.SPRINGS.fade.ms, exit: ui.motion.EXIT_MS});
+  const css = g.__BTR_VP_STYLE__;
+  for (const k of ['snappy', 'soft', 'fade', 'exit']) assert.match(css, new RegExp(`--d-${k}:${m.ms[k]}ms`), k);
+  // Only transform and opacity (and visibility flips) move: no transition on layout or paint properties.
+  for (const [, list] of css.matchAll(/transition:([^;}]+)/g)) {
+    for (const part of list.split(/,(?![^(]*\))/)) {
+      const prop = part.trim().split(/\s+/)[0];
+      assert.ok(['opacity', 'transform', 'translate', 'scale', 'visibility'].includes(prop) || prop === 'transform', `transition on ${prop}: ${list}`);
+    }
+  }
+});

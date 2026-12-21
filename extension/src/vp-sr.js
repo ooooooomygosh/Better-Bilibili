@@ -45,10 +45,10 @@
 .vp-sr-root{position:absolute;inset:0;overflow:hidden;pointer-events:none;contain:strict}
 .vp-sr-canvas{position:absolute;left:0;top:0;display:block;pointer-events:none}
 .vp-sr-split{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;opacity:0;visibility:hidden;
-  transform:translate3d(0,10px,0);
-  transition:opacity 440ms ${EASE},transform 440ms ${EASE},visibility 0s linear 440ms}
+  transform:translate3d(0,calc(8px * var(--travel,1)),0);
+  transition:opacity var(--d-exit,160ms) var(--exit,ease-in),transform var(--d-exit,160ms) var(--exit,ease-in),visibility 0s linear var(--d-exit,160ms)}
 .vp-sr-split.vp-sr-on{opacity:1;visibility:visible;transform:none;
-  transition:opacity 440ms ${EASE},transform 440ms ${EASE},visibility 0s linear 0s}
+  transition:opacity var(--d-fade,200ms) var(--fade,${EASE}),transform var(--d-soft,420ms) var(--soft,${EASE}),visibility 0s linear 0s}
 .vp-sr-handle{position:absolute;left:0;top:0;bottom:0;width:0;will-change:transform}
 .vp-sr-line{position:absolute;top:0;bottom:0;left:-1px;width:2px;background:#f4f3f0;box-shadow:0 0 0 .5px rgba(23,25,34,.36)}
 .vp-sr-hit{position:absolute;top:0;bottom:0;left:-8px;width:16px;pointer-events:auto;cursor:ew-resize;touch-action:none}
@@ -56,9 +56,11 @@
   border-radius:50%;background:#f4f3f0;border:1px solid rgba(23,25,34,.28);pointer-events:auto;cursor:ew-resize;touch-action:none}
 .vp-sr-grip::before,.vp-sr-grip::after{content:"";position:absolute;top:8px;width:1px;height:10px;background:#171922;opacity:.62}
 .vp-sr-grip::before{left:10px}.vp-sr-grip::after{left:15px}
-.vp-sr-tag{position:absolute;top:12px;padding:3px 8px;border-radius:999px;background:rgba(23,25,34,.72);color:#f4f3f0;
-  font:500 12px/16px ${FONT};white-space:nowrap;letter-spacing:0;user-select:none;-webkit-user-select:none}
-.vp-sr-tag-l{right:10px}.vp-sr-tag-r{left:10px}
+/* 原画 / 超分: small ink chips, opaque enough to read over a white sky or a black night */
+.vp-sr-tag{position:absolute;top:12px;padding:0 8px;height:22px;border-radius:6px;background:rgba(16,17,21,.84);color:#fff;
+  box-shadow:0 0 0 .5px rgba(255,255,255,.22),0 1px 4px rgba(0,0,0,.35);
+  font:500 12px/22px ${FONT};white-space:nowrap;letter-spacing:.02em;user-select:none;-webkit-user-select:none}
+.vp-sr-tag-l{right:12px}.vp-sr-tag-r{left:12px}
 @media (prefers-reduced-motion:reduce){
   .vp-sr-split,.vp-sr-split.vp-sr-on{transform:none;transition:opacity 120ms linear,visibility 0s linear 120ms}
   .vp-sr-split.vp-sr-on{transition:opacity 120ms linear,visibility 0s linear 0s}

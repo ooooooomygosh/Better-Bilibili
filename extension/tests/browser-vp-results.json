@@ -1,7 +1,7 @@
 {
   "the player is registered only for the opted-in site": {
     "registrations": [
-      "btr-vp:player:http://127.0.0.1:55877"
+      "btr-u:player:http://127.0.0.1:56245"
     ]
   },
   "overlay attaches on a plain <video> and replaces the browser controls": true,
@@ -17,11 +17,11 @@
   "超分: FSR renders at device pixels and sharper than plain upscaling, split compare, anime mode, off removes the canvas": {
     "fsr": 8.43,
     "plain": 5.66,
-    "anime": 7.76,
+    "anime": 7.56,
     "out": "1920x1080",
-    "fps": 19.7,
-    "gpuMs": 1.6,
-    "stat": "19.7 fps · GPU 1.6 ms960×540 → 1920×1080"
+    "fps": 24.1,
+    "gpuMs": 1.2,
+    "stat": "24.1 fps · GPU 1.2 ms960×540 → 1920×1080"
   },
   "取帧: 16 and 8 evenly spaced frames, a contact sheet PNG, clicking a frame seeks there": {
     "sheet": "1600x1043",
@@ -30,7 +30,7 @@
   "截图 saves a PNG of the current frame": true,
   "字幕: the page <track> shows in our style and the browser rendering is hidden": true,
   "AI 听写: WAV clips from captureStream go to the speech service, lines land at the right media time at 2×, translation shows under them": {
-    "firstCueSeconds": 11.4,
+    "firstCueSeconds": 11.3,
     "requests": 1,
     "lastRoundTripMs": 321,
     "cues": "2",

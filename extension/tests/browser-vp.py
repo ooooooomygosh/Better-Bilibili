@@ -155,8 +155,8 @@ def make_media(d):
 
 
 PAGES = {
-    'plain.html': '<video id="v" src="/clip.mp4" controls playsinline style="width:960px;height:540px;display:block;margin:40px"></video><p style="height:1200px">正文</p>',
-    'mse.html': '''<video id="v" playsinline style="width:960px;height:540px;display:block;margin:40px"></video><script>
+    'plain.html': '<video muted id="v" src="/clip.mp4" controls playsinline style="width:960px;height:540px;display:block;margin:40px"></video><p style="height:1200px">正文</p>',
+    'mse.html': '''<video muted id="v" playsinline style="width:960px;height:540px;display:block;margin:40px"></video><script>
 const v = document.getElementById('v'), ms = new MediaSource();
 v.src = URL.createObjectURL(ms);
 ms.addEventListener('sourceopen', async () => {
@@ -166,9 +166,13 @@ ms.addEventListener('sourceopen', async () => {
   sb.appendBuffer(buf);
 });
 </script>''',
+    'small.html': '<video muted id="v" src="/clip.mp4" playsinline style="width:440px;height:248px;display:block;margin:40px"></video><video muted id="w" src="/clip.mp4?w" playsinline style="width:320px;height:180px;display:block;margin:40px"></video>',
+    'lite.html': '''<div id="p" style="position:relative;width:960px;height:540px;margin:40px"><video muted id="v" src="/clip.mp4" playsinline style="width:100%;height:100%;display:block"></video>
+<div id="ui" style="position:absolute;left:0;right:0;bottom:0;height:48px;background:rgba(0,0,0,.5);display:flex;align-items:center;gap:8px;padding:0 12px">
+<button id="r2" onclick="document.getElementById('v').playbackRate = 2">2x</button></div></div>''',
     'iframe.html': '<p>外层页面</p><iframe src="/plain.html" width="1060" height="640" allow="fullscreen; autoplay" style="border:0"></iframe>',
-    'track.html': '<video id="v" src="/clip.mp4" controls playsinline style="width:960px;height:540px;display:block;margin:40px"><track kind="subtitles" src="/subs.vtt" srclang="zh" label="中文" default></video>',
-    'tainted.html': '<video id="v" src="{OTHER}/clip.mp4" controls playsinline style="width:960px;height:540px;display:block;margin:40px"></video>',
+    'track.html': '<video muted id="v" src="/clip.mp4" controls playsinline style="width:960px;height:540px;display:block;margin:40px"><track kind="subtitles" src="/subs.vtt" srclang="zh" label="中文" default></video>',
+    'tainted.html': '<video muted id="v" src="{OTHER}/clip.mp4" controls playsinline style="width:960px;height:540px;display:block;margin:40px"></video>',
     'multi.html': '''<style>.g{display:flex;flex-wrap:wrap;gap:12px;padding:20px}.g video{width:460px;height:259px;background:#000}</style>
 <div class="g"><video id="a" src="/clip.mp4" muted loop autoplay playsinline></video><div><video id="b" src="/clip.mp4?b" muted loop autoplay playsinline style="border:2px solid #333"></video></div>
 <video id="c" src="{OTHER}/clip.mp4" muted loop autoplay playsinline></video><p><video id="d" src="{OTHER}/clip.mp4?d" muted loop autoplay playsinline></video></p></div>''',
@@ -189,6 +193,30 @@ def install(tmp):
     m['host_permissions'] = ['http://127.0.0.1/*', 'http://localhost/*']
     (ext / 'manifest.json').write_text(json.dumps(m, ensure_ascii=False))
     return ext
+
+
+SR = "document.querySelector('btr-vp').shadowRoot"
+
+
+def contrast(page, rect):
+    """WCAG contrast between the text and the chip behind it, read from screen pixels (2x screenshot of `rect`)."""
+    import base64
+    png = page.screenshot(clip=rect)
+    return page.evaluate('''async (b64) => {
+      const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+      const x = c.getContext('2d', {willReadFrequently: true}); x.drawImage(img, 0, 0);
+      const d = x.getImageData(0, 0, c.width, c.height).data, L = [];
+      const lin = v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; };
+      for (let i = 0; i < d.length; i += 4) L.push(.2126 * lin(d[i]) + .7152 * lin(d[i + 1]) + .0722 * lin(d[i + 2]));
+      L.sort((a, b) => a - b);
+      const bg = L[Math.floor(L.length * .3)], fg = L[Math.floor(L.length * .985)];
+      return {ratio: (fg + .05) / (bg + .05), fg, bg};
+    }''', base64.b64encode(png).decode())
+
+
+def rect_of(page, js):
+    return page.evaluate(f"(() => {{ const r = ({js}).getBoundingClientRect(); return {{x: r.x, y: r.y, width: r.width, height: r.height, bottom: r.bottom, right: r.right}}; }})()")
 
 
 def edge_energy(page, sel_canvas_js):
@@ -226,13 +254,13 @@ def main():
         ai_base = f'http://127.0.0.1:{ai.server_address[1]}/v1'
         ext = install(tmp)
         exe = os.environ.get('CHROMIUM_PATH') or None
-        args = [f'--disable-extensions-except={ext}', f'--load-extension={ext}', '--autoplay-policy=no-user-gesture-required']
+        args = ['--headless=new', '--mute-audio', f'--disable-extensions-except={ext}', f'--load-extension={ext}', '--autoplay-policy=no-user-gesture-required']
         if sys.platform == 'darwin':
             args += ['--use-angle=metal', '--enable-gpu']
         else:
             args += ['--enable-unsafe-swiftshader']
         with sync_playwright() as p:
-            ctx = p.chromium.launch_persistent_context(str(tmp / 'profile'), executable_path=exe, channel=None if exe else 'chromium', headless=True,
+            ctx = p.chromium.launch_persistent_context(str(tmp / 'profile'), executable_path=exe, channel=None if exe else 'chromium', headless=False,
                                                        args=args, viewport={'width': 1280, 'height': 800}, device_scale_factor=2, locale='zh-CN', accept_downloads=True)
             try:
                 run(ctx, origin, other_origin, ai_base)
@@ -282,6 +310,7 @@ def run(ctx, origin, other_origin, ai_base):
     rate = lambda: page.evaluate("document.getElementById('v').playbackRate")
     page.keyboard.press(']')
     assert rate() == 1.1
+    assert page.evaluate(f"{SR}.querySelector('.hud').hasAttribute('data-on') && {SR}.querySelector('.hud b').textContent") == '1.1×', 'a speed change shows the centred HUD'
     page.keyboard.press(']'); page.keyboard.press(']')
     assert rate() == 1.5 and page.evaluate("document.getElementById('v').preservesPitch")
     page.keyboard.press('Shift+BracketLeft')
@@ -379,10 +408,32 @@ def run(ctx, origin, other_origin, ai_base):
     stat = page.evaluate("document.querySelector('btr-vp').shadowRoot.querySelector('.menu .stat')?.textContent || ''")
     fps = float(re.search(r'([\d.]+) fps', stat).group(1)) if 'fps' in stat else 0
     gpu = float(re.search(r'GPU ([\d.]+) ms', stat).group(1)) if 'GPU' in stat else -1
+    # The panel floats a constant gap above the bar; its rows line up on one inset; the split row is a real switch.
+    time.sleep(0.6)  # the card has settled
+    geo = page.evaluate(f'''(() => {{ const s = {SR}, m = s.querySelector('.menu').getBoundingClientRect(), b = s.querySelector('.bar').getBoundingClientRect();
+        const x = e => Math.round(e.getBoundingClientRect().left - m.left);
+        const range = s.querySelector('.menu .slider input');
+        return {{gap: b.top - m.bottom, h3: [...s.querySelectorAll('.menu h3')].map(x), seg: [...s.querySelectorAll('.menu .seg')].map(x),
+          note: [...s.querySelectorAll('.menu .note, .menu .stat')].map(x), overflowX: s.querySelector('.menu').scrollWidth - s.querySelector('.menu').clientWidth}}; }})()''')
+    assert 6 <= geo['gap'] <= 12, geo
+    assert len(set(geo['h3'] + geo['note'])) == 1 and len(set(geo['seg'])) == 1 and geo['h3'][0] - geo['seg'][0] == 10, geo
+    assert geo['overflowX'] <= 0, geo
+    sw_off = page.evaluate(f"(() => {{ const r = {SR}.querySelector('.menu [data-split] .sw').getBoundingClientRect(); return [r.width, r.height]; }})()")
+    assert sw_off[0] >= 28 and 16 <= sw_off[1] <= 20, sw_off
     page.locator('btr-vp .menu [data-split]').click()
     page.wait_for_function("!!document.querySelector('btr-vp').shadowRoot.querySelector('[class^=vp-sr-]')")
+    page.wait_for_function(f"getComputedStyle({SR}.querySelector('.menu [data-split] .sw'), '::after').transform === 'matrix(1, 0, 0, 1, 12, 0)'")
+    assert page.evaluate(f"getComputedStyle({SR}.querySelector('.menu [data-split] .sw'), '::before').opacity") == '1'
     page.mouse.move(cx, cy)
+    time.sleep(0.8)  # the compare line has faded in
+    tags = []
+    for cls in ('l', 'r'):
+        r = rect_of(page, f"{SR}.querySelector('.vp-sr-tag-{cls}')")
+        assert r['width'] > 20 and r['height'] >= 20, r
+        tags.append(round(contrast(page, {k: r[k] for k in ('x', 'y', 'width', 'height')})['ratio'], 1))
+    assert min(tags) >= 7, tags
     shot(page, 'sr-split.png')
+    ok('超分 panel: a constant gap above the bar, one text inset, a switch with a track and a knob, legible 原画/超分 chips', gap=geo['gap'], switch=sw_off, labelContrast=tags)
     page.locator('btr-vp .menu [data-sr=anime]').click()
     time.sleep(1.0)
     page.evaluate("document.getElementById('v').pause()")
@@ -418,6 +469,157 @@ def run(ctx, origin, other_origin, ai_base):
         page.keyboard.press('s')
     assert pathlib.Path(dl.value.path()).read_bytes()[:4] == b'\x89PNG'
     ok('截图 saves a PNG of the current frame')
+
+    # Scrubbing the bar: a frame and the time above the pointer, the playhead follows the drag, the buffered range shows.
+    page.goto(f'{origin}/plain.html')
+    expect(page.locator('btr-vp')).to_have_count(1, timeout=10000)
+    page.wait_for_function("document.getElementById('v').readyState >= 2")
+    page.evaluate("const v = document.getElementById('v'); v.pause(); v.currentTime = 1")
+    page.mouse.move(500, 300)
+    pr = rect_of(page, f"{SR}.querySelector('.prog')")
+    page.mouse.move(pr['x'] + pr['width'] * 0.5, pr['y'] + pr['height'] / 2)
+    page.wait_for_function(f"!{SR}.querySelector('.tip canvas').hidden", timeout=8000)
+    time.sleep(0.3)
+    tipr = rect_of(page, f"{SR}.querySelector('.tip')")
+    assert tipr['bottom'] <= pr['y'] + 2 and abs(tipr['x'] + tipr['width'] / 2 - (pr['x'] + pr['width'] * 0.5)) < 2, (tipr, pr)
+    tip_text = page.evaluate(f"{SR}.querySelector('.tip b').textContent")
+    assert tip_text in ('00:37', '00:38'), tip_text
+    page.wait_for_function(f"{SR}.querySelectorAll('.buf').length >= 1")
+    page.mouse.down()
+    seen = []
+    for i in range(1, 9):
+        page.mouse.move(pr['x'] + pr['width'] * (0.5 - i * 0.04), pr['y'] + pr['height'] / 2)
+        time.sleep(0.05)
+        seen.append(round(vt(), 1))
+    page.mouse.up()
+    page.wait_for_function("Math.abs(document.getElementById('v').currentTime - 75 * .18) < .6")
+    assert len(set(seen)) >= 3, seen
+    shot(page, 'scrub.png', clip={'x': pr['x'] + pr['width'] * 0.18 - 160, 'y': pr['y'] - 150, 'width': 600, 'height': 200})
+    ok('scrubbing: a frame preview and the time above the pointer, the video follows the drag, buffered range drawn', tip=tip_text, during=seen)
+
+    # Focus ring, dark appearance, reduced motion, idle hide with the cursor hidden in our fullscreen.
+    page.mouse.move(5, 700)
+    try:
+        page.wait_for_function(f"!{SR}.querySelector('.root').hasAttribute('data-chrome')", timeout=6000)
+    except Exception:
+        print('DEBUG', page.evaluate(f"(() => {{ const s = {SR}; return [s.querySelector('.root').outerHTML.slice(0, 300), s.querySelector('.menu').hasAttribute('data-open'), s.querySelector('.prog').outerHTML.slice(0,200), String(s.activeElement?.className)]; }})()"))
+        raise
+    page.mouse.click(300, 760)
+    page.keyboard.press('Shift+Tab')  # back from the text below the video lands on the bar's last button
+    ring = page.evaluate(f"(() => {{ const a = {SR}.activeElement; return a ? [a.className, getComputedStyle(a).outlineStyle, {SR}.querySelector('.root').hasAttribute('data-chrome')] : null; }})()")
+    assert ring and ring[1] == 'solid' and ring[2], ring
+    page.emulate_media(color_scheme='dark')
+    page.mouse.move(500, 300)
+    page.locator('btr-vp [data-menu=speed]').click()
+    card = page.evaluate(f"getComputedStyle({SR}.querySelector('.menu')).backgroundColor")
+    assert card == 'rgb(34, 34, 39)', card
+    time.sleep(0.5)
+    shot(page, 'menu-dark.png', clip={'x': 500, 'y': 100, 'width': 520, 'height': 520})
+    page.keyboard.press('Escape')
+    page.emulate_media(color_scheme='light', reduced_motion='reduce')
+    page.wait_for_function(f"['none', 'matrix(1, 0, 0, 1, 0, 0)'].includes(getComputedStyle({SR}.querySelector('.menu')).transform)")
+    page.emulate_media(reduced_motion='no-preference')
+    page.mouse.move(500, 300)
+    page.keyboard.press('f')
+    page.wait_for_function("!!document.fullscreenElement", timeout=5000)
+    page.evaluate("document.getElementById('v').play()")
+    page.mouse.move(600, 320)
+    page.wait_for_function(f"{SR}.querySelector('.root').hasAttribute('data-chrome')")
+    page.wait_for_function(f"!{SR}.querySelector('.root').hasAttribute('data-chrome') && {SR}.querySelector('.root').hasAttribute('data-hide-cursor')", timeout=6000)
+    cursor = page.evaluate(f"getComputedStyle({SR}.querySelector('.root')).cursor")
+    assert cursor == 'none', cursor
+    page.evaluate("document.exitFullscreen()")
+    page.wait_for_function("!document.fullscreenElement")
+    page.evaluate("document.getElementById('v').pause()")
+    ok('focus ring on keyboard focus, dark cards under a dark scheme, reduced motion stills the menu, idle fullscreen hides bar and cursor', card=card)
+
+    # One trace while opening menus and scrubbing: report the longest frame and the longest main-thread task.
+    time.sleep(0.5)
+    pr = rect_of(page, f"{SR}.querySelector('.prog')")
+    cdp = page.context.new_cdp_session(page)
+    events = []
+    cdp.on('Tracing.dataCollected', lambda e: events.extend(e['value']))
+    page.evaluate("window.__raf = []; (function f(t) { window.__raf.push(t); if (window.__raf.length < 100000) requestAnimationFrame(f); })(performance.now())")
+    cdp.send('Tracing.start', {'categories': 'devtools.timeline,disabled-by-default-devtools.timeline.frame,toplevel', 'transferMode': 'ReportEvents'})
+    page.mouse.move(500, 300)
+    for name in ('speed', 'sr', 'more', 'speed'):
+        page.locator(f'btr-vp [data-menu={name}]').click()
+        time.sleep(0.45)
+    page.keyboard.press('Escape')
+    time.sleep(0.3)
+    pr = rect_of(page, f"{SR}.querySelector('.prog')")
+    page.mouse.move(pr['x'] + 40, pr['y'] + pr['height'] / 2)
+    page.mouse.down()
+    for i in range(30):
+        page.mouse.move(pr['x'] + 40 + i * 20, pr['y'] + pr['height'] / 2)
+        time.sleep(0.016)
+    page.mouse.up()
+    time.sleep(0.4)
+    done = []
+    cdp.on('Tracing.tracingComplete', lambda e: done.append(1))
+    cdp.send('Tracing.end')
+    for _ in range(100):
+        if done:
+            break
+        time.sleep(0.1)
+    raf = page.evaluate("(() => { const a = window.__raf.slice(-400); let m = 0; for (let i = 1; i < a.length; i++) m = Math.max(m, a[i] - a[i - 1]); window.__raf.length = 1e9; return {max: m, n: a.length}; })()")
+    main_tid = {(e['pid'], e['tid']) for e in events if e.get('name') == 'thread_name' and e.get('args', {}).get('name') == 'CrRendererMain'}
+    tasks = sorted((e.get('dur', 0) / 1000 for e in events if e.get('name') == 'RunTask' and (e['pid'], e['tid']) in main_tid and e.get('ph') == 'X'), reverse=True)
+    long_task = round(tasks[0] if tasks else 0, 1)
+    assert raf['max'] < 120 and long_task < 100, (raf, tasks[:5])
+    ok('trace: menus and scrubbing', longestFrameMs=round(raf['max'], 1), frames=raf['n'], longestMainTaskMs=long_task, top5TasksMs=[round(t, 1) for t in tasks[:5]])
+
+    # Small players: ≤ 480 px collapses 字幕/超分/多画面/取帧/截图 into ⋯, every visible button fits in the bar.
+    page.goto(f'{origin}/small.html')
+    expect(page.locator('btr-vp')).to_have_count(2, timeout=10000)
+    page.wait_for_function("[...document.querySelectorAll('video')].every(v => v.readyState >= 1)")
+    fits = {}
+    for i, vid in enumerate(('v', 'w')):
+        r = rect_of(page, f"document.getElementById('{vid}')")
+        page.mouse.move(r['x'] + r['width'] / 2, r['y'] + r['height'] / 3)
+        hs = f"document.querySelectorAll('btr-vp')[{i}].shadowRoot"
+        page.wait_for_function(f"{hs}.querySelector('.root').hasAttribute('data-chrome')")
+        time.sleep(0.5)
+        fits[vid] = page.evaluate("""(hs) => { const s = document.querySelectorAll('btr-vp')[hs].shadowRoot, b = s.querySelector('.bar').getBoundingClientRect();
+            const vis = [...s.querySelectorAll('.bar .btn')].filter(e => e.getClientRects().length);
+            return {small: s.querySelector('.root').hasAttribute('data-small'), shown: vis.map(e => e.dataset.act || e.dataset.menu),
+              fit: vis.every(e => { const r = e.getBoundingClientRect(); return r.left >= b.left - .5 && r.right <= b.right + .5; })}; }""", i)
+        assert fits[vid]['small'] and fits[vid]['fit'], fits
+        assert not {'sub', 'sr', 'multi', 'strip', 'shot'} & set(fits[vid]['shown']), fits
+        page.locator('btr-vp').nth(i).locator('[data-menu=more]').click()
+        items = page.evaluate(f"[...{hs}.querySelectorAll('.menu .item')].map(e => e.dataset.do)")
+        assert {'speedmenu', 'submenu', 'srmenu', 'strip', 'shot'} <= set(items), items
+        time.sleep(0.5)
+        shot(page, f'small-{vid}.png', clip={'x': max(0, r['x'] - 10), 'y': max(0, r['y'] - 10), 'width': r['width'] + 20, 'height': r['height'] + 20})
+        page.keyboard.press('Escape')
+    ok('small players keep the bar on one line and move the rest into ⋯', **fits)
+
+    # Lite (the site draws its own controls): its shortcuts stay its own, only the speed keys are ours, and a speed
+    # picked with the site's own button is kept rather than fought.
+    page.goto(f'{origin}/lite.html')
+    expect(page.locator('btr-vp')).to_have_count(1, timeout=10000)
+    page.wait_for_function("document.getElementById('v').readyState >= 2")
+    assert page.evaluate("document.querySelector('btr-vp').dataset.mode") == 'lite'
+    page.evaluate("document.getElementById('v').pause()")
+    page.mouse.move(500, 300)
+    page.keyboard.press('k'); page.keyboard.press('ArrowRight')
+    assert page.evaluate("document.getElementById('v').paused && document.getElementById('v').currentTime < 1"), 'lite leaves k and arrows to the site'
+    page.keyboard.press('Backslash')
+    assert rate() == 1
+    page.keyboard.press(']')
+    assert rate() == 1.1
+    page.keyboard.press('Backslash')
+    page.locator('#r2').click()
+    time.sleep(1.6)
+    assert rate() == 2, rate()
+    page.mouse.move(500, 300)
+    page.wait_for_function(f"getComputedStyle({SR}.querySelector('.back')).opacity === '1'")
+    page.locator('btr-vp .back .pill').click()
+    time.sleep(0.6)
+    lr = page.evaluate(f"(() => {{ const m = {SR}.querySelector('.menu').getBoundingClientRect(), p = {SR}.querySelector('.back .pill').getBoundingClientRect(); return [m.top - p.bottom, m.left - p.left]; }})()")
+    assert 4 <= lr[0] <= 14 and abs(lr[1]) < 1.5, lr
+    shot(page, 'lite-menu.png', clip={'x': 30, 'y': 30, 'width': 600, 'height': 560})
+    ok('lite: site shortcuts left alone, speed keys ours, the site\'s own speed button is respected, the menu hangs under its pill', menuOffset=lr)
 
     # 字幕 from the page's own track: restyled, native rendering hidden.
     page.goto(f'{origin}/track.html')
