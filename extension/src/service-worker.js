@@ -4,6 +4,7 @@ importScripts('ai-background.js');
 importScripts("focus-core.js", "lock-core.js", "stats-core.js");
 importScripts("filter-core.js");
 importScripts('commands-background.js');
+importScripts('tab-saver-core.js', 'tab-saver.js');
 
 const BADGE_COLOR = "#fb7299";
 
@@ -198,7 +199,7 @@ async function writeLock(lock, syncChanges) {
   m.lock = lock || null;
   if (syncChanges && Object.keys(syncChanges).length) await syncSet(syncChanges);
 }
-// Apply pending changes whose cool-down has passed. Runs on every tick/check, so no alarms permission is needed.
+// Apply pending changes whose cool-down has passed. Runs on every tick/check, so no alarm of its own is needed (the alarm in tab-saver.js exists only for 标签页省内存).
 async function settleLock(now) {
   const lock = await readLock();
   if (!lock) return null;

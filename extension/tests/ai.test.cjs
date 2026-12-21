@@ -40,7 +40,7 @@ test('presets: the twelve providers are complete and consistent', () => {
 
 test('manifest: only storage at install; AI hosts are optional and cover custom endpoints', () => {
   const m = JSON.parse(fs.readFileSync(path.join(__dirname, '../manifest.json'), 'utf8'));
-  assert.deepEqual(m.permissions, ['storage']);
+  assert.deepEqual(m.permissions, ['storage','alarms','system.memory']);
   assert.equal(m.host_permissions, undefined);
   for (const o of ['https://*/*', 'http://localhost/*', 'http://127.0.0.1/*']) assert.ok(m.optional_host_permissions.includes(o), o);
   // The AI panel is not injected by the manifest: need.js loads it (WP-4) when aiEnabled is on or something opens it.

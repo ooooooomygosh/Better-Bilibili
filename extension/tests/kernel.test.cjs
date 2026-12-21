@@ -74,7 +74,7 @@ test('pages without a player get the light group: no fetch, XHR, Storage or hist
   const light = manifest.content_scripts.find(entry => entry.js.includes('src/hydration-signal.js') && !entry.js.includes('src/page-hook.js'));
   assert.deepEqual(light.exclude_matches, kernel.matches, 'the two groups are exact complements');
   assert.equal(manifest.content_scripts.filter(entry => entry.js.includes('src/page-hook.js')).length, 1);
-  assert.deepEqual(manifest.permissions, ['storage']);
+  assert.deepEqual(manifest.permissions, ['storage','alarms','system.memory']);
 });
 
 test('the live site: frames get the live module only, the settings panel stays in the top frame, replay only on /web-cut', () => {
