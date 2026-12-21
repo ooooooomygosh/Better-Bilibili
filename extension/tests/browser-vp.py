@@ -525,9 +525,13 @@ def run(ctx, origin, other_origin, ai_base):
     time.sleep(0.06)
     mid = page.evaluate(op)
     page.keyboard.press('Escape')
-    time.sleep(0.03)
-    back = page.evaluate(op)
-    assert 0.05 < mid < 1 and 0.05 < back <= mid + 0.05, (mid, back)
+    # Sampled in the page, frame by frame, so a slow runner's round trips do not count: from the first frame after
+    # Escape the card heads back down from wherever it had got to, never jumping to either end.
+    back = page.evaluate(f"""() => new Promise(done => {{ const m = {SR}.querySelector('.menu'), out = [];
+      const step = () => {{ out.push(+getComputedStyle(m).opacity); if (out.length < 8) requestAnimationFrame(step); else done(out); }};
+      step(); }})""")
+    assert 0.05 < mid < 1 and 0.05 < back[0] < 1, (mid, back)
+    assert all(b <= a + 0.02 for a, b in zip(back, back[1:])) and back[-1] < back[0], (mid, back)
     page.wait_for_function(f"getComputedStyle({SR}.querySelector('.menu')).visibility === 'hidden'", timeout=2000)
     page.emulate_media(color_scheme='light', reduced_motion='reduce')
     page.wait_for_function(f"['none', 'matrix(1, 0, 0, 1, 0, 0)'].includes(getComputedStyle({SR}.querySelector('.menu')).transform)")
