@@ -506,7 +506,7 @@
     const cache = new Map(), jobs = new Set(), timeline = [];
     const settings = () => core.normalizeSettings(options.getSettings());
     // Keep room in the user's memory budget for in-flight downloads and buffer assembly.
-    const memoryLimit = () => settings().memoryBudgetMB * 512 * 1024;
+    const memoryLimit = () => settings().memoryBudgetMB * 512 * 1024 * ((Number(globalThis.navigator?.deviceMemory) || 4) <= 2 ? 0.5 : 1);
     const memory = core.createRangeCache(memoryLimit());
     let lastError = "";
     // In English for the diagnostic copy; an error goes in as the message it was thrown with.
@@ -709,6 +709,18 @@
       if (name === "timeupdate") sampleQuality();
       else publish();
     }, { signal: events.signal });
+    // 后台标签页省内存: hidden with the video paused for two minutes, the seek cache is dropped (a later seek downloads again).
+    let idleTimer = 0;
+    const armIdle = () => {
+      clearTimeout(idleTimer);
+      if (document.visibilityState === "hidden" && video.paused && memory.size) idleTimer = setTimeout(() => { if (document.visibilityState === "hidden" && video.paused) memory.clear(); }, 120000);
+    };
+    if (typeof document?.addEventListener === "function") {
+      document.addEventListener("visibilitychange", armIdle, { signal: events.signal });
+      video.addEventListener("pause", armIdle, { signal: events.signal });
+      video.addEventListener("play", () => clearTimeout(idleTimer), { signal: events.signal });
+    }
+    events.signal.addEventListener("abort", () => clearTimeout(idleTimer), { once: true });
     active = owner;
     note("native transport attached");
     queueMicrotask(publish);
