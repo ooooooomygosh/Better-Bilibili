@@ -87,7 +87,27 @@
     if (v.closest('btr-vp')) return;
     ctls.set(v, controller(v));
   }
-  const onMedia = e => consider(e.target);
+  // Two videos in one frame (TED runs its ad in a second <video> over the talk): one overlay, on the one that plays;
+  // on a tie the later one, which is the film rather than the ad or poster preview.
+  function covered(v) {
+    if (ctls.size < 2) return false;
+    const r = v.getBoundingClientRect();
+    if (!r.width) return false;
+    const score = x => (x.paused ? 0 : 4) + (x.readyState >= 2 ? 2 : 0), mine = score(v);
+    for (const o of ctls.keys()) {
+      if (o === v || !o.isConnected) continue;
+      const q = o.getBoundingClientRect();
+      const ix = Math.min(r.right, q.right) - Math.max(r.left, q.left), iy = Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top);
+      if (ix <= 0 || iy <= 0 || ix * iy < 0.8 * Math.min(r.width * r.height, q.width * q.height)) continue;
+      const s = score(o);
+      if (s > mine || s === mine && v.compareDocumentPosition(o) & Node.DOCUMENT_POSITION_FOLLOWING) return true;
+    }
+    return false;
+  }
+  const onMedia = e => {
+    consider(e.target);
+    if (ctls.size > 1) for (const c of ctls.values()) c.place();
+  };
   let timer = 0, deepTimer = 0;
   function sweep() {
     for (const [v, c] of ctls) if (!v.isConnected) { c.destroy(); ctls.delete(v); }
@@ -97,7 +117,7 @@
     if (start.done) return;
     start.done = true;
     readSite().then(() => {
-      for (const e of ['loadedmetadata', 'play', 'playing', 'resize']) document.addEventListener(e, onMedia, true);
+      for (const e of ['loadedmetadata', 'play', 'playing', 'pause', 'resize']) document.addEventListener(e, onMedia, true);
       window.addEventListener('keydown', onKey, true);
       for (const v of allVideos()) consider(v);
       timer = setInterval(sweep, 1000);
@@ -193,7 +213,10 @@
       // The site's own fullscreen: stay when it took our host along (its player box), step aside when only the bare
       // video went fullscreen.
       const fe = document.fullscreenElement, siteFs = fe && !fe.contains(host) && (fe === video || fe.contains(video));
-      if (siteFs || video.offsetParent === null && getComputedStyle(video).position !== 'fixed') { host.style.setProperty('display', 'none', 'important'); last = ''; return; }
+      if (siteFs || video.offsetParent === null && getComputedStyle(video).position !== 'fixed' || covered(video)) {
+        if (menuName) closeMenu();
+        host.style.setProperty('display', 'none', 'important'); last = ''; return;
+      }
       host.style.setProperty('display', 'block', 'important');
       const fixed = getComputedStyle(video).position === 'fixed';
       host.style.setProperty('position', fixed ? 'fixed' : 'absolute', 'important');
@@ -731,7 +754,8 @@ ${n === 'more' ? '<div class="sep"></div><button class="item" data-do="lite">用
     function key(e) {
       const k = e.key, d = video.duration;
       // Lite: the site's player keeps its own shortcuts (space, arrows, F, M…); only the speed keys are ours.
-      if (mode === 'lite' && !LITE_KEYS.has(k)) return false;
+      // Esc still closes our own card.
+      if (mode === 'lite' && !LITE_KEYS.has(k) && !(k === 'Escape' && menuName)) return false;
       lastInput = performance.now();
       keyTarget = api;
       switch (k) {

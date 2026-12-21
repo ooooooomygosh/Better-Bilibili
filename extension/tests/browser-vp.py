@@ -171,6 +171,9 @@ ms.addEventListener('sourceopen', async () => {
 <div id="cover" style="position:absolute;inset:0;z-index:5"></div>
 <div id="ui" style="position:absolute;left:0;right:0;bottom:0;height:48px;z-index:6;background:rgba(0,0,0,.5);display:flex;align-items:center;gap:8px;padding:0 12px">
 <button id="r2" onclick="document.getElementById('v').playbackRate = 2">2x</button></div></div>''',
+    'stack.html': '''<div id="p" style="position:relative;width:960px;height:540px;margin:40px">
+<video id="film" src="/clip.mp4" muted playsinline style="position:absolute;inset:0;width:100%;height:100%"></video>
+<video id="ad" src="/clip.mp4?ad" muted playsinline loop style="position:absolute;left:48px;top:27px;width:864px;height:486px"></video></div>''',
     'shadow.html': '''<div id="h"></div><script>document.getElementById('h').attachShadow({mode: 'open'}).innerHTML =
   '<video id="v" src="/clip.mp4" muted playsinline style="width:960px;height:540px;display:block;margin:40px"></video>';</script>''',
     'iframe.html': '<p>外层页面</p><iframe src="/plain.html" width="1060" height="640" allow="fullscreen; autoplay" style="border:0"></iframe>',
@@ -635,7 +638,9 @@ def run(ctx, origin, other_origin, ai_base):
     lr = page.evaluate(f"(() => {{ const m = {SR}.querySelector('.menu').getBoundingClientRect(), p = {SR}.querySelector('.back .pill').getBoundingClientRect(); return [m.top - p.bottom, m.left - p.left]; }})()")
     assert 4 <= lr[0] <= 14 and abs(lr[1]) < 1.5, lr
     shot(page, 'lite-menu.png', clip={'x': 30, 'y': 30, 'width': 600, 'height': 560})
-    ok('lite: site shortcuts left alone, speed keys ours, the site\'s own speed button is respected, the menu hangs under its pill', menuOffset=lr)
+    page.keyboard.press('Escape')
+    page.wait_for_function(f"!{SR}.querySelector('.menu').hasAttribute('data-open')", timeout=2000)
+    ok('lite: site shortcuts left alone, speed keys ours, the site\'s own speed button is respected, the menu hangs under its pill, Esc closes it', menuOffset=lr)
 
     # 字幕 from the page's own track: restyled, native rendering hidden.
     page.goto(f'{origin}/track.html')
@@ -723,6 +728,17 @@ def run(ctx, origin, other_origin, ai_base):
     page.wait_for_function("document.querySelector('btr-vp').shadowRoot.querySelector('.sheet')?.dataset.frames === '16'", timeout=30000)
     page.wait_for_function("Math.abs(document.getElementById('v').currentTime - 11) < .2", timeout=8000)
     ok('MSE player: overlay and keys work, the strip samples in place and puts the playhead back')
+
+    # An ad in a second <video> over the film (TED): one overlay, and it follows whichever plays.
+    page.goto(f'{origin}/stack.html')
+    page.evaluate("document.getElementById('film').load(); document.getElementById('ad').play()")
+    page.wait_for_function("document.querySelectorAll('btr-vp').length === 2", timeout=10000)
+    # The ad is drawn a little smaller, so a host's width says whose it is.
+    shown = "[...document.querySelectorAll('btr-vp')].filter(h => h.style.display !== 'none').map(h => Math.round(h.getBoundingClientRect().width) === 864 ? 'ad' : 'film')"
+    page.wait_for_function(f"(s => s.length === 1 && s[0] === 'ad')({shown})", timeout=4000)
+    page.evaluate("document.getElementById('ad').pause(); document.getElementById('ad').remove(); document.getElementById('film').play()")
+    page.wait_for_function(f"(s => s.length === 1 && s[0] === 'film')({shown})", timeout=4000)
+    ok('two videos stacked in one frame get one overlay, on the one that plays')
 
     # A player inside a shadow root (archive.org's, web components): media events never reach the document.
     page.goto(f'{origin}/shadow.html')
