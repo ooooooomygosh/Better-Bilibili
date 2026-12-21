@@ -8,7 +8,7 @@ import pathlib,json,os,tempfile
 from playwright.sync_api import sync_playwright
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 EXE=os.environ.get('CHROMIUM_PATH')
-ORDER=['#home','#filter','#clean','#focus','#lock','#stats','#play','#sponsor','#ai','#speed','#quick','#help']
+ORDER=['#home','#filter','#clean','#focus','#lock','#stats','#play','#sponsor','#ai','#speed','#universal','#quick','#help']
 results=[]
 def ok(n):results.append({'test':n,'passed':True});print('PASS',n,flush=True)
 def launch(p):
@@ -113,7 +113,7 @@ with sync_playwright() as p:
  # Shortcut row: shows the key bound in the browser (from the manifest command), with a way to change it.
  keys=pg.locator('#hotkey kbd').all_inner_texts();cmd=pg.evaluate("chrome.runtime.getManifest().commands?.['toggle-quick-panel']?.suggested_key?.default")
  assert cmd=='Alt+T' and (keys in (['Alt','T'],['⌥','T']) or pg.locator('#hotkey').inner_text()=='未设置') and pg.locator('#hotkeyEdit').is_visible(),(cmd,keys)
- assert pg.evaluate("chrome.runtime.getManifest().permissions")==['storage']
+ assert pg.evaluate("chrome.runtime.getManifest().permissions")==['storage','scripting','activeTab']
  ok(f'shortcut: manifest command {cmd}, shown as {"+".join(keys) or "未设置"}, 修改 opens the browser shortcuts page; install permissions stay ["storage"]')
 
  # A change saves by itself; 恢复默认设置 asks first and puts it back.

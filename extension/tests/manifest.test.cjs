@@ -189,7 +189,7 @@ test('lazily loaded bundles: web-accessible with dynamic URLs only, where they a
     // need() imports them as modules, which are strict: code only sloppy mode accepts fails here.
     assert.doesNotThrow(() => new Function('"use strict";' + read(f)), f);
   }
-  assert.deepEqual(manifest.permissions, ['storage'], 'need.js imports; no scripting permission, no host_permissions');
+  assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'activeTab'], 'scripting (no install warning) registers the 通用站点 scripts; no host_permissions');
   assert.equal(manifest.host_permissions, undefined);
 });
 

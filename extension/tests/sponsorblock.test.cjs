@@ -45,7 +45,7 @@ test('parse BV / page; submission body', () => {
 });
 test('manifest: no new permissions, scripts wired', () => {
   const m = JSON.parse(read('manifest.json'));
-  assert.deepEqual(m.permissions, ['storage']); assert(!m.host_permissions);
+  assert.deepEqual(m.permissions, ['storage', 'scripting', 'activeTab']); assert(!m.host_permissions);
   const e = m.content_scripts.find(x => x.js.includes('src/sponsorblock.js'));
   assert.equal(e.world || 'ISOLATED', 'ISOLATED');
   // The manifest groups scripts per page kind (each file once per world): what sponsorblock.js needs is loaded before

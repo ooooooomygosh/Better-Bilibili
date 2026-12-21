@@ -6,7 +6,9 @@
   "description": "B 站的油门和刹车：视频加载加速、无限下滑、屏蔽与净化、空降助手、AI 速览与思维导图、一句话换推荐，加上观看额度和自律锁，想停的时候停得下来。",
   "minimum_chrome_version": "114",
   "permissions": [
-    "storage"
+    "storage",
+    "scripting",
+    "activeTab"
   ],
   "optional_host_permissions": [
     "https://*/*",

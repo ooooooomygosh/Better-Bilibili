@@ -4,6 +4,7 @@ importScripts('ai-background.js');
 importScripts("focus-core.js", "lock-core.js", "stats-core.js");
 importScripts("filter-core.js");
 importScripts('commands-background.js');
+importScripts('universal-background.js');
 
 const BADGE_COLOR = "#fb7299";
 
