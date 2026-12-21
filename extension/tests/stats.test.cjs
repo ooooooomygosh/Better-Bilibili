@@ -151,7 +151,7 @@ test('service worker: weekly notice once, clear, and opening the report from a p
 
 test('report page and stats core are wired into the extension',()=>{
  const root=path.join(__dirname,'..'),m=JSON.parse(fs.readFileSync(path.join(root,'manifest.json'),'utf8'));
- assert.deepEqual(m.permissions,['storage']);
+ assert.deepEqual(m.permissions,['storage', 'scripting', 'activeTab']);
  assert.match(fs.readFileSync(path.join(SRC,'service-worker.js'),'utf8'),/importScripts\("focus-core\.js", "lock-core\.js", "stats-core\.js"\)/);
  const html=fs.readFileSync(path.join(root,'ui/report.html'),'utf8');
  for(const s of ['../src/ui-kit.js','../src/stats-core.js','report.js','report.css'])assert.ok(html.includes(s),s);

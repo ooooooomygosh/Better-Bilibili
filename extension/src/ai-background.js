@@ -344,6 +344,8 @@
     addUsage({...r.usage, requests: 1});
     return r.text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
   }
+  // 通用播放器 (vp-background.js) translates subtitles with the same model, settings and usage count.
+  self.__BTR_AI_QUICK__ = async (prompt, signal) => { const {cfg} = await ready(); return quick(cfg, prompt, signal); };
   async function feedPlan(msg, signal = AbortSignal.timeout(60000)) {
     const query = text(msg.query, 200).trim();
     if (!query) throw new AiError('bad-request', '先说说想看什么。');

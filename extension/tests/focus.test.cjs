@@ -33,5 +33,5 @@ test('focus scripts are declared in the manifest and the service worker loads th
  const live=entries.filter(e=>e.matches.includes('https://live.bilibili.com/*'));assert.equal(live.length,1);assert.equal(live[0].all_frames,true);
  assert.ok(live[0].js.indexOf('src/focus-core.js')>=0&&live[0].js.indexOf('src/focus-core.js')<live[0].js.indexOf('src/focus-guard.js'));
  for(const e of entries)if(e!==live[0])assert(!e.all_frames,e.matches.join());
- assert(fs.readFileSync(path.join(root,'src/service-worker.js'),'utf8').includes('importScripts("focus-core.js", "lock-core.js", "stats-core.js")'));assert.deepEqual(m.permissions,['storage']);assert.match(m.name,/BiliThrottle/);});
+ assert(fs.readFileSync(path.join(root,'src/service-worker.js'),'utf8').includes('importScripts("focus-core.js", "lock-core.js", "stats-core.js")'));assert.deepEqual(m.permissions,['storage', 'scripting', 'activeTab']);assert.match(m.name,/BiliThrottle/);});
 test('video ids: a live player frame (/blanc/<room>) names the same room as its page; localized paths work',()=>{assert.equal(f.videoId('https://live.bilibili.com/blanc/7734200?liteVersion=true'),'live7734200');assert.equal(f.videoId('https://www.bilibili.com/zh-Hans/video/BV1SVkHzwEPF/'),'BV1SVkHzwEPF');assert.equal(f.MAX_TICK,30);});
