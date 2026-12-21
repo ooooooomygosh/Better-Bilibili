@@ -98,6 +98,7 @@ svg{display:block;flex:none}
 .root[data-small] .vol input{width:64px}
 .root[data-small] .time{font-size:12px;padding:0 4px}
 .root[data-tiny] .time .of{display:none}
+.root[data-narrow] .mid-only{display:none}
 
 /* menus: cards that grow from their button, a constant gap above the bar */
 .menu{position:absolute;bottom:calc(var(--lift) + var(--gap));right:12px;min-width:232px;max-width:min(340px,calc(100% - 24px));max-height:calc(100% - var(--lift) - var(--gap) - 12px);
@@ -106,7 +107,10 @@ svg{display:block;flex:none}
   transition:opacity var(--d-exit) var(--exit),transform var(--d-exit) var(--exit),visibility 0s var(--d-exit);overscroll-behavior:contain;scrollbar-width:thin}
 .menu[data-open]{opacity:1;transform:none;visibility:visible;transition:opacity var(--d-fade) var(--fade),transform var(--d-soft) var(--soft),visibility 0s}
 .root[data-small] .menu{right:6px;min-width:0;width:calc(100% - 12px);max-width:300px}
-.menu[data-top]{top:46px;bottom:auto;left:10px;right:auto;max-height:calc(100% - 58px)}
+.root[data-small] .menu:not([data-top]){max-height:calc(100% - var(--lift) - var(--gap) - 6px)}
+.root[data-small] .item{min-height:32px;padding-block:4px}
+.root[data-menu-open] .top{opacity:0;pointer-events:none;transition:opacity var(--d-exit) var(--exit),transform var(--d-soft) var(--soft)}
+.menu[data-top]{top:46px;bottom:auto;left:10px;right:auto;max-height:calc(100% - 46px - 64px)}
 /* one inset for everything readable: boxes (rows, segmented controls) start at 0, their text at 10px */
 .menu h3{margin:6px 10px 6px;font-size:12px;font-weight:500;color:var(--card-ink-2);letter-spacing:.02em}
 .menu .sep{height:1px;background:var(--hair);margin:6px 10px}

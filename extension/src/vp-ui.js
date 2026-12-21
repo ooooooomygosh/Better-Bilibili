@@ -78,6 +78,8 @@
   }
 
   /* ---------- discovery ---------- */
+  // Videos in shadow roots too (vp-boot.js walks them); the boot script runs first in this world.
+  const allVideos = () => (typeof globalThis.__BTR_VP_DEEP__ === 'function' ? globalThis.__BTR_VP_DEEP__() : [...document.querySelectorAll('video')]);
   function consider(v) {
     if (!(v instanceof HTMLVideoElement) || ctls.has(v) || !v.isConnected || ctls.size >= 8) return;
     const r = v.getBoundingClientRect();
@@ -86,7 +88,7 @@
     ctls.set(v, controller(v));
   }
   const onMedia = e => consider(e.target);
-  let timer = 0;
+  let timer = 0, deepTimer = 0;
   function sweep() {
     for (const [v, c] of ctls) if (!v.isConnected) { c.destroy(); ctls.delete(v); }
     if (document.visibilityState === 'visible') for (const c of ctls.values()) c.place();
@@ -97,8 +99,14 @@
     readSite().then(() => {
       for (const e of ['loadedmetadata', 'play', 'playing', 'resize']) document.addEventListener(e, onMedia, true);
       window.addEventListener('keydown', onKey, true);
-      for (const v of document.querySelectorAll('video')) consider(v);
+      for (const v of allVideos()) consider(v);
       timer = setInterval(sweep, 1000);
+      // Players built later inside shadow roots send no media events to the document: look again after a click and
+      // now and then while the tab is in front.
+      let soon = 0, beat = 0;
+      const rescan = () => { for (const v of allVideos()) consider(v); };
+      document.addEventListener('pointerdown', () => { clearTimeout(soon); soon = setTimeout(rescan, 1200); }, true);
+      deepTimer = setInterval(() => { if (document.visibilityState === 'visible' && ++beat <= 30) rescan(); }, 10000);
       chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.vpSites) site = core.siteSettings(ch.vpSites.newValue, ORIGIN); });
     });
   }
@@ -154,23 +162,37 @@
     let holding = false, bright = 1, abA = null, abB = null;
     let hovering = false, hoverAt = 0, overBar = false, menuName = '', dragging = false;
     let fsOurs = false, fsSaved = null, sr = null, srState = null, hidden = [];
-    let hideTimer = 0, toastTimer = 0, hudTimer = 0, rafId = 0, pageInput = 0;
+    let hideTimer = 0, toastTimer = 0, hudTimer = 0, rafId = 0, pageInput = 0, focusAt = 0;
     const hadControls = video.hasAttribute('controls');
     const sub = {}; // filled by vp-asr.js
 
     /* ----- placement: same parent as the video, pinned to its box ----- */
+    // Full: right after the video. Lite: last in the player box, so the site's own layers (Vimeo, TED) stay under our
+    // pill and menu; the rest of the host lets every pointer through.
+    let anchor = null;
+    function liteBox() {
+      if (!anchor || !anchor.isConnected || !anchor.contains(video)) anchor = playerBox() || video.parentElement;
+      return anchor;
+    }
+    function placed() {
+      if (mode === 'lite') { const b = liteBox(); return host.parentNode === b && !host.nextElementSibling && b.contains(video); }
+      return host.parentNode === video.parentNode && host.previousSibling === video;
+    }
     function insert() {
-      video.after(host);
+      const b = mode === 'lite' ? liteBox() : null;
+      if (b) b.append(host); else video.after(host);
       host.style.cssText = 'position:absolute!important;display:block!important;margin:0!important;padding:0!important;border:0!important;z-index:2147483000!important;left:0;top:0;width:0;height:0;pointer-events:none!important;transform:none!important;';
     }
     let last = '';
     function place() {
       if (fsOurs) return;
-      if (host.parentNode !== video.parentNode || host.previousSibling !== video) {
+      if (!placed()) {
         // The video was moved (多画面's move mode, or the site re-rendered): stay out of the way until it is back.
         if (video.parentNode && !globalThis.__BTR_VP_MULTI__?.isOpen?.()) insert(); else { host.style.setProperty('display', 'none', 'important'); return; }
       }
-      const siteFs = document.fullscreenElement && document.fullscreenElement !== host.parentElement && document.fullscreenElement.contains(video);
+      // The site's own fullscreen: stay when it took our host along (its player box), step aside when only the bare
+      // video went fullscreen.
+      const fe = document.fullscreenElement, siteFs = fe && !fe.contains(host) && (fe === video || fe.contains(video));
       if (siteFs || video.offsetParent === null && getComputedStyle(video).position !== 'fixed') { host.style.setProperty('display', 'none', 'important'); last = ''; return; }
       host.style.setProperty('display', 'block', 'important');
       const fixed = getComputedStyle(video).position === 'fixed';
@@ -245,6 +267,7 @@
     function setMode(m, save) {
       mode = m;
       attr(root, 'data-native', m === 'lite');
+      if (host.isConnected && !placed() && video.parentNode) { insert(); last = ''; place(); }
       if (m === 'full') {
         if (video.hasAttribute('controls')) video.removeAttribute('controls');
         hidden = siteOverlays().map(el => [el, el.style.getPropertyValue('visibility'), el.style.getPropertyPriority('visibility')]);
@@ -274,7 +297,7 @@
     }
     function hideChrome(force) {
       clearTimeout(hideTimer);
-      if (!force && (menuName || dragging || overBar || (video.paused && hovering) || (shadow.activeElement?.closest?.('.bar,.top') && shadow.activeElement.matches(':focus-visible')))) { hideTimer = setTimeout(() => hideChrome(), 2400); return; }
+      if (!force && (menuName || dragging || overBar || (video.paused && hovering) || (performance.now() - focusAt < 6000 && shadow.activeElement?.closest?.('.bar,.top') && shadow.activeElement.matches(':focus-visible')))) { hideTimer = setTimeout(() => hideChrome(), 2400); return; }
       attr(root, 'data-chrome', false);
       if (fsOurs && !force) attr(root, 'data-hide-cursor', true);
     }
@@ -395,7 +418,8 @@
       const rest = (video.style.getPropertyValue('filter') || '').replace(/brightness\([^)]*\)\s*/g, '').trim();
       const next = [f, rest].filter(Boolean).join(' ');
       if (next) video.style.setProperty('filter', next, video.style.getPropertyPriority('filter')); else video.style.removeProperty('filter');
-      srLayer.style.filter = f;
+      // Brightness reaches the 超分 picture only, never the compare line and its labels.
+      srLayer.style.setProperty('--vp-bright', f || 'none');
       showHud(`${Math.round(bright * 100)}`, '亮度', (bright - 0.4) / 1.2);
     }
     function startHold() {
@@ -477,7 +501,7 @@
     }
     function checkLoop() { if (abA != null && abB != null && video.currentTime >= abB) video.currentTime = abA; }
     async function multiView() {
-      const vids = [...document.querySelectorAll('video')].filter(v => v.isConnected && v.readyState > 0 && v.getBoundingClientRect().width >= 120);
+      const vids = allVideos().filter(v => v.isConnected && v.readyState > 0 && v.getBoundingClientRect().width >= 120);
       if (vids.length < 2) { openMenu('multi1'); return; }
       if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
       try {
@@ -518,7 +542,7 @@
           if (menuName === 'sr') renderMenu();
         }});
       }
-      srLayer.style.filter = bright === 1 ? '' : `brightness(${bright})`;
+      srLayer.style.setProperty('--vp-bright', bright === 1 ? 'none' : `brightness(${bright})`);
       saveSite({sr: m, srLevel: level});
       syncButtons();
       if (menuName === 'sr') renderMenu();
@@ -543,12 +567,14 @@
         menuEl.style.setProperty('--oy', `${Math.round(y)}px`);
       }
       attr(menuEl, 'data-open', true);
+      attr(root, 'data-menu-open', true);
       showChrome();
     }
     function closeMenu() {
       if (!menuName) return;
       menuName = '';
       attr(menuEl, 'data-open', false);
+      attr(root, 'data-menu-open', false);
       showChrome();
     }
     const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
@@ -584,7 +610,7 @@ ${st && !st.fallback ? `<p class="stat">${st.fps} fps · GPU ${Number(st.gpuMs).
 <button class="item" data-do="ab">${abA == null ? 'A-B 循环：设 A 点' : abB == null ? 'A-B 循环：设 B 点' : 'A-B 循环：取消'}</button>
 <button class="item" data-do="queue">加入多画面页</button>
 ${n === 'more' ? '<div class="sep"></div><button class="item" data-do="lite">用网站的控件<small>这个网站会记住</small></button>' : ''}
-<div class="sep"></div>${bufferLine()}<p class="note">空格 播放 · ←/→ 5 秒 · ↑/↓ 音量 · F 全屏 · P 画中画 · S 截图 · M 静音 · 拖动视频：横向调进度，左侧竖向调亮度，右侧竖向调音量；长按 ${site.holdSpeed}×</p>`;
+<div class="sep"></div>${bufferLine()}<p class="note">${n === 'lite' ? '[ ] 换档，\\ 回到 1×。其余快捷键归网站自己的播放器。' : `空格 播放 · ←/→ 5 秒 · ↑/↓ 音量 · F 全屏 · P 画中画 · S 截图 · M 静音 · 拖动视频：横向调进度，左侧竖向调亮度，右侧竖向调音量；长按 ${site.holdSpeed}×`}</p>`;
       } else if (n === 'multi1') {
         html = `<h3>多画面</h3><p class="note">这个页面只有一个视频。可以把它加进多画面页，再从其他标签页添加视频。</p><button class="item" data-do="queue">加入多画面页</button>`;
       }
@@ -853,7 +879,7 @@ ${n === 'more' ? '<div class="sep"></div><button class="item" data-do="lite">用
     });
     on(menuEl, 'input', onMenuInput);
     // Keyboard focus landing in the bar shows it (and keeps it while it stays there).
-    on(root, 'focusin', () => { if (mode === 'full') { keyTarget = api; showChrome(); } });
+    on(root, 'focusin', e => { if (mode === 'full' && e.target.matches?.(':focus-visible')) { focusAt = performance.now(); keyTarget = api; showChrome(); } });
     on(volInput, 'input', () => { lastInput = performance.now(); setVolume(+volInput.value, false); });
     on($('.bar'), 'pointerenter', () => { overBar = true; });
     on($('.bar'), 'pointerleave', () => { overBar = false; });
@@ -959,6 +985,6 @@ ${n === 'more' ? '<div class="sep"></div><button class="item" data-do="lite">用
     // Test and debugging hook: the controllers' contexts by video.
     _ctx: v => ctls.get(v)?.ctx || null,
     _count: () => ctls.size,
-    stop() { clearInterval(timer); for (const c of ctls.values()) c.destroy(); ctls.clear(); window.removeEventListener('keydown', onKey, true); }
+    stop() { clearInterval(timer); clearInterval(deepTimer); for (const c of ctls.values()) c.destroy(); ctls.clear(); window.removeEventListener('keydown', onKey, true); }
   };
 })();

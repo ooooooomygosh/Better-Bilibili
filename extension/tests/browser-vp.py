@@ -168,8 +168,11 @@ ms.addEventListener('sourceopen', async () => {
 </script>''',
     'small.html': '<video muted id="v" src="/clip.mp4" playsinline style="width:440px;height:248px;display:block;margin:40px"></video><video muted id="w" src="/clip.mp4?w" playsinline style="width:320px;height:180px;display:block;margin:40px"></video>',
     'lite.html': '''<div id="p" style="position:relative;width:960px;height:540px;margin:40px"><video muted id="v" src="/clip.mp4" playsinline style="width:100%;height:100%;display:block"></video>
-<div id="ui" style="position:absolute;left:0;right:0;bottom:0;height:48px;background:rgba(0,0,0,.5);display:flex;align-items:center;gap:8px;padding:0 12px">
+<div id="cover" style="position:absolute;inset:0;z-index:5"></div>
+<div id="ui" style="position:absolute;left:0;right:0;bottom:0;height:48px;z-index:6;background:rgba(0,0,0,.5);display:flex;align-items:center;gap:8px;padding:0 12px">
 <button id="r2" onclick="document.getElementById('v').playbackRate = 2">2x</button></div></div>''',
+    'shadow.html': '''<div id="h"></div><script>document.getElementById('h').attachShadow({mode: 'open'}).innerHTML =
+  '<video id="v" src="/clip.mp4" muted playsinline style="width:960px;height:540px;display:block;margin:40px"></video>';</script>''',
     'iframe.html': '<p>外层页面</p><iframe src="/plain.html" width="1060" height="640" allow="fullscreen; autoplay" style="border:0"></iframe>',
     'track.html': '<video muted id="v" src="/clip.mp4" controls playsinline style="width:960px;height:540px;display:block;margin:40px"><track kind="subtitles" src="/subs.vtt" srclang="zh" label="中文" default></video>',
     'tainted.html': '<video muted id="v" src="{OTHER}/clip.mp4" controls playsinline style="width:960px;height:540px;display:block;margin:40px"></video>',
@@ -315,7 +318,7 @@ def run(ctx, origin, other_origin, ai_base):
     assert rate() == 1.5 and page.evaluate("document.getElementById('v').preservesPitch")
     page.keyboard.press('Shift+BracketLeft')
     assert abs(rate() - 1.45) < 1e-6, rate()
-    page.evaluate("document.getElementById('v').volume = .5")
+    page.evaluate("const v = document.getElementById('v'); v.muted = false; v.volume = .5")  # unmuted only inside the page: Chrome runs with --mute-audio
     page.keyboard.press('ArrowDown')
     assert abs(page.evaluate("document.getElementById('v').volume") - 0.45) < 1e-6
     page.keyboard.press('Space')
@@ -337,7 +340,7 @@ def run(ctx, origin, other_origin, ai_base):
     ok('speed is remembered for the site across reloads')
 
     # Gestures with the mouse: drag right to seek, right-half vertical for volume, left-half for brightness, long-press 3×, wheel.
-    page.evaluate("const v = document.getElementById('v'); v.pause(); v.currentTime = 20; v.volume = .5")
+    page.evaluate("const v = document.getElementById('v'); v.pause(); v.currentTime = 20; v.muted = false; v.volume = .5")
     page.wait_for_function("Math.abs(document.getElementById('v').currentTime - 20) < .1")
     box = page.evaluate("(() => { const r = document.getElementById('v').getBoundingClientRect(); return {x: r.x, y: r.y, w: r.width, h: r.height}; })()")
     cx, cy = box['x'] + box['w'] * 0.4, box['y'] + box['h'] * 0.45
@@ -431,7 +434,7 @@ def run(ctx, origin, other_origin, ai_base):
         r = rect_of(page, f"{SR}.querySelector('.vp-sr-tag-{cls}')")
         assert r['width'] > 20 and r['height'] >= 20, r
         tags.append(round(contrast(page, {k: r[k] for k in ('x', 'y', 'width', 'height')})['ratio'], 1))
-    assert min(tags) >= 7, tags
+    assert min(tags) >= 10, tags  # the brightness gesture dims the picture only, never these chips
     shot(page, 'sr-split.png')
     ok('超分 panel: a constant gap above the bar, one text inset, a switch with a track and a knob, legible 原画/超分 chips', gap=geo['gap'], switch=sw_off, labelContrast=tags)
     page.locator('btr-vp .menu [data-sr=anime]').click()
@@ -499,11 +502,7 @@ def run(ctx, origin, other_origin, ai_base):
 
     # Focus ring, dark appearance, reduced motion, idle hide with the cursor hidden in our fullscreen.
     page.mouse.move(5, 700)
-    try:
-        page.wait_for_function(f"!{SR}.querySelector('.root').hasAttribute('data-chrome')", timeout=6000)
-    except Exception:
-        print('DEBUG', page.evaluate(f"(() => {{ const s = {SR}; return [s.querySelector('.root').outerHTML.slice(0, 300), s.querySelector('.menu').hasAttribute('data-open'), s.querySelector('.prog').outerHTML.slice(0,200), String(s.activeElement?.className)]; }})()"))
-        raise
+    page.wait_for_function(f"!{SR}.querySelector('.root').hasAttribute('data-chrome')", timeout=6000)
     page.mouse.click(300, 760)
     page.keyboard.press('Shift+Tab')  # back from the text below the video lands on the bar's last button
     ring = page.evaluate(f"(() => {{ const a = {SR}.activeElement; return a ? [a.className, getComputedStyle(a).outlineStyle, {SR}.querySelector('.root').hasAttribute('data-chrome')] : null; }})()")
@@ -516,9 +515,21 @@ def run(ctx, origin, other_origin, ai_base):
     time.sleep(0.5)
     shot(page, 'menu-dark.png', clip={'x': 500, 'y': 100, 'width': 520, 'height': 520})
     page.keyboard.press('Escape')
+    # A card closed while it is still opening turns round from where it is (no jump to either end).
+    time.sleep(0.4)
+    op = f"+getComputedStyle({SR}.querySelector('.menu')).opacity"
+    page.locator('btr-vp [data-menu=speed]').click()
+    time.sleep(0.06)
+    mid = page.evaluate(op)
+    page.keyboard.press('Escape')
+    time.sleep(0.03)
+    back = page.evaluate(op)
+    assert 0.05 < mid < 1 and 0.05 < back <= mid + 0.05, (mid, back)
+    page.wait_for_function(f"getComputedStyle({SR}.querySelector('.menu')).visibility === 'hidden'", timeout=2000)
     page.emulate_media(color_scheme='light', reduced_motion='reduce')
     page.wait_for_function(f"['none', 'matrix(1, 0, 0, 1, 0, 0)'].includes(getComputedStyle({SR}.querySelector('.menu')).transform)")
     page.emulate_media(reduced_motion='no-preference')
+    page.mouse.click(300, 760)
     page.mouse.move(500, 300)
     page.keyboard.press('f')
     page.wait_for_function("!!document.fullscreenElement", timeout=5000)
@@ -564,7 +575,11 @@ def run(ctx, origin, other_origin, ai_base):
         time.sleep(0.1)
     raf = page.evaluate("(() => { const a = window.__raf.slice(-400); let m = 0; for (let i = 1; i < a.length; i++) m = Math.max(m, a[i] - a[i - 1]); window.__raf.length = 1e9; return {max: m, n: a.length}; })()")
     main_tid = {(e['pid'], e['tid']) for e in events if e.get('name') == 'thread_name' and e.get('args', {}).get('name') == 'CrRendererMain'}
-    tasks = sorted((e.get('dur', 0) / 1000 for e in events if e.get('name') == 'RunTask' and (e['pid'], e['tid']) in main_tid and e.get('ph') == 'X'), reverse=True)
+    if not main_tid:  # no metadata event: the renderer main thread is the one running the page's timer and frame work
+        main_tid = {(e['pid'], e['tid']) for e in events if e.get('name') in ('FunctionCall', 'UpdateLayoutTree', 'Paint')}
+    names = ('RunTask', 'ThreadControllerImpl::RunTask')
+    tasks = sorted((e.get('dur', 0) / 1000 for e in events if e.get('name') in names and (e['pid'], e['tid']) in main_tid and e.get('ph') == 'X'), reverse=True)
+    print('trace events', len(events), 'main threads', len(main_tid), 'tasks', len(tasks), flush=True)
     long_task = round(tasks[0] if tasks else 0, 1)
     assert raf['max'] < 120 and long_task < 100, (raf, tasks[:5])
     ok('trace: menus and scrubbing', longestFrameMs=round(raf['max'], 1), frames=raf['n'], longestMainTaskMs=long_task, top5TasksMs=[round(t, 1) for t in tasks[:5]])
@@ -614,7 +629,8 @@ def run(ctx, origin, other_origin, ai_base):
     assert rate() == 2, rate()
     page.mouse.move(500, 300)
     page.wait_for_function(f"getComputedStyle({SR}.querySelector('.back')).opacity === '1'")
-    page.locator('btr-vp .back .pill').click()
+    assert page.evaluate("document.getElementById('p').lastElementChild.tagName") == 'BTR-VP', 'lite sits last in the player box, above the site layers'
+    page.locator('btr-vp .back .pill').click()  # Playwright refuses if the site's full-size layer covers it
     time.sleep(0.6)
     lr = page.evaluate(f"(() => {{ const m = {SR}.querySelector('.menu').getBoundingClientRect(), p = {SR}.querySelector('.back .pill').getBoundingClientRect(); return [m.top - p.bottom, m.left - p.left]; }})()")
     assert 4 <= lr[0] <= 14 and abs(lr[1]) < 1.5, lr
@@ -707,6 +723,11 @@ def run(ctx, origin, other_origin, ai_base):
     page.wait_for_function("document.querySelector('btr-vp').shadowRoot.querySelector('.sheet')?.dataset.frames === '16'", timeout=30000)
     page.wait_for_function("Math.abs(document.getElementById('v').currentTime - 11) < .2", timeout=8000)
     ok('MSE player: overlay and keys work, the strip samples in place and puts the playhead back')
+
+    # A player inside a shadow root (archive.org's, web components): media events never reach the document.
+    page.goto(f'{origin}/shadow.html')
+    page.wait_for_function("!!document.getElementById('h').shadowRoot.querySelector('btr-vp')", timeout=10000)
+    ok('overlay attaches to a video inside a shadow root')
 
     # Inside an iframe on the opted-in site.
     page.goto(f'{origin}/iframe.html')

@@ -43,7 +43,7 @@
   const FONT = '-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif';
   const CSS = `
 .vp-sr-root{position:absolute;inset:0;overflow:hidden;pointer-events:none;contain:strict}
-.vp-sr-canvas{position:absolute;left:0;top:0;display:block;pointer-events:none}
+.vp-sr-canvas{position:absolute;left:0;top:0;display:block;pointer-events:none;filter:var(--vp-bright,none)}
 .vp-sr-split{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;opacity:0;visibility:hidden;
   transform:translate3d(0,calc(8px * var(--travel,1)),0);
   transition:opacity var(--d-exit,160ms) var(--exit,ease-in),transform var(--d-exit,160ms) var(--exit,ease-in),visibility 0s linear var(--d-exit,160ms)}
