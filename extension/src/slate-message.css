@@ -34,7 +34,7 @@
   }
   .message-sidebar__item::before,.message-sidebar__item::after {content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;opacity:0}
   .message-sidebar__item::after {background:var(--btr-page-hover);transition:opacity var(--btr-page-dur-2) var(--btr-page-ease)}
-  .message-sidebar__item::before {background:var(--btr-page-card);box-shadow:var(--btr-page-shadow);scale:.96;transition:opacity var(--btr-page-dur-2) var(--btr-page-ease),scale var(--btr-page-dur-3) var(--btr-page-spring)}
+  .message-sidebar__item::before {background:var(--btr-page-card);box-shadow:var(--btr-page-shadow);scale:.96;transition:opacity var(--btr-page-dur-2) var(--btr-page-ease),scale var(--btr-page-dur-snappy) var(--btr-page-snappy)}
   .message-sidebar ul li:hover {color:var(--btr-page-ink)!important}
   .message-sidebar ul li:hover .message-sidebar__item:not(.is-active)::after {opacity:1}
   .message-sidebar__item:active::before {scale:.98}
@@ -130,10 +130,10 @@
   .message-reply-box__input:focus {background:var(--btr-page-card)!important;box-shadow:inset 0 0 0 1px var(--btr-page-ink),0 0 0 4px color-mix(in srgb,var(--btr-page-tint) 18%,transparent)!important}
   .message-reply-box__pub {
     border-radius:var(--btr-page-r-control,12px)!important;background:var(--btr-page-ink)!important;color:var(--btr-page-bg-0,#fff)!important;font-weight:560;
-    transition:scale var(--btr-page-dur-3) var(--btr-page-spring),opacity var(--btr-page-dur-2) var(--btr-page-ease)!important;
+    transition:scale var(--btr-page-dur-snappy) var(--btr-page-snappy),opacity var(--btr-page-dur-2) var(--btr-page-ease)!important;
   }
   .message-reply-box__pub:hover {opacity:.9}
-  .message-reply-box__pub:active {scale:.97;transition-duration:var(--btr-page-dur-1)!important}
+  .message-reply-box__pub:active {scale:.97;transition-duration:var(--btr-page-dur-press)!important}
   .message-section__header {color:var(--btr-page-sub)!important;border-bottom-color:var(--btr-page-rule)!important}
 
   /* ---------- 私信 (B 站's IM, hashed module classes matched by prefix) ---------- */
@@ -193,10 +193,10 @@
   [class^="_MessageSendBox__Indicator_"] {color:var(--btr-page-sub)!important;font-variant-numeric:tabular-nums}
   [class^="_MessageSendBox__SendBtn_"] {
     width:80px!important;height:32px!important;box-sizing:border-box;border:0!important;border-radius:10px!important;background:var(--btr-page-ink)!important;color:var(--btr-page-bg-0,#fff)!important;font:560 13px/32px var(--btr-page-font)!important;
-    transition:scale var(--btr-page-dur-3) var(--btr-page-spring),opacity var(--btr-page-dur-2) var(--btr-page-ease),background-color var(--btr-page-dur-2) var(--btr-page-ease)!important;
+    transition:scale var(--btr-page-dur-snappy) var(--btr-page-snappy),opacity var(--btr-page-dur-2) var(--btr-page-ease),background-color var(--btr-page-dur-2) var(--btr-page-ease)!important;
   }
   [class^="_MessageSendBox__SendBtn_"]:not([class*="_IsDisabled_"]):hover {opacity:.9}
-  [class^="_MessageSendBox__SendBtn_"]:not([class*="_IsDisabled_"]):active {scale:.97;transition-duration:var(--btr-page-dur-1)!important}
+  [class^="_MessageSendBox__SendBtn_"]:not([class*="_IsDisabled_"]):active {scale:.97;transition-duration:var(--btr-page-dur-press)!important}
   [class^="_MessageSendBox__SendBtn_"][class*="_IsDisabled_"] {background:var(--btr-page-hover)!important;color:var(--btr-page-sub)!important}
 
   @media (prefers-reduced-motion:reduce) {

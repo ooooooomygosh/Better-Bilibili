@@ -38,6 +38,37 @@
   const MOTION = {fast: 140, mid: 220, slow: 320};
   const EASE = 'cubic-bezier(.2,.75,.25,1)';
   const EASE_IN = 'cubic-bezier(.4,0,1,1)';
+  /* ---------- motion tokens: three springs, one exit ----------
+   * Each spring is a damped mass-spring x(t) = 1 − e^(−ζω₀t)(cos ω_d t + ζω₀/ω_d · sin ω_d t), sampled at 28 even steps
+   * up to the time it stays within 0.1% of rest and written as CSS linear() (springCurve below; the same numbers sit in
+   * slate.css, tests/slate.test.cjs keeps them equal). Normalised to its settling time, a spring's shape depends on ζ
+   * alone, so the duration token sets its length:
+   *   snappy  ζ .72  240ms  presses, toggles, segmented thumbs, chips (≈4% over, gone by 60%)
+   *   soft    ζ .86  420ms  panels, sheets, menus, popovers (≈0.5% over)
+   *   fade    ζ 1    200ms  opacity and colour (critically damped, never over)
+   *   exit    cubic-bezier(.3,0,.8,.15) 160ms  anything leaving: faster than it came, accelerating away
+   * Script motion (ui.motion below) runs the same springs analytically, so a reversal keeps the velocity it had. */
+  const SPRINGS = Object.freeze({
+    snappy: Object.freeze({zeta: .72, ms: 240}),
+    soft: Object.freeze({zeta: .86, ms: 420}),
+    fade: Object.freeze({zeta: 1, ms: 200})
+  });
+  const EASE_EXIT = 'cubic-bezier(.3,0,.8,.15)', EXIT_MS = 160, PRESS_MS = 90, PRESS_SCALE = .97;
+  /** A spring as CSS linear(): `steps` even samples up to the settling time (within 0.1% for 10 further steps). */
+  function springCurve(zeta, steps = 28) {
+    const w0 = 2 * Math.PI, wd = w0 * Math.sqrt(Math.max(0, 1 - zeta * zeta));
+    const x = t => zeta < 1 ? 1 - Math.exp(-zeta * w0 * t) * (Math.cos(wd * t) + zeta * w0 / wd * Math.sin(wd * t))
+      : 1 - Math.exp(-w0 * t) * (1 + w0 * t);
+    let T = 0;
+    for (;;) { T += .001; let calm = true; for (let k = 0; k < 10 && calm; k++) calm = Math.abs(1 - x(T + k * .02)) < 1e-3; if (calm || T > 20) break; }
+    const pts = Array.from({length: steps + 1}, (_, i) => i === 0 ? 0 : i === steps ? 1 : Math.round(x(T * i / steps) * 1000) / 1000);
+    return 'linear(' + pts.join(',') + ')';
+  }
+  const CURVE = Object.freeze(Object.fromEntries(Object.entries(SPRINGS).map(([k, s]) => [k, springCurve(s.zeta)])));
+  const motionTokens = `--btr-spring-snappy:${CURVE.snappy};--btr-spring-soft:${CURVE.soft};--btr-ease-fade:${CURVE.fade};--btr-ease-exit:${EASE_EXIT};` +
+    `--btr-d-snappy:${SPRINGS.snappy.ms}ms;--btr-d-soft:${SPRINGS.soft.ms}ms;--btr-d-fade:${SPRINGS.fade.ms}ms;--btr-d-exit:${EXIT_MS}ms;--btr-d-press:${PRESS_MS}ms;--btr-press:${PRESS_SCALE};--btr-stagger:24ms`;
+  // Reduced motion: nothing scales or travels; springs shorten to a fade's length.
+  const stillTokens = '--btr-press:1;--btr-d-snappy:150ms;--btr-d-soft:180ms';
   const FONT = '-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Segoe UI",sans-serif';
 
   /* 场记: each --btr-* name → [--sl-* token, light fallback, dark fallback]. Fill is ink, the text on it card (16:1);
@@ -61,6 +92,8 @@
     'fast': ['--sl-dur-1', '100ms', '100ms'], 'mid': ['--sl-dur-2', '180ms', '180ms'], 'slow': ['--sl-dur-3', '280ms', '280ms'],
     'r-sm': ['--sl-r-m', '8px', '8px'], 'r-md': ['--sl-r-l', '12px', '12px'], 'r-lg': ['--sl-r-xl', '16px', '16px'], 'r-pill': ['--sl-r-full', '999px', '999px'],
     'r-panel': ['--sl-r-panel', '24px', '24px'],
+    // A press follows slate.css's 动效 switch and reduced motion (--sl-scale-press goes to 1 there).
+    'press': ['--sl-scale-press', '.97', '.97'],
     'g-rim': ['--sl-glass-line', 'rgba(255,255,255,.75)', 'rgba(255,255,255,.12)'],
     // The finished C6 recipes, not rebuilt here: tint, filter (blur + saturate + brightness), rim+lens edge and shadow
     // per tier, so reduced transparency, more contrast and forced colours (slate.css switches these tokens) reach every
@@ -89,7 +122,7 @@
   const decl = map => Object.entries(map).map(([k, v]) => `--btr-${k}:${v}`).join(';');
   const lightTokens = decl(LIGHT), darkTokens = decl(DARK);
   const slateLight = slateDecl(1), slateDark = slateDecl(2);
-  const base = `--btr-ease:${EASE};--btr-ease-in:${EASE_IN};--btr-fast:${MOTION.fast}ms;--btr-mid:${MOTION.mid}ms;--btr-slow:${MOTION.slow}ms;--btr-font:${FONT};${decl(TYPE)};${decl(RADIUS)}`;
+  const base = `--btr-ease:${EASE};--btr-ease-in:${EASE_IN};--btr-fast:${MOTION.fast}ms;--btr-mid:${MOTION.mid}ms;--btr-slow:${MOTION.slow}ms;${motionTokens};--btr-font:${FONT};${decl(TYPE)};${decl(RADIUS)}`;
   /** Token CSS for a shadow root: light on `sel`, dark on `sel.dark`, 场记 on `sel.slate` (light and dark). */
   // Reduced transparency and more contrast: solid glass with no filter. slate.css does this through the tokens on www;
   // the block here covers the fallbacks on pages without it.
@@ -99,6 +132,7 @@
   const FLIP_N = ':host-context(html[data-btr-theme-flip]) :not(#btr-n#btr-n#btr-n)';
   const FLIP = `${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!important}`;
   const scopeCSS = sel => `${sel}{${base};${lightTokens}}${sel}.dark{${darkTokens}}${sel}.slate{${slateLight}}${sel}.slate.dark{${slateDark}}${FLIP}` +
+    `@media (prefers-reduced-motion:reduce){${sel},${sel}.slate.slate.slate{${stillTokens}}}` +
     `@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){${SOLID(`${sel}.slate`, 'var(--sl-glass-solid,#f6f4ef)', '#18181c')}${SOLID(`${sel}.slate.dark`, 'var(--sl-glass-solid,#1d1d21)', '#18181c')}}`;
   // Every standard panel uses the same shadow selector. Custom scopes keep their own selectors.
   let rootCSS;
@@ -110,7 +144,8 @@
   /** Token CSS for an extension page: <html data-theme> decides, else the OS; <html data-slate> (场记, the default)
    * maps the names onto 场记's values (the fallbacks: no slate.css there). */
   const page = () => `:root{${base};${lightTokens};color-scheme:light}:root[data-theme=dark]{${darkTokens};color-scheme:dark}@media (prefers-color-scheme:dark){:root:not([data-theme]){${darkTokens};color-scheme:dark}}` +
-    `:root[data-slate]{${slateLight}}:root[data-slate][data-theme=dark]{${slateDark}}@media (prefers-color-scheme:dark){:root[data-slate]:not([data-theme]){${slateDark}}}`;
+    `:root[data-slate]{${slateLight}}:root[data-slate][data-theme=dark]{${slateDark}}@media (prefers-color-scheme:dark){:root[data-slate]:not([data-theme]){${slateDark}}}` +
+    `@media (prefers-reduced-motion:reduce){:root,:root[data-slate][data-slate][data-slate]{${stillTokens}}}`;
 
   const reduced = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : {matches: false};
   const darkOS = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : {matches: false, addEventListener() {}};
@@ -143,6 +178,123 @@
     el.classList.toggle('ok', kind === 'ok');
     animate(el, [{opacity: 0, transform: 'translateY(-3px)'}, {opacity: 1, transform: 'none'}], {duration: MOTION.mid});
   }
+  /* ---------- ui.motion: interruptible springs on the compositor ----------
+   * One analytic spring per element and channel (key). A new target starts from where the running flight is, with the
+   * velocity it has, so a menu reversed halfway turns round smoothly instead of jumping or restarting. The curve is
+   * sampled once into keyframes and handed to Web Animations, which runs transform and opacity on the compositor; the
+   * script does no per-frame work. will-change is set for the flight only. */
+  const SETTLE = {};
+  function settleOf(zeta) {
+    if (SETTLE[zeta]) return SETTLE[zeta];
+    const f = kinetic(zeta, 1, 0, 0, 1);
+    let T = 0;
+    for (let t = 0; t < 12; t += .004) if (Math.abs(1 - f(t).x) >= 1e-3) T = t;
+    return (SETTLE[zeta] = T + .004);
+  }
+  // x(t) and v(t) of a damped spring from x0 with velocity v0 (units per second) toward target; response in seconds.
+  function kinetic(zeta, response, x0, v0, target) {
+    const w0 = 2 * Math.PI / response, a = x0 - target;
+    if (zeta >= 1) {
+      const c = v0 + w0 * a;
+      return t => { const e = Math.exp(-w0 * t); return {x: target + e * (a + c * t), v: e * (c - w0 * (a + c * t))}; };
+    }
+    const wd = w0 * Math.sqrt(1 - zeta * zeta), z = zeta * w0, b = (v0 + z * a) / wd;
+    return t => {
+      const e = Math.exp(-z * t), cos = Math.cos(wd * t), sin = Math.sin(wd * t);
+      return {x: target + e * (a * cos + b * sin), v: e * ((b * wd - z * a) * cos - (a * wd + z * b) * sin)};
+    };
+  }
+  // exit: critically damped and short, so a leaving surface is out of the way at once and can still be caught.
+  const KINDS = {...SPRINGS, exit: {zeta: 1, ms: EXIT_MS + 40}};
+  const flights = new WeakMap();
+  /** Move `node` along a spring toward target (0..1); render(x) returns one keyframe. Resolves true when it came to
+   * rest, false when another target took over. opts: kind (snappy | soft | fade | exit), key (a channel per node),
+   * start ({x, v} to start from instead of the running flight). */
+  function spring(node, target, render, {kind = 'soft', key = 'pose', start} = {}) {
+    if (!node || typeof node.animate !== 'function') return Promise.resolve(true);
+    let map = flights.get(node);
+    if (!map) flights.set(node, map = new Map());
+    const prev = map.get(key);
+    const at = start && Number.isFinite(start.x) ? {x: start.x, v: start.v || 0} : prev ? prev.read() : {x: 1 - target, v: 0};
+    prev?.stop();
+    const spec = KINDS[kind] || KINDS.soft, response = spec.ms / 1000 / settleOf(spec.zeta);
+    const f = kinetic(spec.zeta, response, at.x, at.v, target);
+    let end = 0;
+    const span = Math.max(Math.abs(at.x - target), .05);
+    for (let t = 0; t < 1.6; t += .004) { const s = f(t); if (Math.abs(s.x - target) > 1e-3 * span || Math.abs(s.v) > .02) end = t; }
+    const duration = Math.max(16, Math.round((end + .004) * 1000));
+    const n = Math.max(8, Math.min(48, Math.round(duration / 10)));
+    const frames = Array.from({length: n + 1}, (_, i) => render(i === n ? target : f(duration * i / n / 1000).x));
+    const lend = !node.style.willChange;
+    if (lend) node.style.willChange = 'transform, opacity';
+    const animation = node.animate(frames, {duration, fill: 'both'});
+    return new Promise(resolve => {
+      const flight = {
+        target, animation,
+        read: () => { const t = Math.max(0, animation.currentTime || 0) / 1000; return t * 1000 >= duration ? {x: target, v: 0} : f(t); },
+        stop: () => finish(false)
+      };
+      const hidden = () => { if (document.hidden) finish(true); };
+      function finish(done) {
+        if (map.get(key) !== flight) return;
+        map.delete(key);
+        document.removeEventListener('visibilitychange', hidden);
+        if (lend) node.style.willChange = '';
+        animation.cancel();
+        resolve(done);
+      }
+      map.set(key, flight);
+      document.addEventListener('visibilitychange', hidden);
+      animation.finished.then(() => finish(true), () => finish(false));
+      hidden();
+    });
+  }
+  /** Where a surface grows from: the trigger's centre in the surface's own box (clamped to it). */
+  function originAt(node, trigger) {
+    const r = node?.getBoundingClientRect(), t = trigger?.getBoundingClientRect?.();
+    if (!r?.width || !t) return '';
+    const x = Math.min(r.width, Math.max(0, t.left + t.width / 2 - r.left)), y = Math.min(r.height, Math.max(0, t.top + t.height / 2 - r.top));
+    return `${Math.round(x)}px ${Math.round(y)}px`;
+  }
+  /** Open or close a floating surface (menu, popover, card). Opening grows from `scale` and `y` px toward its origin on
+   * the soft spring; closing leaves faster on the exit spring. Either can be reversed mid-flight. Reduced motion:
+   * opacity only. Resolves true at rest (after a close, hide the node then), false when interrupted. */
+  function present(node, open, {origin, trigger, scale = .96, y = 6, kind} = {}) {
+    if (!node) return Promise.resolve(true);
+    if (open && !flights.get(node)?.has('pose')) {
+      const o = origin || (trigger ? originAt(node, trigger) : '');
+      if (o) node.style.transformOrigin = o;
+    }
+    const render = reduced.matches ? x => ({opacity: Math.max(0, Math.min(1, x))})
+      : x => ({opacity: Math.max(0, Math.min(1, x * 1.25)), transform: `translateY(${((1 - x) * y).toFixed(2)}px) scale(${(scale + (1 - scale) * x).toFixed(4)})`});
+    return spring(node, open ? 1 : 0, render, {kind: kind || (reduced.matches ? 'fade' : open ? 'soft' : 'exit')});
+  }
+  /** FLIP: measure nodes, run mutate(), then glide each from where it was to where it is (translate, and scale when
+   * asked). The independent translate / scale properties leave the nodes' own transforms alone. */
+  function flip(nodes, mutate, {kind = 'soft', scale = false} = {}) {
+    const list = [...(nodes || [])].filter(n => n?.isConnected);
+    const first = list.map(n => n.getBoundingClientRect());
+    mutate?.();
+    if (reduced.matches) return Promise.resolve();
+    return Promise.all(list.map((n, i) => {
+      if (!n.isConnected) return true;
+      const a = first[i], b = n.getBoundingClientRect();
+      if (!b.width || !b.height) return true;
+      const dx = a.left - b.left, dy = a.top - b.top, sx = scale ? a.width / b.width : 1, sy = scale ? a.height / b.height : 1;
+      if (Math.abs(dx) < .5 && Math.abs(dy) < .5 && Math.abs(sx - 1) < .004 && Math.abs(sy - 1) < .004) return true;
+      return spring(n, 1, x => ({transformOrigin: '0 0', translate: `${(dx * (1 - x)).toFixed(2)}px ${(dy * (1 - x)).toFixed(2)}px`,
+        scale: `${(sx + (1 - sx) * x).toFixed(4)} ${(sy + (1 - sy) * x).toFixed(4)}`}), {kind, key: 'flip', start: {x: 0, v: 0}});
+    }));
+  }
+  /** Items that just appeared rise into place one after another: `step` ms apart, no later than the `cap`th. */
+  function stagger(nodes, {y = 6, step = 24, cap = 8, kind = 'soft'} = {}) {
+    if (reduced.matches) return;
+    const spec = SPRINGS[kind] || SPRINGS.soft;
+    [...(nodes || [])].forEach((n, i) => n?.animate?.([{opacity: 0, translate: `0 ${y}px`}, {opacity: 1, translate: '0 0'}],
+      {duration: spec.ms, delay: Math.min(i, cap) * step, easing: CURVE[kind] || CURVE.soft, fill: 'backwards'}));
+  }
+  const motion = Object.freeze({SPRINGS, CURVE, EASE_EXIT, EXIT_MS, PRESS_MS, PRESS_SCALE, springCurve, spring, present, originAt, flip, stagger});
+
   /** Run fn once the page is shown: at once, or when a prerendered page is activated (contract C3, isolated world).
    * Nothing that requests, meters or spends quota may start in a page the user has not opened. */
   function whenActive(fn) {
@@ -678,7 +830,9 @@ button:focus-visible{outline:2px solid var(--btr-brand);outline-offset:2px}
       const slate = box.classList.contains('slate'), centred = variant === 'page' || !slate;
       const frames = centred && variant === 'page' ? [{opacity: 1, transform: 'translateX(-50%)'}, {opacity: 0, transform: 'translate(-50%,8px)'}]
         : variant === 'player' && !slate ? [{opacity: 1}, {opacity: 0}] : [{opacity: 1}, {opacity: 0, transform: 'translateY(4px)'}];
-      fadeOut(box, MOTION.fast, frames).then(() => host.remove());
+      // Leaves faster than it came, accelerating away (the exit curve).
+      const a = animate(box, frames, {duration: EXIT_MS, easing: EASE_EXIT, fill: 'forwards'});
+      if (a) finishOnHide(a).then(() => host.remove()); else host.remove();
     };
     t.update = next => {
       if (t.closed) return;
@@ -695,7 +849,7 @@ button:focus-visible{outline:2px solid var(--btr-brand);outline-offset:2px}
     const enter = variant === 'page' ? [{opacity: 0, transform: 'translate(-50%,10px)'}, {opacity: 1, transform: 'translateX(-50%)'}]
       : slate ? [{opacity: 0, transform: 'translateY(6px)'}, {opacity: 1, transform: 'none'}] : [{opacity: 0}, {opacity: 1}];
     if (island) island(box, true);
-    else animate(box, enter, {duration: variant === 'player' && !slate ? 160 : MOTION.mid});
+    else animate(box, enter, variant === 'player' && !slate ? {duration: 160} : {duration: SPRINGS.soft.ms, easing: CURVE.soft});
     for (const event of ['pointerenter', 'focusin']) box.addEventListener(event, () => clearTimeout(timer));
     box.addEventListener('pointerleave', arm);
     box.addEventListener('focusout', () => queueMicrotask(arm));
@@ -750,9 +904,9 @@ html[data-btr-slate][data-btr-vt][data-btr-vt-dock]::view-transition-old(btr-doc
 .slot{position:absolute;top:var(--sl-dock-pad,6px);right:var(--sl-dock-pad,6px);display:flex;gap:var(--sl-s-1,4px);pointer-events:auto;font-family:var(--sl-sans,${FONT})}
 button{all:unset;box-sizing:border-box;position:relative;display:grid;place-items:center;height:var(--sl-dock-item,44px);border-radius:var(--sl-r-full,999px);
   color:var(--sl-ink-2,#46484f);cursor:pointer;-webkit-tap-highlight-color:transparent;
-  transition:background-color var(--sl-dur-1,100ms) var(--sl-ease-out,ease),color var(--sl-dur-1,100ms) var(--sl-ease-out,ease),transform var(--sl-dur-1,100ms) var(--sl-ease-out,ease)}
+  transition:background-color var(--sl-dur-1,100ms) var(--sl-ease-out,ease),color var(--sl-dur-1,100ms) var(--sl-ease-out,ease),transform var(--sl-dur-snappy,240ms) var(--sl-spring-snappy,ease-out)}
 button:hover{background:var(--sl-state-hover);color:var(--sl-ink,#141416)}
-button:active{background:var(--sl-state-press);transform:scale(var(--sl-scale-press,.97))}
+button:active{background:var(--sl-state-press);transform:scale(var(--sl-scale-press,.97));transition-duration:var(--sl-dur-press,90ms);transition-timing-function:ease-out}
 /* A thin neutral ring, keyboard only (round 5: the 2px crimson ring read heavy on a 44px round button). */
 /* Keyboard ring (pass 5: the 1.5px pale ring vanished beside B 站's card outlines): 2px, 2px off the button, ink at 80%,
    which is over 3:1 against the capsule in both themes. Keyboard only. */
@@ -1060,7 +1214,7 @@ ${FLIP}
     } catch (_) {}
   }
 
-  const api = Object.freeze({LIGHT, DARK, TYPE, RADIUS, MOTION, EASE, EASE_IN, FONT, SLATE, scoped, inkScoped, page, reduced, animate, fadeOut, flash, whenActive,
+  const api = Object.freeze({LIGHT, DARK, TYPE, RADIUS, MOTION, EASE, EASE_IN, FONT, SLATE, scoped, inkScoped, page, reduced, animate, fadeOut, flash, whenActive, motion,
     effects: {switchTheme, finishOnHide}, icon, isDark, onTheme, themeMode, setThemeMode, isSlate, onSlate, slateKind, skin, toast, claimToast, capsuleSlot, slotSnapshot, saveSlotSnapshot});
   root.__BTR_UI__ = api;
   // A top B 站 page answers from the start: an explicit 深浅色 must reach B 站's page before its theme sheet loads.

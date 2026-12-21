@@ -142,12 +142,12 @@
   }
   :scope[data-btr-surface-motion] :is([class*="EpisodeVirtualList_numberItem"],[class*="SectionTabs_tab"],
       [class*="EpisodeVirtualList_listItem"],.toolbar button,.action-list-item-wrap,.error-page .default-btn) {
-    transition:background-color .18s ease,color .18s ease,scale .28s var(--btr-page-spring);
+    transition:background-color .18s ease,color .18s ease,scale var(--btr-page-dur-snappy,240ms) var(--btr-page-snappy,var(--btr-page-spring));
   }
   :scope[data-btr-surface-motion] :is([class*="EpisodeVirtualList_numberItem"],[class*="SectionTabs_tab"],.toolbar button,.error-page .default-btn):active{
-    scale:.95;transition-duration:70ms;
+    scale:.95;transition-duration:var(--btr-page-dur-press,90ms);
   }
-  :scope[data-btr-surface-motion] [class*="EpisodeVirtualList_listItem"]:active,:scope[data-btr-surface-motion] .action-list-item-wrap:active {scale:.986;transition-duration:70ms}
+  :scope[data-btr-surface-motion] [class*="EpisodeVirtualList_listItem"]:active,:scope[data-btr-surface-motion] .action-list-item-wrap:active {scale:.986;transition-duration:var(--btr-page-dur-press,90ms)}
   :scope:not([data-btr-surface-motion]) .action-list-container .action-list-body {transition:none!important}
   /* Wide Bpx already budgets for the header, the picture and its own
      danmaku bar. Put the title below it. The native danmaku box carries
@@ -307,10 +307,10 @@
   .v2-main-scroll a.group .text-text-desc{font-size:13px!important;color:var(--btr-page-sub)!important}
   .v2-main-scroll a.group .bg-tv-bg{font-variant-numeric:tabular-nums}
   :scope[data-btr-surface-motion] .v2-main-scroll a.group {
-    transition:translate .32s var(--btr-page-spring),scale .25s var(--btr-page-spring),background-color .2s ease,box-shadow .2s ease;
+    transition:translate .32s var(--btr-page-spring),scale var(--btr-page-dur-snappy,240ms) var(--btr-page-snappy,var(--btr-page-spring)),background-color .2s ease,box-shadow .2s ease;
   }
   :scope[data-btr-surface-motion] .v2-main-scroll a.group:is(:hover,:focus-visible){translate:0 -3px}
-  :scope[data-btr-surface-motion] .v2-main-scroll a.group:active{scale:.978;transition-duration:75ms}
+  :scope[data-btr-surface-motion] .v2-main-scroll a.group:active{scale:.978;transition-duration:var(--btr-page-dur-press,90ms)}
 
   /* Keep the site's player/chat split, room skins and gift hit targets.
      Chat text and badges keep their native colours and contrast settings. */
@@ -645,10 +645,10 @@
   .sl-ep-nav .slider-contro .disabled {opacity:.45}
   .sl-ep-nav .slider-contro .slider-prev:not(.disabled):hover,.sl-ep-nav .slider-contro .slider-next:not(.disabled):hover {background-color:#253146!important}
   :scope[data-btr-surface-motion] :is(.sl-ep-list li,.btn-follow,.pay-btn,.media-tab-nav>ul>li,.season-slider-list li,.share-btn) {
-    transition:color .18s ease,background-color .18s ease,box-shadow .18s ease,translate .28s var(--btr-page-spring),scale .24s var(--btr-page-spring);
+    transition:color .18s ease,background-color .18s ease,box-shadow .18s ease,translate .28s var(--btr-page-spring),scale var(--btr-page-dur-snappy,240ms) var(--btr-page-snappy,var(--btr-page-spring));
   }
   :scope[data-btr-surface-motion] :is(.sl-ep-list li,.btn-follow,.pay-btn):hover {translate:0 -2px}
-  :scope[data-btr-surface-motion] :is(.sl-ep-list li,.btn-follow,.pay-btn,.season-slider-list li,.share-btn):active {scale:.974;transition-duration:75ms}
+  :scope[data-btr-surface-motion] :is(.sl-ep-list li,.btn-follow,.pay-btn,.season-slider-list li,.share-btn):active {scale:.974;transition-duration:var(--btr-page-dur-press,90ms)}
   @media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active) {
     .media-info-wrp .bangumi-info-blurbg-wrapper {visibility:hidden}
   }
@@ -856,11 +856,11 @@
   :scope[data-btr-surface-motion] {
     & :is([class*="EpisodeVirtualList_numberItem"],[class*="SectionTabs_tab"],[class*="follow_btnFollow"],.toolbar-left>:is(.like,.coin,.collect,.share)) {
       transition:background-color .2s var(--btr-th-ease),color .2s var(--btr-th-ease),box-shadow .24s var(--btr-th-ease),
-        translate .34s var(--btr-th-spring),scale .3s var(--btr-th-spring);
+        translate .34s var(--btr-th-spring),scale var(--btr-page-dur-snappy,240ms) var(--btr-page-snappy,var(--btr-th-spring));
     }
     & [class*="EpisodeVirtualList_numberItem"]:hover{translate:0 -1.5px}
     & [class*="follow_btnFollow"]:hover{translate:0 -1px}
-    & [class*="EpisodeVirtualList_numberItem"]:active,& [class*="SectionTabs_tab"]:active,& [class*="follow_btnFollow"]:active {scale:.95;transition-duration:80ms}
+    & [class*="EpisodeVirtualList_numberItem"]:active,& [class*="SectionTabs_tab"]:active,& [class*="follow_btnFollow"]:active {scale:.95;transition-duration:var(--btr-page-dur-press,90ms)}
   }
   @media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active) {
     [class*="follow_followOptions"]{background:var(--btr-page-card)!important;backdrop-filter:none}
@@ -909,11 +909,11 @@
   :scope[data-btr-surface-motion] {
     & :is(.media-info-btns .pay-btn,.media-info-btns .btn-follow,.season-slider-list li,.sl-ep-list .misl-ep-item,
         .bangumi-review-item,.mtlr-list-wrp .slide-item-img,.mtlr-list-wrp .spread-module .pic,.media-tab-nav>ul>li) {
-      transition:translate .34s var(--btr-th-spring),scale .3s var(--btr-th-spring),box-shadow .24s var(--btr-th-ease),
+      transition:translate .34s var(--btr-th-spring),scale var(--btr-page-dur-snappy,240ms) var(--btr-page-snappy,var(--btr-th-spring)),box-shadow .24s var(--btr-th-ease),
         background-color .2s var(--btr-th-ease),color .2s var(--btr-th-ease);
     }
     & :is(.media-info-btns .pay-btn,.media-info-btns .btn-follow):hover{translate:0 -1px}
-    & :is(.media-info-btns .pay-btn,.media-info-btns .btn-follow):active{scale:.97;transition-duration:80ms}
+    & :is(.media-info-btns .pay-btn,.media-info-btns .btn-follow):active{scale:.97;transition-duration:var(--btr-page-dur-press,90ms)}
     & .sl-ep-list .misl-ep-item:has(>.misl-ep-text,>.section-text):hover,& .sl-ep-list .section-item:has(>.misl-ep-text,>.section-text):hover {translate:0 -2px;box-shadow:var(--btr-th-lift)}
     & .mtlr-list-wrp :is(.slide-item-wrp:hover .slide-item-img,.spread-module:hover .pic){translate:0 var(--sl-move-lift,-6px);box-shadow:var(--btr-th-lift)}
     & .bangumi-review-item:hover{translate:0 -2px;box-shadow:var(--btr-th-lift)}
@@ -951,7 +951,7 @@
     box-shadow:0 0 0 .5px var(--btr-page-rule);
   }
   :scope[data-btr-surface-motion] {
-    & .v2-main-scroll a.group{transition:translate .36s var(--btr-th-spring),scale .26s var(--btr-th-spring)}
+    & .v2-main-scroll a.group{transition:translate .36s var(--btr-th-spring),scale var(--btr-page-dur-snappy,240ms) var(--btr-page-snappy,var(--btr-th-spring))}
     & .v2-main-scroll a.group .bg-tv-bg{transition:box-shadow .24s var(--btr-th-ease)}
     & .v2-main-scroll a.group .bg-tv-bg img{transition:scale .5s var(--btr-th-ease)}
     & .v2-main-scroll a.group:is(:hover,:focus-visible){translate:0 var(--sl-move-lift,-6px)}
@@ -1002,9 +1002,9 @@
     }
   }
   :scope[data-btr-surface-motion][data-btr-surface=room] body:not(.pure_room_root,.player-full-win,.fullscreen-fix) {
-    & #gift-control-vm .gift-item .gift-item-asset{transition:translate .32s var(--btr-th-spring),scale .3s var(--btr-th-spring)}
+    & #gift-control-vm .gift-item .gift-item-asset{transition:translate .32s var(--btr-th-spring),scale var(--btr-page-dur-snappy,240ms) var(--btr-page-snappy,var(--btr-th-spring))}
     & #gift-control-vm .gift-item:hover .gift-item-asset{translate:0 -3px;scale:1.08}
-    & #gift-control-vm .gift-item:active .gift-item-asset{scale:.96;transition-duration:80ms}
+    & #gift-control-vm .gift-item:active .gift-item-asset{scale:.96;transition-duration:var(--btr-page-dur-press,90ms)}
   }
   @media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active) {
     #app nav .group .bg-bg{background:var(--btr-page-card)!important;backdrop-filter:none}

@@ -9,6 +9,9 @@
   'use strict';
   if (root.__BTR_THEME_PICKER__) return;
   const A = () => root.__BTR_ACCENT__;
+  // The shared motion tokens (slate.css on the page; ui-kit's springs on the options page, which has no slate.css).
+  const M = root.__BTR_UI__?.motion?.CURVE || {};
+  const SNAPPY = `var(--sl-spring-snappy,${M.snappy || 'ease-out'})`, SOFT = `var(--sl-spring-soft,${M.soft || 'ease-out'})`, FADE = `var(--sl-ease-fade,${M.fade || 'ease-out'})`;
   const CSS = `
 :host{all:initial}:host([data-inline]){display:block;width:100%;min-width:0}
 *,*::before,*::after{box-sizing:border-box}
@@ -24,16 +27,16 @@
   backdrop-filter:var(--sl-g-filter-3,blur(28px) saturate(155%));
   box-shadow:var(--sl-g-edge,inset 0 1px 0 #ffffff7a),var(--sl-g-shadow-3,0 24px 68px -28px rgb(0 0 0 / .46))}
 .fixed.dark{background-color:var(--sl-g-tint-3,rgba(24,27,32,.9))}
-.fixed:not(.btr-sheet){animation:pop 230ms cubic-bezier(.17,.8,.25,1)}
-@keyframes pop{from{opacity:0;transform:scale(.964)}}
+.fixed:not(.btr-sheet){animation:pop var(--sl-dur-soft,420ms) ${SOFT}}
+@keyframes pop{from{opacity:0;transform:translateY(-6px) scale(.96)}}
 h2{margin:0;font-size:16px;line-height:24px;font-weight:600;letter-spacing:-.02em;display:flex;justify-content:space-between;align-items:center;user-select:none;touch-action:none;cursor:grab}
 h2:active{cursor:grabbing}
-button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;transition:scale .19s ease,background-color .17s ease,color .16s ease}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;transition:scale var(--sl-dur-snappy,240ms) ${SNAPPY},background-color var(--sl-dur-fade,200ms) ${FADE},color var(--sl-dur-fade,200ms) ${FADE}}
 button:focus-visible,input:focus-visible{outline:var(--sl-focus-ring,2px solid currentColor);outline-offset:3px}
-button:not(:disabled):active{scale:.965;transition-duration:55ms}
+button:not(:disabled):active{scale:var(--sl-scale-press,.97);transition-duration:var(--sl-dur-press,90ms);transition-timing-function:ease-out}
 .seg{isolation:isolate;position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--line);border-radius:999px;padding:3px}
 .seg::before{content:'';position:absolute;z-index:-1;inset:3px auto 3px 3px;width:calc(50% - 3px);background:var(--ink);border-radius:inherit;box-shadow:0 1px 4px rgb(0 0 0 / .11)}
-.seg.ready::before{transition:transform 320ms var(--sl-ease-glass,cubic-bezier(.19,.84,.19,1))}
+.seg.ready::before{transition:transform var(--sl-dur-snappy,240ms) ${SNAPPY}}
 .seg:has(button:last-child[aria-pressed=true])::before{transform:translateX(100%)}
 .seg button{border-radius:inherit;font-weight:500;padding:6px;color:var(--sub);white-space:nowrap}
 .seg button[aria-pressed=true]{color:var(--sl-card,#f9fafc);font-weight:595}
@@ -56,7 +59,7 @@ button:not(:disabled):active{scale:.965;transition-duration:55ms}
 .sub{color:var(--sub);font-size:12px;line-height:18px}
 .pre{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
 .pre button{position:relative;display:grid;justify-items:center;gap:5px;padding:0;border-radius:9px;color:var(--sub);font-size:11px}
-.pre button::before{content:'';width:100%;height:26px;border-radius:9px;background:var(--swatch);box-shadow:inset 0 0 0 .5px var(--line);transition:scale 150ms ease}
+.pre button::before{content:'';width:100%;height:26px;border-radius:9px;background:var(--swatch);box-shadow:inset 0 0 0 .5px var(--line);transition:scale var(--sl-dur-snappy,240ms) ${SNAPPY}}
 .pre button[aria-pressed=true]::before{outline:1.5px solid var(--ink);outline-offset:1.5px}
 .pre button:hover::before{scale:1.055}
 .icon{width:28px;height:28px;font-size:17px;line-height:1;display:grid;place-items:center;padding:0 0 1px;border-radius:50%;background:var(--line)}
@@ -67,7 +70,7 @@ label span{width:30px}
 label output{min-width:34px;text-align:right;font-size:12px;color:var(--sub)}
 input[type=range]{appearance:none;flex:1;min-width:0;accent-color:var(--acc,#555);height:24px;margin:0;background:none;cursor:pointer;border-radius:6px}
 input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:5px;background:linear-gradient(90deg,var(--acc) var(--value),var(--line) var(--value))}
-input[type=range]::-webkit-slider-thumb{appearance:none;width:18px;height:18px;border-radius:50%;background:white;box-shadow:0 0 0 .5px #1111,0 1px 5px rgb(0 0 0 / .25);margin-top:-6.5px;transition:scale .16s ease}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:18px;height:18px;border-radius:50%;background:white;box-shadow:0 0 0 .5px #1111,0 1px 5px rgb(0 0 0 / .25);margin-top:-6.5px;transition:scale var(--sl-dur-snappy,240ms) ${SNAPPY}}
 input[type=range]:active::-webkit-slider-thumb{scale:1.12}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after,.fixed:not(.btr-sheet){transition:none!important;animation:none!important}}
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more){.tp.fixed{backdrop-filter:none;background:#f7f8fb}.tp.fixed.dark{background:#181b23}}
@@ -324,6 +327,10 @@ input[type=range]:active::-webkit-slider-thumb{scale:1.12}
           if (leaving === job) leaving = null;
           if (done) host.remove();
         });
+      } else if (!o.host && root.__BTR_UI__?.motion) {
+        // The plain look: it leaves faster than it came, toward where it grew from.
+        box.style.animation = 'none';
+        root.__BTR_UI__.motion.present(box, false, {scale: .97, y: -4}).then(done => { if (done) host.remove(); });
       } else host.remove();
       if (!o.host && refocus && prev?.isConnected) prev.focus?.({preventScroll: true});
     }

@@ -9,13 +9,13 @@ body.news{background:radial-gradient(ellipse 820px 360px at 18% -40px,color-mix(
 .n-sub{max-width:36em;margin-top:12px;color:var(--btr-text2);font-size:15px;line-height:1.7}
 .n-cta{display:flex;gap:10px;margin-top:22px;flex-wrap:wrap}
 .n-cta .button-link{min-height:40px;padding-inline:18px;border-radius:999px}
-.n-cta .glyph{transition:translate .35s var(--ui-spring)}
+.n-cta .glyph{transition:translate var(--btr-d-snappy) var(--btr-spring-snappy)}
 .n-cta a:hover .glyph{translate:2px}
 
 .n-list{display:flex;flex-direction:column;gap:18px;padding-bottom:40px}
 .n-item{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:40px;align-items:center;padding:26px;border-radius:24px;
   background:var(--btr-bg);border:1px solid var(--ui-divider);box-shadow:var(--ui-lift);
-  opacity:0;translate:0 14px;transition:opacity .6s ease,translate .7s var(--ui-spring)}
+  opacity:0;translate:0 12px;transition:opacity var(--btr-d-soft) var(--btr-ease-fade),translate 600ms var(--btr-spring-soft)}
 .n-item.in{opacity:1;translate:none}
 .n-item:nth-of-type(even) .n-art{order:2}
 .n-small{grid-template-columns:minmax(0,.8fr) minmax(0,1fr);padding:20px 26px}
@@ -44,8 +44,9 @@ body.news{background:radial-gradient(ellipse 820px 360px at 18% -40px,color-mix(
 .mk-covers i{position:absolute;right:7px;bottom:9px;padding:0 5px;border-radius:4px;background:#0008;color:#fff;font:500 11px/17px ui-monospace,Menlo,monospace;font-style:normal}
 .mk-covers .cv::before,.mk-covers .cv[style]::after{content:"";position:absolute;left:0;bottom:0;height:3px}
 .mk-covers .cv[style]::before{right:0;background:#ffffff38}
-.mk-covers .cv[style]::after{width:calc(var(--p) * 100%);background:var(--ui-accent);transition:width 1.1s .3s var(--ui-spring)}
-.n-item:not(.in) .mk-covers .cv::after{width:0}
+/* The line grows by scaleX from its left end (no width animation): the same picture, drawn on the compositor. */
+.mk-covers .cv[style]::after{width:100%;transform-origin:0 50%;transform:scaleX(var(--p));background:var(--ui-accent);transition:transform 900ms 300ms var(--btr-spring-soft)}
+.n-item:not(.in) .mk-covers .cv::after{transform:scaleX(0)}
 
 /* 继续看: the masthead row with the pill at its end */
 .mk-resume{display:flex;flex-direction:column;align-items:flex-end;gap:16px;width:min(100%,400px)}
@@ -53,7 +54,7 @@ body.news{background:radial-gradient(ellipse 820px 360px at 18% -40px,color-mix(
 .mk-resume .row b{font-size:22px;font-weight:600;letter-spacing:-.02em;color:var(--btr-text1)}
 .mk-resume .row i{height:8px;width:34px;border-radius:4px;background:color-mix(in srgb,var(--btr-text1) 14%,transparent)}
 .mk-resume .pill{display:flex;align-items:center;gap:10px;height:44px;padding:0 16px 0 5px;border-radius:999px;background:var(--btr-bg);box-shadow:inset 0 0 0 1px var(--ui-divider),0 10px 24px -14px #0005;
-  transition:translate .7s var(--ui-spring),opacity .5s}
+  transition:translate 600ms var(--btr-spring-soft),opacity var(--btr-d-soft) var(--btr-ease-fade)}
 .n-item:not(.in) .mk-resume .pill{translate:0 8px;opacity:0}
 .mk-resume .th{position:relative;width:62px;height:34px;border-radius:999px 9px 9px 999px;overflow:hidden;background:linear-gradient(135deg,#b6d7a8,#6aa84f 55%,#274e13)}
 .mk-resume .th::before,.mk-resume .th::after{content:"";position:absolute;left:0;bottom:0;height:3px}
@@ -69,9 +70,9 @@ body.news{background:radial-gradient(ellipse 820px 360px at 18% -40px,color-mix(
 .mk-stitch .fr{aspect-ratio:16/9;padding-bottom:9px;background:radial-gradient(circle at 70% 34%,#f2c46d 0 9%,transparent 10%),linear-gradient(180deg,#5b7894,#2c3e50 62%,#1a242e 63%,#121a21)}
 .mk-stitch .bd{height:30px;align-items:center;border-top:1px solid #0007;background:linear-gradient(180deg,#24313e,#18212a)}
 .mk-stitch span{color:#fff;font-size:12px;font-weight:600;text-shadow:0 0 2px #000,0 1px 2px #000}
-.mk-stitch .bd{transform-origin:top;transition:transform .5s var(--ui-spring),opacity .4s}
+.mk-stitch .bd{transform-origin:top;transition:transform var(--btr-d-soft) var(--btr-spring-soft),opacity var(--btr-d-fade) var(--btr-ease-fade)}
 .n-item:not(.in) .mk-stitch .bd{transform:scaleY(0);opacity:0}
-.mk-stitch .bd:nth-child(3){transition-delay:.12s}.mk-stitch .bd:nth-child(4){transition-delay:.24s}
+.mk-stitch .bd:nth-child(3){transition-delay:90ms}.mk-stitch .bd:nth-child(4){transition-delay:180ms}
 
 /* 消息中心: sidebar, sessions, conversation, in the dark */
 .mk-msg{display:grid;grid-template-columns:54px 108px 1fr;gap:8px;width:min(100%,400px);height:180px;padding:8px;border-radius:14px;background:#15161b;box-shadow:0 14px 30px -14px #000a}

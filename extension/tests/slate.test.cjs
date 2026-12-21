@@ -2095,3 +2095,28 @@ test('round 14: a home card lifts and grows on the glass spring with an accent-t
   assert.doesNotMatch(home, /\.bili-video-card:hover\{[^}]*transform/);
   assert.match(css, /html\[data-btr-slate\]\[data-btr-theme-vt\],html\[data-btr-slate\]\[data-btr-vt\]\{overflow-x:clip\}/);
 });
+
+test('motion tokens: slate.css carries the springs ui-kit generates, and reduced motion shortens them', () => {
+  const ui = require('../src/ui-kit.js');
+  const css = read('src', 'slate.css');
+  for (const [name, kind] of [['--sl-spring-snappy', 'snappy'], ['--sl-spring-soft', 'soft'], ['--sl-ease-fade', 'fade']]) {
+    const m = new RegExp(name + ':(linear\\([^)]*\\))').exec(css);
+    assert.ok(m, name);
+    assert.equal(m[1], ui.motion.CURVE[kind], name + ' matches ui-kit springCurve');
+  }
+  assert.match(css, /--sl-ease-exit:cubic-bezier\(\.3,0,\.8,\.15\)/);
+  assert.equal(ui.motion.EASE_EXIT, 'cubic-bezier(.3,0,.8,.15)');
+  assert.match(css, new RegExp(`--sl-dur-snappy:${ui.motion.SPRINGS.snappy.ms}ms;--sl-dur-soft:${ui.motion.SPRINGS.soft.ms}ms;--sl-dur-fade:${ui.motion.SPRINGS.fade.ms}ms;--sl-dur-exit:${ui.motion.EXIT_MS}ms`));
+  assert.equal((css.match(/--sl-dur-snappy:150ms;--sl-dur-soft:180ms\}/g) || []).length, 2, 'both reduced-motion blocks');
+  // every curve starts at 0, ends at 1 and stays monotone up to its peak
+  for (const c of Object.values(ui.motion.CURVE)) {
+    const pts = c.slice(7, -1).split(',').map(Number);
+    assert.equal(pts[0], 0); assert.equal(pts.at(-1), 1);
+    const peak = pts.indexOf(Math.max(...pts));
+    for (let i = 1; i <= peak; i++) assert.ok(pts[i] >= pts[i - 1]);
+  }
+  // shadow roots and extension pages get the same names
+  for (const t of ['--btr-spring-snappy', '--btr-spring-soft', '--btr-ease-fade', '--btr-ease-exit', '--btr-d-snappy', '--btr-d-soft', '--btr-d-exit', '--btr-press'])
+    assert.ok(ui.scoped().includes(t + ':') && ui.page().includes(t + ':'), t);
+  assert.match(ui.scoped(), /@media \(prefers-reduced-motion:reduce\)\{\.root,\.root\.slate\.slate\.slate\{--btr-press:1/);
+});

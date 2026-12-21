@@ -422,7 +422,7 @@
         translate:0 -3px;scale:1.015;
       }
       & .bili-video-card__wrap > .bili-video-card__cover:active {
-        scale:var(--lib-press);translate:none;transition-duration:100ms;transition-timing-function:var(--lib-exit);
+        scale:var(--lib-press);translate:none;transition-duration:var(--btr-page-dur-press,90ms);transition-timing-function:var(--lib-exit);
       }
     }
     & :is(.history-card.list-mode,.watchlater-list .video-card--list)::before {
@@ -436,17 +436,19 @@
       & .relation-content .relation-card:hover {translate:0 -3px;box-shadow:var(--lib-raise)}
     }
     & .history-timeline .section-anchor-icon .inner {transition-duration:360ms;transition-timing-function:var(--lib-spring)}
+    /* B 站 writes the cursor's left and width inline (Vue), so they stay what moves: an absolutely positioned bar, so a
+       frame lays out the bar alone. Converting it to a transform would need B 站's script. */
     & .space-navbar .nav-tab-cursor {
-      transition:left 300ms var(--lib-spring),width 300ms var(--lib-spring),transform 300ms var(--lib-spring);
+      transition:left var(--btr-page-dur-snappy,240ms) var(--btr-page-snappy,var(--lib-spring)),width var(--btr-page-dur-snappy,240ms) var(--btr-page-snappy,var(--lib-spring)),transform var(--btr-page-dur-snappy,240ms) var(--btr-page-snappy,var(--lib-spring));
     }
     & :is(.nav-tab__item,.side-nav__item,.radio-filter__item,.list-header-filter__btn,.bili-dyn-up-list__item,
            .header-upinfo .space-follow-btn,.header-upinfo .message-btn,.bili-dyn-login-register button) {
       transition:background-color 180ms var(--lib-ease),color 180ms var(--lib-ease),
-                 box-shadow 220ms var(--lib-ease),scale 250ms var(--lib-spring);
+                 box-shadow 220ms var(--lib-ease),scale var(--btr-page-dur-snappy,240ms) var(--btr-page-snappy,var(--lib-spring));
     }
     & :is(.nav-tab__item,.side-nav__item,.radio-filter__item,.list-header-filter__btn,.bili-dyn-up-list__item,
            .header-upinfo .space-follow-btn,.header-upinfo .message-btn,.bili-dyn-login-register button):active:not(.disabled,:disabled) {
-      scale:.966;transition-duration:85ms;
+      scale:.966;transition-duration:180ms,180ms,220ms,var(--btr-page-dur-press,90ms);
     }
   }
   :scope:not([data-btr-surface-motion]) #app .nav-tab-cursor,:scope:not([data-btr-surface-motion]) #app .nav-tab__item-text,:scope:not([data-btr-surface-motion]) #app .nav-tab__item-num,:scope:not([data-btr-surface-motion]) #app .radio-filter__item,:scope:not([data-btr-surface-motion]) #app .radio-tabs__cursor {

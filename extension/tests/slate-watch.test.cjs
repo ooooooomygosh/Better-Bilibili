@@ -763,7 +763,7 @@ test('the mini player stays above B 站 fixed reply bar; comments start on the c
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/slate-watch.css'), 'utf8');
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/slate-watch.js'), 'utf8');
   for (const side of ['left', 'right']) {
-    assert.match(css, new RegExp(`\\[data-btr-studio=${side}\\]\\[data-btr-sl-minidock\\] \\.bpx-player-container\\[data-screen=mini\\]:not\\(\\[style\\*=left\\],\\[style\\*=top\\]\\)\\{[^}]*bottom:max\\(var\\(--sl-s-6,24px\\),var\\(--btr-sl-mini-lift,0px\\)\\)!important\\}`));
+    assert.match(css, new RegExp(`\\[data-btr-studio=${side}\\]\\[data-btr-sl-minidock\\] \\.bpx-player-container\\[data-screen=mini\\]:not\\(\\[style\\*=left\\],\\[style\\*=top\\]\\)\\{[^}]*bottom:var\\(--sl-s-6,24px\\)!important;\\s*translate:0 min\\(0px,var\\(--sl-s-6,24px\\) - var\\(--btr-sl-mini-lift,0px\\)\\)\\}`));
   }
   // The lift is the bar's height plus 12px, only while the bar is fixed to the window and the player docked.
   assert.match(src, /querySelector\('\.bili-comments-bottom-fixed-wrapper'\)/);
@@ -772,7 +772,9 @@ test('the mini player stays above B 站 fixed reply bar; comments start on the c
   // It glides (never a jump) both ways, asked for in the frame the bar is first drawn: the bar's insertion asks for the
   // pass. No attribute of its own for the lift any more.
   assert.doesNotMatch(src, /data-btr-sl-minilift/);
-  assert.match(css, /\[data-btr-sl-minidock\] \.bpx-player-container\[data-screen=mini\]:not\(\[style\*=left\],\[style\*=top\]\)\{transition:bottom var\(--sl-dur-2\) var\(--sl-ease-quint/);
+  assert.match(css, /\[data-btr-sl-minidock\] \.bpx-player-container\[data-screen=mini\]:not\(\[style\*=left\],\[style\*=top\]\)\{transition:translate var\(--sl-dur-soft,420ms\) var\(--sl-spring-soft/);
+  // The lift is a translate, never an animated bottom (no layout per frame).
+  assert.doesNotMatch(css, /transition:bottom/);
   assert.match(css, /\[data-btr-studio=left\]\[data-btr-sl-minidock\] \.bpx-player-container\[data-screen=mini\]:not\(\[style\*=left\],\[style\*=top\]\)\{[^}]*border-radius:var\(--sl-r-l\)/);
   assert.match(src, /if \(root\) barWatch\.observe\(root, \{childList: true\}\);/);
   // The reply box runs to the column's right edge, the card's (B 站 takes an 80px lane off its width).

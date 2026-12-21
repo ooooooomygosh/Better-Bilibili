@@ -164,9 +164,9 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     :scope[data-btr-slate~=motion] #btr-flow-feed .btr-batch-nav button {
-      transition: transform .28s var(--sl-spring-smooth), color .14s ease, background-color .14s ease, border-color .14s ease;
+      transition: transform var(--sl-dur-snappy, 240ms) var(--sl-spring-snappy, var(--sl-spring-smooth)), color .14s ease, background-color .14s ease, border-color .14s ease;
     }
-    :scope[data-btr-slate~=motion] #btr-flow-feed .btr-batch-nav button:active { transform: translateY(1px) scale(.93); }
+    :scope[data-btr-slate~=motion] #btr-flow-feed .btr-batch-nav button:active { transform: translateY(1px) scale(.93); transition-duration: var(--sl-dur-press, 90ms), .14s, .14s, .14s; }
     :scope[data-btr-slate~=motion] #btr-flow-feed .btr-pending .btr-take-info {
       animation: btr-pending-in .22s ease-out .25s backwards;
     }
