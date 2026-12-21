@@ -13,8 +13,8 @@
    "joins": 1,
    "prefetched": 57,
    "hit_rate": 0.963,
-   "seconds_ahead_peak": 92.7,
-   "reached_80s_after_ms": 9004,
+   "seconds_ahead_peak": 92.8,
+   "reached_80s_after_ms": 9008,
    "cache_mb": 29.6,
    "budget_mb": 256
   },
@@ -22,7 +22,7 @@
    "test": "site not switched on: nothing injected, one request per segment the player asked for",
    "passed": true,
    "requests": 27,
-   "seconds_ahead_peak": 31.2,
+   "seconds_ahead_peak": 31.1,
    "waiting": 0
   },
   {
@@ -47,43 +47,43 @@
    "test": "MSE player reading one file by ranges: read ahead by ranges, answers cut from memory, bytes identical",
    "passed": true,
    "bytes_mb": 5.0,
-   "hits": 5,
-   "joins": 4,
+   "hits": 6,
+   "joins": 3,
    "seconds_ahead": 97
   },
   {
    "test": "EXT-X-BYTERANGE playlist: byte-range segments read ahead and served",
    "passed": true,
-   "hits": 10,
-   "joins": 9
+   "hits": 13,
+   "joins": 6
   },
   {
    "test": "fast CDN (unthrottled): a full-file GET and a run of segments are not slower than native",
    "passed": true,
    "full_get_mb": 38,
-   "full_ms_ext": 114,
-   "full_ms_native": 116,
-   "segments_ms_ext": 91,
-   "segments_ms_native": 105
+   "full_ms_ext": 111,
+   "full_ms_native": 92,
+   "segments_ms_ext": 73,
+   "segments_ms_native": 96
   },
   {
    "test": "stutter test, per-connection throttle 1.15x the 4x-speed bitrate with random pauses, 180 s at 4x",
    "passed": true,
-   "waiting_ext": 1,
+   "waiting_ext": 0,
    "stall_s_ext": 0.0,
-   "waiting_native": 19,
-   "stall_s_native": 18.7,
+   "waiting_native": 20,
+   "stall_s_native": 18.6,
    "played_s_ext": 180,
    "played_s_native": 180,
-   "start_ms_ext": 367,
+   "start_ms_ext": 360,
    "start_ms_native": 360
   },
   {
    "test": "stutter test, one shared cap 1.3x the 4x-speed bitrate with a 4 s outage every 20 s, 180 s at 4x",
    "passed": true,
-   "waiting_ext": 1,
-   "stall_s_ext": 3.3,
-   "waiting_native": 1,
+   "waiting_ext": 2,
+   "stall_s_ext": 0.4,
+   "waiting_native": 0,
    "stall_s_native": 0.0
   },
   {
@@ -91,28 +91,28 @@
    "passed": true,
    "ahead_ext": 168,
    "ahead_native": 128,
-   "hits": 31,
-   "joins": 58
+   "hits": 87,
+   "joins": 2
   },
   {
    "test": "MSE fetch Range: bytes identical, media decodes, parallel connections",
    "passed": true,
    "max_concurrent": 4,
-   "ms": 692,
-   "hits": 3,
-   "joins": 2
+   "ms": 714,
+   "hits": 4,
+   "joins": 1
   },
   {
    "test": "control: one connection",
    "passed": true,
-   "ms": 1892,
-   "speedup": 2.73
+   "ms": 1882,
+   "speedup": 2.64
   },
   {
    "test": "MSE XHR arraybuffer + blob: identical bytes, readystatechange/progress/responseURL native-like",
    "passed": true,
    "max_concurrent": 4,
-   "ms": 670
+   "ms": 678
   },
   {
    "test": "<video src> keeps playing, nothing intercepted",
@@ -123,7 +123,7 @@
    "test": "GET with no Range on a slow connection: head streams, tail over extra connections, bytes identical",
    "passed": true,
    "connections": 4,
-   "ms": 563,
+   "ms": 550,
    "native_estimate_ms": 1575
   },
   {

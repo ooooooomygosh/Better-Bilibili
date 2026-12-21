@@ -417,7 +417,7 @@ try:
         stored = popup.evaluate("chrome.storage.sync.get(['universalSites','universalSiteFlags'])")
         assert stored['universalSites'] == [ENABLED] and stored['universalSiteFlags'][ENABLED] == {'accel': True, 'player': True}, stored
         ids = sorted(s['id'] for s in popup.evaluate('chrome.scripting.getRegisteredContentScripts()'))
-        assert ids == [f'btr-u:accel-bridge:{ENABLED}', f'btr-u:accel:{ENABLED}'], ids
+        assert [i for i in ids if i.startswith('btr-u:accel')] == [f'btr-u:accel-bridge:{ENABLED}', f'btr-u:accel:{ENABLED}'], ids
         ok('popup switch enables the site and registers the MAIN + bridge scripts')
 
         def page_for(origin, name, device_memory=None):
@@ -643,13 +643,13 @@ try:
 
         # The accel switch and thread count reach the page.
         popup.evaluate("chrome.storage.sync.set({universalSiteFlags: {[%s]: {accel: false, player: true}}})" % json.dumps(ENABLED))
-        popup.wait_for_function("chrome.scripting.getRegisteredContentScripts().then(s => s.filter(x => x.id.startsWith('btr-u:')).length === 0)")
+        popup.wait_for_function("chrome.scripting.getRegisteredContentScripts().then(s => s.filter(x => x.id.startsWith('btr-u:accel')).length === 0)")
         reset(); pg = page_for(ENABLED, 'fetch'); off = pg.evaluate('p => run(p)', '/media.mp4')
         assert off['sha'] == SHA and mc('/media.mp4') == 1 and pg.evaluate("typeof window.__BTR_UNIVERSAL_CORE__") == 'undefined'
         ok('acceleration off for the site: scripts unregistered, zero interception')
         pg.close()
         popup.evaluate("chrome.storage.sync.set({universalSiteFlags: {[%s]: {accel: true, player: true}}, universalAccelThreads: 16})" % json.dumps(ENABLED))
-        popup.wait_for_function("chrome.scripting.getRegisteredContentScripts().then(s => s.filter(x => x.id.startsWith('btr-u:')).length === 2)")
+        popup.wait_for_function("chrome.scripting.getRegisteredContentScripts().then(s => s.filter(x => x.id.startsWith('btr-u:accel')).length === 2)")
         reset(); pg = page_for(ENABLED, 'fetch'); pg.wait_for_timeout(300)
         r = pg.evaluate('p => run(p)', '/media.mp4'); assert r['sha'] == SHA and mc('/media.mp4') >= 4, MAXC
         ok('thread count from the options reaches the page', max_concurrent=mc('/media.mp4'))
