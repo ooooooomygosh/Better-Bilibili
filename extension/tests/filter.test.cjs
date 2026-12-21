@@ -32,7 +32,7 @@ test('home mode choice flag defaults to unchosen; manifest loads the new scripts
  const cl=m.content_scripts.find(e=>e.js.includes('src/cleaner.js'));assert.deepEqual(cl.js,['src/bilibili-site.js','src/clean-core.js','src/cleaner.js']);assert.equal(cl.run_at,'document_start');
  const h=all.find(j=>j.includes('src/home-enhancer.js'));assert(h.indexOf('src/filter-core.js')<h.indexOf('src/home-infinite.js')&&h.indexOf('src/tag-source.js')<h.indexOf('src/home-infinite.js'));
  // clean-core runs once, in the cleaner entry above; filter-core once per page before quick-panel (manifest.test.cjs checks per-URL order).
- const q=all.find(j=>j.includes('src/quick-panel.js'));assert(q);assert.deepEqual(m.permissions.filter(p=>p!=='storage'),[]);});
+ const q=all.find(j=>j.includes('src/quick-panel.js'));assert(q);assert.deepEqual(m.permissions.filter(p=>!['storage','alarms','system.memory'].includes(p)),[]);});
 test('regex rules that can backtrack exponentially are refused, with a reason for the UI', () => {
   const f = require('../src/filter-core.js');
   for (const r of ['(a+)+$', '(a|aa)*', '(x{2,})+', '(.*)\\1']) { assert.equal(f.safePattern(r), false, r); assert.ok(f.regexProblem(`/${r}/`), r); }

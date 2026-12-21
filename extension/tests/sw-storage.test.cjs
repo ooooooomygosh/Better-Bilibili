@@ -42,7 +42,7 @@ test('one minute of playback: one small write per report, no reads once warm, an
 
 test('the worker listens to the sync area only; no tabs.onUpdated', () => {
   const sw = boot();
-  assert.deepEqual(sw.listeners(), {generic: 0, sync: 1, local: 0}, 'a local write by any script must not reach the worker');
+  assert.deepEqual(sw.listeners(), {generic: 0, sync: 2, local: 0}, 'the second sync listener is the tab saver\'s (tab-saver.js, watches its own key); a local write by any script must not reach the worker');
   assert.equal(sw.ops.tabsOnUpdated, 0, 'no wake-up for page loads in unrelated tabs');
 });
 
