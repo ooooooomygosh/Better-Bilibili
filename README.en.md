@@ -8,9 +8,9 @@
 
 <p>A redesigned home and player　·　Faster start-up　·　Ads and clutter hidden　·　Watch limits that hold</p>
 
-<p><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.5.0/BiliThrottle-3.5.0.zip"><b>Download 3.5.0</b></a>　·　<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4">19 s demo</a>　·　<a href="#install">Install</a>　·　<a href="extension/CHANGELOG.md">Changelog</a>　·　<a href="README.md">简体中文</a></p>
+<p><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.6.0/BiliThrottle-3.6.0.zip"><b>Download 3.6.0</b></a>　·　<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4">19 s demo</a>　·　<a href="#install">Install</a>　·　<a href="extension/CHANGELOG.md">Changelog</a>　·　<a href="README.md">简体中文</a></p>
 
-<sub>Chrome / Edge 114+　·　One permission: <code>storage</code>　·　No analytics, no server　·　GPL-3.0</sub>
+<sub>Chrome / Edge 114+　·　No permission prompt at install　·　No analytics, no server　·　GPL-3.0</sub>
 
 </div>
 
@@ -36,21 +36,22 @@ The interface is in Chinese, as is Bilibili. Names in quotes below, such as 继�
 
 <a id="new"></a>
 
-## 3.5 · Resume
+## 3.6 · Showtime
 
-What you watched now leaves a trace. A thin line at the bottom of a cover marks where you stopped, and a finished video's line runs the full width. At the right end of the 推荐 row on the home page is the most recent video you left part-way. One click picks it up where you stopped.
+BiliThrottle now works beyond Bilibili. On any site that plays video, open the extension icon and turn on 在这个网站启用 (enable on this site). The video gets BiliThrottle's player, and the next minute and a half is fetched ahead to your machine.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/seen-dark.webp">
-  <img src="docs/media/seen-light.webp" width="100%" alt="The Continue watching pill says 14 minutes left; the covers below carry progress lines of different lengths">
+  <img src="docs/media/player.webp" width="100%" alt="A video on another site with BiliThrottle's player: speed, subtitles, super-resolution, multi-view and frame strip in the control bar, and the speed panel open from 0.25× to 16×">
 </picture>
 
-- **Subtitle stitch**　A new viewing tool. The first frame is kept whole, then each frame you add contributes only its subtitle band, stacked into one tall image. Bilibili's CC line is drawn in too.
-- **A new message centre**　Direct messages, replies, mentions, likes and system notices are laid out again, and every sub-page follows dark mode.
-- **Light or dark on every page**　Search, Popular, Rankings, channels, profiles, Dynamics, History and Messages all have the sun and moon button. Switch on any page and every tab follows.
-- **What's new, in place**　After an update, the first Bilibili page you open offers a short tour that shows where each new thing lives.
+- **Read-ahead**　Reads the segment list the page's player loads, pulls the next ~90 seconds over several connections, and serves the player from memory. On a jittery link only slightly wider than the bitrate, three minutes at 4× went from 20 stalls to 0.
+- **Gestures and speed**　Drag sideways to seek, drag up or down on the left or right half for brightness or volume, hold the picture for a temporary 3×. Speeds from 0.25× to 16×, remembered per site, with pitch kept.
+- **Super-resolution**　Upscales and sharpens on your own GPU, with one algorithm for live action and one for animation, and a draggable split to compare with the original. 540p to 1440p costs 2–4 ms a frame.
+- **AI subtitles**　The page's own subtitles get a readable style and can be translated into Chinese. Videos with none are transcribed as they play, through the speech recognition you set up.
+- **Multi-view and frame strip**　Several videos on one page share one screen, and you hear the cell you click. The frame strip turns a video into a contact sheet; click a frame to jump there.
+- **Tab memory saver**　Tabs untouched for half an hour are put to sleep with the browser's own discard; the one you watch, pinned tabs and tabs playing sound are left alone. Works across the whole browser, off by default.
 
-Progress lines appear on the home page, search, Popular, Rankings, channels, the video page's side column and uploader profiles. Progress comes from your own watch history and is cached only on your device. [Everything in 3.5.0 →](extension/CHANGELOG.md)
+On sites with full controls of their own, such as YouTube and Vimeo, those controls stay and a 节流阀 menu is added. Every site is granted on its own, and nothing is injected into sites you have not turned on. [Everything in 3.6.0 →](extension/CHANGELOG.md)
 
 <a id="journey"></a>
 
@@ -59,6 +60,13 @@ Progress lines appear on the home page, search, Popular, Rankings, channels, the
 Each batch, the video with the most plays or the busiest danmaku is enlarged to 2×2 in the first cell, with its play and danmaku counts underneath. A video you have already seen in an earlier batch does not come back. Filters run first, then the grid is refilled to full columns, so no cell is left empty.
 
 Page through one batch at a time, or keep scrolling. Batches far off screen fold away and unfold when you scroll back, so the page stays light at batch 30.
+
+A thin line at the bottom of a cover marks where you stopped, and a finished video's line runs the full width. At the right end of the 推荐 row is the most recent video you left part-way; one click picks it up where you stopped. The lines also appear in search, Popular, Rankings, channels, the video page sidebar and profiles. Progress comes from your own watch history and is cached only on your device.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/seen-dark.webp">
+  <img src="docs/media/seen-light.webp" width="100%" alt="The Continue watching pill says 14 minutes left; the covers below carry progress lines of different lengths">
+</picture>
 
 Open a video and its cover grows into the player. Go back and it shrinks into the card it came from, at the same scroll position.
 
@@ -185,6 +193,7 @@ The rules borrow Claude Code's usage windows: a 5-hour window, a weekly allowanc
 
 - **Video pages open in the background first**　The pages of the few cards in view are prefetched; when the pointer rests on a card or presses it, that page is prerendered, so it is ready when you click. Skipped under memory pressure or when the system asks to save data.
 - **Parallel loading**　The kernel comes from [Bilibili-thread-ripper](https://github.com/MrTangLuyao/Bilibili-thread-ripper): range requests across several CDN nodes, with buffering tuned to duration, bitrate, speed and stalls. Quality switches replace only the video track, so sound and position carry on. If no data arrives within 20 seconds, playback goes back to Bilibili's own player.
+- **Read-ahead on other sites**　On sites you turn on, the next ~90 seconds are fetched to your machine from the segment list or byte ranges, and the buffer goals of hls.js, dash.js, shaka and video.js are raised to match. A single connection that is already fast enough is not split. Memory is capped by device memory at 256 MB at most, and released after the tab has been hidden with the video paused for two minutes.
 - **Loaded on demand**　Each kind of page gets only the scripts it uses. The AI panel, viewing tools and progress lines load when first needed.
 - **Light during playback**　The progress bar writes inline styles twenty times a second. 3.4 removed the rule that made each write restyle the whole player, taking style recalculation from about 108 ms to about 32 ms per second.
 
@@ -194,7 +203,7 @@ First frame and LCP were measured on the same machine with the same method, 2.x 
 
 ## Install
 
-1. [Download BiliThrottle-3.5.0.zip](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.5.0/BiliThrottle-3.5.0.zip) and extract it.
+1. [Download BiliThrottle-3.6.0.zip](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.6.0/BiliThrottle-3.6.0.zip) and extract it.
 2. Open `chrome://extensions/` or `edge://extensions/` and turn on Developer mode.
 3. Choose **Load unpacked** and select the folder that directly contains `manifest.json`.
 
@@ -208,7 +217,8 @@ First frame and LCP were measured on the same machine with the same method, 2.x 
 
 ## Privacy
 
-- The only install-time permission is `storage`, and the extension runs only on bilibili.com. No analytics, no server of its own.
+- No permission prompt at install, and by default the extension runs only on bilibili.com. Another site is injected only after you grant it from the extension icon on that site; revoke it any time under 其他网站 in settings. No analytics, no server of its own.
+- The tab memory saver is off by default. It only uses the browser's own discard, and asks to read tab addresses (`tabs`) only when you add an exception.
 - Usage, weekly reports, watch progress, your segment marks and AI results stay on your device. Filters and switches live in the browser's own sync storage.
 - Only these reach hosts other than Bilibili, and each can be turned off: the community segment servers, the AI and speech-recognition endpoints you configure, and the release check on GitHub in manually installed copies.
 - The browser asks for access to AI and speech-recognition endpoints only when you save that configuration.
