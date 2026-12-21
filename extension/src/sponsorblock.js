@@ -490,14 +490,14 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring)
         const cached = src.aiCacheGet(got[src.AI_CACHE_KEY], ref);
         if (cached.hit) {
           if (cached.touched) chrome.storage.local.set({[src.AI_CACHE_KEY]: cached.touched}).catch(() => {});
-          aiAnswers.set(ref, cached.segments);
+          remember(aiAnswers, ref, cached.segments);
         } else {
           const reply = await chrome.runtime.sendMessage({type: 'ai-sponsor-detect', bvid: id, cid: partCid, duration: length});
           if (!reply?.ok) { aiFailed.add(ref); return; }
           const found = src.aiSegments(reply, {duration: length});
           const latest = (await chrome.storage.local.get(src.AI_CACHE_KEY))[src.AI_CACHE_KEY];
           await chrome.storage.local.set({[src.AI_CACHE_KEY]: src.aiCachePut(latest, ref, found)});
-          aiAnswers.set(ref, found);
+          remember(aiAnswers, ref, found);
         }
       } catch (_) { aiFailed.add(ref); return; } finally { aiBusy.delete(ref); }
     }
