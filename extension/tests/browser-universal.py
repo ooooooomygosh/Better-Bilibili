@@ -20,6 +20,9 @@ import hashlib, http.server, json, os, pathlib, random, re, shutil, socketserver
 from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+if not shutil.which('ffmpeg'):
+    print('SKIP browser-universal: ffmpeg is not installed', flush=True)
+    raise SystemExit(0)
 MIB = 1048576
 RATE = 14 * MIB           # legacy paths: bytes a second per connection
 T_RATE = int(1.5 * MIB)   # /t/
