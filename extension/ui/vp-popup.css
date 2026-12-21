@@ -1,5 +1,0 @@
-/* 通用播放器 row of the popup (ui/vp-popup.js). Shown only on ordinary web pages that are not Bilibili. */
-.vp-pop{margin:10px 0 0;border:1px solid var(--btr-line);border-radius:14px;overflow:hidden}
-.vp-pop .fine{margin:0;padding:0 14px 10px}
-.vp-pop .vp-acts{display:flex;gap:8px;padding:0 14px 12px}
-.vp-pop .vp-acts[hidden],.vp-pop .fine:empty{display:none}

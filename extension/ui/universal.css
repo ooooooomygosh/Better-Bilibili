@@ -4,3 +4,7 @@
 .uni-note{margin:6px 2px 0;min-height:0}
 .uni-note:empty{display:none}
 .uni-origin{font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis}
+.uni .uni-acts{display:flex;gap:8px;padding:10px 14px 12px;border-top:1px solid var(--btr-line)}
+.uni .uni-acts[hidden]{display:none}
+body[data-site=other] #profile{display:none}
+body[data-site=other] .uni{margin:0 0 12px}

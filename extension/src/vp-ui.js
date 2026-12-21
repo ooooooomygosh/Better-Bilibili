@@ -647,7 +647,7 @@ ${n === 'more' ? '<div class="sep"></div><button class="item" data-do="lite">用
       const parts = [`已缓冲 ${Math.round(Math.max(ahead, a?.aheadSec || 0))} 秒`];
       if (a?.cacheBytes) parts.push(`预读 ${(a.cacheBytes / 1048576).toFixed(1)} MB`);
       if (a?.connections) parts.push(`${a.connections} 路连接`);
-      return `<p class="stat">${parts.join(' · ')}</p>`;
+      return `<p class="stat foot">${parts.join(' · ')}</p>`;
     }
     function onMenuClick(e) {
       const b = e.target.closest('button');

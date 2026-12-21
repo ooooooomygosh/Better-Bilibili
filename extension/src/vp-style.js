@@ -145,7 +145,9 @@ svg{display:block;flex:none}
 .slider{display:flex;align-items:center;gap:8px;padding:4px 10px}
 .slider input{flex:1;min-width:0;margin:0;accent-color:var(--card-ink)}
 .slider output{min-width:44px;text-align:right;font-variant-numeric:tabular-nums;font-size:12.5px;font-weight:500}
-.stat{margin:6px 10px 2px;font:500 11.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--card-ink-2);font-variant-numeric:tabular-nums}
+.stat{margin:6px 10px 2px;font-size:12px;font-weight:500;line-height:1.5;color:var(--card-ink-2);font-variant-numeric:tabular-nums}
+/* the buffer line stays readable at the menu's foot while a tall menu scrolls (YouTube's lite menu does) */
+.stat.foot{position:sticky;bottom:-6px;margin:6px -6px -6px;padding:7px 16px 9px;background:var(--card);border-top:1px solid var(--hair)}
 
 /* centre HUD: seek preview, level meters, speed */
 .hud{position:absolute;left:50%;top:50%;min-width:96px;padding:10px 16px;border-radius:14px;background:var(--bar);color:var(--paper);pointer-events:none;text-align:center;

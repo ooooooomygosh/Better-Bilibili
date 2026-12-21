@@ -13,8 +13,10 @@
     const s = await read();
     const on = core.normalizeSites(s.universalSites).includes(origin);
     $('uniOn').checked = on;
-    $('uniAccelRow').hidden = !on;
-    $('uniAccel').checked = (s.universalSiteFlags[origin] || {}).accel !== false;
+    const flags = s.universalSiteFlags[origin] || {};
+    $('uniAccelRow').hidden = $('uniPlayerRow').hidden = $('uniActs').hidden = !on;
+    $('uniAccel').checked = flags.accel !== false;
+    $('uniPlayer').checked = flags.player !== false;
     if (on) stats();
   }
 
@@ -49,14 +51,18 @@
       await paint();
     } catch (e) { $('uniOn').checked = !on; note(e.message, true); }
   });
-  $('uniAccel').addEventListener('change', async () => {
+  // The two features under the site switch: each its own flag in universalSiteFlags[origin].
+  const flagSwitch = (id, flag, name) => $(id).addEventListener('change', async () => {
     try {
       const s = await read();
-      const flags = {...s.universalSiteFlags, [origin]: {...(s.universalSiteFlags[origin] || {}), accel: $('uniAccel').checked}};
+      const flags = {...s.universalSiteFlags, [origin]: {...(s.universalSiteFlags[origin] || {}), [flag]: $(id).checked}};
       await chrome.storage.sync.set({universalSiteFlags: flags});
-      note($('uniAccel').checked ? '视频加速已开启。刷新页面后生效。' : '视频加速已关闭。刷新页面后生效。');
+      note(`${name}已${$(id).checked ? '开启' : '关闭'}。刷新页面后生效。`);
     } catch (e) { note(e.message, true); }
   });
+  flagSwitch('uniAccel', 'accel', '视频加速');
+  flagSwitch('uniPlayer', 'player', '通用播放器');
+  $('uniMulti').addEventListener('click', () => { chrome.tabs.create({url: chrome.runtime.getURL('ui/multiview.html')}); window.close(); });
 
   (async () => {
     [tab] = await chrome.tabs.query({active: true, currentWindow: true});
@@ -64,7 +70,10 @@
     if (!origin) return;                       // not a web page, or Bilibili: the rest of the popup is for it
     pattern = core.sitePattern(origin);
     $('uni').hidden = false;
-    $('uniHost').textContent = `${new URL(origin).host} · 视频加速和通用播放器`;
+    // On another site this card is what the popup is for: it goes first, and B 站's status line steps aside.
+    document.body.dataset.site = 'other';
+    $('profile')?.before($('uni'));
+    $('uniHost').textContent = new URL(origin).host;
     await paint();
     setInterval(() => { if (!document.hidden) stats(); }, 1500);
   })().catch(() => {});
