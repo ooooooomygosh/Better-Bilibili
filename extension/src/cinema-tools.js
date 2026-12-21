@@ -39,12 +39,14 @@
 :host{all:initial;font:500 13px/18px -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
 *,*::before,*::after{box-sizing:border-box}
 button{all:unset;box-sizing:border-box;cursor:pointer}
-.btn{display:flex;align-items:center;justify-content:center;width:36px;height:22px;color:hsla(0,0%,100%,.9);
+.btn{display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:hsla(0,0%,100%,.9);
   transition:color var(--sl-dur-fade,200ms) ${FADE},transform var(--sl-dur-snappy,240ms) ${SNAPPY}}
 .btn:active{transform:scale(.9);transition-duration:var(--sl-dur-press,90ms);transition-timing-function:ease-out}
 .btn:hover,.btn[aria-expanded=true]{color:#fff}
 .btn:focus-visible{outline:2px solid var(--sl-pink,#ff6699);outline-offset:2px;border-radius:4px}
 .btn svg{width:22px;height:22px;fill:currentColor}
+:host-context(.bpx-player-container:is([data-screen=full],[data-screen=web])) .btn{align-items:flex-start}
+:host-context(.bpx-player-container:is([data-screen=full],[data-screen=web])) .btn svg{width:28px;height:28px;margin-top:1.5px}
 .btn[data-active]{color:var(--sl-pink,#ff6699)}
 .btn{position:relative}
 .btn[data-new]::after{content:"";position:absolute;top:0;right:5px;width:6px;height:6px;border-radius:50%;background:var(--sl-pink,#ff6699);box-shadow:0 0 0 1.5px rgba(0,0,0,.45)}
@@ -180,7 +182,10 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
     }
     button?.h.remove();
     button = host('btr-cinema-tools');
-    button.h.style.cssText = 'display:block;width:36px;height:22px;flex:none';
+    // B 站's own button class gives the box B 站's sizes in every screen mode (its bar grows in fullscreen and on large
+    // players); a fixed 36x22 box sat small and high beside the others there. The icon fills the box's height like theirs.
+    button.h.className = 'bpx-player-ctrl-btn';
+    button.h.style.cssText = 'display:block;flex:none';
     button.sr.innerHTML = `<button class="btn" type="button" aria-label="观影工具" aria-haspopup="menu" aria-expanded="false">${ICON.tools}</button>`;
     const b = button.sr.querySelector('button');
     b.addEventListener('click', e => { e.stopPropagation(); toggleMenu(); });
