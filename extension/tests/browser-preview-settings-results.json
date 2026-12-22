@@ -4,6 +4,10 @@
   "passed": true
  },
  {
+  "test": "quick panel fits a 320×360 viewport; its floating button yields while the panel is open",
+  "passed": true
+ },
+ {
   "test": "popup on a live room and on the mobile site: says the page has no live numbers and that the switches work, opens the quick panel there; no \"refresh the page\" claim",
   "passed": true
  },
@@ -20,7 +24,11 @@
   "passed": true
  },
  {
-  "test": "welcome page: four first choices, one sentence and a control each (首页模式, 观看额度, 空降助手, AI 助手 → 去配置 opens the model page, off by default), the five quick-panel tabs, 悬停预览 mentioned; screenshots sit in fixed-ratio frames, nothing under 12px",
+  "test": "新手引导: five steps, one question each, answers saved at once and shown in the picture, 跳过 until something is chosen, back and the browser's own back both work, the focus lands on each heading; AI stays off",
+  "passed": true
+ },
+ {
+  "test": "使用指南 names the quick panel's five tabs; 新东西 offers X in one click; nothing under 12px",
   "passed": true
  }
 ]

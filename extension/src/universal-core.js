@@ -256,6 +256,16 @@
     return [...seen].slice(0, 200);
   }
 
+  // X serves its files from two more hosts, and answers on two names.
+  const X_RE = /^https:\/\/(?:mobile\.)?(?:x|twitter)\.com$/;
+  const isX = origin => X_RE.test(String(origin || ""));
+  // Everything to ask access for when a site is switched on.
+  function sitePatterns(origin) {
+    return isX(origin) ? ["https://x.com/*", "https://twitter.com/*", "https://video.twimg.com/*", "https://pbs.twimg.com/*"] : [sitePattern(origin)];
+  }
+  // What a site starts with. On X that is the save button alone: its feed is not a place for a second player.
+  const siteDefaults = origin => isX(origin) ? { accel: false, player: false, save: true } : { accel: true, player: true };
+
   function createStats() {
     const s = { requests: 0, bytes: 0, fallbacks: 0, pieceMs: 0, wallMs: 0 };
     return {
@@ -270,8 +280,8 @@
   }
 
   root.__BTR_UNIVERSAL_CORE__ = Object.freeze({
-    DEFAULTS, classify, createGovernor, createStats, governorSettings, isBilibiliHost, normalizeSites,
+    DEFAULTS, classify, createGovernor, createStats, governorSettings, isBilibiliHost, isX, normalizeSites,
     normalizeThreads, parseClosedRange, parseContentRange, planPieces, rangeHeader,
-    siteOrigin, sitePattern, synthesizeHeaders, validatePiece
+    siteDefaults, siteOrigin, sitePattern, sitePatterns, synthesizeHeaders, validatePiece
   });
 })(globalThis);

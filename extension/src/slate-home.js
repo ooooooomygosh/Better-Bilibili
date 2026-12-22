@@ -289,14 +289,16 @@
     markObserver.observe(grid, {subtree: true, attributes: true, attributeFilter: ['data-btr-ready', 'data-btr-filtered', 'data-btr-ad', 'data-btr-dup', 'data-btr-empty', 'href']});
     later(grid, 60);
     if (grid.closest('.recommended-container_overseas')) {
-      // The native scroll listener has no initial event if the first response
-      // is shorter than the viewport. Let it make one check after hydration.
-      requestAnimationFrame(() => {
-        if (grid !== watched || !homeOn() || html.hasAttribute('data-btr-infinite') || document.prerendering) return;
-        const anchor = grid.querySelector(':scope > .load-more-anchor');
-        if (anchor && document.documentElement.scrollHeight <= innerHeight + 1 &&
-            anchor.getBoundingClientRect().height) dispatchEvent(new Event('scroll'));
-      });
+      // The native scroll listener has no initial event, and the first response ends in a row that is not full. While
+      // that row is on screen, let it make its check: once after hydration, and again in case it was not listening yet.
+      const check = () => {
+        if (grid !== watched || !homeOn() || html.hasAttribute('data-btr-infinite') || document.prerendering) return false;
+        const box = grid.querySelector(':scope > .load-more-anchor')?.getBoundingClientRect();
+        if (box && (!box.height || box.top >= innerHeight)) return false;
+        if (box) dispatchEvent(new Event('scroll'));
+        return true;
+      };
+      requestAnimationFrame(() => { if (check()) setTimeout(() => { if (check()) setTimeout(check, 1500); }, 600); });
     }
   }
   // Our own batches announce themselves (home-infinite.js fillBatch). After that their cards still change in place:

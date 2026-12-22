@@ -147,80 +147,85 @@
 .root.slate .panel{border:var(--btr-g-border);border-radius:var(--btr-r-panel);background:var(--btr-g3-tint);
   -webkit-backdrop-filter:var(--btr-g3-filter);backdrop-filter:var(--btr-g3-filter);box-shadow:var(--btr-g-edge),var(--sl-g-glow,0 0 transparent),var(--btr-g-shadow-3)}
 .root.slate .panel{
-  --sheet-well:rgb(255 255 255 / .46);--sheet-key:#fff;--sheet-dim:rgb(54 65 91 / .085);
-  --sheet-secondary:color-mix(in srgb,var(--btr-text2) 91%,var(--btr-text1));
-  --sheet-shine:rgb(255 255 255 / .37);
-  --sheet-on:var(--sl-amb-ink,var(--sl-pink-ink,#ae254f));
-  font-optical-sizing:auto;letter-spacing:-.006em;color:var(--btr-text1);-webkit-font-smoothing:antialiased}
-.root.dark.slate .panel{--sheet-well:rgb(255 255 255 / .065);--sheet-key:#545660;--sheet-dim:rgb(0 0 0 / .19);--sheet-shine:rgb(255 255 255 / .115)}
-.root.slate .panel::before{content:'';position:absolute;inset:0;pointer-events:none;z-index:-1;border-radius:inherit;
-  background:radial-gradient(ellipse 200px 114px at var(--btr-ray,-380px -150px),var(--sheet-shine),transparent),linear-gradient(180deg,rgba(255,255,255,.25),rgba(243,245,250,.1) 68%,rgba(247,249,255,.29))}
-.root.dark.slate .panel::before{background:radial-gradient(ellipse 156px 112px at var(--btr-ray,-340px -170px),var(--sheet-shine),transparent),linear-gradient(180deg,rgba(34,37,48,.32),rgba(12,13,17,.22))}
-.root.slate .head{padding:14px 16px 12px;touch-action:none;cursor:grab;user-select:none;gap:9px}
+  --sheet-well:color-mix(in srgb,var(--btr-bg) 62%,transparent);--sheet-key:#fff;--sheet-dim:rgb(20 20 22 / .06);
+  --sheet-secondary:var(--btr-text2);
+  --sheet-on:var(--btr-brand-fill);--sheet-mark:var(--btr-brand);
+  background:color-mix(in srgb,var(--btr-g3-tint) 45%,var(--btr-bg2));
+  color:var(--btr-text1);-webkit-font-smoothing:antialiased}
+.root.dark.slate .panel{--sheet-well:rgb(255 255 255 / .05);--sheet-key:#48484c;--sheet-dim:rgb(255 255 255 / .08);background:color-mix(in srgb,var(--btr-g3-tint) 60%,var(--btr-bg2))}
+.root.slate .head{padding:14px 14px 12px 16px;touch-action:none;cursor:grab;user-select:none;gap:8px}
 .root.slate .head:active{cursor:grabbing}
-.root.slate .logo{width:32px;height:32px;border-radius:11px;color:var(--sheet-on);background:color-mix(in srgb,currentColor 10%,transparent)}
-.root.slate .logo svg{width:21px;height:21px}
-.root.slate .head h2{font:610 16px/22px var(--btr-font);letter-spacing:-.018em}
-.root.slate .head small{font:450 11px/16px var(--btr-font);color:var(--btr-text3);font-variant-numeric:tabular-nums}
-.root.slate .x{width:28px;height:28px;border-radius:50%;background:var(--btr-state-hover);color:var(--sheet-secondary)}
-.root.slate .x:hover{background:var(--btr-state-press);color:var(--btr-text1)}
-.root.slate .tabs{margin:0 16px 6px;padding:3px;border-radius:999px;background:var(--btr-state-hover)}
-.root.slate .tabs button{padding:6px 0;border-radius:inherit;font-weight:520;font-size:13px;color:var(--sheet-secondary)}
-.root.slate .tabs button:hover{color:var(--btr-text1);background:var(--btr-state-hover)}
-.root.slate .tabs button[aria-selected=true]{color:var(--btr-on-brand);font-weight:610;background:transparent}
-.root.slate .tabs .slider{border-radius:inherit;background:var(--btr-text1);box-shadow:0 1px 3px rgba(0,0,0,.1);transition:transform var(--btr-d-snappy) var(--btr-spring-snappy)}
-.root.slate .body{padding:0 16px 14px}
-.root.slate .sub{margin:15px 6px 6px;font-size:12px;font-weight:550;letter-spacing:.025em;color:var(--sheet-secondary)}
-.root.slate .lead{margin:9px 5px;color:var(--sheet-secondary);line-height:18px}
-.root.slate .group{background:var(--sheet-well);border-radius:16px;padding:0 12px;box-shadow:inset 0 .5px 0 var(--sheet-shine)}
-.root.slate .group>.row{padding:11px 0;border-bottom:.5px solid color-mix(in srgb,var(--btr-line) 74%,transparent)}
+.root.slate .logo{width:22px;height:22px;border-radius:0;color:var(--btr-brand);background:none}
+.root.slate .logo svg{width:22px;height:22px}
+.root.slate .head h2{font:600 15px/22px var(--btr-font);letter-spacing:-.01em}
+.root.slate .head small{font:400 12px/16px var(--btr-font);color:var(--btr-text3);font-variant-numeric:tabular-nums}
+.root.slate .x{width:28px;height:28px;border-radius:8px;background:none;color:var(--btr-text3)}
+.root.slate .x:hover{background:var(--btr-state-hover);color:var(--btr-text1)}
+.root.slate .tabs{margin:0 16px 8px;padding:2px;border-radius:9px;background:var(--sheet-dim)}
+.root.slate .tabs button{padding:5px 0;border-radius:7px;font-weight:500;font-size:13px;line-height:20px;color:var(--sheet-secondary)}
+.root.slate .tabs button:hover,.root.slate .tabs button[aria-selected=true]{color:var(--btr-text1);background:transparent}
+.root.slate .tabs .slider{top:2px;bottom:2px;left:2px;width:calc((100% - 4px)/5);border-radius:7px;background:var(--sheet-key);box-shadow:0 0 0 .5px rgb(20 20 22 / .08),0 1px 2px rgb(20 20 22 / .1)}
+.root.slate .body{padding:0 16px 16px}
+.root.slate .sub{margin:20px 0 8px;font-size:12px;font-weight:500;color:var(--btr-text3)}
+.root.slate .lead{margin:8px 0 12px;color:var(--sheet-secondary);line-height:18px}
+.root.slate .group{margin:0 0 12px;background:var(--sheet-well);border-radius:12px;padding:0 12px;box-shadow:0 0 0 1px var(--btr-line)}
+.root.slate .group>.row{padding:10px 0;border-bottom:1px solid var(--btr-line)}
 .root.slate .group>.row:last-of-type{border-bottom:none}
-.root.slate .group.off{padding-bottom:7px}
-.root.slate .row .t b,.root.slate .modes b,.root.slate .presets b{font-size:14px;font-weight:565;line-height:20px}
-.root.slate .row .t span{margin-top:2px;text-wrap:pretty;font-size:12px;line-height:17px;color:var(--sheet-secondary)}
-.root.slate .seg{background:var(--sheet-dim)}
-.root.slate .seg .thumb{background:var(--sheet-key);box-shadow:0 1px 4px rgba(0,0,0,.1),0 0 0 .5px rgb(20 24 34 / .05)}
-.root.slate .seg button[aria-pressed=true]{font-weight:580}
-.root.slate .switch{width:39px;height:24px}
-.root.slate .switch i{background:color-mix(in srgb,var(--btr-text3) 26%,transparent)}
+.root.slate .group.off{padding-bottom:8px}
+.root.slate .page>.row{padding:4px 0 12px;border-bottom:0}
+.root.slate .row .t b,.root.slate .modes b,.root.slate .presets b{font-size:14px;font-weight:500;line-height:20px}
+.root.slate .row .t span{margin-top:1px;text-wrap:pretty;font-size:12px;line-height:17px;color:var(--sheet-secondary)}
+.root.slate .seg{border-radius:9px;background:var(--sheet-dim)}
+.root.slate .seg .thumb{border-radius:7px;background:var(--sheet-key);box-shadow:0 0 0 .5px rgb(20 20 22 / .08),0 1px 2px rgb(20 20 22 / .1)}
+.root.slate .seg button{border-radius:7px;white-space:nowrap}
+.root.slate .seg button[aria-pressed=true]{font-weight:500}
+.root.slate .chips{padding:10px 0 8px}
+.root.slate .chips .seg{margin:0}
+.root.slate .switch{width:38px;height:22px}
+.root.slate .switch i{background:color-mix(in srgb,var(--btr-text1) 16%,transparent)}
 .root.slate .switch input:checked+i{background:var(--sheet-on)}
-.root.slate .switch i::after{top:2px;left:2px;width:20px;height:20px;background:white;box-shadow:0 1px 3px rgb(0 0 0 / .23),0 .5px 1px rgb(0 0 0 / .08);transition:transform var(--btr-d-snappy) var(--btr-spring-snappy),scale var(--btr-d-press) ease-out}
-.root.slate .switch input:checked+i::after{transform:translateX(15px)}
-.root.slate .switch input:active+i::after{scale:1.12 .91}
+.root.slate .switch i::after{top:2px;left:2px;width:18px;height:18px;background:#fff;box-shadow:0 1px 2px rgb(20 20 22 / .18);transition:transform var(--btr-d-snappy) var(--btr-spring-snappy),width var(--btr-d-snappy) var(--btr-spring-snappy)}
+.root.slate .switch input:checked+i::after{transform:translateX(16px);background:var(--btr-on-brand)}
+.root.slate .switch input:active+i::after{width:21px}
+.root.slate .switch input:checked:active+i::after{transform:translateX(13px)}
 .root.slate .switch input:focus-visible+i,.root.slate button:focus-visible{outline:var(--btr-focus-ring);outline-offset:2px}
-.root.slate .tabs button:focus-visible{outline-offset:-3px;outline-color:currentColor}
+.root.slate .tabs button:focus-visible{outline-offset:-2px;outline-color:currentColor}
 .root.slate .meter{padding:12px 0 8px}
-.root.slate .meter .h{font:510 13px/19px var(--btr-font)}
-.root.slate .meter .h b{font-weight:615}
-.root.slate .meter .track{height:6px;background:var(--sheet-dim)}
-.root.slate .meter .track i,.root.slate .meter .track i.full{background:var(--sheet-on)}
+.root.slate .meter .h{font:500 13px/20px var(--btr-font)}
+.root.slate .meter .h b{font-weight:600}
+.root.slate .meter .track{height:4px;background:var(--sheet-dim)}
+.root.slate .meter .track i,.root.slate .meter .track i.full{background:var(--sheet-mark)}
 .root.slate .meter .track i.low{background:var(--btr-danger)}
 .root.slate .meter small{font-variant-numeric:tabular-nums;color:var(--sheet-secondary)}
-.root.slate .presets{gap:5px}
-.root.slate :is(.presets,.modes) button{background:var(--sheet-well);padding:10px 6px;border:1px solid transparent;border-radius:14px}
-.root.slate .modes button{padding:12px}
+.root.slate .presets{gap:6px}
+.root.slate :is(.presets,.modes) button{background:var(--sheet-well);padding:10px 6px;border:1px solid var(--btr-line);border-radius:12px}
+.root.slate .modes button{padding:10px 12px}
 .root.slate :is(.presets,.modes) button:hover:not(:disabled){border-color:var(--btr-line2)}
-.root.slate :is(.presets,.modes) button:is([aria-pressed=true],[aria-checked=true]){background:color-mix(in srgb,var(--sheet-on) 10%,var(--sheet-well));border-color:color-mix(in srgb,var(--sheet-on) 44%,transparent)}
-.root.slate :is(.presets,.modes) button:is([aria-pressed=true],[aria-checked=true]) b{color:var(--sheet-on)}
-.root.slate :is(.presets,.modes) span{margin-top:4px}
-.root.slate .num input,.root.slate :is(.lock,.chips) input,.root.slate .row .act,.root.slate .lock .mini{border-color:transparent;background:var(--sheet-dim);border-radius:10px;min-height:30px}
-.root.slate .row .act:hover,.root.slate .lock .mini:hover{background:var(--btr-state-press)}
-.root.slate .num input:focus,.root.slate :is(.lock,.chips) input:focus{border-color:var(--sheet-on);box-shadow:0 0 0 3px color-mix(in srgb,var(--sheet-on) 14%,transparent)}
-.root.slate .note.warn{background:var(--btr-state-selected);color:var(--btr-text1);box-shadow:inset 2px 0 0 var(--btr-danger)}
-.root.slate :is(.lock form button,.chips .add button){background:var(--btr-brand-fill);color:var(--btr-on-brand);border-radius:10px}
-.root.slate .foot{padding:8px 11px 10px;gap:2px;border-top:.5px solid var(--btr-line)}
+.root.slate :is(.presets,.modes) button:is([aria-pressed=true],[aria-checked=true]){background:var(--btr-state-hover);border-color:var(--btr-text1)}
+.root.slate :is(.presets,.modes) button:is([aria-pressed=true],[aria-checked=true]) b{color:var(--btr-text1)}
+.root.slate :is(.presets,.modes) span{margin-top:2px;color:var(--sheet-secondary)}
+.root.slate .num input,.root.slate :is(.lock,.chips) input,.root.slate .row .act,.root.slate .lock .mini{border-color:var(--btr-line2);background:var(--btr-bg);border-radius:8px;min-height:30px;font-weight:500}
+.root.slate :is(.num,.lock,.chips) input{font-weight:400}
+.root.slate .row .act:hover,.root.slate .lock .mini:hover{background:var(--btr-state-hover);border-color:var(--btr-line2)}
+.root.slate .num input:focus,.root.slate :is(.lock,.chips) input:focus{border-color:var(--btr-text1);box-shadow:0 0 0 3px var(--btr-state-hover)}
+.root.slate .note{margin:0 0 12px;border-radius:8px;background:var(--sheet-dim);color:var(--sheet-secondary)}
+.root.slate .note.warn{background:var(--btr-warn-bg);color:var(--btr-warn-fg)}
+.root.slate .lock{border-radius:12px;background:var(--sheet-dim)}
+.root.slate :is(.lock form button,.chips .add button){background:var(--btr-brand-fill);color:var(--btr-on-brand);border-radius:8px;font-weight:500}
+.root.slate .foot{padding:8px;gap:0;border-top:1px solid var(--btr-line)}
 .root.slate .foot button{height:30px;color:var(--sheet-secondary)}
-.root.slate .foot button:first-child{font-weight:575;color:var(--btr-text1)}
-.root.slate .foot button:hover{background:var(--btr-state-selected)}
-.root.slate button{transition:background-color var(--btr-d-fade) var(--btr-ease-fade),color var(--btr-d-fade) var(--btr-ease-fade),scale var(--btr-d-snappy) var(--btr-spring-snappy)}
+.root.slate .foot button:first-child{font-weight:500;color:var(--btr-text1)}
+.root.slate .foot button:hover{background:var(--btr-state-hover)}
+.root.slate button{transition:background-color var(--btr-d-fade) var(--btr-ease-fade),color var(--btr-d-fade) var(--btr-ease-fade),border-color var(--btr-d-fade) var(--btr-ease-fade),scale var(--btr-d-snappy) var(--btr-spring-snappy)}
 .root.slate button:not(:disabled):active{scale:var(--btr-press);transition-duration:var(--btr-d-press);transition-timing-function:ease-out}
+.root.slate .tabs button:active{scale:1}
 .root.slate .page>.group:nth-child(-n+5){animation:content var(--btr-d-soft) var(--btr-spring-soft) both}
 .root.slate .page>.group:nth-child(3){animation-delay:var(--btr-stagger)}.root.slate .page>.group:nth-child(4){animation-delay:calc(var(--btr-stagger) * 2)}.root.slate .page>.group:nth-child(5){animation-delay:calc(var(--btr-stagger) * 3)}
 .root.slate .page[style]>.group{animation:none}
 @keyframes content{from{opacity:.25;translate:0 4px}}
 @media(max-width:360px){.row{gap:7px}.seg button{padding-inline:5px}.root.slate .body{padding-inline:12px}.root.slate .foot{padding-inline:8px}.root.slate .foot button{padding-inline:5px}}
 @media(max-height:420px){.head,.root.slate .head{padding-block:7px}.foot,.root.slate .foot{padding-block:3px}}
-@media(prefers-contrast:more),(forced-colors:active){.root.slate .panel::before{display:none}.root.slate :is(.group,.tabs,.seg,.switch i){border:1px solid currentColor}}
+@media(prefers-contrast:more),(forced-colors:active){.root.slate :is(.group,.tabs,.seg,.switch i){border:1px solid currentColor}}
 @media(forced-colors:active){.root.slate .switch input:checked+i{background:Highlight}.root.slate .tabs button[aria-selected=true]{background:Highlight;color:HighlightText}}
 `;
 
@@ -486,7 +491,7 @@
       p.append(group('', undefined, '', sw('focusStrict', '严格模式', '不给“再看 5 分钟 / 跳过休息”'),
         seg('focusSessionMinutes', '番茄钟', () => `连续看满后休息 ${Q.s.focusBreakMinutes} 分钟`, [[0, '关'], [25, '25'], [45, '45']])));
       if (!Q.lock.locked) p.append(btn('开启自律锁，防止随手放宽额度', 'wide', () => openOptions('lock')));
-      p.append(btn('本周观看报告', 'wide', () => { close(); openPage('flow-open-report'); }));
+      p.append(btn('观看记录', 'wide', () => { close(); openPage('flow-open-report'); }));
       return p;
     }
     let chipKind = 'keywords';
@@ -494,10 +499,9 @@
     /** Inline editor for the three block lists: pick a list, type + Enter to add, × to remove. */
     function chips() {
       const w = el('div', 'chips');
-      const kinds = el('div', 'seg'), thumb = el('i', 'thumb'); kinds.append(thumb); kinds.setAttribute('role', 'group'); kinds.setAttribute('aria-label', '屏蔽列表');
+      const kinds = el('div', 'seg'), thumb = el('i', 'thumb'); kinds.append(thumb); kinds.setAttribute('role', 'group'); kinds.setAttribute('aria-label', '屏蔽列表'); kinds.style.setProperty('--parts', Object.keys(CHIP).length);
       const kb = Object.entries(CHIP).map(([k, [, label]]) => { const b = btn(label, null, () => { chipKind = k; rebuildOrPatch(true); }); b.dataset.v = k; kinds.append(b); return b; });
-      const head = el('div', 'row'); head.style.borderBottom = '0'; head.style.padding = '2px'; const t = el('div', 't'); t.append(el('b', null, '屏蔽列表'));
-      head.append(t, kinds);
+      
       const [key, , hint] = CHIP[chipKind];
       const form = el('form', 'add'), input = el('input');
       input.placeholder = ['添加关键词，支持 /正则/', '输入 UP 主全名或 UID', '输入完整标签', '输入分区名，例如 游戏'][kb.findIndex(b => b.dataset.v === chipKind)];
@@ -531,7 +535,7 @@
       for (const b of kb) b.setAttribute('aria-pressed', String(b.dataset.v === chipKind));
       thumb.style.transform = `translateX(${kb.findIndex(b => b.dataset.v === chipKind) * 100}%)`;
       thumb.style.opacity = '1';
-      w.append(head, form, ul, empty, btn('在完整设置里管理全部规则 ›', 'more', () => openOptions('filter')));
+      w.append(kinds, form, ul, empty, btn('在完整设置里管理全部规则 ›', 'more', () => openOptions('filter')));
       return w;
     }
     function modeCards(overseas) {

@@ -24,10 +24,10 @@
     position:sticky;top:0;scrollbar-width:none;
   }
   .message-sidebar {font-weight:inherit!important}
-  .message-sidebar__title {justify-content:flex-start!important;height:56px!important;padding:0 14px!important;font:650 22px/28px var(--btr-page-display)!important;letter-spacing:-.025em;color:var(--btr-page-ink)!important}
+  .message-sidebar__title {justify-content:flex-start!important;height:56px!important;padding:0 14px!important;font:600 22px/28px var(--btr-page-display)!important;letter-spacing:-.025em;color:var(--btr-page-ink)!important}
   .message-sidebar__title .message-sidebar__icon {color:var(--btr-page-tint)!important}
   .message-sidebar ul {padding:0!important;margin:0!important;display:grid;gap:2px}
-  .message-sidebar ul li {height:42px!important;padding:0 12px 0 40px!important;color:var(--btr-page-sub)!important;font:560 14px/20px var(--btr-page-font)!important}
+  .message-sidebar ul li {height:42px!important;padding:0 12px 0 40px!important;color:var(--btr-page-sub)!important;font:600 14px/20px var(--btr-page-font)!important}
   .message-sidebar__item {
     position:relative;isolation:isolate;height:100%;box-sizing:border-box;padding:0 12px 0 40px;border-radius:14px;
     transition:color var(--btr-page-dur-2) var(--btr-page-ease);
@@ -38,7 +38,7 @@
   .message-sidebar ul li:hover {color:var(--btr-page-ink)!important}
   .message-sidebar ul li:hover .message-sidebar__item:not(.is-active)::after {opacity:1}
   .message-sidebar__item:active::before {scale:.98}
-  .message-sidebar__item.is-active {color:var(--btr-page-ink)!important;font-weight:620}
+  .message-sidebar__item.is-active {color:var(--btr-page-ink)!important;font-weight:600}
   .message-sidebar__item.is-active::before {opacity:1;scale:1}
   /* B 站 positions the icon against the row (absolute, left:2px): it gets its own 40px column; the 6px dot sits at the icon's centre. */
   .message-sidebar__item-icon {left:14px!important}
@@ -56,7 +56,7 @@
   .message-main {flex:1 1 auto!important;width:auto!important;min-width:0;height:100%;padding-top:0!important;background:none!important;display:flex;flex-direction:column}
   .message-header {
     flex:none;width:auto!important;height:56px!important;margin:0!important;padding:0 20px!important;border-radius:var(--btr-page-r-sheet,16px)!important;
-    background:var(--btr-page-card)!important;box-shadow:var(--btr-page-shadow)!important;color:var(--btr-page-ink)!important;font:620 16px/22px var(--btr-page-display)!important;letter-spacing:-.01em;
+    background:var(--btr-page-card)!important;box-shadow:var(--btr-page-shadow)!important;color:var(--btr-page-ink)!important;font:600 16px/22px var(--btr-page-display)!important;letter-spacing:-.01em;
   }
   .message-header :is(a,.message-header__actions) {color:var(--btr-page-sub)!important;font:500 13px/20px var(--btr-page-font)!important;transition:color var(--btr-page-dur-2) var(--btr-page-ease)}
   .message-header a:hover {color:var(--btr-page-ink)!important}
@@ -71,7 +71,7 @@
   .message-content__inner.message-box-shadow {border-radius:0!important;background:none!important;box-shadow:none!important}
   /* 设置: the sections already sit in the list's one card, so they go flat inside it (some are empty, a card each looked torn). */
   .config .message-content .message-box-shadow {border-radius:0!important;background:none!important;box-shadow:none!important}
-  .config-section__header {color:var(--btr-page-ink)!important;font-weight:560}
+  .config-section__header {color:var(--btr-page-ink)!important;font-weight:600}
   .config-block {border-color:var(--btr-page-rule)!important}
   .config .config-content:not(:last-child) .config-block:last-child:not(:empty) {border-bottom:1px solid var(--btr-page-rule)}
 
@@ -83,9 +83,9 @@
   :is(.interaction-item,.love-item):hover .interaction-item__right,:is(.interaction-item,.love-item):hover .love-item__right,:is(.interaction-item,.love-item):has(+ :hover) .interaction-item__right,:is(.interaction-item,.love-item):has(+ :hover) .love-item__right {border-bottom-color:transparent!important}
   .interaction-item__avatar,.love-item__avatar,.message-reply-box__avatar {border-radius:50%!important;box-shadow:0 0 0 .5px var(--btr-page-rule)}
   .interaction-item__title,.love-item__title {color:var(--btr-page-ink)!important;line-height:20px!important;font-size:14px!important}
-  :is(.interaction-item__title span:not(.interaction-item__action),.interaction-item__uname,.love-item__uname) {font-weight:620!important;color:var(--btr-page-ink)!important}
+  :is(.interaction-item__title span:not(.interaction-item__action),.interaction-item__uname,.love-item__uname) {font-weight:600!important;color:var(--btr-page-ink)!important}
   .interaction-item__uname:hover,.love-item__uname:hover {color:var(--btr-page-tint)!important}
-  .interaction-item__action,.love-item__action {color:var(--btr-page-sub)!important;font-weight:430!important}
+  .interaction-item__action,.love-item__action {color:var(--btr-page-sub)!important;font-weight:400!important}
   .interaction-item__msg {color:var(--btr-page-ink)!important;font:400 14px/22px var(--btr-page-font)!important;text-wrap:pretty}
   .interaction-item__metadata,.interaction-item__time,.love-item__time,.notify-item__time {color:var(--btr-page-sub)!important;font-variant-numeric:tabular-nums}
   .interaction-item__btn {color:var(--btr-page-sub)!important;transition:color var(--btr-page-dur-2) var(--btr-page-ease),opacity var(--btr-page-dur-2) var(--btr-page-ease)!important}
@@ -106,7 +106,7 @@
     display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:3!important;overflow:hidden;overflow-wrap:anywhere;white-space:normal;
   }
   .notify-item {border-radius:16px}
-  .notify-item__title {color:var(--btr-page-ink)!important;font:620 14px/22px var(--btr-page-font)!important}
+  .notify-item__title {color:var(--btr-page-ink)!important;font:600 14px/22px var(--btr-page-font)!important}
   .notify-item__msg {color:var(--btr-page-sub)!important;font-size:13px!important;line-height:22px!important}
   .system .system-layout .system-list .system-item {margin-bottom:12px!important}
 
@@ -114,7 +114,7 @@
   :is(.interaction-item,.love-item)[data-btr-day] {flex-wrap:wrap;--btr-msg-head:38px}
   [data-btr-day]::before {
     content:attr(data-btr-day);display:block;flex:0 0 100%;order:-1;box-sizing:border-box;height:38px;padding:14px 16px 0;
-    font:620 12px/20px var(--btr-page-font);letter-spacing:.02em;color:var(--btr-page-sub);pointer-events:none;
+    font:600 12px/20px var(--btr-page-font);letter-spacing:.02em;color:var(--btr-page-sub);pointer-events:none;
   }
   .notify-item[data-btr-day]::before {margin:-16px -16px 4px;padding-top:10px}
   /* B 站's own dividers (以下为更早的消息 and the like): a small pill between two hairlines. */
@@ -129,7 +129,7 @@
   }
   .message-reply-box__input:focus {background:var(--btr-page-card)!important;box-shadow:inset 0 0 0 1px var(--btr-page-ink),0 0 0 4px color-mix(in srgb,var(--btr-page-tint) 18%,transparent)!important}
   .message-reply-box__pub {
-    border-radius:var(--btr-page-r-control,12px)!important;background:var(--btr-page-ink)!important;color:var(--btr-page-bg-0,#fff)!important;font-weight:560;
+    border-radius:var(--btr-page-r-control,12px)!important;background:var(--btr-page-ink)!important;color:var(--btr-page-bg-0,#fff)!important;font-weight:600;
     transition:scale var(--btr-page-dur-snappy) var(--btr-page-snappy),opacity var(--btr-page-dur-2) var(--btr-page-ease)!important;
   }
   .message-reply-box__pub:hover {opacity:.9}
@@ -148,7 +148,7 @@
   /* B 站 paints every scroller with its own surface variable; the panel's card shows through instead. */
   [class^="_InfiniteScroll_"],[class^="_ChatList_"] {background:transparent!important}
   [class^="_Sidebar_"] {border-radius:var(--btr-page-r-panel,24px) 0 0 var(--btr-page-r-panel,24px);border-right:1px solid var(--btr-page-rule)!important;background:color-mix(in oklab,var(--btr-page-well) 42%,var(--btr-page-card))}
-  [class^="_SidebarHeader_"] {height:44px!important;box-sizing:border-box;padding:0 24px!important;border-bottom:1px solid var(--btr-page-rule)!important;color:var(--btr-page-sub)!important;font:560 12px/18px var(--btr-page-font)!important;letter-spacing:.02em}
+  [class^="_SidebarHeader_"] {height:44px!important;box-sizing:border-box;padding:0 24px!important;border-bottom:1px solid var(--btr-page-rule)!important;color:var(--btr-page-sub)!important;font:600 12px/18px var(--btr-page-font)!important;letter-spacing:.02em}
   [class^="_ChatWindow_"] {background:var(--btr-page-card)!important;border-radius:0 var(--btr-page-r-panel,24px) var(--btr-page-r-panel,24px) 0!important}
   [class^="_ChatHeader_"] {height:44px!important;border-bottom-color:var(--btr-page-rule)!important;color:var(--btr-page-ink)!important;font:600 14px/20px var(--btr-page-font)!important}
   [class^="_MoreAction_"] {border-radius:8px;color:var(--btr-page-sub)!important;transition:background-color var(--btr-page-dur-2) var(--btr-page-ease),color var(--btr-page-dur-2) var(--btr-page-ease)}
@@ -192,7 +192,7 @@
   [class^="_MessageSendBox__ToolBtn_"]:hover {color:var(--btr-page-ink)!important}
   [class^="_MessageSendBox__Indicator_"] {color:var(--btr-page-sub)!important;font-variant-numeric:tabular-nums}
   [class^="_MessageSendBox__SendBtn_"] {
-    width:80px!important;height:32px!important;box-sizing:border-box;border:0!important;border-radius:10px!important;background:var(--btr-page-ink)!important;color:var(--btr-page-bg-0,#fff)!important;font:560 13px/32px var(--btr-page-font)!important;
+    width:80px!important;height:32px!important;box-sizing:border-box;border:0!important;border-radius:10px!important;background:var(--btr-page-ink)!important;color:var(--btr-page-bg-0,#fff)!important;font:600 13px/32px var(--btr-page-font)!important;
     transition:scale var(--btr-page-dur-snappy) var(--btr-page-snappy),opacity var(--btr-page-dur-2) var(--btr-page-ease),background-color var(--btr-page-dur-2) var(--btr-page-ease)!important;
   }
   [class^="_MessageSendBox__SendBtn_"]:not([class*="_IsDisabled_"]):hover {opacity:.9}

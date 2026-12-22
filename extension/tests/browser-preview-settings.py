@@ -5,7 +5,7 @@ line on pages that report no live data (live rooms, the mobile site) instead of 
 chrome.storage.sync instantly.
 Set CHROMIUM_PATH to run against a specific Chromium build."""
 import pathlib,json,os,tempfile
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright,expect
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 EXE=os.environ.get('CHROMIUM_PATH')
 results=[]
@@ -22,7 +22,7 @@ with sync_playwright() as p:
  # Nothing but the extension's own pages and blank stand-ins for B 站 loads.
  ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith('chrome-extension://') else r.abort())
  ctx.route('https://*.bilibili.com/**',lambda r:r.fulfill(status=200,content_type='text/html',body=BLANK) if r.request.resource_type=='document' else r.abort())
- get=lambda:sw.evaluate("chrome.storage.sync.get({homePreview:'video',homePreviewMuted:true})")
+ get=lambda:sw.evaluate("chrome.storage.sync.get(null).then(v=>({homePreview:'video',homePreviewMuted:true,...v}))")
  def popup(tab_id=None):
   pg=ctx.new_page();pg.on('pageerror',lambda e:errors.append(str(e)));pg.set_viewport_size({'width':380,'height':700})
   # Opened as a tab, the popup would ask about itself; point it at the tab under test, as the toolbar does.
@@ -98,24 +98,37 @@ with sync_playwright() as p:
  assert pg.locator('#homePreview option[value=off]').count()==1
  assert not pg.locator('#homePreviewMuted').is_checked()
  ok('options page: 悬停预览 has 关闭, mute switch reflects the stored value')
+ # 新手引导: one question to a screen, each answer saved at once, nothing decided for the reader.
  pg.set_viewport_size({'width':1280,'height':800});pg.goto(f'chrome-extension://{eid}/ui/welcome.html');pg.wait_for_timeout(500)
- body=pg.inner_text('body');assert '悬停预览' in body
- # The guide names the quick panel's five tabs, and its layout does not depend on the screenshots' own size.
- assert pg.locator('.w-where li b').all_inner_texts()==['额度','首页','净化','播放','加速'],pg.locator('.w-where li b').all_inner_texts()
- wl=pg.evaluate("""()=>{const px=n=>parseFloat(getComputedStyle(n).fontSize),imgs=[...document.images].filter(i=>/img\\//.test(i.getAttribute('src')));
-  const text=[...document.querySelectorAll('body *')].filter(n=>n.offsetParent&&[...n.childNodes].some(c=>c.nodeType===3&&c.data.trim()));
-  return {min:Math.min(...text.map(px)),overflow:document.documentElement.scrollWidth-innerWidth,emoji:/\\p{Extended_Pictographic}/u.test(document.body.innerText),
-   imgs:imgs.length,framed:imgs.every(i=>{const c=getComputedStyle(i);return c.objectFit==='cover'&&getComputedStyle(i.parentElement).aspectRatio!=='auto'}),choices:['#modes','#presets','#sbChoice','#aiChoice'].every(s=>document.querySelector(s).offsetParent),
-   steps:[...document.querySelectorAll('.w-steps .w-card')].map(c=>[c.querySelector('h3').firstChild.textContent.trim(),(c.querySelector(':scope>p').textContent.match(/。/g)||[]).length,c.querySelectorAll('button').length])}}""")
- assert wl['min']>=12 and wl['overflow']<=0 and not wl['emoji'] and wl['imgs']>=4 and wl['framed'] and wl['choices'],wl
- assert wl['steps']==[['怎么刷首页',1,2],['每天看多少',1,4],['要不要跳过恰饭',1,2],['要不要 AI 助手',1,1]],wl['steps']
- sbp=pg.locator('#sbCard>p').inner_text();assert '社区服务器、UP 主章节、弹幕指路和你自己的标注' in sbp and 'bsbsb' not in body,sbp
- assert '填一个自己的模型 API Key，就能一键判断视频值不值得看、总结、列大纲。'==pg.locator('#aiCard>p').inner_text() and '默认关着' in pg.locator('#aiState').inner_text()
+ look="""()=>{const px=n=>parseFloat(getComputedStyle(n).fontSize),text=[...document.querySelectorAll('body *')].filter(n=>n.checkVisibility({opacityProperty:true})&&[...n.childNodes].some(c=>c.nodeType===3&&c.data.trim()));
+  return {min:Math.min(...text.map(px)),over:document.documentElement.scrollWidth-innerWidth,tall:document.documentElement.scrollHeight-innerHeight,emoji:/\\p{Extended_Pictographic}/u.test(document.body.innerText),view:document.body.dataset.at,shown:[...document.querySelectorAll('main>section')].filter(n=>!n.hidden).length}}"""
+ def step(name):
+  pg.wait_for_function("n=>document.body.dataset.at===n&&!document.getElementById(n).hidden",arg=name);pg.wait_for_timeout(500);v=pg.evaluate(look)
+  assert v['min']>=12 and v['over']<=0 and v['tall']<=0 and not v['emoji'] and v['shown']==1,(name,v)
+  if name!='hello':assert pg.evaluate("document.activeElement.id")==name+'-t',name
+ nxt=pg.locator('#next')
+ step('hello');pg.locator('#start').click();step('home')
+ assert nxt.inner_text()=='跳过' and pg.locator('#modes [aria-checked=true]').count()==0,'nothing is chosen for the reader'
+ pg.locator('#modes button').first.press('ArrowRight');expect(pg.locator('#modes [data-mode=infinite]')).to_have_attribute('aria-checked','true')
+ assert nxt.inner_text()=='继续' and get()['homeInfinite'] is True and get()['homeModeChosen'] is True
+ nxt.click();step('time');pg.locator('#presets [data-p="1"]').click();expect(pg.locator('#presets [data-p="1"]')).to_have_attribute('aria-checked','true')
+ expect(pg.locator('.sc-time .num b')).to_have_text('45');assert get()['focusEnabled'] is True and get()['focusWindowMinutes']==45
+ pg.locator('#presets [data-p="0"]').click();expect(pg.locator('.sc-time .num small')).to_have_text('不限制');assert get()['focusEnabled'] is False
+ nxt.click();step('skip');pg.locator('#sbChoice [data-sb="0"]').click();pg.wait_for_timeout(200);assert get()['sbEnabled'] is False and get()['sbChosen'] is True
+ nxt.click();step('save');assert pg.locator('#saveX').inner_text()=='启用' and '推特' in pg.locator('.w-site').inner_text()
+ nxt.click();step('done');assert nxt.inner_text()=='打开 B 站'
  assert sw.evaluate("chrome.storage.sync.get('aiEnabled').then(v=>v.aiEnabled)") in (None,False)
  with ctx.expect_page() as made:pg.locator('#aiSetup').click()
  ai=made.value;ai.wait_for_load_state();assert ai.url==f'chrome-extension://{eid}/ui/ai.html',ai.url
  assert ai.locator('.ai-bar a.button-link').inner_text()=='完整设置' and ai.locator('#aiEnabled').count()==1 and not ai.locator('#aiEnabled').is_checked();ai.close()
- ok('welcome page: four first choices, one sentence and a control each (首页模式, 观看额度, 空降助手, AI 助手 → 去配置 opens the model page, off by default), the five quick-panel tabs, 悬停预览 mentioned; screenshots sit in fixed-ratio frames, nothing under 12px')
+ pg.locator('#back').click();step('save');pg.go_back();step('done')
+ pg.set_viewport_size({'width':760,'height':900});step('done');pg.set_viewport_size({'width':1280,'height':800})
+ ok('新手引导: five steps, one question each, answers saved at once and shown in the picture, 跳过 until something is chosen, back and the browser\'s own back both work, the focus lands on each heading; AI stays off')
+ pg.goto(f'chrome-extension://{eid}/ui/welcome.html#guide');expect(pg.locator('#guide')).to_be_visible();body=pg.inner_text('body')
+ assert pg.locator('.w-tabs li b').all_inner_texts()==['额度','首页','净化','播放','加速'] and '悬停预览' in body and 'bsbsb' not in body
+ assert pg.evaluate("[...document.images].filter(i=>i.checkVisibility()).every(i=>i.complete&&i.naturalWidth>0)") and pg.evaluate(look)['min']>=12 and pg.evaluate(look)['over']<=0
+ pg.goto(f'chrome-extension://{eid}/ui/whatsnew.html');pg.wait_for_timeout(500);assert pg.locator('.n-item').count()>=4 and pg.locator('#saveX').inner_text()=='在推特启用' and pg.evaluate("document.documentElement.scrollWidth<=innerWidth")
+ ok('使用指南 names the quick panel\'s five tabs; 新东西 offers X in one click; nothing under 12px')
  assert not errors,errors
  ctx.close()
 json.dump(results,open(ROOT/'tests/browser-preview-settings-results.json','w'),ensure_ascii=False,indent=1)

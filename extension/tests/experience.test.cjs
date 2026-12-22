@@ -50,10 +50,10 @@ test('report flush splits hours and rejects invalid dates / prototype-like ids',
   assert.equal(stats.week({days: {'2026-10-19': {s: 50}}}, '2026-10-19').peakHour, -1);
 });
 test('report share text hides uploaders by default and CSV includes only numeric daily totals', () => {
-  const raw = stats.tick(null, new Date(2026, 9, 23, 12).getTime(), 30, 'BVtest', {mid: '12', name: '=HYPERLINK("secret")'}), w = stats.week(raw, '2026-10-19');
+  const raw = stats.tick(null, new Date(2026, 9, 23, 12).getTime(), 30, 'BVtest', {mid: '12', name: '=HYPERLINK("secret")'}), w = stats.period(raw, 'week', '2026-10-19', new Date(2026, 9, 23, 13).getTime());
   assert(!stats.shareText(w).includes('HYPERLINK')); assert(stats.shareText(w, {hideUps: false}).includes('HYPERLINK'));
-  const csv = stats.weekCSV(w, 4); assert(!csv.includes('HYPERLINK')); assert(!csv.includes('BVtest')); assert.equal(csv.trim().split('\r\n').length, 6);
-  assert(csv.includes('2026-10-23,30,1,0')); assert(!csv.includes('2026-10-24'));
+  const csv = stats.toCSV(w); assert(!csv.includes('HYPERLINK')); assert(!csv.includes('BVtest')); assert.equal(csv.trim().split('\r\n').length, 6);
+  assert(csv.includes('2026-10-23,30,1,0,记录')); assert(!csv.includes('2026-10-24'));
 });
 test('report keeps seconds beyond an hour for concurrent playback or repeated local hours', () => {
   const now = new Date(2026, 9, 23, 12, 30).getTime(), hours = Array(24).fill(0); hours[12] = 3600;

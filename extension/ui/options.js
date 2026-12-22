@@ -46,6 +46,10 @@ const FIELDS=[
  {key:'filterViewsMin',at:'filter.cond',type:'number',label:'最低播放量',hint:'播放量不到这个数的视频不显示，0 表示不限。',min:0,max:1e9,step:1000,unit:'次',enabled:s=>s.filterEnabled},
  {key:'filterMaxAgeDays',at:'filter.cond',type:'number',label:'只看最近',hint:'发布时间比这更早的视频不显示，0 表示不限。',min:0,max:36500,step:1,unit:'天',kw:'发布时间 老视频',enabled:s=>s.filterEnabled},
  {key:'filterHideVertical',at:'filter.cond',type:'switch',label:'隐藏竖屏视频',hint:'推荐接口不带画面比例，打开后要逐个多查一次，结果缓存在本机。',enabled:s=>s.filterEnabled},
+ // 保存
+ {key:'saveCodec',at:'save.files',type:'select',label:'B 站视频编码',hint:'H.264 在哪里都能播，HEVC 和 AV1 文件更小。没有这种编码时自动用别的。',options:[['avc','H.264'],['hevc','HEVC'],['av1','AV1']],def:'avc',kw:'下载 格式 编码'},
+ {key:'saveFolder',at:'save.files',type:'switch',label:'放进单独的文件夹',hint:'存到下载文件夹里的「哔哩节流阀」。',def:false,kw:'下载 目录'},
+ {key:'saveAsk',at:'save.files',type:'switch',label:'每次询问存到哪里',def:false,kw:'下载 另存为'},
  // 观看额度
  {key:'focusEnabled',at:'focus.main',type:'switch',label:'启用观看额度',hint:'额度用完时暂停视频，到点自动恢复。'},
  {key:'focusWindowMinutes',at:'focus.limits',type:'number',label:'每 5 小时可看',hint:'0 表示不限。',min:0,max:300,step:5,unit:'分钟'},
@@ -307,7 +311,7 @@ $('restore').onclick=async()=>{
  await chrome.storage.sync.remove('studioEnabled').catch(()=>{});await save(back);await load();
 };
 $('clearHistory').onclick=async()=>{if(!await dialog({title:'清空推荐历史？',text:'本扩展保存的全部推荐批次都会删除，此操作无法撤销。',ok:'清空',danger:true}))return;try{await chrome.storage.local.set({flowHistoryClearedAt:Date.now()});const all=await chrome.storage.local.get(null);const keys=Object.keys(all).filter(k=>k.startsWith('flowHistory:'));await chrome.storage.local.remove(keys);status(`已清空 ${keys.length} 组推荐历史；之后刷到的推荐仍会记录，关闭「可回看上一批」可停止。`,'ok');}catch(e){status(e.message,'error');}};
-$('statsClear').onclick=async()=>{if(!await dialog({title:'清空观看统计？',text:'所有周报数据（每天的时长、视频数、UP 主和踩刹车次数）都会删除，此操作无法撤销。不影响观看额度的用量。',ok:'清空',danger:true}))return;try{const r=await chrome.runtime.sendMessage({type:'stats-clear'});if(r?.error)throw new Error(r.error);status('已清空观看统计。','ok');}catch(e){status(e.message,'error');}};
+$('statsClear').onclick=async()=>{if(!await dialog({title:'清空观看记录？',text:'每天的数字（时长、视频数、UP 主和踩刹车次数）都会删除，此操作无法撤销。观看额度的用量不受影响。',ok:'清空',danger:true}))return;try{const r=await chrome.runtime.sendMessage({type:'stats-clear'});if(r?.error)throw new Error(r.error);status('已清空观看记录。','ok');}catch(e){status(e.message,'error');}};
 for(const b of document.querySelectorAll('[data-preset]'))b.onclick=()=>{const[m,w,v,sm,br]=b.dataset.preset.split(',').map(Number);save({focusWindowMinutes:m,focusWeeklyHours:w,focusWindowVideos:v,focusSessionMinutes:sm,focusBreakMinutes:br,focusEnabled:true}).then(load);};
 // Changes made elsewhere (popup, quick panel, the lock's own revert) show up here at once.
 chrome.storage.onChanged.addListener((changes,area)=>{
@@ -420,74 +424,27 @@ async function focusUsage(){try{const r=await chrome.runtime.sendMessage({type:'
  let sn=$('focusUsage').querySelector('.snoozes');if(r.snoozes){if(!sn){sn=el('p','hint snoozes');$('focusUsage').append(sn);}sn.textContent=`这个窗口里已经「再看」了 ${r.snoozes} 次`;}else sn?.remove();
 }catch(_){}}
 
-/* ---------- section nav: the section under the middle of the visible area is current ---------- */
-const links=[...document.querySelectorAll('.toc nav a')],targets=links.map(a=>document.querySelector(a.getAttribute('href'))).filter(Boolean);
-const navLinks=new Map(links.map(a=>[a.hash.slice(1),a]));
-const bar=$('savebar'),toc=$('toc');
-let navFrame=0,navCurrent=null,navPin=null,layout=null;
-// The rules for a current section depend on layout, but its document coordinates
-// stay constant through a wheel gesture. Keep those measurements until a section,
-// the sticky bar, or the document itself actually changes size.
-function measureNav(y){
- const top=Math.max(0,toc.getBoundingClientRect().bottom),bottom=innerHeight-bar.offsetHeight;
- const mid=(top+bottom)/2,span=bottom-mid;
- const sections=[];
- for(const section of targets){
-  if(section.hidden||section.classList.contains('miss'))continue;
-  const r=section.getBoundingClientRect();
-  if(r.height)sections.push({section,start:r.top+y,end:r.bottom+y});
- }
- return {top,bottom,mid,span,limit:document.documentElement.scrollHeight-innerHeight,sections};
+/* ---------- one section at a time: the sidebar picks it, the address keeps it, search looks through all of them ---------- */
+const links=[...document.querySelectorAll('.toc nav a')],sections=links.map(a=>document.querySelector(a.hash)).filter(Boolean);
+const LAST='btr-options-section';
+/** Show one section. `row` (a setting's key) scrolls to that row and points at it. */
+function showSection(id,{move=true,row=null}={}){
+ const sec=sections.find(s=>s.id===id)||sections[0],was=document.querySelector('.sec.current');
+ for(const s of sections){s.classList.toggle('current',s===sec);s.classList.toggle('enter',s===sec&&move&&was!==sec);}
+ for(const a of links){const on=a.hash==='#'+sec.id;a.setAttribute('aria-current',String(on));if(on)a.scrollIntoView({block:'nearest',inline:'nearest',container:'nearest'});}
+ document.title=`${sec.querySelector('h2').textContent} · 哔哩节流阀设置`;
+ try{localStorage.setItem(LAST,sec.id);}catch(_){}
+ if(was!==sec)scrollTo(0,0);
+ if(row)document.querySelector(`.set[data-key="${row}"]`)?.scrollIntoView({block:'center'});
 }
-function navUpdate(){
- navFrame=0;
- if(navPin&&performance.now()<navPin.until){setNav(navPin.target);return;}
- navPin=null;
- const y=scrollY;
- const {top,bottom,mid,span,limit,sections}=layout||(layout=measureNav(y));
- const remaining=limit-y;
- // Over the last half viewport, let the last short sections take their turn.
- const line=y+mid+Math.max(0,span-Math.max(0,remaining));
- let cur=sections[0]?.section;
- for(const {section,start,end} of sections){
-  if(start>line)break;
-  cur=section;
-  if(remaining>=span&&Math.min(end,y+bottom)-Math.max(start,y+top)>span)break;
- }
- if(remaining<=4)cur=sections.at(-1)?.section;
- setNav(cur);
-}
-function setNav(cur){
- if(cur===navCurrent)return;
- navLinks.get(navCurrent?.id)?.setAttribute('aria-current','false');
- navCurrent=cur;
- const anchor=navLinks.get(cur?.id);
- if(!anchor)return;
- anchor.setAttribute('aria-current','true');
- anchor.scrollIntoView({block:'nearest',inline:'nearest',container:'nearest'});
-}
-const navSoon=()=>{if(!navFrame)navFrame=requestAnimationFrame(navUpdate);};
-const invalidateNav=()=>{layout=null;navSoon();};
-addEventListener('scroll',navSoon,{passive:true});
-addEventListener('resize',invalidateNav,{passive:true});
-addEventListener('scrollend',()=>{navPin=null;navSoon();});
-['wheel','touchstart','keydown'].forEach(t=>addEventListener(t,()=>{navPin=null;},{passive:true}));
-const sizes=new ResizeObserver(entries=>{
- if(entries.some(e=>e.target===bar))document.body.style.paddingBottom=bar.offsetHeight+'px';
- invalidateNav();
-});
-for(const node of [bar,toc,document.body,...targets])sizes.observe(node,{box:'border-box'});
 for(const a of links)a.addEventListener('click',e=>{
- const t=document.getElementById(a.hash.slice(1));
- if(!t)return;
  e.preventDefault();
- navPin={target:t,until:performance.now()+1300};
- setNav(t);
- t.scrollIntoView({behavior:ui.reduced.matches?'auto':'smooth',block:'start'});
- history.replaceState(null,'',a.hash);
+ if(search.value){search.value='';applySearch();}
+ if(location.hash!==a.hash)history.pushState(null,'',a.hash);
+ showSection(a.hash.slice(1));
 });
-for(const d of document.querySelectorAll('details.adv'))d.addEventListener('toggle',invalidateNav);
-navUpdate();
+const fromAddress=move=>{let id=location.hash.slice(1);if(!id)try{id=localStorage.getItem(LAST)||'';}catch(_){}showSection(id,{move});};
+addEventListener('popstate',()=>fromAddress(true));
 
 /* ---------- search: filter rows by label, description and option text; highlight the hits ---------- */
 const search=$('search');
@@ -530,7 +487,7 @@ function applySearch(){
  }
  $('noHit').hidden=!q||hits>0;$('noHit').querySelector('b').textContent=`没有找到「${raw}」`;
  $('searchCount').textContent=q?(hits?`${hits} 项`:''):'';
- highlight(raw.toLowerCase());invalidateNav();
+ highlight(raw.toLowerCase());
 }
 search.addEventListener('input',e=>{if(!e.isComposing)applySearch();});
 search.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.isComposing&&search.value){e.preventDefault();search.value='';applySearch();}});
@@ -562,12 +519,12 @@ function pollUsage(){
 }
 document.addEventListener('visibilitychange',pollUsage);
 refreshLock();pollUsage();
-if(location.hash)requestAnimationFrame(()=>document.querySelector(location.hash)?.scrollIntoView({block:'start'}));
+fromAddress(false);
 
 /* ---------- 首页模式 ---------- */
 function showMode(st){
  const mode=st.homeInfinite?'infinite':'batch';
- for(const r of document.querySelectorAll('input[name="homeMode"]'))r.checked=st.homeModeChosen!==false||st.homeInfinite?r.value===mode:false;
+ for(const r of document.querySelectorAll('input[name="homeMode"]'))r.checked=r.value===mode;
 }
 for(const r of document.querySelectorAll('input[name="homeMode"]'))r.addEventListener('change',()=>{if(r.checked)save({homeInfinite:r.value==='infinite',homeModeChosen:true}).then(load);});
 
@@ -725,7 +682,7 @@ async function showUpdate(check){
  $('updateState').textContent=!r.enabled?'提醒已关闭，不会联网检查。':r.failed?`${at} 没连上 GitHub，稍后会再试。`:at?`${at} 检查过${u?'':'，已经是最新版本'}。`:'还没检查过。';
  $('updateNow').disabled=!r.enabled;
 }
-// A button, not a link: every <a> in the top bar is a section link (the scroll spy and the tests count on it).
+// A button, not a link: every <a> in the top bar is a section link (the sidebar and the tests count on it).
 $('updatePill').onclick=()=>{const u=$('updateLink').href;if(/^https:\/\/github\.com\//.test(u))window.open(u,'_blank','noopener');};
 $('updateNow').onclick=async()=>{$('updateNow').disabled=true;$('updateState').textContent='正在检查…';await showUpdate(true);};
 
@@ -736,68 +693,3 @@ addEventListener('focus',()=>{showAiStatus();showUpdate();});
 load().catch(e=>status(e.message,'error'));
 // 主题色: the picker, inline.
 try{const h=document.getElementById('accentPicker');if(h&&globalThis.__BTR_THEME_PICKER__)globalThis.__BTR_THEME_PICKER__.open({host:h});}catch(_){}
-
-/* ---------- 外观工坊：外观预设 + 实时预览台 ----------
-   A preset writes uiTheme, accentMode and accentTheme and nothing else. */
-(function initAppearanceWorkshop(){
- const delight=globalThis.__BTR_STUDIO_DELIGHT__;
- if(!delight)return;
- const grid=document.getElementById('scenePresetGrid');
- const stage=document.getElementById('stageViewport');
- const themeTag=document.getElementById('stageThemeTag');
- if(!grid||!stage)return;
-
- const presetBtns=new Map();
- for(const p of delight.SCENE_PRESETS){
-  const btn=document.createElement('button');
-  btn.type='button';
-  btn.className='scene-preset';
-  btn.setAttribute('aria-pressed','false');
-  const sw=document.createElement('span');sw.className='preset-swatches';sw.setAttribute('aria-hidden','true');
-  for(const c of p.swatch){const d=document.createElement('i');d.style.background=c;sw.append(d);}
-  const info=document.createElement('span');info.className='preset-info';
-  const nm=document.createElement('b');nm.textContent=p.name;
-  const tg=document.createElement('small');tg.textContent=p.tagline;
-  info.append(nm,tg);
-  const check=document.createElement('span');check.className='preset-check';check.setAttribute('aria-hidden','true');check.textContent='✓';
-  btn.append(sw,info,check);
-  btn.addEventListener('click',async()=>{
-   const resolved=delight.resolveScenePreset(p.id);
-   if(!resolved)return;
-   await save(resolved.settings);
-   // The accent picker and every page read accentMode / accentTheme; paint now what they will read.
-   const ac=globalThis.__BTR_ACCENT__;
-   ac?.preview?.(resolved.settings.accentMode,resolved.settings.accentTheme||ac.current().theme);
-   populate(cur);
-   syncWorkshop();
-   status('已套用「'+p.name+'」。','ok');
-  });
-  grid.append(btn);
-  presetBtns.set(p.id,btn);
- }
-
- // Writes only when something changed, so reading the page state can never trigger another read.
- let last='';
- function syncWorkshop(){
-  const isDark=document.documentElement.getAttribute('data-theme')==='dark';
-  const mode=cur.uiTheme==='light'||cur.uiTheme==='dark'?cur.uiTheme:'system';
-  const ac=globalThis.__BTR_ACCENT__?.current?.()||{mode:cur.accentMode,theme:cur.accentTheme};
-  const key=[isDark,mode,ac.mode,JSON.stringify(ac.theme),cur.slateGlassPlayer,cur.slateHero,cur.slateMotion].join('|');
-  if(key===last)return;
-  last=key;
-  stage.dataset.stageTheme=isDark?'dark':'light';
-  stage.classList.toggle('no-glass-player',cur.slateGlassPlayer===false);
-  stage.classList.toggle('no-hero',cur.slateHero===false);
-  stage.classList.toggle('no-motion',cur.slateMotion===false);
-  const matched=delight.matchScenePreset({uiTheme:mode,accentMode:ac.mode,accentTheme:ac.theme});
-  for(const [id,btn] of presetBtns)btn.setAttribute('aria-pressed',String(id===matched));
-  if(themeTag)themeTag.textContent=(isDark?'深色':'浅色')+(mode==='system'?'（跟随系统）':'');
- }
-
- // Theme-picker drags change <html> style; only the stage's own class / dataset writes happen above, and they are guarded by `last`.
- const mo=new MutationObserver(()=>{last='';syncWorkshop();});
- mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
- chrome.storage.onChanged.addListener((_,area)=>{if(area==='sync')setTimeout(()=>{last='';syncWorkshop();},20);});
- document.addEventListener('change',e=>{if(e.target?.closest?.('#quick'))setTimeout(()=>{last='';syncWorkshop();},20);});
- setTimeout(syncWorkshop,80);
-})();

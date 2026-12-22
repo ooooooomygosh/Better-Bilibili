@@ -11,7 +11,7 @@ const UPS = ['芝士焗饭研究所', '阿蓝的电路板', '猫头鹰读书会'
 // Ten weeks of an ordinary viewer in the 2.8 shape: 8 uploaders a day, four busy hours.
 function tenWeeks(now) {
   const days = {};
-  st.dayKeys(now).slice(0, -1).forEach((k, i) => {
+  st.dayKeys(now, st.detailFrom(now)).slice(0, -1).forEach((k, i) => {
     const h = Array(24).fill(0); let s = 0;
     for (const hr of [12, 20, 21, 22]) { const x = 600 + (i * 37 + hr * 11) % 900; h[hr] = x; s += x; }
     days[k] = {s, n: 5 + i % 12, h, up: Object.fromEntries(UPS.map((name, j) => [String(100000 + i * 10 + j), [name, 60 + (i + j) * 7]])), b: i % 3};
@@ -69,7 +69,7 @@ test('2.8 statistics move to per-day keys once and read back identically', async
   assert.deepEqual(sw.data.local[st.META_KEY], {v: 2, brake: '', noticed: st.weekKey(now), tidy: ''});
   // The report page and the CSV export see the same week either way.
   const wk = st.addDays(st.weekKey(now), -7);
-  assert.equal(st.weekCSV(st.week(st.assemble(sw.data.local, now), wk)), st.weekCSV(st.week(before, wk)));
+  assert.equal(st.toCSV(st.period(st.assemble(sw.data.local, now), 'week', wk, now)), st.toCSV(st.period(before, 'week', wk, now)));
   assert.deepEqual(st.assemble({watchStats: legacy}, now), before, 'a page opened before the move reads the blob');
 });
 
@@ -106,14 +106,14 @@ test('storage failing: the quota keeps counting and still blocks; pages are told
   assert.equal((await sw.restart().send({type: 'focus-check', id: 'BV1'})).block.kind, 'window');
 });
 
-test('once a day: finished days drop their per-video lists and days older than ten weeks are removed', async () => {
+test('once a day: finished days drop their per-video lists, older days keep fewer uploaders, and days past five years go', async () => {
   let clock = new Date(2026, 9, 14, 23, 50).getTime();
-  const old = '2026-08-05', sw = boot({now: () => clock, data: {sync: {}, local: {
-    [st.storageKey(old)]: {s: 500, n: 2}, [st.storageKey('2026-08-10')]: {s: 700, n: 3}, [st.META_KEY]: {v: 2, tidy: '2026-10-11'}}}});
+  const old = '2021-10-10', manyUps = Object.fromEntries(Array.from({length: 20}, (_, i) => [String(500 + i), ['UP' + i, 10 + i]])), sw = boot({now: () => clock, data: {sync: {}, local: {
+    [st.storageKey(old)]: {s: 500, n: 2}, [st.storageKey('2026-08-03')]: {s: 700, n: 3, up: manyUps}, [st.storageKey('2026-08-10')]: {s: 800, n: 4, up: manyUps}, [st.META_KEY]: {v: 2, tidy: '2026-10-09'}}}});
   for (let i = 0; i < 3; i++) { clock += 15000; await sw.send({type: 'focus-tick', seconds: 15, id: 'BV' + i}); }
   const wed = sw.data.local[st.storageKey('2026-10-14')];
   assert.equal(wed.s, 45); assert.equal(wed.n, 3); assert.equal(wed.ids.length, 3, 'today keeps the list that makes a video count once');
-  assert.equal(sw.data.local[st.storageKey(old)], undefined, 'outside the ten weeks since the week rolled over');
+  assert.equal(sw.data.local[st.storageKey(old)], undefined, 'outside the five years since the week rolled over');
   assert.equal(sw.data.local[st.META_KEY].tidy, '2026-10-14');
   // Across midnight: the flush that straddles it is split, and yesterday is compacted on the first tidy of the new day.
   clock = new Date(2026, 9, 15, 0, 0, 10).getTime(); await sw.send({type: 'focus-tick', seconds: 15, id: 'BV2'});
@@ -123,7 +123,9 @@ test('once a day: finished days drop their per-video lists and days older than t
   clock += 60000; await sw.send({type: 'focus-tick', seconds: 15, id: 'BV9'});
   assert.equal(sw.data.local[st.storageKey('2026-10-14')].ids, undefined, 'finished day: totals only');
   assert.equal(sw.data.local[st.storageKey('2026-10-14')].n, 3);
-  assert.equal(sw.data.local[st.storageKey('2026-08-10')].s, 700, 'still inside the ten weeks');
+  const week11 = sw.data.local[st.storageKey('2026-08-03')], week10 = sw.data.local[st.storageKey('2026-08-10')];
+  assert.equal(week11.s, 700, 'past ten weeks: the day itself stays'); assert.equal(Object.keys(week11.up).length, st.OLD_UPS); assert.equal(week11.up[519][1], 29, 'the biggest ones');
+  assert.equal(Object.keys(week10.up).length, 20, 'inside the ten weeks: untouched');
   assert.equal(sw.data.local[st.META_KEY].tidy, '2026-10-15');
   sw.resetOps(); clock += 15000; await sw.send({type: 'focus-tick', seconds: 15, id: 'BV9'});
   assert.equal(sw.ops.local.get, 0); assert.equal(sw.ops.local.set, 1, 'tidy runs once a day');
@@ -135,14 +137,16 @@ test('everything this worker keeps in storage.local stays far below the 10 MB qu
     up: Object.fromEntries(Array.from({length: 500}, (_, i) => [String(10 ** 19 + i), [name, 9e9]])),
     ids: Array.from({length: 5000}, (_, i) => id(i)), p: Object.fromEntries(Array.from({length: 500}, (_, i) => [id(9000 + i), 9]))});
   const all = st.normalize({days: Object.fromEntries(st.dayKeys(now).map(k => [k, fat()])), brake: 'x'.repeat(999), noticed: st.weekKey(now)}, now);
+  // As the daily housekeeping leaves them.
+  for (const k of Object.keys(all.days)) if (k !== st.dayKey(now)) all.days[k] = st.compactDay(all.days[k], k < st.detailFrom(now));
   let total = bytes(st.meta({brake: 'x'.repeat(999), noticed: st.weekKey(now), tidy: st.dayKey(now)}));
   for (const [k, d] of Object.entries(all.days)) total += st.storageKey(k).length + bytes(d);
   const usage = focus.usage({window: {start: now, seconds: 9e9, videos: Array.from({length: 5000}, (_, i) => id(i)), pending: Object.fromEntries(Array.from({length: 500}, (_, i) => [id(i), 9]))},
     week: {start: now, seconds: 9e9}}, now);
   total += bytes(usage);
-  assert.equal(Object.keys(all.days).length <= 70, true);
+  assert.ok(Object.keys(all.days).length <= 366 * 5 + 8);
   assert.equal(usage.window.videos.length, focus.MAX_VIDEOS);
-  assert.ok(total < 640 * 1024, `worst case ${Math.round(total / 1024)} KB`);
+  assert.ok(total < 3 * 1024 * 1024, `worst case ${Math.round(total / 1024)} KB`);
   // An ordinary heavy user is two orders of magnitude below that.
   const typical = st.normalize(tenWeeks(now), now);
   const usual = Object.values(typical.days).reduce((n, d) => n + bytes(d), 0);
@@ -174,4 +178,17 @@ test('a tick of zero or junk seconds writes nothing', async () => {
   for (const seconds of [0, -5, 'x', null]) await sw.send({type: 'focus-tick', seconds, id: 'BV1'});
   assert.equal(sw.ops.local.set, 0);
   assert.equal((await sw.send({type: 'focus-tick', seconds: 9999, id: 'BV1'})).window.seconds, 30, 'and a huge one is capped');
+});
+
+test('estimated days from the history list: added once, never over a measured day, and removable', async () => {
+  const now = Date.now(), today = st.dayKey(now), d1 = st.addDays(today, -3), d2 = st.addDays(today, -400);
+  const sw = boot({data: {sync: {}, local: {[st.storageKey(d1)]: {s: 900, n: 2}}}});
+  const days = {[d1]: {s: 5000, n: 9, e: 1}, [d2]: {s: 3600, n: 4, e: 1, ids: ['x']}, [today]: {s: 60, n: 1, e: 1}, '1999-01-01': {s: 60, n: 1, e: 1}, junk: {s: 1}};
+  const r = await sw.send({type: 'stats-import', days});
+  assert.equal(r.ok, true);
+  assert.equal(sw.data.local[st.storageKey(d1)].s, 900, 'a measured day is never replaced');
+  assert.equal(sw.data.local[st.storageKey(d2)].s, 3600); assert.equal(sw.data.local[st.storageKey(d2)].e, 1); assert.equal(sw.data.local[st.storageKey(d2)].ids, undefined);
+  assert.equal(sw.data.local[st.storageKey('1999-01-01')], undefined);
+  assert.equal((await sw.send({type: 'stats-import', undo: true})).ok, true);
+  assert.equal(sw.data.local[st.storageKey(d2)], undefined); assert.equal(sw.data.local[st.storageKey(d1)].s, 900);
 });

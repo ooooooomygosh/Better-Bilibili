@@ -23,6 +23,18 @@
       "passed": true
     },
     {
+      "test": "Real MediaSource: a long-hidden paused tab gives up its in-memory reserve",
+      "passed": true
+    },
+    {
+      "test": "Real MediaSource: showing the tab takes the reserve up again",
+      "passed": true
+    },
+    {
+      "test": "Real MediaSource: a hidden tab that keeps playing keeps its reserve",
+      "passed": true
+    },
+    {
       "test": "Real media test: no uncaught errors or reported fatal playback errors",
       "passed": true
     },
@@ -32,8 +44,8 @@
     }
   ],
   "wire": {
-    "requests": 40,
-    "bytes": 2033478,
+    "requests": 25,
+    "bytes": 1357808,
     "credentials": [
       "omit"
     ]
@@ -41,11 +53,11 @@
   "buffer_before_seek": [
     [
       0,
-      13.999999
+      11.999999
     ]
   ],
   "debug": {
-    "version": "2.9.0",
+    "version": "4.0.0",
     "architecture": "bilibili-native-ui-progressive-mse-0.8-core",
     "quality": "1080P",
     "qualityId": 80,
@@ -70,18 +82,17 @@
     "videoBandwidth": 620000,
     "videoKbpsAhead": 584,
     "audioBandwidth": 64000,
-    "currentTime": 22.058567,
+    "currentTime": 22.688564,
     "mediaSourceState": "ended",
     "playbackActivated": true,
     "resumeWanted": true,
-    "sessionStartTime": 0.1,
+    "sessionStartTime": 21,
     "startupBufferSeconds": 2.5,
     "startupWaitingEvents": 2,
     "bufferAheadLimit": 0,
     "reserve": {
-      "seconds": 0,
       "bytes": 0,
-      "limitBytes": 268435456
+      "parked": false
     },
     "uiBufferLimit": 0,
     "urlDeadline": 0,
@@ -89,88 +100,112 @@
     "lastNativeLeftover": "",
     "progressiveAppends": 3,
     "underflowRebuffers": 0,
-    "seekReloads": 0,
+    "seekReloads": 1,
     "nativeRestoresUndone": 0,
-    "lastSeekMs": 0,
+    "lastSeekMs": 8,
     "stallsAfterSeek": 0,
     "timeline": [
       {
-        "at": 239,
-        "time": 0,
-        "what": "session",
-        "detail": "qn 80 avc from 0.1"
-      },
-      {
-        "at": 247,
+        "at": 209,
         "time": 0,
         "what": "headers requested",
         "detail": "video"
       },
       {
-        "at": 247,
+        "at": 210,
         "time": 0,
         "what": "headers requested",
         "detail": "audio"
       },
       {
-        "at": 251,
+        "at": 211,
+        "time": 0,
+        "what": "session",
+        "detail": "qn 80 avc from 0.1"
+      },
+      {
+        "at": 213,
         "time": 0,
         "what": "index parsed",
         "detail": "video 12 segments"
       },
       {
-        "at": 251,
+        "at": 213,
         "time": 0,
         "what": "index parsed",
         "detail": "audio 12 segments"
       },
       {
-        "at": 257,
+        "at": 219,
+        "time": 0.1,
+        "what": "segment head from memory",
+        "detail": "video 64 of 191 KiB"
+      },
+      {
+        "at": 223,
         "time": 0.1,
         "what": "first segment in",
         "detail": "audio 16 KiB in 1 pieces"
       },
       {
-        "at": 257,
+        "at": 223,
         "time": 0.1,
         "what": "first segment in",
         "detail": "video 191 KiB in 2 pieces"
       },
       {
-        "at": 258,
+        "at": 223,
         "time": 0.1,
         "what": "ready to play",
         "detail": "needed 2.5 s buffered"
       },
       {
-        "at": 261,
+        "at": 224,
         "time": 0.1,
         "what": "waiting",
         "detail": "after start"
       },
       {
-        "at": 578,
+        "at": 481,
         "time": 0.1,
         "what": "playing",
         "detail": ""
       },
       {
-        "at": 1539,
+        "at": 1435,
+        "time": 21,
+        "what": "seek outside the buffer",
+        "detail": "21.0"
+      },
+      {
+        "at": 1436,
         "time": 21,
         "what": "waiting",
         "detail": "after start"
       },
       {
-        "at": 1554,
+        "at": 1443,
+        "time": 21,
+        "what": "seek settled",
+        "detail": "8 ms"
+      },
+      {
+        "at": 1443,
+        "time": 21,
+        "what": "rebuffer done",
+        "detail": "3.0 s ahead"
+      },
+      {
+        "at": 1444,
         "time": 21,
         "what": "playing",
         "detail": ""
       },
       {
-        "at": 1680,
-        "time": 21.1,
-        "what": "seek inside buffer",
-        "detail": "to 21.1"
+        "at": 2205,
+        "time": 22.1,
+        "what": "playing",
+        "detail": ""
       }
     ],
     "tracks": [

@@ -77,11 +77,11 @@
   const SLATE = {
     'brand': ['--sl-pink', '#fb7299', '#fb7299'], 'brand-hover': ['--sl-pink', '#fb7299', '#fb7299'],
     'brand-soft': ['--sl-state-selected', 'rgba(20,20,22,.08)', 'rgba(238,235,229,.08)'], 'brand-ring': ['--sl-focus', '#b8265c', '#ff8cae'],
-    'brand-fill': ['--sl-ink', '#141416', '#eeebe5'], 'brand-fill-hover': ['--sl-ink-2', '#46484f', '#b0afaa'],
-    'on-brand': ['--sl-card', '#f8f7f5', '#222227'], 'brand-text': ['--sl-ink', '#141416', '#eeebe5'], 'blue': ['--sl-ink-2', '#46484f', '#b0afaa'],
-    'text1': ['--sl-ink', '#141416', '#eeebe5'], 'text2': ['--sl-ink-2', '#46484f', '#b0afaa'], 'text3': ['--sl-ink-3', '#5f6168', '#939398'],
-    'bg': ['--sl-card', '#f8f7f5', '#222227'], 'bg-float': ['--sl-card', '#f8f7f5', '#222227'], 'bg2': ['--sl-paper', '#efeeeb', '#151518'],
-    'soft': ['--sl-paper-2', '#e7e5e1', '#1c1c20'], 'soft2': ['--sl-sunk', '#e2e0db', '#0e0e10'],
+    'brand-fill': ['--sl-ink', '#19191b', '#f5f4f2'], 'brand-fill-hover': ['--sl-ink-2', '#4a4a4f', '#cbcacc'],
+    'on-brand': ['--sl-card', '#fefefd', '#222225'], 'brand-text': ['--sl-ink', '#19191b', '#f5f4f2'], 'blue': ['--sl-ink-2', '#4a4a4f', '#cbcacc'],
+    'text1': ['--sl-ink', '#19191b', '#f5f4f2'], 'text2': ['--sl-ink-2', '#4a4a4f', '#cbcacc'], 'text3': ['--sl-ink-3', '#5f5f65', '#a5a4aa'],
+    'bg': ['--sl-card', '#fefefd', '#222225'], 'bg-float': ['--sl-card', '#fefefd', '#222225'], 'bg2': ['--sl-paper', '#f4f3f0', '#121213'],
+    'soft': ['--sl-paper-2', '#ebe9e5', '#1a1a1c'], 'soft2': ['--sl-sunk', '#e5e3de', '#0b0b0c'],
     'line': ['--sl-rule', 'rgba(20,20,22,.10)', 'rgba(238,235,229,.10)'], 'line2': ['--sl-rule-2', 'rgba(20,20,22,.18)', 'rgba(238,235,229,.18)'],
     'shadow': ['--sl-shadow-float', '0 12px 32px -12px rgba(20,20,22,.22),0 2px 8px -2px rgba(20,20,22,.08)', '0 16px 40px -12px rgba(0,0,0,.72),0 2px 8px rgba(0,0,0,.3)'],
     'state-hover': ['--sl-state-hover', 'rgba(20,20,22,.06)', 'rgba(238,235,229,.06)'], 'state-press': ['--sl-state-press', 'rgba(20,20,22,.12)', 'rgba(238,235,229,.12)'],
@@ -98,16 +98,16 @@
     // The finished C6 recipes, not rebuilt here: tint, filter (blur + saturate + brightness), rim+lens edge and shadow
     // per tier, so reduced transparency, more contrast and forced colours (slate.css switches these tokens) reach every
     // shadow root. The fallbacks are slate.css's own values for pages without it (subdomains, live).
-    'g1-tint': ['--sl-g-tint-1-settled', 'rgba(250,248,244,.78)', 'rgba(30,30,34,.76)'],
+    'g1-tint': ['--sl-g-tint-1-settled', 'rgba(255,255,255,.74)', 'rgba(31,31,34,.76)'],
     'g1-filter': ['--sl-g-filter-1', 'blur(20px) saturate(180%) brightness(1.04)', 'blur(20px) saturate(160%) brightness(.88)'],
-    'g3-tint': ['--sl-g-tint-3', 'rgba(250,248,244,.72)', 'rgba(30,30,34,.72)'],
+    'g3-tint': ['--sl-g-tint-3', 'rgba(253,253,252,.86)', 'rgba(31,31,34,.86)'],
     'g3-filter': ['--sl-g-filter-3', 'blur(28px) saturate(180%) brightness(1.04)', 'blur(28px) saturate(160%) brightness(.88)'],
-    'g4-tint': ['--sl-g-tint-4', 'rgba(250,248,244,.8)', 'rgba(30,30,34,.8)'],
+    'g4-tint': ['--sl-g-tint-4', 'rgba(253,253,252,.88)', 'rgba(31,31,34,.88)'],
     'g4-filter': ['--sl-g-filter-4', 'blur(12px) saturate(180%) brightness(1.04)', 'blur(12px) saturate(160%) brightness(.88)'],
     'g4-dark-tint': ['--sl-g-dark-tint', 'rgba(20,20,24,.66)', 'rgba(20,20,24,.66)'],
     'g4-dark-filter': ['--sl-g-filter-dark-4', 'blur(12px) saturate(140%) brightness(.9)', 'blur(12px) saturate(140%) brightness(.9)'],
-    'g-edge': ['--sl-g-edge', 'inset 0 1px 0 rgba(255,255,255,.8),inset 0 -1px 0 rgba(255,255,255,.28),inset 0 0 0 .5px rgba(255,255,255,.45),inset 0 10px 16px -12px rgba(255,255,255,.9),inset 0 -10px 16px -14px rgba(20,20,22,.14)',
-      'inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(255,255,255,.05),inset 0 0 0 .5px rgba(255,255,255,.1),inset 0 10px 16px -12px rgba(255,255,255,.1),inset 0 -10px 16px -14px rgba(0,0,0,.55)'],
+    'g-edge': ['--sl-g-edge', 'inset 0 1px 0 rgba(255,255,255,.75),inset 0 0 0 .5px rgba(255,255,255,.5)',
+      'inset 0 1px 0 rgba(255,255,255,.1),inset 0 0 0 .5px rgba(255,255,255,.08)'],
     'g-edge-dark': ['--sl-g-edge-dark', 'inset 0 1px 0 rgba(255,255,255,.16),inset 0 0 0 .5px rgba(255,255,255,.12)', 'inset 0 1px 0 rgba(255,255,255,.16),inset 0 0 0 .5px rgba(255,255,255,.12)'],
     'g-shadow-1': ['--sl-g-shadow-1', '0 0 0 .5px rgba(20,20,22,.12),0 12px 32px -12px rgba(20,20,22,.22),0 2px 8px -2px rgba(20,20,22,.08)', '0 0 0 .5px rgba(0,0,0,.7),0 16px 40px -12px rgba(0,0,0,.72),0 2px 8px rgba(0,0,0,.3)'],
     'g-shadow-2': ['--sl-g-shadow-2', '0 0 0 .5px rgba(0,0,0,.35),0 8px 24px -12px rgba(0,0,0,.5)', '0 0 0 .5px rgba(0,0,0,.35),0 8px 24px -12px rgba(0,0,0,.5)'],
@@ -141,11 +141,10 @@
    * `dark` the same surface dark; the fallbacks where slate.css is missing. */
   const inkScoped = (sel, dark) => `${sel}{${slateLight}}${dark}{${slateDark}}` +
     `@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){${SOLID(sel, 'var(--sl-glass-solid,#f6f4ef)', '#18181c')}${SOLID(dark, 'var(--sl-glass-solid,#1d1d21)', '#18181c')}}`;
-  /** Token CSS for an extension page: <html data-theme> decides, else the OS; <html data-slate> (场记, the default)
-   * maps the names onto 场记's values (the fallbacks: no slate.css there). */
-  const page = () => `:root{${base};${lightTokens};color-scheme:light}:root[data-theme=dark]{${darkTokens};color-scheme:dark}@media (prefers-color-scheme:dark){:root:not([data-theme]){${darkTokens};color-scheme:dark}}` +
-    `:root[data-slate]{${slateLight}}:root[data-slate][data-theme=dark]{${slateDark}}@media (prefers-color-scheme:dark){:root[data-slate]:not([data-theme]){${slateDark}}}` +
-    `@media (prefers-reduced-motion:reduce){:root,:root[data-slate][data-slate][data-slate]{${stillTokens}}}`;
+  /** Token CSS for an extension page: <html data-theme> decides, else the OS. One look for all of them, whatever the
+   * page's look is set to: 场记's values (the fallbacks: no slate.css there; ui/common.css sets the --sl-* names). */
+  const page = () => `:root{${base};${lightTokens};${slateLight};color-scheme:light}:root[data-theme=dark]{${darkTokens};${slateDark};color-scheme:dark}@media (prefers-color-scheme:dark){:root:not([data-theme]){${darkTokens};${slateDark};color-scheme:dark}}` +
+    `@media (prefers-reduced-motion:reduce){:root:root:root{${stillTokens}}}`;
 
   const reduced = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : {matches: false};
   const darkOS = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : {matches: false, addEventListener() {}};
@@ -1235,12 +1234,7 @@ ${FLIP}
       };
       // Synchronous first guess from the last visit avoids a light flash on a dark setup.
       try { const c = localStorage.getItem(CACHE); if (c === 'dark' || c === 'light') html.dataset.theme = c; } catch (_) {}
-      // The look follows the 场记 setting (on by default), from this origin's mirror on the first frame.
-      const LOOK = 'btr-ui-slate';
-      const look = on => { if (on) html.dataset.slate = ''; else delete html.dataset.slate; try { localStorage.setItem(LOOK, on ? '1' : '0'); } catch (_) {} };
-      try { if (localStorage.getItem(LOOK) !== '0') html.dataset.slate = ''; } catch (_) { html.dataset.slate = ''; }
       const store = root.chrome?.storage;
-      try { store?.sync.get({slateEnabled: true}).then(v => look(v.slateEnabled !== false), () => {}); } catch (_) {}
       const resolve = async () => {
         if (!store) return;
         try {
@@ -1251,7 +1245,6 @@ ${FLIP}
       };
       resolve();
       store?.onChanged?.addListener((c, area) => {
-        if (area === 'sync' && c.slateEnabled) look(c.slateEnabled.newValue !== false);
         if (area === 'sync' && c.uiTheme) resolve();
       });
       darkOS.addEventListener?.('change', resolve);

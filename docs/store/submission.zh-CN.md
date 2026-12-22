@@ -1,5 +1,7 @@
 # 上架清单（Chrome 应用商店 / Edge 加载项）
 
+> 上架暂停，只在 GitHub 发布。下面的文案和图片停在 3.x，没有包含 4.0 的保存功能和新权限。
+
 提交用的压缩包是 `dist/BiliThrottle-<版本>-store.zip`（`./scripts/build.sh` 生成，Release 里也有）。它的 `manifest.json` 在压缩包根目录；另一个不带 `-store` 的包多套了一层文件夹，两家商店都会拒收。
 
 下面的文字可以直接粘贴到开发者后台。扩展界面只有中文，商店页也只上中文；备用的英文文案在 [listing.en.md](listing.en.md)，图片在 [`images/`](images/)。

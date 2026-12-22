@@ -41,6 +41,9 @@ SUITES = [
     'browser-tab-saver.py',
     'browser-universal.py',
     'browser-vp.py',
+    'browser-save.py',
+    'browser-save-x.py',
+    'browser-web.py',
 ]
 for name in SUITES:
     print(f'Running {name}', flush=True)

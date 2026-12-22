@@ -58,7 +58,7 @@
     text-overflow: ellipsis;
   }
   :scope #btr-flow-feed .btr-take-theme {
-    font: 560 18px/1.4 var(--sl-sans);
+    font: 600 18px/1.4 var(--sl-sans);
     max-width: min(45%, 22em);
   }
   :scope #btr-flow-feed .btr-take-info { color: var(--sl-ink-3); }

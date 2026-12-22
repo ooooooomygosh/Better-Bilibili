@@ -3,7 +3,7 @@
   'use strict';
   const defaults = Object.freeze({sceneMode: 'normal', sceneStudyComments: false, commentLocation: true});
   const MODES = Object.freeze({
-    normal: {label: '日常', icon: '🏠', hint: '恢复自己的首页与评论设置。', searches: []},
+    normal: {label: '日常', icon: '🏠', hint: '按你自己的首页和评论设置来。', searches: []},
     study: {label: '学习', icon: '📚', hint: '用课程入口替换首页推荐，收起视频相关推荐与评论，专心看完这一课。', searches: ['公开课', '编程教程', '数学课程', '英语学习', '考研', '知识科普']},
     food: {label: '美食', icon: '🍜', hint: '用美食入口替换首页推荐，保留评论看食谱和反馈，收起视频相关推荐。', searches: ['家常菜教程', '一人食', '烘焙教程', '下饭菜', '美食探店', '地方美食']}
   });

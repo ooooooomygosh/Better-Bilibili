@@ -90,11 +90,11 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
  * radius 24, a hairline rim. Chinese text stays at 400/500/600. */
 .root.slate{--line:var(--btr-line);--soft:var(--btr-state-hover);--soft2:var(--btr-state-selected);font:400 13px/1.5 var(--btr-font)}
 .root.slate b{font-weight:600}
-.root.slate .tip{border:var(--btr-g-border);border-radius:var(--btr-r-lg);background:var(--btr-g3-tint);color:var(--btr-text1);
+.root.slate .tip{border:var(--btr-g-border);border-radius:var(--btr-r-md);background:color-mix(in srgb,var(--btr-g3-tint) 45%,var(--btr-bg2));color:var(--btr-text1);
   -webkit-backdrop-filter:var(--btr-g3-filter);backdrop-filter:var(--btr-g3-filter);box-shadow:var(--btr-g-edge),var(--btr-g-shadow-3)}
 .root.slate .tip::after{display:none}
 .root.slate .tip p{color:var(--btr-text2);font-size:13px;line-height:20px}
-.root.slate .tip button{height:28px;padding:0 12px;background:var(--btr-brand-fill);color:var(--btr-on-brand);font-weight:500}
+.root.slate .tip button{height:28px;padding:0 12px;border-radius:8px;background:var(--btr-brand-fill);color:var(--btr-on-brand);font-weight:500}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 `;
 

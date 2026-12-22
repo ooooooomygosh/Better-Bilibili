@@ -199,8 +199,8 @@ test('the palette is a T3 glass sheet over a plain 40% scrim, on the same spring
   // The contrast scrim dims the document and filters nothing: the sheet is the one backdrop surface of the modal.
   const scrim = src.match(/dialog::backdrop\{([^}]*)\}/)[1];
   assert.match(scrim, /^background:var\(--sl-g-scrim,[^)]*\.4\)\)$/);
-  assert.equal(token('--sl-g-scrim'), 'rgb(12 16 28 / .28)');
-  assert.match(token('--sl-g-blur-3'), /^36px$/);
+  assert.equal(token('--sl-g-scrim'), 'rgba(20,20,22,.26)');
+  assert.match(token('--sl-g-blur-3'), /^28px$/);
   // One spring, written twice: the stylesheet's token and the script animation's copy.
   assert.equal(src.match(/const SPRING = '([^']+)'/)[1], token('--sl-ease-glass'));
   assert.equal(String(Number(src.match(/const GLASS_FROM = ([\d.]+)/)[1])), String(Number(token('--sl-glass-from'))));

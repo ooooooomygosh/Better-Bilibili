@@ -332,7 +332,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
         ok('danmaku leaves a transparent 17px gap in a 46px player slot with usable native links and switches')
         page.evaluate("window.dispatchEvent(new Event('btr-studio-change'))")
         number = area.locator('.bpx-player-video-info-online-num')
-        expect(number).to_have_css('font-weight', '570')
+        expect(number).to_have_css('font-weight', '600')
         switch = area.locator('.bpx-player-dm-switch')
         previous, digits = switch.bounding_box(), number.bounding_box()
         for text in ['999', '1,000', '1,012', '99,999', '9', '1080']:

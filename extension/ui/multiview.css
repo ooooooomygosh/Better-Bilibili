@@ -1,7 +1,7 @@
 /* 同屏多看 · 扩展页。场记 Slate：墨色舞台、纸色文字、细线，粉色只给音频焦点。 */
 :root {
-  --ink: #101115;
-  --ink-2: #17181d;
+  --ink: #121213;
+  --ink-2: #1a1a1c;
   --paper: #f4f3f0;
   --paper-2: rgba(244, 243, 240, .72);
   --paper-3: rgba(244, 243, 240, .56);
@@ -16,7 +16,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); color: var(--paper); }
 body { font: 400 13px/1.45 -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; -webkit-font-smoothing: antialiased; }
 
-button { all: unset; box-sizing: border-box; height: 28px; padding: 0 12px; border-radius: 6px; font-family: inherit; font-size: 13px; font-weight: 500; line-height: 28px; color: var(--paper-2); cursor: pointer; white-space: nowrap; transition: background-color 140ms ease-out, color 140ms ease-out; }
+button { all: unset; box-sizing: border-box; height: 28px; padding: 0 12px; border-radius: 8px; font-family: inherit; font-size: 13px; font-weight: 500; line-height: 28px; color: var(--paper-2); cursor: pointer; white-space: nowrap; transition: background-color 140ms ease-out, color 140ms ease-out; }
 button:hover { background: rgba(255, 255, 255, .08); color: var(--paper); }
 button:focus-visible { box-shadow: 0 0 0 1px rgba(244, 243, 240, .6); }
 

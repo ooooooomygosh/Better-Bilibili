@@ -413,10 +413,10 @@ try:
         popup.on('pageerror', lambda e: errors.append(str(e)))
         popup.goto(f'chrome-extension://{eid}/ui/popup.html')
         popup.wait_for_selector('#uni:not([hidden])')
-        assert popup.locator('#uniOn').is_checked() is False and popup.locator('#uniAccelRow').is_hidden()
-        assert '在这个网站启用' in popup.locator('#uni').text_content() and '视频多线程加速' in popup.locator('#uni').text_content()
+        assert popup.locator('#uniOn').is_checked() is False and popup.locator('#uniSubs').is_hidden()
+        assert '在这个网站启用' in popup.locator('#uni').text_content() and '视频加速' in popup.locator('#uniSubs').text_content()
         popup.locator('#uniOn').evaluate('e => e.click()')
-        try: popup.wait_for_selector('#uniAccelRow:not([hidden])', timeout=8000)
+        try: popup.wait_for_selector('#uniSubs:not([hidden]) #uniAccel', timeout=8000)
         except Exception: raise AssertionError('popup note: ' + popup.locator('#uniNote').text_content() + str(errors))
         stored = popup.evaluate("chrome.storage.sync.get(['universalSites','universalSiteFlags'])")
         assert stored['universalSites'] == [ENABLED] and stored['universalSiteFlags'][ENABLED] == {'accel': True, 'player': True}, stored
@@ -681,7 +681,7 @@ try:
         row.add_init_script(f"""(() => {{ const q = chrome.tabs.query.bind(chrome.tabs);
           chrome.tabs.query = async o => (o && o.active) ? [{{id: {tab_key.split(':')[1]}, url: '{ENABLED}/page/stream'}}] : q(o); }})();""")
         row.goto(f'chrome-extension://{eid}/ui/popup.html')
-        row.wait_for_function("document.getElementById('uniStats').textContent.includes('已提前缓冲')")
+        row.wait_for_function("document.getElementById('uniStats').textContent.includes('提前缓冲了')")
         ok('popup row shows the seconds buffered ahead', text=row.locator('#uniStats').text_content())
         row.close(); pg.close()
 

@@ -61,7 +61,7 @@ test('section shell: one token family, the 场记 curves, warm paper, glass only
   assert.doesNotMatch(css, /cubic-bezier\(\.18,\.78,\.18,1\)/, 'no section-only curve');
   assert.match(css, /--btr-page-bg-0:#f4f3f0/, 'warm grey paper');
   assert.doesNotMatch(css, /--btr-page-bg:#f5f6f9/, 'not the cool canvas');
-  assert.match(css, /\[data-btr-surface-dark\][^{]*\{[^}]*--btr-page-bg-0:#101115/, 'layered charcoal, never black');
+  assert.match(css, /\[data-btr-surface-dark\][^{]*\{[^}]*--btr-page-bg-0:#121213/, 'layered charcoal, never black');
   // Every name the section sheets rely on is still defined.
   for (const n of ['bg', 'card', 'well', 'ink', 'sub', 'rule', 'tint', 'shadow', 'glass', 'lens', 'radius', 'font', 'gutter', 'width', 'ease', 'spring', 'rim'])
     assert.match(css, new RegExp('--btr-page-' + n + ':'), n);

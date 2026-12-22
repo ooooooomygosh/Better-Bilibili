@@ -786,7 +786,7 @@ with sync_playwright() as p:
 
     # Card text and tags as home-v4: title 15/22 weight 500, meta 13/20, 已关注 the one pink tag, plays and danmaku in one tag.
     card = '[data-btr-grid] > .feed-card:not([data-btr-hero]) '
-    assert page.evaluate(f"getComputedStyle(document.querySelector('{card}.bili-video-card__info--tit')).font").startswith('540 15px / 22px'), page.evaluate(f"getComputedStyle(document.querySelector('{card}.bili-video-card__info--tit')).font")
+    assert page.evaluate(f"getComputedStyle(document.querySelector('{card}.bili-video-card__info--tit')).font").startswith('500 15px / 22px'), page.evaluate(f"getComputedStyle(document.querySelector('{card}.bili-video-card__info--tit')).font")
     assert page.evaluate(f"getComputedStyle(document.querySelector('{card}.bili-video-card__info--bottom')).fontSize") == '13px'
     tag = page.evaluate(f"""(() => {{ const l = document.querySelector('{card}.bili-video-card__stats--left'), i = [...l.querySelectorAll('.bili-video-card__stats--item')];
       const r = l.getBoundingClientRect(), a = i[0].getBoundingClientRect(), b = i[1].getBoundingClientRect(), cs = getComputedStyle(l);
@@ -891,8 +891,8 @@ with sync_playwright() as p:
         foot: [foot.dataset.kind || '', getComputedStyle(foot).display], blur: cs.backdropFilter, radius: cs.borderRadius, ink: b.color};
       m.remove(); return out; }""")
     assert chrome['side'] == 'none' and (chrome['foot'][0] not in ('idle', 'loading', '') or chrome['foot'][1] == 'none'), chrome
-    # T3 (slate.css C6): the one filter is the 36px tier, the largest any surface may use.
-    assert 'blur(36px)' in chrome['blur'] and chrome['radius'] == '16px' and chrome['ink'] == page.evaluate("(() => { const t = document.createElement('i'); t.style.color = 'var(--sl-ink)'; document.body.append(t); const c = getComputedStyle(t).color; t.remove(); return c; })()"), chrome
+    # T3 (slate.css C6): the one filter is the menu tier, the largest any surface may use.
+    assert 'blur(28px)' in chrome['blur'] and chrome['radius'] == '16px' and chrome['ink'] == page.evaluate("(() => { const t = document.createElement('i'); t.style.color = 'var(--sl-ink)'; document.body.append(t); const c = getComputedStyle(t).color; t.remove(); return c; })()"), chrome
     page.evaluate('scrollTo(0, 0)')
     for _ in range(10):
         if page.evaluate("document.querySelector('#btr-flow-feed .btr-batch[data-btr-cv]')"):

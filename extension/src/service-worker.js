@@ -7,6 +7,8 @@ importScripts('commands-background.js');
 importScripts('tab-saver-core.js', 'tab-saver.js');
 importScripts('universal-background.js');
 importScripts('vp-background.js');
+importScripts('web-core.js', 'web-background.js');
+importScripts('save-core.js', 'save-background.js');
 
 const BADGE_COLOR = "#fb7299";
 
@@ -81,9 +83,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
   if (sender.id === chrome.runtime.id && message?.type === 'flow-open-report') {
-    const requested = typeof message.week === 'string' ? message.week : '';
-    const current = stats.weekKey(Date.now());
-    const week = stats.weekKey(requested) === requested && requested <= current && requested >= stats.addDays(current, -7 * (stats.WEEKS_KEPT - 1)) ? requested : '';
+    const requested = typeof message.week === 'string' ? message.week : '', now = Date.now();
+    const week = stats.weekKey(requested) === requested && requested <= stats.dayKey(now) && requested >= stats.oldestDay(now) ? requested : '';
     openExtensionPage("ui/report.html", week).then(sendResponse, e => sendResponse({ok: false, error: String(e?.message || e)}));
     return true;
   }
@@ -92,7 +93,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
   if (sender.id === chrome.runtime.id && message?.type === 'flow-open-welcome') {
-    openExtensionPage("ui/welcome.html", "").then(sendResponse, e => sendResponse({ok: false, error: String(e?.message || e)}));
+    openExtensionPage("ui/welcome.html", "guide").then(sendResponse, e => sendResponse({ok: false, error: String(e?.message || e)}));
     return true;
   }
   return false;
@@ -217,7 +218,7 @@ async function effectiveSettings(lock) {
 }
 
 // `change` may return null to leave the quota untouched (a tick while only the weekly report is on).
-// `played` ({seconds, up}) is real playback for the 观看周报, recorded in the same queue.
+// `played` ({seconds, up}) is real playback for the 观看记录, recorded in the same queue.
 function focusRun(change, id, played) {
   return serial(async () => {
     const now = Date.now(), m = await local(now);
@@ -238,7 +239,7 @@ function focusRun(change, id, played) {
   });
 }
 
-// 观看周报: local per-day totals, changed only here (inside the serial queue), whether or not the quota is on.
+// 观看记录: local per-day totals, changed only here (inside the serial queue), whether or not the quota is on.
 // The change lands in memory; persist() writes the one or two day keys it touched.
 function recordStats(m, s, now, played, id, block) {
   const tag = stats.brakeTag(block), braked = !!tag && m.meta.brake !== tag;
@@ -250,13 +251,17 @@ function recordStats(m, s, now, played, id, block) {
   m.days = st.days;
   for (const k of touched) if (st.days[k]) { m.loaded.add(k); m.dirty.add(stats.storageKey(k)); }
 }
-// Once a day: finished days drop their per-video lists, days older than ten weeks are removed.
+// Once a day: finished days drop their per-video lists, days past the ten detailed weeks keep their top uploaders
+// only, and days older than five years are removed.
 async function tidyStats(m, now) {
   const today = stats.dayKey(now);
   if (m.meta.tidy === today || stats.dayKey(now - stats.MAX_TICK * 1000) !== today) return;
   try {
-    const keys = stats.dayKeys(now).filter(k => k !== today), items = await chrome.storage.local.get(keys.map(stats.storageKey)), patch = {};
-    for (const k of keys) { const d = items[stats.storageKey(k)]; if (d && (d.ids || d.p)) patch[stats.storageKey(k)] = stats.compactDay(d); }
+    const keys = stats.recentDays(now).filter(k => k !== today), items = await chrome.storage.local.get(keys.map(stats.storageKey)), patch = {}, detail = stats.detailFrom(now);
+    for (const k of keys) {
+      const d = items[stats.storageKey(k)], old = k < detail;
+      if (d && (d.ids || d.p || old && Object.keys(d.up || {}).length > stats.OLD_UPS)) patch[stats.storageKey(k)] = stats.compactDay(d, old);
+    }
     const stale = stats.staleKeys(m.meta.tidy, now).map(stats.storageKey);
     if (stale.length) await chrome.storage.local.remove(stale);
     const meta = {...m.meta, tidy: today};
@@ -293,9 +298,27 @@ async function statsNotice() {
   await persist(m);
   return w.seconds >= 60 ? {show: true, seconds: w.seconds, total: stats.fmt(w.seconds), week: last, range: stats.range(last)} : {show: false};
 }
+// 补上以前的记录: days the records page estimated from the reader's B 站 history. A day that was measured is never
+// touched; importing again replaces the earlier estimate. `undo` takes every estimated day out.
+async function statsImport(days, undo) {
+  const now = Date.now(), m = await local(now), today = stats.dayKey(now);
+  const clean = undo ? {} : stats.normalize({days}, now).days;
+  const all = undo ? (chrome.storage.local.getKeys ? await chrome.storage.local.getKeys() : Object.keys(await chrome.storage.local.get(null))).filter(k => k.startsWith(stats.DAY_PREFIX)) : Object.keys(clean).map(stats.storageKey);
+  const have = await chrome.storage.local.get(all), patch = {}, drop = [], detail = stats.detailFrom(now);
+  for (const key of all) {
+    const k = key.slice(stats.DAY_PREFIX.length), old = have[key];
+    if (k === today || m.loaded.has(k) && m.days[k]?.s && !m.days[k].e) continue;
+    if (undo) { if (old?.e) drop.push(key); continue; }
+    if (clean[k].s && (!old || !Number(old.s) || old.e)) patch[key] = {...stats.compactDay(clean[k], k < detail), e: 1};
+  }
+  if (Object.keys(patch).length) await chrome.storage.local.set(patch);
+  if (drop.length) await chrome.storage.local.remove(drop);
+  for (const key of [...Object.keys(patch), ...drop]) { const k = key.slice(stats.DAY_PREFIX.length); m.loaded.delete(k); delete m.days[k]; }
+  return {ok: true, days: undo ? drop.length : Object.keys(patch).length};
+}
 async function statsClear() {
   const now = Date.now(), m = await local(now);
-  // "清空" means every day ever recorded, also ones a wrong clock put outside the ten weeks: list the keys.
+  // "清空" means every day ever recorded, also ones a wrong clock put outside the kept years: list the keys.
   const all = chrome.storage.local.getKeys ? await chrome.storage.local.getKeys() : Object.keys(await chrome.storage.local.get(null));
   await chrome.storage.local.remove([stats.LEGACY_KEY, stats.META_KEY, ...all.filter((k) => k.startsWith(stats.DAY_PREFIX))]);
   m.meta = stats.meta(null); m.days = {}; m.loaded = new Set(liveDays(now));
@@ -419,8 +442,8 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     serial(() => focusSet(changes, typeof message.password === "string" ? message.password : "")).then(reply, fail);
     return true;
   }
-  if (message.type === "stats-notice" || message.type === "stats-clear") {
-    serial(() => message.type === "stats-clear" ? statsClear() : statsNotice()).then(reply, fail);
+  if (message.type === "stats-notice" || message.type === "stats-clear" || message.type === "stats-import") {
+    serial(() => message.type === "stats-clear" ? statsClear() : message.type === "stats-import" ? statsImport(message.days, message.undo === true) : statsNotice()).then(reply, fail);
     return true;
   }
   if (message.type === "update-state" || message.type === "update-check") {

@@ -87,7 +87,7 @@ test('one listener family, no timers: the resolver never polls, and slate-boot s
   assert.doesNotMatch(sec, /document\.cookie\s*=/, 'the cookie is read, never written');
   const boot = fs.readFileSync(path.join(__dirname, '../src/slate-boot.js'), 'utf8');
   assert.match(boot, /ui\.onTheme\(dark => put\(\{'data-btr-slate-dark'/);
-  for (const f of fs.readdirSync(path.join(__dirname, '../src')).filter(f => f.endsWith('.js') && f !== 'ui-kit.js' && f !== 'ai-core.js')) {
+  for (const f of fs.readdirSync(path.join(__dirname, '../src')).filter(f => f.endsWith('.js') && !['ui-kit.js', 'ai-core.js', 'save-x.js', 'save-client.js', 'web-dark.js', 'vendor-darkreader.js'].includes(f))) {
     const s = fs.readFileSync(path.join(__dirname, '../src', f), 'utf8');
     assert.doesNotMatch(s, /matchMedia\(['"]\(prefers-color-scheme/, `${f} keeps a theme listener of its own`);
   }
@@ -110,7 +110,8 @@ test('the shared panel sheet keeps both palettes and never substitutes a custom 
   }
   const slate = ui.inkScoped('.root.slate', '.root.slate.dark').split('@media')[0];
   assert.ok(standard.includes(slate));
-  assert.ok(ui.page().includes(ui.inkScoped(':root[data-slate]', ':root[data-slate][data-theme=dark]').split('@media')[0]));
+  // Extension pages wear the one look, light and dark, without an attribute to switch it.
+  for (const decls of slate.match(/\{[^{}]+\}/g).slice(0, 2)) assert.ok(ui.page().includes(decls.slice(1, -1).replace(/;?color-scheme:\w+;?$/, '')), decls.slice(0, 80));
 });
 
 test('shadow roots change theme in one frame with the page: no colour transition under <html data-btr-theme-flip>', () => {

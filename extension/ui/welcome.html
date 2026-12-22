@@ -3,146 +3,139 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>欢迎使用哔哩节流阀</title>
+<title>哔哩节流阀</title>
 <script src="../src/ui-kit.js"></script><script src="../src/accent.js"></script><link rel="stylesheet" href="common.css">
-<link rel="stylesheet" href="welcome.css">
+<link rel="stylesheet" href="scenes.css"><link rel="stylesheet" href="welcome.css">
 </head>
 <body class="welcome">
-<header class="w-top">
-  <div class="w-wrap w-head">
-    <img class="w-icon" src="../icons/icon-128.png" alt="" width="56" height="56">
-    <div class="w-title">
-      <h1>欢迎使用哔哩节流阀</h1>
-      <p class="w-sub">选好浏览方式和观看时长，打开 B 站就能用。</p>
-    </div>
-    <div class="w-cta">
-      <a class="button-link primary" href="https://www.bilibili.com/" target="_blank" rel="noopener">打开 B 站<svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
-      <a class="button-link" href="options.html">完整设置</a>
-    </div>
-  </div>
-</header>
-
-<main class="w-wrap">
-  <section class="w-setup" aria-labelledby="setupTitle">
-    <h2 id="setupTitle">先按你的习惯设置</h2>
-    <p class="w-lead">更改会自动保存。也可以先跳过，之后再改。</p>
-    <ol class="w-steps">
-      <li class="w-card">
-        <h3>怎么刷首页</h3>
-        <p>选一屏看完再换，或往下连续浏览。</p>
-        <div class="w-modes" id="modes" role="radiogroup" aria-label="首页模式">
-          <button type="button" role="radio" data-mode="batch"><b>换一批</b>换过的批次可翻回</button>
-          <button type="button" role="radio" data-mode="infinite"><b>往下刷</b>快到底部时自动加载</button>
-        </div>
-      </li>
-      <li class="w-card">
-        <h3>每天看多少</h3>
-        <p>每 5 小时和每周分别计时，用完就暂停，到点自动恢复。</p>
-        <div class="w-presets" id="presets">
-          <button type="button" data-p="0" title="只关闭额度，之前设好的时长会保留"><b>不限制</b>保留原额度</button>
-          <button type="button" data-p="1"><b>自律</b>45 分 · 周 5 时</button>
-          <button type="button" data-p="2"><b>适中</b>90 分 · 周 10 时</button>
-          <button type="button" data-p="3"><b>宽松</b>3 时 · 周 20 时</button>
-        </div>
-      </li>
-      <li class="w-card" id="sbCard">
-        <h3>要不要跳过恰饭</h3>
-        <p>自动跳过恰饭和片头片尾，片段来自社区服务器、UP 主章节、弹幕指路和你自己的标注。</p>
-        <div class="w-presets" id="sbChoice" role="radiogroup" aria-label="是否开启空降助手">
-          <button type="button" role="radio" data-sb="1"><b>开启</b>自动识别并跳过</button>
-          <button type="button" role="radio" data-sb="0"><b>先不用</b>随时在设置里开启</button>
-        </div>
-      </li>
-      <li class="w-card" id="aiCard">
-        <h3>要不要 AI 助手 <small>可选</small></h3>
-        <p>填一个自己的模型 API Key，就能一键判断视频值不值得看、总结、列大纲。</p>
-        <div class="w-presets" id="aiChoice">
-          <button type="button" id="aiSetup"><b>设置模型 <svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></b>需要自己的 API Key</button>
-          <p class="w-state" id="aiState" role="status">默认关着，不配置就不会发出任何请求。</p>
-        </div>
-      </li>
-    </ol>
-    <p class="w-saved" id="saved" role="status" aria-live="polite"></p>
+<header class="w-bar"><span class="w-brand"><img src="../icons/icon-48.png" alt="" width="24" height="24">哔哩节流阀</span><a id="leave" href="https://www.bilibili.com/">先去看视频</a></header>
+<main>
+  <section class="w-hello" id="hello" aria-labelledby="hello-t" hidden>
+    <img src="../icons/icon-128.png" alt="" width="104" height="104">
+    <h1 id="hello-t" tabindex="-1">哔哩节流阀</h1>
+    <p>刷得清爽，看得顺畅，喜欢的存得下来。</p>
+    <button type="button" class="primary" id="start">开始<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+    <small>四个问题，半分钟</small>
   </section>
-
-  <section class="w-where" aria-labelledby="whereTitle">
-    <div>
-      <h2 id="whereTitle">开关在哪儿</h2>
-      <p>点顶栏右侧的快捷面板按钮，或按 <kbd class="key-alt">Alt</kbd> <kbd>T</kbd>。其他页面可用右下角的悬浮按钮。</p>
-      <ul class="w-tabs">
-        <li><b>额度</b>观看额度、番茄钟、自律锁、本周报告</li>
-        <li><b>首页</b>换一批 / 往下刷、屏蔽列表和时长条件、要隐藏的卡片</li>
-        <li><b>净化</b>顶栏、视频页、搜索、动态里的广告位和推广入口</li>
-        <li><b>播放</b>空降助手、AI 助手、观看场景、自动连播、记住倍速</li>
-        <li><b>加速</b>视频加速、CDN 路线、观看策略</li>
-      </ul>
-      <p class="w-fine">快捷键可以在浏览器的扩展快捷键页面里改。不常用的选项都在<a href="options.html">完整设置</a>里，那里能搜索。</p>
-    </div>
-    <figure class="w-shot"><img src="img/quick-panel.webp" alt="快捷面板里的观看与播放设置" loading="lazy"></figure>
-  </section>
-  <aside class="w-commands">
-      <h2>常用指令</h2>
-      <p>在输入框外按 <kbd>/</kbd> 或 <kbd class="key-primary">Ctrl</kbd> <kbd>K</kbd> 打开命令面板。选中结果后按回车。</p>
-      <ul>
-        <li><svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.8a7.8 7.8 0 1 1 15.6 0 7.8 7.8 0 1 1-15.6 0Zm13.6 5.8L21 21"/></svg><span>搜视频或 UP 主</span><kbd>↵</kbd></li>
-        <li><svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h8m6 0h4M3 17h4m6 0h8M11 7a3 3 0 1 1 6 0 3 3 0 1 1-6 0ZM7 17a3 3 0 1 1 6 0 3 3 0 1 1-6 0Z"/></svg><span>输入「主题」切换深浅色</span><kbd>↵</kbd></li>
-        <li><svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.8a1.8 1.8 0 0 1 2.7-1.6L19 10.6a1.6 1.6 0 0 1 0 2.8L7.7 19.8A1.8 1.8 0 0 1 5 18.2z"/></svg><span>在播放页输入「影院」放大画面</span><kbd>↵</kbd></li>
-      </ul>
-  </aside>
-
-  <section aria-labelledby="featTitle">
-    <h2 id="featTitle">它能做什么</h2>
-    <div class="w-features">
-      <article class="w-feature">
-        <figure class="w-shot"><img src="img/infinite.svg" alt="往下刷" loading="lazy"></figure>
-        <div><h3>往下刷</h3><p>B 站「换一换」每次只换两行。打开后快到底就自动加载，按「第 N 批」接在下面；鼠标停在封面上有悬停预览。</p></div>
-      </article>
-      <article class="w-feature">
-        <figure class="w-shot"><img src="img/home.svg" alt="首页净化" loading="lazy"></figure>
-        <div><h3>换一批能翻回去</h3><p>去掉大图轮播和广告卡片；每次「换一批」都存一份，手滑了能翻回上一批，出现过的不再重复。</p></div>
-      </article>
-      <article class="w-feature">
-        <figure class="w-shot"><img src="img/limit.svg" alt="观看额度" loading="lazy"></figure>
-        <div><h3>观看额度</h3><p>5 小时窗口和每周额度从第一次观看起算，显示已用百分比和重置时间；还有番茄钟休息，以及防止随手放宽的自律锁。</p></div>
-      </article>
-    </div>
-    <div class="w-more">
-      <div>
-        <h3>播放与浏览</h3>
-        <dl>
-          <dt>视频加载加速</dt><dd>多 CDN、分段并发，按码率和倍速调整缓冲；清晰度仍由 B 站决定。</dd>
-          <dt>空降助手</dt><dd>自动或手动跳过片段，进度条标记，可撤销；按 <kbd>;</kbd> 自己标注，先存在本机，想分享再提交到社区。</dd>
-          <dt>AI 助手</dt><dd>用你自己的模型和 API Key，在视频页判断值不值得看、总结、列大纲，还能围绕字幕提问。</dd>
-          <dt>自动连播和倍速</dt><dd>播完只连合集或干脆停下；记住上次的倍速，学习模式可以单独设一个。</dd>
-          <dt>观看场景</dt><dd>学习和美食模式把首页换成主题入口，收起相关推荐。</dd>
-          <dt>纯黑首页</dt><dd>B 站深色模式下把首页背景换成真正的纯黑。</dd>
-        </dl>
-      </div>
-      <div>
-        <h3>时间与隐私</h3>
-        <dl>
-          <dt>番茄钟</dt><dd>连续看满一段就休息几分钟。</dd>
-          <dt>自律锁</dt><dd>收紧立即生效，放宽要等冷却期或输入密码。</dd>
-          <dt>观看周报</dt><dd>每周看了多久、几点在看、最常看哪些 UP，和上周比一比，能生成分享图。</dd>
-          <dt>屏蔽与净化</dt><dd>按关键词、UP 主、标签和分区屏蔽，也能按时长、播放量、发布时间过滤，白名单里的不受影响；顶栏、视频页、搜索、动态里的广告位按页面单独开关。</dd>
-          <dt>只存本机</dt><dd>推荐历史、观看用量和统计都不上传。默认只在 B 站运行，其他网站要你逐个打开。</dd>
-        </dl>
+  <section class="w-step" id="home" aria-labelledby="home-t" hidden>
+    <div class="w-copy">
+      <h1 id="home-t" tabindex="-1">首页想怎么刷</h1>
+      <p class="w-lead">想好再换，或者一直往下。之后随时能改。</p>
+      <div class="w-opts" id="modes" role="radiogroup" aria-label="首页模式">
+        <button type="button" role="radio" data-mode="batch"><span><b>换一批</b>一屏看完再换，换过的还能翻回去</span><i><svg class="tick" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m2.500 6.300 2.400 2.400 4.600-5.200"/></svg></i></button>
+        <button type="button" role="radio" data-mode="infinite"><span><b>往下刷</b>快到底时自动接上下一批</span><i><svg class="tick" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m2.500 6.300 2.400 2.400 4.600-5.200"/></svg></i></button>
       </div>
     </div>
+    <div class="w-art" role="img" aria-label="首页的两种刷法">
+      <div class="win sc-home">
+        <div class="top"><b>推荐</b><s></s><s></s><s></s><span class="swap">换一批</span></div>
+        <div class="view"><div class="grid"><div class="it"><svg class="cv " aria-hidden="true"><use href="img/covers.svg#camp"/></svg><s></s><s></s></div><div class="it"><svg class="cv " aria-hidden="true"><use href="img/covers.svg#ramen"/></svg><s></s><s></s></div><div class="it"><svg class="cv " aria-hidden="true"><use href="img/covers.svg#city"/></svg><s></s><s></s></div><div class="it"><svg class="cv " aria-hidden="true"><use href="img/covers.svg#sea"/></svg><s></s><s></s></div><div class="it"><svg class="cv " aria-hidden="true"><use href="img/covers.svg#cat"/></svg><s></s><s></s></div><div class="it"><svg class="cv " aria-hidden="true"><use href="img/covers.svg#planet"/></svg><s></s><s></s></div></div></div>
+      </div></div>
+  </section>
+  <section class="w-step" id="time" aria-labelledby="time-t" hidden>
+    <div class="w-copy">
+      <h1 id="time-t" tabindex="-1">看多久该停一停</h1>
+      <p class="w-lead">到点就停，过了时间自动恢复。</p>
+      <div class="w-opts" id="presets" role="radiogroup" aria-label="观看额度">
+        <button type="button" role="radio" data-p="0"><span><b>不限制</b>只记录看了多久</span><i><svg class="tick" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m2.500 6.300 2.400 2.400 4.600-5.200"/></svg></i></button>
+        <button type="button" role="radio" data-p="1"><span><b>自律</b>每 5 小时 45 分钟，每周 5 小时</span><i><svg class="tick" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m2.500 6.300 2.400 2.400 4.600-5.200"/></svg></i></button>
+        <button type="button" role="radio" data-p="2"><span><b>适中</b>每 5 小时 90 分钟，每周 10 小时</span><i><svg class="tick" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m2.500 6.300 2.400 2.400 4.600-5.200"/></svg></i></button>
+        <button type="button" role="radio" data-p="3"><span><b>宽松</b>每 5 小时 3 小时，每周 20 小时</span><i><svg class="tick" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m2.500 6.300 2.400 2.400 4.600-5.200"/></svg></i></button>
+      </div>
+    </div>
+    <div class="w-art" role="img" aria-label="观看额度的样子">
+      <div class="sc-time">
+        <svg viewBox="0 0 200 200" aria-hidden="true"><circle class="rail" cx="100" cy="100" r="88" pathLength="100"/><circle class="fill" cx="100" cy="100" r="88" pathLength="100"/></svg>
+        <div class="num"><b>90</b><span>分钟</span><small>每 5 小时</small></div>
+        <ul><li data-k="week">每周 10 小时</li><li data-k="rest">看 25 分钟，歇 5 分钟</li></ul>
+      </div></div>
+  </section>
+  <section class="w-step" id="skip" aria-labelledby="skip-t" hidden>
+    <div class="w-copy">
+      <h1 id="skip-t" tabindex="-1">遇到恰饭要跳过吗</h1>
+      <p class="w-lead">恰饭和片头片尾的位置来自社区、UP 主的章节和弹幕。跳错了，点一下撤销。</p>
+      <div class="w-opts" id="sbChoice" role="radiogroup" aria-label="是否开启空降助手">
+        <button type="button" role="radio" data-sb="1"><span><b>自动跳过</b>进度条上也会标出来</span><i><svg class="tick" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m2.500 6.300 2.400 2.400 4.600-5.200"/></svg></i></button>
+        <button type="button" role="radio" data-sb="0"><span><b>先不用</b>之后在扩展图标里打开</span><i><svg class="tick" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m2.500 6.300 2.400 2.400 4.600-5.200"/></svg></i></button>
+      </div>
+    </div>
+    <div class="w-art" role="img" aria-label="播放到恰饭片段时的样子">
+      <div class="win dark sc-skip">
+        <div class="pic"><svg class="cv main" aria-hidden="true"><use href="img/covers.svg#sea"/></svg><svg class="cv ad" aria-hidden="true"><use href="img/covers.svg#ramen"/></svg><span class="tag">恰饭</span><div class="toast"><span>已跳过恰饭 0:48</span><u>撤销</u></div></div>
+        <div class="line"><i class="seg"></i><i class="run"></i><i class="dot"></i></div>
+      </div></div>
+  </section>
+  <section class="w-step" id="save" aria-labelledby="save-t" hidden>
+    <div class="w-copy">
+      <h1 id="save-t" tabindex="-1">喜欢的，存下来</h1>
+      <p class="w-lead">B 站视频页和大多数网站的视频，点扩展图标就能存成 MP4、音频或 GIF。</p>
+      <div class="w-site"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M17.700 3.500h3.100l-6.800 7.700 8 10.500h-6.200l-4.900-6.400-5.600 6.400H2.200l7.200-8.300L1.800 3.500h6.400l4.400 5.800zm-1.100 16.400h1.700L7.200 5.300H5.300z"/></svg></span><p><b>推特（X）</b><span>每条推文下面多一个保存按钮，GIF、视频和图片都能存。</span></p><button type="button" id="saveX" class="primary" data-primary data-on="启用">启用</button></div>
+      <p class="w-note" id="xNote">浏览器会问你要不要让它访问推特。其他网站也可以这样一个个启用，得到更好用的播放器和深色模式。</p>
+    </div>
+    <div class="w-art" role="img" aria-label="在推特保存一张 GIF">
+      <div class="win sc-save">
+        <div class="who"><span class="av"><svg class="cv " aria-hidden="true"><use href="img/covers.svg#cat"/></svg></span><p><b>纸船</b> <span>@paper_boat</span><br>河面上的灯，一直在晃</p></div>
+        <div class="pic"><svg class="cv " aria-hidden="true"><use href="img/covers.svg#sea"/></svg><em>GIF</em></div>
+        <div class="acts"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 1 3.500 6.600L4 20l1.200-3.300A8 8 0 0 1 4 12Z"/></svg><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m4 9 3-3 3 3M7 6v9a2 2 0 0 0 2 2h4m7-2-3 3-3-3m3 3V9a2 2 0 0 0-2-2h-4"/></svg><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7.500-4.600-7.500-10A4.200 4.200 0 0 1 12 7.500 4.200 4.200 0 0 1 19.500 10C19.500 15.400 12 20 12 20Z"/></svg><span class="btn"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10m0 0 4-4m-4 4-4-4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg></span></div>
+        <div class="menu"><p><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM9.500 10H7.800v4h1.700v-2M12 10v4m4-4h-1.800v4m0-2H16"/></svg>存为 GIF</p><p><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm4.500 4.500v5l4-2.500z"/></svg>存为 MP4<small>原文件</small></p></div>
+        <div class="done"><i><svg class="tick" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m2.500 6.300 2.400 2.400 4.600-5.200"/></svg></i><p><b>@paper_boat</b><small>已保存 · 931 KB</small></p></div>
+      </div></div>
+  </section>
+  <section class="w-step" id="done" aria-labelledby="done-t" hidden>
+    <div class="w-copy">
+      <h1 id="done-t" tabindex="-1">都好了</h1>
+      <p class="w-lead">需要的时候，从这三个地方找到它。</p>
+      <ul class="w-ways">
+        <li><img src="../icons/icon-48.png" alt="" width="28" height="28"><p><b>扩展图标</b><span>在任何网站上点开，都是这个网站能用的功能。</span></p></li>
+        <li><kbd class="key-alt">Alt</kbd><kbd>T</kbd><p><b>快捷面板</b><span>B 站页面里的全部开关。</span></p></li>
+        <li><kbd>/</kbd><p><b>命令面板</b><span>搜视频，也能输入「主题」「影院」「保存」直接执行。</span></p></li>
+      </ul>
+      <div class="w-ai"><p><b>AI 助手</b><span id="aiState" role="status">填上自己的模型 API Key，就能总结视频、围绕字幕提问。</span></p><button type="button" id="aiSetup">设置模型</button></div>
+    </div>
+    <div class="w-art" role="img" aria-label="快捷面板"><img class="w-panel" data-shot="quick-panel" src="img/quick-panel.webp" alt="" width="360" height="620"></div>
   </section>
 
-  <section class="w-faq" aria-labelledby="faqTitle">
-    <h2 id="faqTitle">遇到问题</h2>
-    <details><summary>视频黑屏或画质菜单异常</summary><p>快捷面板 →「加速」→ 关掉视频加速后刷新；或在完整设置「加载加速 → 高级」里把播放内核切到兼容。</p></details>
-    <details><summary>首页布局不对</summary><p>快捷面板 →「首页」→ 关掉「首页净化与操作栏」即恢复原生首页。</p></details>
-    <details><summary>往下刷时提示被限流</summary><p>把「加载速度」调到「稳」，过几分钟点「重试」。遇到限流会自己停下，不会一直请求。</p></details>
-    <details><summary>能和 AdGuard / uBlock 一起用吗</summary><p>可以。哪个页面排版乱了，先在快捷面板「净化」里关掉对应开关试试。</p></details>
-    <details><summary>能和线程撕裂者一起用吗</summary><p>不要同时启用另一份线程撕裂者扩展或用户脚本，两套播放器拦截会冲突。</p></details>
+  <section class="w-guide" id="guide" aria-labelledby="guide-t" hidden>
+    <header><h1 id="guide-t" tabindex="-1">使用指南</h1><div><button type="button" id="again">重新走一遍设置</button><a class="button-link" href="options.html">完整设置</a></div></header>
+    <figure class="w-hero"><img data-shot="quick-panel" src="img/quick-panel.webp" alt="快捷面板" width="360" height="620"><div>
+      <h2>三个入口</h2>
+      <dl class="w-keys"><dt>扩展图标</dt><dd>任何网站都能用。上面是这个网站能做的事，下面是标签页省内存。</dd>
+      <dt><kbd class="key-alt">Alt</kbd><kbd>T</kbd></dt><dd>B 站页面的快捷面板，也在顶栏最右边。</dd>
+      <dt><kbd>/</kbd> 或 <kbd class="key-primary">Ctrl</kbd><kbd>K</kbd></dt><dd>命令面板：搜视频和 UP 主，或输入「主题」「影院」「保存」「录 GIF」。</dd></dl>
+      <h3>快捷面板分五页</h3>
+      <ul class="w-tabs"><li><b>额度</b><span>观看额度、番茄钟、自律锁、观看记录</span></li><li><b>首页</b><span>换一批或往下刷、屏蔽、悬停预览</span></li><li><b>净化</b><span>各个页面的广告位和推广入口</span></li><li><b>播放</b><span>空降助手、AI 助手、观看场景、自动连播、倍速</span></li><li><b>加速</b><span>视频加速、CDN 路线、观看策略</span></li></ul></div></figure>
+    <h2>能做什么</h2>
+    <div class="w-feats">
+      <article><h3>存下来</h3><ul><li><b>视频和音频</b><span>选清晰度，存整段或只存一段。多 P 可以挑着存。</span></li><li><b>GIF</b><span>选好起止时间，加一行字，调宽度和流畅度。</span></li><li><b>封面、字幕、弹幕</b><span>字幕存成 SRT，弹幕存成 ASS 或 XML。</span></li><li><b>推特</b><span>推文下面的保存按钮，GIF 存成真正的 .gif。</span></li></ul></article>
+      <article><h3>看视频</h3><ul><li><b>空降助手</b><span>跳过恰饭和片头片尾。按 ; 可以自己标。</span></li><li><b>AI 助手</b><span>先告诉你值不值得看，再总结、列大纲、回答问题。</span></li><li><b>观影工具</b><span>截一帧、台词拼图、A-B 循环、记下此刻、弹幕小窗。</span></li><li><b>加速</b><span>几条连接一起取，倍速时也不容易卡。</span></li></ul></article>
+      <article><h3>逛首页</h3><ul><li><b>换一批能翻回去</b><span>每一批都留着，出现过的不再重复。</span></li><li><b>屏蔽</b><span>按关键词、UP 主、标签、分区、时长和播放量。</span></li><li><b>继续看</b><span>上次没看完的，从停下的地方接着放。</span></li><li><b>看过的进度</b><span>封面底下一条细线，标出看到哪里。</span></li></ul></article>
+      <article><h3>管时间</h3><ul><li><b>观看额度</b><span>每 5 小时和每周各算各的，到点暂停。</span></li><li><b>自律锁</b><span>收紧马上生效，放宽要等，或者输密码。</span></li><li><b>番茄钟</b><span>连续看满一段，歇几分钟。</span></li><li><b>观看记录</b><span>每天一格，按周、月、年往回翻。</span></li></ul></article>
+      <article><h3>其他网站</h3><ul><li><b>播放器</b><span>拖动快进、临时倍速、超分、AI 字幕、多画面。</span></li><li><b>深色模式</b><span>没有深色的网站也能变暗，每个网站单独记。</span></li><li><b>网页小工具</b><span>恢复选中和复制，跳过「即将离开」的中转页。</span></li><li><b>标签页省内存</b><span>半小时没碰的标签页先睡下，点回去再载入。</span></li></ul></article>
+    </div>
+    <h2>遇到问题</h2>
+    <div class="w-faq">
+      <details><summary>视频黑屏，或画质菜单不对</summary><p>快捷面板「加速」里关掉视频加速，再刷新。还不行就到完整设置「加载加速」的高级里，把播放内核换成兼容。</p></details>
+      <details><summary>首页排版乱了</summary><p>快捷面板「首页」里关掉「首页净化与操作栏」，马上回到 B 站原来的首页。</p></details>
+      <details><summary>往下刷时提示被限流</summary><p>把「加载速度」调到「稳」，过几分钟点「重试」。</p></details>
+      <details><summary>能和 AdGuard、uBlock 一起用吗</summary><p>可以。哪个页面乱了，先关掉「净化」里对应的那一项。</p></details>
+      <details><summary>能和线程撕裂者一起用吗</summary><p>两个只留一个，它们都要接管播放器。</p></details>
+      <details><summary>为什么有的视频存不了</summary><p>会员片、番剧和电影有版权保护，只能录 GIF。直播要等结束后有回放才能存。YouTube 不支持。</p></details>
+      <details><summary>我的数据在哪里</summary><p>观看记录、推荐历史和设置都在这台电脑上，设置可以跟着浏览器账号同步。</p></details>
+    </div>
+    <footer class="w-foot">哔哩节流阀 <span data-version></span> · GPL-3.0-or-later · 基于 Bilibili-thread-ripper 的非官方衍生版，与哔哩哔哩官方无关 · <a href="whatsnew.html">这一版的新东西</a></footer>
   </section>
 </main>
-<footer class="w-wrap w-footer">哔哩节流阀 BiliThrottle <span data-version></span> · GPL-3.0-or-later · 基于 Bilibili-thread-ripper 的非官方衍生版 · 与哔哩哔哩官方无关</footer>
+<nav class="w-nav" aria-label="设置步骤" hidden>
+  <button type="button" class="quiet" id="back"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg>上一步</button>
+  <ol id="dots"><li><button type="button" data-go="home" aria-label="首页"></button></li><li><button type="button" data-go="time" aria-label="观看时间"></button></li><li><button type="button" data-go="skip" aria-label="跳过恰饭"></button></li><li><button type="button" data-go="save" aria-label="保存"></button></li><li><button type="button" data-go="done" aria-label="完成"></button></li></ol>
+  <button type="button" class="primary" id="next"><span>继续</span></button>
+</nav>
+<p class="w-saved" id="saved" role="status" aria-live="polite"></p>
 <script src="../src/home-core.js"></script>
 <script src="../src/focus-core.js"></script>
-<script src="welcome.js"></script><script src="sheen.js"></script>
+<script src="../src/universal-core.js"></script>
+<script src="site-switch.js"></script>
+<script src="scenes.js"></script>
+<script src="welcome.js"></script>
 </body>
 </html>

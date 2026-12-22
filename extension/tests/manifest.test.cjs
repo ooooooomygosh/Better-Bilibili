@@ -47,7 +47,7 @@ function factsOf(file) {
 // where studio-core.js is not loaded.)
 const LAZY = new Set(['__BTR_AI__', '__BTR_AI_FEED__', '__BTR_QUICK__', '__BTR_STUDIO__', '__BTR_WATCH__', '__BTR_SB__', '__BTR_SLATE_HOME__',
   '__BTR_SLATE_OUTLINE__', '__BTR_SLATE_WATCH_CORE__', '__BTR_ACTIVE__', '__BTR_SLATE__', '__BTR_LIFECYCLE__', '__BTR_HOME_FEED__', '__BTR_ADAPTIVE__',
-  '__BTR_NET__', '__BTR_FLOW_POLICY__', '__BTR_FRAME__', '__BTR_QUICK_BODY__']);
+  '__BTR_NET__', '__BTR_FLOW_POLICY__', '__BTR_FRAME__', '__BTR_QUICK_BODY__', '__BTR_SAVE_BILI__']);
 // Per file: page-hook.js strips a language prefix with bilibili-site.js once the page's world has it (document_idle,
 // the comment entry); at document_start the isolated world's copy is the one Chrome runs.
 // slate-watch.js loads ai-core.js through need() only when the AI cache has answers; watch-layout.js reads its verdict
@@ -162,6 +162,7 @@ test('lazily loaded bundles: web-accessible with dynamic URLs only, where they a
   const where = f => war.filter(w => w.resources.includes(f)).flatMap(w => w.matches);
   // The AI bundles serve www only (video pages and the homepage); the quick panel's body every page with the panel.
   for (const f of [...need.bundles['ai-video'], ...need.bundles['ai-feed']]) assert.deepEqual(where(f), ['https://www.bilibili.com/*'], f);
+  for (const f of need.bundles.save) assert.deepEqual(where(f), ['https://www.bilibili.com/*'], f);
   assert.deepEqual(where('src/quick-panel-body.js'), ['https://*.bilibili.com/*']);
   for (const url of Object.values(URLS)) if (isolated(url).includes('src/quick-panel.js')) assert.ok(isolated(url).indexOf('src/need.js') < isolated(url).indexOf('src/quick-panel.js'), url);
   const files = new Set(Object.values(need.bundles).flat());
@@ -189,9 +190,20 @@ test('lazily loaded bundles: web-accessible with dynamic URLs only, where they a
     // need() imports them as modules, which are strict: code only sloppy mode accepts fails here.
     assert.doesNotThrow(() => new Function('"use strict";' + read(f)), f);
   }
-  assert.deepEqual(manifest.permissions, ['storage', 'alarms', 'system.memory', 'scripting', 'activeTab'], 'need.js imports; alarms and system.memory (标签页省内存) show no install warning; scripting registers the 其他网站 scripts; tabs is optional only; no host_permissions');
+});
+
+// The one place the list is pinned: a new entry is a decision, with a line in PRIVACY.zh-CN.md about it.
+test('permissions: what is asked for at install, and hosts limited to B 站 and its video servers', () => {
+  assert.deepEqual(manifest.permissions, ['storage', 'alarms', 'system.memory', 'scripting', 'activeTab',
+    'downloads', // 保存: writing the file
+    'offscreen', // 保存: the page that puts sound and picture together (ui/workshop.html)
+    'contextMenus', // 保存: right click on a picture or a video
+    'declarativeNetRequestWithHostAccess' // 保存: B 站's video servers want a B 站 referer (one session rule)
+  ]);
   assert.deepEqual(manifest.optional_permissions, ['tabs']);
-  assert.equal(manifest.host_permissions, undefined);
+  assert.deepEqual(manifest.host_permissions, ['https://*.bilibili.com/*', 'https://*.bilivideo.com/*', 'https://*.bilivideo.cn/*', 'https://*.akamaized.net/*', 'https://*.hdslb.com/*']);
+  const privacy = fs.readFileSync(path.join(EXT, 'docs/PRIVACY.zh-CN.md'), 'utf8');
+  for (const p of [...manifest.permissions, ...manifest.optional_permissions]) assert.ok(privacy.includes('`' + p + '`'), `PRIVACY.zh-CN.md explains ${p}`);
 });
 
 test('need.js: bundles run in order and once; the AI panel stand-in loads the panel and opens it', async () => {

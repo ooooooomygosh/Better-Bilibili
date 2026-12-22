@@ -2,12 +2,12 @@
  "passed": 32,
  "memory_mb": {
   "full": {
-   "before_mb": 1619,
-   "after_mb": 1251
+   "before_mb": 1225,
+   "after_mb": 817
   },
   "plain": {
-   "before_mb": 1815,
-   "after_mb": 1009
+   "before_mb": 1488,
+   "after_mb": 684
   }
  },
  "results": [
@@ -27,6 +27,7 @@
    "test": "full: idle tabs sleep, pinned / audible / active stay awake",
    "passed": true,
    "slept": [
+    "audio",
     "idle1",
     "idle2",
     "idle3",
@@ -44,10 +45,10 @@
   {
    "test": "full: total browser memory before/after",
    "passed": true,
-   "before_mb": 1619,
-   "after_mb": 1251,
-   "freed_mb": 368,
-   "tabs_slept": 4
+   "before_mb": 1225,
+   "after_mb": 817,
+   "freed_mb": 408,
+   "tabs_slept": 5
   },
   {
    "test": "full: a slept tab wakes on click",
@@ -106,6 +107,7 @@
    "test": "plain: idle tabs sleep, pinned / audible / active stay awake",
    "passed": true,
    "slept": [
+    "audio",
     "form",
     "idle1",
     "idle2",
@@ -117,10 +119,10 @@
   {
    "test": "plain: total browser memory before/after",
    "passed": true,
-   "before_mb": 1815,
-   "after_mb": 1009,
-   "freed_mb": 806,
-   "tabs_slept": 6
+   "before_mb": 1488,
+   "after_mb": 684,
+   "freed_mb": 804,
+   "tabs_slept": 7
   },
   {
    "test": "plain: a slept tab wakes on click",

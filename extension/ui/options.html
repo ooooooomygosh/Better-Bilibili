@@ -1,12 +1,12 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>哔哩节流阀 · 设置</title><script src="../src/ui-kit.js"></script><link rel="stylesheet" href="common.css"><link rel="stylesheet" href="tab-saver.css"><link rel="stylesheet" href="universal.css"></head><body class="options">
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>哔哩节流阀 · 设置</title><script src="../src/ui-kit.js"></script><link rel="stylesheet" href="common.css"></head><body class="options">
 <!-- Layout: a sticky top bar (.toc) with the section nav hanging below it as a sidebar; sections in <main>.
      Plain fields (switch / select / number / text) are NOT written here: they are declared in FIELDS in
      options.js and rendered into the [data-group] mounts below. Only custom widgets live in this file.
      A group or section that ends up with no rows is hidden, so empty mounts are reserved places. -->
 <div class="toc" id="toc">
-<header class="topbar"><h1 class="app"><img src="../icons/icon-48.png" alt="" width="30" height="30"><span>哔哩节流阀</span><small>设置</small></h1>
+<header class="topbar"><h1 class="app"><img src="../icons/icon-48.png" alt="" width="26" height="26"><span>哔哩节流阀</span><small>设置</small></h1>
 <div class="search" role="search"><input type="search" id="search" aria-keyshortcuts="/" placeholder="搜索设置" aria-label="搜索设置" autocomplete="off" spellcheck="false"><kbd aria-hidden="true">/</kbd></div><span class="search-count" id="searchCount" role="status" aria-live="polite"></span><button type="button" class="update-pill" id="updatePill" hidden></button></header>
-<nav aria-label="设置分区"><ul><li><a href="#home"><svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10.8 10 5a3 3 0 0 1 4 0l6.5 5.8V19a1.8 1.8 0 0 1-1.8 1.8H15V15a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5.8H5.3A1.8 1.8 0 0 1 3.5 19z"/></svg>首页</a></li><li><a href="#filter"><svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.1 6.7h15.8M5 12h14M8 17.3h8"/></svg>屏蔽</a></li><li><a href="#clean"><svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4c0 6-2.6 8.4-8 8.4 5.4 0 8 2.3 8 8.6 0-6.3 2.6-8.6 8-8.6-5.4 0-8-2.4-8-8.4ZM18 2v6m-3-3h6"/></svg>净化</a></li><li class="gap"><a href="#focus"><svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20.3 12.8a8.3 8.3 0 1 1-2.8-6.2M12 8v5l3.5 1.8M9 2h6"/></svg>观看额度</a></li><li><a href="#lock"><svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3m-10 0h11a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2ZM12 14v3"/></svg>自律锁</a></li><li><a href="#stats"><svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20v-7m7 7V4m7 16V9"/></svg>观看统计</a></li><li class="gap"><a href="#play"><svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.8a1.8 1.8 0 0 1 2.7-1.6L19 10.6a1.6 1.6 0 0 1 0 2.8L7.7 19.8A1.8 1.8 0 0 1 5 18.2z"/></svg>播放</a></li><li><a href="#sponsor"><svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6a1 1 0 0 1 1.5-.9l10.4 6.1a1 1 0 0 1 0 1.7l-10.4 6A1 1 0 0 1 4 18zM20 5v14"/></svg>空降助手</a></li><li><a href="#ai"><svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4.5h6a6 6 0 0 1 6 6v1a6 6 0 0 1-6 6h-3L7 21v-3.8a6 6 0 0 1-4-5.7v-1a6 6 0 0 1 6-6ZM8 10v2m4-4v6m4-4v2"/></svg>AI 助手</a></li><li><a href="#speed"><svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.3 17a9.4 9.4 0 1 1 17.4 0M13.6 13.1 17 9.4M10.2 15a1.8 1.8 0 1 1 3.6 0 1.8 1.8 0 1 1-3.6 0Z"/></svg>加载加速</a></li><li><a href="#universal"><svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.300 6.400-3.800 9c-2.500-2.600-3.800-5.600-3.800-9S9.500 5.600 12 3Z"/></svg>其他网站</a></li><li class="gap"><a href="#quick"><svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h8m6 0h4M3 17h4m6 0h8M11 7a3 3 0 1 1 6 0 3 3 0 1 1-6 0ZM7 17a3 3 0 1 1 6 0 3 3 0 1 1-6 0Z"/></svg>外观与快捷键</a></li><li><a href="#tabs"><svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4 6.5 6.5 0 0 0 20 14.5Z"/></svg>标签页省内存</a></li><li><a href="#help"><svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 9a8.4 8.4 0 1 1 .1 7M4.5 4v5H10M12 8v4l3 1.5"/></svg>检查与回退</a></li></ul></nav>
+<nav aria-label="设置分区"><ul><li class="cap" aria-hidden="true">浏览</li><li><a href="#home"><svg class="glyph" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10.8 10 5a3 3 0 0 1 4 0l6.5 5.8V19a1.8 1.8 0 0 1-1.8 1.8H15V15a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5.8H5.3A1.8 1.8 0 0 1 3.5 19z"/></svg>首页</a></li><li><a href="#filter"><svg class="glyph" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.1 6.7h15.8M5 12h14M8 17.3h8"/></svg>屏蔽</a></li><li><a href="#clean"><svg class="glyph" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4c0 6-2.6 8.4-8 8.4 5.4 0 8 2.3 8 8.6 0-6.3 2.6-8.6 8-8.6-5.4 0-8-2.4-8-8.4ZM18 2v6m-3-3h6"/></svg>净化</a></li><li class="cap" aria-hidden="true">播放</li><li><a href="#play"><svg class="glyph" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.8a1.8 1.8 0 0 1 2.7-1.6L19 10.6a1.6 1.6 0 0 1 0 2.8L7.7 19.8A1.8 1.8 0 0 1 5 18.2z"/></svg>播放</a></li><li><a href="#sponsor"><svg class="glyph" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6a1 1 0 0 1 1.5-.9l10.4 6.1a1 1 0 0 1 0 1.7l-10.4 6A1 1 0 0 1 4 18zM20 5v14"/></svg>空降助手</a></li><li><a href="#ai"><svg class="glyph" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4.5h6a6 6 0 0 1 6 6v1a6 6 0 0 1-6 6h-3L7 21v-3.8a6 6 0 0 1-4-5.7v-1a6 6 0 0 1 6-6ZM8 10v2m4-4v6m4-4v2"/></svg>AI 助手</a></li><li><a href="#speed"><svg class="glyph" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.3 17a9.4 9.4 0 1 1 17.4 0M13.6 13.1 17 9.4M10.2 15a1.8 1.8 0 1 1 3.6 0 1.8 1.8 0 1 1-3.6 0Z"/></svg>加载加速</a></li><li class="cap" aria-hidden="true">工具</li><li><a href="#save"><svg class="glyph" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-4.2-4L12 15.2 16.2 11M5 19.5h14"/></svg>保存与动图</a></li><li><a href="#universal"><svg class="glyph" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.300 6.400-3.800 9c-2.500-2.600-3.800-5.600-3.800-9S9.500 5.600 12 3Z"/></svg>其他网站</a></li><li><a href="#tabs"><svg class="glyph" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 9h17M9.5 4.5V9M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z"/></svg>标签页省内存</a></li><li class="cap" aria-hidden="true">时间</li><li><a href="#stats"><svg class="glyph" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20v-7m7 7V4m7 16V9"/></svg>观看记录</a></li><li><a href="#focus"><svg class="glyph" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20.3 12.8a8.3 8.3 0 1 1-2.8-6.2M12 8v5l3.5 1.8M9 2h6"/></svg>观看额度</a></li><li><a href="#lock"><svg class="glyph" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3m-10 0h11a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2ZM12 14v3"/></svg>自律锁</a></li><li class="cap" aria-hidden="true">通用</li><li><a href="#quick"><svg class="glyph" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h8m6 0h4M3 17h4m6 0h8M11 7a3 3 0 1 1 6 0 3 3 0 1 1-6 0ZM7 17a3 3 0 1 1 6 0 3 3 0 1 1-6 0Z"/></svg>外观与快捷键</a></li><li><a href="#help"><svg class="glyph" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 9a8.4 8.4 0 1 1 .1 7M4.5 4v5H10M12 8v4l3 1.5"/></svg>检查与回退</a></li></ul></nav>
 </div>
 <main class="wrap"><form id="settings">
 
@@ -47,45 +47,10 @@
 <p class="sec-desc">去掉 B 站各处的广告和烦人元素。只按明确的广告标记和广告位隐藏，不看标题和 UP 主；页面一开始加载就生效。可以和 AdGuard、uBlock Origin 一起用。</p>
 </section>
 
-<section class="sec" id="focus"><div class="sec-head"><h2>观看额度</h2><span class="pill" data-lock-badge hidden>自律锁保护中</span></div>
-<p class="sec-desc">两个额度同时生效：5 小时窗口从开始看的那一刻起算，每周额度从本周第一次观看起算，到点自动重置。只计主播放器真正在播放的时间。改额度立即生效，不清零已用量。</p>
-<div class="group" data-group="focus.main"><i data-fields></i>
-<div class="set block usage-set" data-kw="用量 已用 重置"><div class="usage" id="focusUsage" aria-live="polite"></div></div>
-<div class="set block" data-kw="预设 快速套用 自律 适中 放纵"><div class="presets"><span class="hint">快速套用</span><button type="button" data-preset="45,5,0,25,5">自律 · 45 分 / 周 5 时</button><button type="button" data-preset="90,10,0,25,5">适中 · 90 分 / 周 10 时</button><button type="button" data-preset="180,20,0,50,10">放纵 · 3 时 / 周 20 时</button></div></div>
-</div>
-<div class="group" data-group="focus.limits" data-title="额度"></div>
-<div class="group" data-group="focus.pomodoro" data-title="番茄钟"></div>
-</section>
-
-<section class="sec" id="lock"><div class="sec-head"><h2>自律锁</h2><span class="pill plain" id="lockPill">未开启</span></div>
-<p class="sec-desc">给观看额度上把锁。<b>收紧</b>（降低额度、开严格模式）立即生效；<b>放宽</b>（提高额度、关闭额度、缩短冷却期、解除自律锁）要等冷却期结束，或者输入密码。它挡得住随手一关，挡不住卸载扩展。</p>
-<div class="group" id="lockOff">
-<div class="set"><div class="set-text"><label class="lbl" for="lockCooldown">冷却期</label><p class="hint">放宽的改动提交后，要等这么久才生效。</p></div><div class="set-ctl"><select id="lockCooldown"><option value="1">1 小时</option><option value="6">6 小时</option><option value="24" selected>24 小时</option><option value="72">3 天</option><option value="168">7 天</option></select></div></div>
-<div class="set"><div class="set-text"><label class="lbl" for="lockPassword">密码（可选）</label><p class="hint">至少 4 位。不设密码就只能等冷却期，忘了密码也一样。只保存加盐哈希。</p><span class="field-error" id="lockPassword2Err" role="alert" hidden></span></div><div class="set-ctl pw-pair"><input id="lockPassword" type="password" autocomplete="new-password" placeholder="密码"><input id="lockPassword2" type="password" autocomplete="new-password" placeholder="再输入一次" aria-label="确认密码" aria-describedby="lockPassword2Err"></div></div>
-<div class="set"><p class="set-text hint">可以让朋友帮你设一个你不知道的密码。</p><div class="set-ctl"><button type="button" class="primary" id="lockCreate">开启自律锁</button></div></div>
-</div>
-<div class="group" id="lockOn" hidden>
-<div class="set block"><p id="lockSummary" class="muted"></p><ul class="pending" id="lockPending"></ul></div>
-<div class="set"><div class="set-text"><label class="lbl" for="lockAuth">自律锁密码</label><p class="hint" id="lockAuthHint">输入后，下面的放宽操作立即生效。</p><span class="field-error" id="lockAuthErr" role="alert" hidden></span></div><div class="set-ctl"><input id="lockAuth" type="password" autocomplete="current-password" placeholder="密码" aria-describedby="lockAuthErr lockAuthHint"></div></div>
-<div class="set"><div class="set-text"><label class="lbl" for="lockCooldownOn">冷却期</label><p class="hint">延长立即生效；缩短要等当前冷却期，或输入密码。</p></div><div class="set-ctl"><select id="lockCooldownOn"><option value="1">1 小时</option><option value="6">6 小时</option><option value="24">24 小时</option><option value="72">3 天</option><option value="168">7 天</option></select></div></div>
-<div class="set block"><div class="actions" style="margin:0"><button type="button" class="primary" id="lockApplyNow" hidden>用密码让等待中的改动立即生效</button><button type="button" id="lockChangePw">修改 / 设置密码</button><button type="button" class="danger" id="lockRemove">解除自律锁</button></div></div>
-</div>
-<p id="lockStatus" class="status" role="status" aria-live="polite"></p>
-</section>
-
-<section class="sec" id="stats"><div class="sec-head"><h2>观看统计</h2><span class="pill plain">只存本机</span></div>
-<p class="sec-desc">记录每天真正播放的时长、看了几个视频、常看的 UP 和几点在看，每周汇成一份周报，还能生成分享图。不开观看额度也照样记录。保留最近 10 周，不上传。</p>
-<div class="group">
-<div class="set"><div class="set-text"><label class="lbl" for="statsEnabled">记录观看统计</label></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="statsEnabled"><span></span></span></div></div>
-<div class="set"><div class="set-text"><label class="lbl" for="statsWeeklyNotice">每周提醒看周报</label><p class="hint">每周第一次打开 B 站时提示一次「上周观看报告出炉了」。</p></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="statsWeeklyNotice"><span></span></span></div></div>
-<div class="set" data-kw="周报 报告 清空统计"><div class="set-text"><span class="lbl">本周报告</span></div><div class="set-ctl"><a class="button-link small" href="report.html" target="_blank">查看</a><button type="button" class="danger small" id="statsClear">清空统计</button></div></div>
-</div>
-</section>
-
 <section class="sec" id="play"><div class="sec-head"><h2>播放</h2></div>
 <p class="sec-desc">视频页上的几个习惯：用什么场景看、播完去哪、用多快的速度。</p>
 <div class="group" id="scene" data-group="play.scene" data-title="观看场景">
-<section class="scene-controls set block" aria-label="观看场景" data-kw="场景 日常 学习 美食"><div class="row"><span class="lbl">当前场景</span><div class="seg" role="group" aria-label="选择观看场景"><button type="button" data-scene-mode="normal">日常</button><button type="button" data-scene-mode="study">学习</button><button type="button" data-scene-mode="food">美食</button></div></div><p class="hint" data-scene-hint></p><p class="hint" data-scene-status role="status"></p></section>
+<div role="group" class="scene-controls set block" aria-label="观看场景" data-kw="场景 日常 学习 美食"><div class="row"><span class="lbl">当前场景</span><div class="seg" role="group" aria-label="选择观看场景"><button type="button" data-scene-mode="normal">日常</button><button type="button" data-scene-mode="study">学习</button><button type="button" data-scene-mode="food">美食</button></div></div><p class="hint" data-scene-hint></p><p class="hint" data-scene-status role="status"></p></div>
 </div>
 <div class="group" data-group="play.layout" data-title="页面布局"></div>
 <div class="group" data-group="play.autoplay" data-title="自动连播"></div>
@@ -132,36 +97,22 @@
 <p class="sec-foot">缓冲很多却掉帧，瓶颈多半在解码：去 B 站播放器里换编码（HEVC / AVC），加线程没用。</p>
 </section>
 
+<section class="sec" id="save"><div class="sec-head"><h2>保存与动图</h2></div>
+<p class="sec-desc">把视频、音频、封面和动图存到自己的电脑里。</p>
+<div class="group" data-title="在哪里找到它">
+<div class="set" data-kw="下载 视频 音频 封面 字幕 弹幕 动图 GIF 截取 B站"><div class="set-text"><span class="lbl">B 站视频页</span><p class="hint">播放器控制栏的「观影工具」里有「保存」和「录一段 GIF」，扩展图标和右键菜单里也有。能存的清晰度和你的账号平时能看的一样。</p></div></div>
+<div class="set" id="saveXRow" data-kw="推特 Twitter X 动图 GIF 视频 原图 下载"><div class="set-text"><span class="lbl">推特（X）</span><p class="hint" id="saveXHint">启用后，每条带图的推文下面多一个保存按钮：动图存成 GIF，视频可选清晰度，图片存原图。</p></div><div class="set-ctl"><button type="button" class="small" id="saveXOn">启用</button></div></div>
+<div class="set" data-kw="其他网站 下载 m3u8"><div class="set-text"><span class="lbl">其他视频网站</span><p class="hint">在那个网站点开扩展图标，就有「保存视频」和「录 GIF」。加密的视频（大多数会员影视站）存不了。</p></div></div>
+</div>
+<div class="group" data-group="save.files" data-title="文件"></div>
+</section>
+
 <section class="sec" id="universal"><div class="sec-head"><h2>其他网站</h2></div>
-<p class="sec-desc">在别的视频网站上，边看边把后面的内容提前下好，几段同时下，播放时直接从内存取。网站要在它的页面里用弹窗里的「在这个网站启用」逐个打开；这里可以查看和移除。</p>
+<p class="sec-desc">在一个网站点开扩展图标，打开「在这个网站启用」，就能用上播放器、视频加速、深色模式和网页小工具。这里列出启用过的网站，可以逐项关掉或移除。</p>
 <div class="group" data-title="已启用的网站" id="uniSites"><div class="set" id="uniEmpty" data-kw="其他网站 未启用"><div class="set-text"><span class="lbl uni-origin">还没有启用任何网站。</span></div></div></div>
 <div class="group"><div class="set" data-kw="缓冲 提前 其他网站 播放器"><div class="set-text"><label class="lbl" for="uniMoreBuffer">让播放器多缓冲一些</label><p class="hint" id="uniMoreBufferHint">常见播放器默认只缓冲 10 到 30 秒，打开后放宽到 90 秒左右，内存少的电脑会少一些。</p></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="uniMoreBuffer" aria-describedby="uniMoreBufferHint"><span></span></span></div></div>
 <div class="set" data-kw="线程 并发 其他网站"><div class="set-text"><label class="lbl" for="uniThreads">每个网站的连接数</label><p class="hint">自动会按服务器的反应增减，最多 6 个；手动选择则固定使用。</p></div><div class="set-ctl"><select id="uniThreads"><option value="0">自动</option><option value="4">4</option><option value="8">8</option><option value="16">16</option></select></div></div></div>
-</section>
-
-<section class="sec" id="quick"><div class="sec-head"><h2>外观与快捷键</h2></div>
-<div class="studio-stage-card" id="livePreviewStage" data-kw="预览 外观工坊 实时 预设 主题">
-<div class="stage-head"><div class="stage-title"><b>外观工坊 · 实时预览台</b><span>拖动配色或切换开关，这里即时呈现 B 站效果</span></div><div class="stage-tags"><span class="pill" id="stageThemeTag">浅色</span></div></div>
-<div class="stage-viewport" id="stageViewport" data-stage-theme="light">
-<div class="stage-capsule"><span class="stage-logo"><i></i><b>B 站 · 场记</b></span><span class="stage-search">按 / 或 ⌘K 搜索视频…</span><span class="stage-avatar" aria-hidden="true"></span></div>
-<div class="stage-grid">
-<div class="stage-card stage-hero-card"><div class="stage-thumb"><span class="stage-badge">精选主角</span><span class="stage-dur">14:28</span></div><div class="stage-lines"><b></b><i></i></div></div>
-<div class="stage-side-col">
-<div class="stage-card"><div class="stage-thumb alt"><span class="stage-dur">08:12</span></div><div class="stage-lines"><b></b><i></i></div></div>
-<div class="stage-popover" aria-hidden="true"><span class="stage-pop-dot"></span><div><b>浮层</b><small>随主题色变化</small></div></div>
-</div>
-</div>
-<div class="stage-player-bar" id="stagePlayerBar" aria-hidden="true"><span class="stage-play-dot"></span><span class="stage-progress"><i></i></span><span class="stage-time">04:18 / 14:28</span></div>
-</div>
-</div>
-<div class="group" data-title="外观预设"><div class="set block" data-kw="预设 白昼 影院 跟随系统 深色 浅色"><div class="scene-preset-grid" id="scenePresetGrid" role="group" aria-label="外观预设，只改深浅色和主题色"></div></div></div>
-<div class="group" data-group="quick.slate" data-title="场记界面"></div>
-<div class="group" data-group="quick.look"></div>
-<div class="group"><div class="set" data-kw="主题色 配色 颜色 渐变 跟随视频 自己配色"><div class="set-text"><span class="lbl">主题色</span><p class="hint">跟随视频时从封面取色。也可以自己选 1–3 种颜色，为深色和浅色界面分别调出渐变。</p></div><div class="set-ctl" id="accentPicker"></div></div></div>
-<div class="group" data-group="quick.keys" data-title="快捷键">
-<div class="set" data-kw="快捷键 热键 Alt+T 键盘"><div class="set-text"><span class="lbl">打开 / 关闭快捷面板</span><p class="hint">在浏览器的扩展快捷键页面里改。换成别的键以后，B 站页面上的 Alt+T 不再响应。</p></div><div class="set-ctl"><span id="hotkey" class="row" style="gap:4px"><kbd>Alt</kbd><kbd>T</kbd></span><button type="button" class="small" id="hotkeyEdit">修改</button></div></div>
-</div>
-<p class="sec-foot"><a href="welcome.html" target="_blank">打开使用指南</a></p>
+<div class="group"><div class="set" data-kw="多画面 多视频 同时看 分屏 multiview"><div class="set-text"><span class="lbl">多画面</span><p class="hint">把几个视频链接或本机文件放进一个页面，一起看。</p></div><div class="set-ctl"><a class="button-link small" href="multiview.html" target="_blank">打开</a></div></div></div>
 </section>
 
 <section class="sec" id="tabs"><div class="sec-head"><h2>标签页省内存</h2><span class="pill plain" id="tsCount">—</span></div>
@@ -177,6 +128,53 @@
 </div>
 <div class="set" data-kw="现在 休眠 其他标签页"><div class="set-text"><span class="lbl">现在让其他标签页休眠</span><p class="hint" id="tsStatus" role="status">只处理当前窗口。</p></div><div class="set-ctl"><button type="button" class="small" id="tsNowOpt">立即休眠</button></div></div>
 </section>
+
+<section class="sec" id="stats"><div class="sec-head"><h2>观看记录</h2><span class="pill plain">只存本机</span></div>
+<p class="sec-desc">记下每天真正播放了多久、看了几个视频、常看哪些 UP 和几点在看，可以按周、月、年回看。保留 5 年，不上传。</p>
+<div class="group">
+<div class="set" data-kw="周报 报告 年度 月 热力图"><div class="set-text"><span class="lbl">我的观看记录</span><p class="hint">一年的热力图，和每周、每月、每年的明细。</p></div><div class="set-ctl"><a class="button-link primary small" href="report.html" target="_blank">打开</a></div></div>
+<div class="set"><div class="set-text"><label class="lbl" for="statsEnabled">记录观看时长</label></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="statsEnabled"><span></span></span></div></div>
+<div class="set"><div class="set-text"><label class="lbl" for="statsWeeklyNotice">每周提醒</label><p class="hint">每周第一次打开 B 站时告诉你上周看了多久。</p></div><div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="statsWeeklyNotice"><span></span></span></div></div>
+<div class="set" data-kw="清空统计 删除记录"><div class="set-text"><span class="lbl">清空观看记录</span></div><div class="set-ctl"><button type="button" class="danger small" id="statsClear">清空</button></div></div>
+
+</div>
+</section>
+
+<section class="sec" id="focus"><div class="sec-head"><h2>观看额度</h2><span class="pill" data-lock-badge hidden>自律锁保护中</span></div>
+<p class="sec-desc">两个额度同时生效：5 小时窗口从开始看的那一刻起算，每周额度从本周第一次观看起算，到点自动重置。只计主播放器真正在播放的时间。改额度立即生效，不清零已用量。</p>
+<div class="group" data-group="focus.main"><i data-fields></i>
+<div class="set block usage-set" data-kw="用量 已用 重置"><div class="usage" id="focusUsage" aria-live="polite"></div></div>
+<div class="set block" data-kw="预设 快速套用 自律 适中 放纵"><div class="presets"><span class="hint">快速套用</span><button type="button" data-preset="45,5,0,25,5">自律 · 45 分 / 周 5 时</button><button type="button" data-preset="90,10,0,25,5">适中 · 90 分 / 周 10 时</button><button type="button" data-preset="180,20,0,50,10">放纵 · 3 时 / 周 20 时</button></div></div>
+</div>
+<div class="group" data-group="focus.limits" data-title="额度"></div>
+<div class="group" data-group="focus.pomodoro" data-title="番茄钟"></div>
+</section>
+
+<section class="sec" id="lock"><div class="sec-head"><h2>自律锁</h2><span class="pill plain" id="lockPill">未开启</span></div>
+<p class="sec-desc">给观看额度上把锁。<b>收紧</b>（降低额度、开严格模式）立即生效；<b>放宽</b>（提高额度、关闭额度、缩短冷却期、解除自律锁）要等冷却期结束，或者输入密码。它挡得住随手一关，挡不住卸载扩展。</p>
+<div class="group" id="lockOff">
+<div class="set"><div class="set-text"><label class="lbl" for="lockCooldown">冷却期</label><p class="hint">放宽的改动提交后，要等这么久才生效。</p></div><div class="set-ctl"><select id="lockCooldown"><option value="1">1 小时</option><option value="6">6 小时</option><option value="24" selected>24 小时</option><option value="72">3 天</option><option value="168">7 天</option></select></div></div>
+<div class="set"><div class="set-text"><label class="lbl" for="lockPassword">密码（可选）</label><p class="hint">至少 4 位。不设密码就只能等冷却期，忘了密码也一样。只保存加盐哈希。</p><span class="field-error" id="lockPassword2Err" role="alert" hidden></span></div><div class="set-ctl pw-pair"><input id="lockPassword" type="password" autocomplete="new-password" placeholder="密码"><input id="lockPassword2" type="password" autocomplete="new-password" placeholder="再输入一次" aria-label="确认密码" aria-describedby="lockPassword2Err"></div></div>
+<div class="set"><p class="set-text hint">可以让朋友帮你设一个你不知道的密码。</p><div class="set-ctl"><button type="button" class="primary" id="lockCreate">开启自律锁</button></div></div>
+</div>
+<div class="group" id="lockOn" hidden>
+<div class="set block"><p id="lockSummary" class="muted"></p><ul class="pending" id="lockPending"></ul></div>
+<div class="set"><div class="set-text"><label class="lbl" for="lockAuth">自律锁密码</label><p class="hint" id="lockAuthHint">输入后，下面的放宽操作立即生效。</p><span class="field-error" id="lockAuthErr" role="alert" hidden></span></div><div class="set-ctl"><input id="lockAuth" type="password" autocomplete="current-password" placeholder="密码" aria-describedby="lockAuthErr lockAuthHint"></div></div>
+<div class="set"><div class="set-text"><label class="lbl" for="lockCooldownOn">冷却期</label><p class="hint">延长立即生效；缩短要等当前冷却期，或输入密码。</p></div><div class="set-ctl"><select id="lockCooldownOn"><option value="1">1 小时</option><option value="6">6 小时</option><option value="24">24 小时</option><option value="72">3 天</option><option value="168">7 天</option></select></div></div>
+<div class="set block"><div class="actions" style="margin:0"><button type="button" class="primary" id="lockApplyNow" hidden>用密码让等待中的改动立即生效</button><button type="button" id="lockChangePw">修改 / 设置密码</button><button type="button" class="danger" id="lockRemove">解除自律锁</button></div></div>
+</div>
+<p id="lockStatus" class="status" role="status" aria-live="polite"></p>
+</section>
+
+<section class="sec" id="quick"><div class="sec-head"><h2>外观与快捷键</h2></div>
+<div class="group" data-group="quick.look"><i data-fields></i><div class="set" data-kw="主题色 配色 颜色 渐变 跟随视频 自己配色"><div class="set-text"><span class="lbl">主题色</span><p class="hint">跟随视频时从封面取色。也可以自己选 1–3 种颜色，为深色和浅色界面分别调出渐变。</p></div><div class="set-ctl" id="accentPicker"></div></div></div>
+<div class="group" data-group="quick.slate" data-title="场记界面"></div>
+<div class="group" data-group="quick.keys" data-title="快捷键">
+<div class="set" data-kw="快捷键 热键 Alt+T 键盘"><div class="set-text"><span class="lbl">打开 / 关闭快捷面板</span><p class="hint">在浏览器的扩展快捷键页面里改。换成别的键以后，B 站页面上的 Alt+T 不再响应。</p></div><div class="set-ctl"><span id="hotkey" class="row" style="gap:4px"><kbd>Alt</kbd><kbd>T</kbd></span><button type="button" class="small" id="hotkeyEdit">修改</button></div></div>
+</div>
+<p class="sec-foot"><a href="welcome.html" target="_blank">打开使用指南</a></p>
+</section>
+
 <section class="sec" id="help"><div class="sec-head"><h2>检查与回退</h2></div>
 <div class="group" data-group="help.update" data-title="更新" id="updateGroup" hidden>
 <div class="set" id="updateRow" data-kw="更新 新版本 升级" hidden><div class="set-text"><span class="lbl" id="updateTitle"></span><p class="hint" id="updateNotes"></p></div><div class="set-ctl"><a class="button-link primary small" id="updateLink" target="_blank" rel="noopener">去下载</a></div></div>
@@ -195,4 +193,4 @@
 </form>
 <div class="no-hit" id="noHit" hidden><b></b><button type="button" id="searchClear" class="small">清除搜索</button></div>
 <div class="savebar" id="savebar"><span class="dot" aria-hidden="true"></span><p id="saved" class="status" role="status" aria-live="polite">改动会自动保存。</p></div></main>
-<script src="../src/tab-saver-core.js"></script><script src="tab-saver-ui.js"></script><script src="../src/home-core.js"></script><script src="../src/focus-core.js"></script><script src="../src/lock-core.js"></script><script src="../src/filter-core.js"></script><script src="../src/clean-core.js"></script><script src="../src/sb-core.js"></script><script src="../src/stats-core.js"></script><script src="../src/scene-core.js"></script><script src="../src/player-tweaks-core.js"></script><script src="../src/studio-core.js"></script><script src="../src/slate-core.js"></script><script src="scene-controls.js"></script><script src="../src/accent.js"></script><script src="../src/theme-picker.js"></script><script src="studio-delight-core.js"></script><script src="options.js"></script><script src="sheen.js"></script><script src="../src/universal-core.js"></script><script src="universal-options.js"></script></body></html>
+<script src="../src/tab-saver-core.js"></script><script src="tab-saver-ui.js"></script><script src="../src/home-core.js"></script><script src="../src/focus-core.js"></script><script src="../src/lock-core.js"></script><script src="../src/filter-core.js"></script><script src="../src/clean-core.js"></script><script src="../src/sb-core.js"></script><script src="../src/stats-core.js"></script><script src="../src/scene-core.js"></script><script src="../src/player-tweaks-core.js"></script><script src="../src/studio-core.js"></script><script src="../src/slate-core.js"></script><script src="scene-controls.js"></script><script src="../src/accent.js"></script><script src="../src/theme-picker.js"></script><script src="options.js"></script><script src="segmented.js"></script><script src="../src/universal-core.js"></script><script src="site-switch.js"></script><script src="universal-options.js"></script></body></html>

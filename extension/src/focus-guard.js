@@ -1,6 +1,6 @@
 /* BTR Flow focus mode — isolated world. Meters real playback of the main player only (not hover previews or small
  * inline players), reports it to the service worker, and shows a gentle overlay at the daily limit or a Pomodoro
- * break. The same ticks feed the 观看周报 (statsEnabled), even with the quota off (then nothing is blocked).
+ * break. The same ticks feed the 观看记录 (statsEnabled), even with the quota off (then nothing is blocked).
  * Frames: 活动直播间 keep the player in an iframe (/blanc/<room>); there this script only meters and pauses, and the
  * top page owns the overlay, hearing the frame through the service worker.
  * Cost: the 1 s clock look runs only while there is something to look at (a main video playing, a block held, the
@@ -494,7 +494,7 @@ button:disabled{opacity:.6;cursor:default;transform:none}
     }
   }
 
-  // Weekly report: once a week, on the first B 站 visit after Monday, a quiet card with last week's total.
+  // Weekly notice: once a week, on the first B 站 visit after Monday, a quiet card with last week's total.
   // The service worker marks the week as noticed before answering, so only one tab shows it. Once that mark is
   // in storage, later page loads read it themselves and leave the service worker asleep.
   function weeklyNotice() {
@@ -502,7 +502,7 @@ button:disabled{opacity:.6;cursor:default;transform:none}
     const week = `${mon.getFullYear()}-${two(mon.getMonth() + 1)}-${two(mon.getDate())}`;
     chrome.storage.local.get('watchStatsMeta').then(({watchStatsMeta}) => watchStatsMeta?.noticed === week ? null : send({type: 'stats-notice'})).then(r => {
       if (!r?.show || !ui?.toast) return;
-      ui.toast({key: 'btr-weekly', title: `上周观看报告出炉了：${r.total || core.fmt(r.seconds)}`, text: `${r.range} · 看看这周看了多少`, timeout: 15000,
+      ui.toast({key: 'btr-weekly', title: `上周看了 ${r.total || core.fmt(r.seconds)}`, text: `${r.range}，记录按周排好了`, timeout: 15000,
         actions: [{label: '查看', primary: true, fn: () => send({type: 'flow-open-report', week: r.week}).catch(() => {})}]});
     }).catch(() => {});
   }
