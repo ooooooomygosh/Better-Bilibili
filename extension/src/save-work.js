@@ -339,10 +339,12 @@
     const last = track.samples.reduce((n, s) => Math.max(n, time(s) + s.dur / track.timescale), 0);
     const start = Math.max(0, job.range?.start ?? 0), end = Math.min(last, job.range?.end ?? last);
     if (!(end > start)) throw new Problem('empty', '选的这一段里没有画面。');
-    const config = {codec: track.codec, ...(track.description ? {description: track.description} : {}), codedWidth: track.width, codedHeight: track.height};
+    const color = /^avc/.test(track.codec) && root.__BTR_TS__.avcColor(track.description);
+    const config = {codec: track.codec, ...(track.description ? {description: track.description} : {}), ...(color ? {colorSpace: color} : {}), codedWidth: track.width, codedHeight: track.height};
     if (!root.VideoDecoder || !(await VideoDecoder.isConfigSupported(config).catch(() => null))?.supported) throw new Problem('codec', '这台电脑解不了这个视频的编码，换一个清晰度试试。');
     const turned = track.rotation % 180 !== 0, box = root.__BTR_SAVE_CORE__.evenBox(turned ? track.height : track.width, turned ? track.width : track.height, job.gif.width);
-    const own = track.samples.length / Math.max(.1, last), fps = Math.min(job.gif.fps || Math.min(own, 25), own || 25, 33);
+    // Only a part of a long video may have been fetched: its pictures are counted over its own time.
+    const from = track.samples.reduce((n, s) => Math.min(n, time(s)), last), own = track.samples.length / Math.max(.1, last - from), fps = Math.min(job.gif.fps || Math.min(own, 25), own || 25, 33);
     const out = gifWriter({...box, fps, start, end, caption: job.gif.caption, report: ctx.report});
     let first = 0;
     track.samples.forEach((s, i) => { if (s.key && time(s) <= start + 1e-3) first = i; });

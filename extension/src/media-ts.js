@@ -58,11 +58,32 @@
     b.u(1);
     const [x, y] = cropped(b, sps.chroma, rows);
     Object.assign(sps, { width: columns * 16 - x, height: units * 16 * rows - y });
-    if (b.u(1) && b.u(1)) {
-      const ratio = b.u(8);
-      sps.ratio = ratio === 255 ? [b.u(16), b.u(16)] : RATIOS[ratio];
+    if (b.u(1)) {
+      if (b.u(1)) {
+        const ratio = b.u(8);
+        sps.ratio = ratio === 255 ? [b.u(16), b.u(16)] : RATIOS[ratio];
+      }
+      if (b.u(1)) b.u(1);
+      if (b.u(1)) {
+        b.u(3);
+        sps.fullRange = !!b.u(1);
+        if (b.u(1)) sps.color = [b.u(8), b.u(8), b.u(8)];
+      }
     }
     return sps;
+  }
+
+  const PRIMARIES = { 1: 'bt709', 5: 'bt470bg', 6: 'smpte170m', 9: 'bt2020', 12: 'smpte432' };
+  const TRANSFERS = { 1: 'bt709', 6: 'smpte170m', 8: 'linear', 13: 'iec61966-2-1', 16: 'pq', 18: 'hlg' };
+  const MATRICES = { 0: 'rgb', 1: 'bt709', 5: 'bt470bg', 6: 'smpte170m', 9: 'bt2020-ncl' };
+
+  // The colours of an H.264 stream for VideoDecoder. A software decoder takes every picture for BT.709 unless it is
+  // told, even one marked otherwise. What the stream leaves open is what <video> assumes: BT.601 below 720 lines.
+  function avcColor(avcC) {
+    if (!(avcC?.[5] & 31)) return undefined;    // the headers travel with the pictures
+    const sps = readH264Sps(avcC.subarray(8, 8 + (avcC[6] << 8 | avcC[7])));
+    const [p, t, m] = sps.color || [], matrix = MATRICES[m] || (sps.height < 720 ? 'smpte170m' : 'bt709');
+    return { primaries: PRIMARIES[p] || (matrix === 'bt709' ? 'bt709' : 'smpte170m'), transfer: TRANSFERS[t] || 'bt709', matrix, fullRange: !!sps.fullRange };
   }
 
   function readHevcSps(nal) {
@@ -380,7 +401,7 @@
     return { tracks, ...mp4.timeline(tracks), fragmented: false };
   }
 
-  const api = Object.freeze({ demux });
+  const api = Object.freeze({ avcColor, demux });
   root.__BTR_TS__ = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(globalThis);

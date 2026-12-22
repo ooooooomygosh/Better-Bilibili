@@ -178,3 +178,13 @@ test('input that is not TS, or has nothing in it, is named', async () => {
   for (let at = 0; at < locked.length; at += 188) if (locked[at + 1] & 1) locked[at + 3] |= 0x80;
   await assert.rejects(load(locked), /encrypted/);
 });
+
+test('the colours a decoder is told: what the stream says, else what <video> assumes for its size', () => {
+  const colors = hex => { const sps = bytes(hex); return Object.values(ts.avcColor(Uint8Array.from([1, ...sps.slice(1, 4), 0xff, 0xe1, 0, sps.length, ...sps, 1, 0, 0]))).join(' '); };
+  // x264: 640x360 unmarked, marked BT.601, with a BT.709 matrix only; 1280x720 unmarked.
+  assert.equal(colors('6764001eacd940a02ff970110000030001000003003c0f162d96'), 'smpte170m bt709 smpte170m false');
+  assert.equal(colors('6764001eacd940a02ff97016a04040c8000003000800000301e078b16cb0'), 'smpte170m bt709 smpte170m false');
+  assert.equal(colors('6764001eacd940a02ff97016a0404028000003000800000301e078b16cb0'), 'bt709 bt709 bt709 false');
+  assert.equal(colors('6764001facd9405005bb016a04040480000003008000001e078c18cb'), 'bt709 bt709 bt709 false');
+  assert.equal(ts.avcColor(Uint8Array.from([1, 100, 0, 30, 0xff, 0xe0, 0])), undefined, 'headers inside the pictures');
+});

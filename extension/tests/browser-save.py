@@ -168,7 +168,8 @@ with sync_playwright() as p:
     assert abs(seconds(f) - 4.5) < .15 and gap < 4 and f.stat().st_size < clip.stat().st_size / 2, (seconds(f), gap)
     ok('a part of two tracks fetches only that part', picture_gap=round(gap, 2))
     f, d = job({'kind': 'gif', 'src': tracks(video=1), 'name': 'gif', 'range': {'start': 6.4, 'end': 9.4}, 'gif': {'width': 320, 'fps': 15}, 'site': 'bili'}); s = streams(f)['video']; gap = differs(picture(f, 1), picture(clip, 7.4))
-    assert s['width'] == 320 and abs(seconds(f) - 3) < .15 and gap < 12, (s, seconds(f), gap)
+    assert int(s['nb_frames']) == 45, s['nb_frames']     # 15 a second, as asked, from a part of a longer video
+    assert s['width'] == 320 and abs(seconds(f) - 3) < .15 and gap < 4, (gap, seconds(f), s)     # a software decoder (CI) and a hardware one alike
     ok('a GIF decoded from the file', kb=round(f.stat().st_size / 1000), picture_gap=round(gap, 1))
     f, d = job({'kind': 'file', 'src': {'type': 'text', 'text': '1\r\n00:00:01,000 --> 00:00:02,000\r\n你好\r\n', 'mime': 'text/srt'}, 'name': '字幕', 'ext': 'srt', 'site': 'bili'})
     assert '你好' in f.read_text('utf-8-sig'); ok('text files keep their characters')
