@@ -17,7 +17,7 @@
   "automatic_updates": false,
   "testing": {
     "sources": "docs/UPSTREAM_MERGE.md",
-    "node_core_passed": 1036,
+    "node_core_passed": 1038,
     "release_gate": "scripts/browser-tests.py; unpacked MV3, routed fixtures and Chromium media decode"
   },
   "sponsorblock_version": "0.18.0",

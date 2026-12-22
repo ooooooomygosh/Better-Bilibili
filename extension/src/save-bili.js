@@ -93,7 +93,7 @@
           gif: forGif ? (r, g) => ({...job('gif', {type: 'dash', video: plain(forGif)}, r), gif: {...g}, meta: undefined}) : null,
           extras: [
             {icon: 'image', label: '封面', note: '原图', job: file((/\.(png|webp|gif)$/i.exec(d.cover) || [])[1] || 'jpg', d.cover, '封面')},
-            ...subs.map((x, i) => ({icon: 'text', fold: i && x.ai && !/zh/.test(x.lan) && '字幕 · 自动翻译的其他语言', label: `字幕 · ${x.label || x.lan}`, note: 'SRT', run: () => made(`${name}.${x.lan}.srt`, '没拿到字幕，刷新页面再试。', async () => { const r = await fetch(x.url, {credentials: 'omit', signal: AbortSignal.timeout(20000)}), lines = r.ok && (await r.json()).body; if (!lines?.length) throw problem('这份字幕是空的。'); return words('srt', 'text/srt', core.toSRT(lines), x.lan); })})),
+            ...subs.map((x, i) => ({icon: 'text', fold: i && x.ai && !/zh/.test(x.lan) && '字幕 · 自动翻译的其他语言', label: `字幕 · ${x.label || x.lan}`, note: 'SRT', run: () => made(`${name}.${x.lan}.srt`, '没拿到字幕，刷新页面再试。', async () => { const r = await fetch(x.url, {credentials: 'omit', signal: AbortSignal.timeout(20000)}); if (!r.ok) throw new Error('http'); const lines = (await r.json()).body; if (!lines?.length) throw problem('这份字幕是空的。'); return words('srt', 'text/srt', core.toSRT(lines), x.lan); })})),
             {icon: 'danmaku', label: '弹幕字幕', note: 'ASS', run: () => made(`${name}.弹幕.ass`, '没拿到弹幕，过一会儿再试。', async () => { const list = core.parseDanmaku(await danmaku()); if (!list.length) throw problem('这个视频还没有弹幕。'); return words('ass', 'text/x-ssa', core.toASS(list, {title: name}), '弹幕'); })},
             {icon: 'danmaku', label: '弹幕原文件', note: 'XML', job: file('xml', `https://comment.bilibili.com/${page.cid}.xml`)}
           ],

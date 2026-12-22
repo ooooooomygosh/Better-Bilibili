@@ -148,6 +148,17 @@ test('a connection that goes quiet half-way is left for the next address', async
     ? new Response(new ReadableStream({start(c) { c.enqueue(FILE.slice(0, 1000)); }}), {status: 206, headers: shown(0, 4194303)}) : part(o, shown), () => download(['https://dead/v', 'https://b/v'], {}));
   assert.deepEqual(got, FILE); assert.deepEqual(asked.slice(0, 2).map(a => a[0]), ['https://dead/v', 'https://b/v']);
 });
+test('the size of a file is counted once, however often it is asked for', async () => {
+  globalThis.__BTR_SAVE_SILENCE__ = 60;
+  let total = 0, bytes = 0, first = true;
+  const m = {expect: n => { total += n; }, add: n => { bytes += n; }, drop: n => { bytes -= n; }};
+  await served((_, o) => first ? (first = false, new Response(new ReadableStream({start(c) { c.enqueue(FILE.slice(0, 1000)); }}), {status: 206, headers: shown(0, 4194303)})) : part(o, shown), () => download(['https://a/v'], {m}));
+  assert.deepEqual([total, bytes], [FILE.length, FILE.length]);
+});
+test('no answer is read without a limit on silence', () => {
+  const work = src('save-work.js');
+  assert.ok(!/\bask\([^\n]*\b(?:r|res)\.(?:arrayBuffer|blob|text|json)\(\)/.test(work));
+});
 
 /* ---------- B 站: what could not be had is said, not saved empty ---------- */
 async function bili(answer) {
@@ -177,7 +188,7 @@ const extra = (got, icon) => got.extras.find(x => x.icon === icon && x.run).run(
 test('subtitles and danmaku that do not arrive say so, and no empty file is saved', async () => {
   const b = await bili(url => /aisubtitle|comment\.bilibili/.test(url) ? new Response('no', {status: 403}) : null);
   await extra(b.got, 'text'); await extra(b.got, 'danmaku');
-  assert.deepEqual(b.started, []); assert.equal(b.said.length, 2); assert.match(b.said[1][1], /弹幕/);
+  assert.deepEqual(b.started, []); assert.equal(b.said.length, 2); assert.match(b.said[0][1], /^没拿到字幕/); assert.match(b.said[1][1], /弹幕/);
 });
 test('保存全部 names the parts it missed, and stops asking once B 站 turns it away', async () => {
   let asked = 0;

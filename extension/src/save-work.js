@@ -102,11 +102,13 @@
 
   /** A whole file, or its bytes from..to (inclusive), as a Blob. */
   async function download(urls, {from = 0, to = null, signal, m}) {
+    let told = 0;
+    const expect = n => { m?.expect(n - told); told = n; };     // once per file, however often it is asked for
     const first = await ask(urls, {Range: `bytes=${from}-${to == null ? from + CHUNK - 1 : Math.min(to, from + CHUNK - 1)}`}, signal, async res => {
       const range = /bytes (\d+)-(\d+)\/(\d+|\*)/.exec(res.headers.get('content-range') || '');
       if (res.status === 206 && range && range[3] !== '*') {
         const end = Math.min(to ?? Infinity, +range[3] - 1);
-        m?.expect(end - from + 1);
+        expect(end - from + 1);
         const {parts} = await read(res, signal, m);
         return {blob: new Blob(parts), next: +range[2] + 1, end};
       }
@@ -116,7 +118,7 @@
     }) || await ask(urls, {}, signal, whole);
     /** No ranges: the file comes in one go. */
     async function whole(res) {
-      m?.expect(Number(res.headers.get('content-length')) || 0);
+      expect(Number(res.headers.get('content-length')) || 0);
       const {parts} = await read(res, signal, m), blob = new Blob(parts);
       return {blob: from || to != null ? blob.slice(from, to == null ? undefined : to + 1) : blob, next: 1, end: 0};
     }
@@ -188,7 +190,7 @@
     await all(Array.from({length: Math.min(SEGMENT_LANES, list.length)}, lane));
     return out;
   }
-  const piece = (p, signal) => p.range ? bytes([p.url], p.range.start, p.range.end, signal) : ask([p.url], {}, signal, async r => new Uint8Array(await r.arrayBuffer()));
+  const piece = (p, signal) => p.range ? bytes([p.url], p.range.start, p.range.end, signal) : ask([p.url], {}, signal, r => joined(r, signal));
 
   async function hlsList(url, range, ctx) {
     const S = root.__BTR_UNIVERSAL_STREAM__;
@@ -208,7 +210,7 @@
     const keys = new Map(), maps = new Map();
     const keyOf = k => {
       if (k.method !== 'AES-128' || k.format !== 'identity' || !k.url) throw LOCKED();
-      if (!keys.has(k.url)) keys.set(k.url, ask([k.url], {}, ctx.signal, r => r.arrayBuffer()).then(b => crypto.subtle.importKey('raw', b, 'AES-CBC', false, ['decrypt'])));
+      if (!keys.has(k.url)) keys.set(k.url, ask([k.url], {}, ctx.signal, r => joined(r, ctx.signal)).then(b => crypto.subtle.importKey('raw', b, 'AES-CBC', false, ['decrypt'])));
       return keys.get(k.url);
     };
     const data = await pieces(segments, ctx, async s => {
@@ -274,7 +276,7 @@
   async function coverOf(url, signal) {
     if (!url) return undefined;
     try {
-      const blob = await ask([url], {}, signal, r => r.blob());
+      const blob = await ask([url], {}, signal, async r => new Blob([await joined(r, signal)], {type: r.headers.get('content-type') || ''}));
       if (/^image\/(jpeg|png)$/.test(blob.type) && blob.size < 512 << 10) return {bytes: new Uint8Array(await blob.arrayBuffer()), mime: blob.type};
       const bmp = await createImageBitmap(blob), k = Math.min(1, 1400 / bmp.width), c = new OffscreenCanvas(Math.round(bmp.width * k), Math.round(bmp.height * k));
       c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);

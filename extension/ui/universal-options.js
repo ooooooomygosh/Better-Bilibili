@@ -7,10 +7,12 @@
   if (!core || !site || !$('uniSites')) return;
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const DARK = [['off', '网页原样'], ['on', '深色'], ['auto', '跟随系统']];
-  const has = (f, origin) => [f.accel !== false && '加速', f.player !== false && '播放器', core.isX(origin) && f.save !== false && '保存按钮', f.copy === true && '允许复制', f.links === true && '链接直达'].filter(Boolean).join(' · ');
+  const has = (f, origin, all) => [f.accel !== false && '加速', f.player !== false && '播放器', core.isX(origin) && all && f.save !== false && '保存按钮', f.copy === true && '允许复制', f.links === true && '链接直达'].filter(Boolean).join(' · ');
 
   async function paint() {
     const [s, {sites, flags}] = await Promise.all([chrome.storage.sync.get({universalAccelThreads: 0, universalMoreBuffer: true}), site.read()]);
+    const full = new Set();     // all the access the site needs: X's button also reads from the servers its files are on
+    for (const o of sites) if (await site.allowed(o).catch(() => false)) full.add(o);
     $('uniThreads').value = String(core.normalizeThreads(s.universalAccelThreads));
     $('uniMoreBuffer').checked = s.universalMoreBuffer !== false;
     const row = (title, hint, ...controls) => {
@@ -35,7 +37,7 @@
       });
       remove.type = 'button'; remove.setAttribute('aria-label', `移除 ${host}`);
       remove.addEventListener('click', async () => { remove.disabled = true; try { await site.disable(origin); } finally { paint(); } });
-      const set = row(host, has(f, origin), dark, remove);
+      const set = row(host, has(f, origin, full.has(origin)), dark, remove);
       set.dataset.kw = `其他网站 视频加速 深色 ${host}`;
       return set;
     }));
