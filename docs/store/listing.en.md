@@ -59,7 +59,7 @@ PLAYER EXTRAS
 Three autoplay modes, remembered playback speed, speed hotkeys, default wide or web-fullscreen player, study and cooking modes, and IP region labels on comments.
 
 PERMISSIONS AND PRIVACY
-Only the "storage" permission is required at install, and the extension runs only on bilibili.com. No data collection, no analytics, no server. Access to an AI or speech-recognition endpoint is requested only when you save that configuration.
+By default the extension runs only on bilibili.com. Any other site has to be switched on by you, one at a time, and the browser asks first. No data collection, no analytics, no server. Access to an AI or speech-recognition endpoint is requested only when you save that configuration.
 
 Open source (GPL-3.0): https://github.com/ooooooomygosh/Better-Bilibili
 Not affiliated with Bilibili.

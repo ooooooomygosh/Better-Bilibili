@@ -10,7 +10,7 @@
 
 <p><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.6.0/BiliThrottle-3.6.0.zip"><b>下载 3.6.0</b></a>　·　<a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v3.3.0/BiliThrottle-3.3.0-demo.mp4">19 秒演示</a>　·　<a href="#install">安装</a>　·　<a href="extension/CHANGELOG.md">更新日志</a>　·　<a href="README.en.md">English</a></p>
 
-<sub>Chrome / Edge 114+　·　安装时不弹权限提示　·　没有统计，没有服务器　·　GPL-3.0</sub>
+<sub>Chrome / Edge 114+　·　默认只在 B 站运行　·　没有统计，没有服务器　·　GPL-3.0</sub>
 
 </div>
 
@@ -215,8 +215,8 @@ AI 助手默认关闭。在设置里选一家服务商、填上自己的 API Key
 
 ## 隐私
 
-- 安装时不弹权限提示，默认只在 bilibili.com 上运行。其他网站要你在那个网站点开扩展图标、逐个授权后才会注入，随时可以在设置「其他网站」里撤销。没有统计上报，没有自己的服务器。
-- 标签页省内存默认关闭。它只调用浏览器自带的休眠，读网址（`tabs` 权限）只在你给它加白名单时询问。
+- 安装后能读取和更改 B 站网页上的内容，默认只在 bilibili.com 上运行。其他网站要你在那个网站点开扩展图标、逐个授权后才会注入，随时可以在设置「其他网站」里撤销。没有统计上报，没有自己的服务器。
+- 标签页省内存默认关闭。它只调用浏览器自带的休眠。加白名单时才询问读网址（`tabs`）的权限，打开「保护没提交的输入」时才询问访问其他网站的权限。
 - 观看用量、周报、看过的进度、你标的片段和 AI 缓存都只存在本机。屏蔽列表和开关存在浏览器自带的同步存储里。
 - 会联系 B 站以外地址的只有这几处，都可以关：空降助手的社区服务器、你自己配置的 AI 和语音识别接口、手动安装版的新版本检查（GitHub）。
 - AI 和语音识别需要访问接口的权限，浏览器在你保存配置时才会询问。
@@ -294,7 +294,7 @@ npm run verify                               # 完整检查：单元测试、打
 ./scripts/build.sh                           # 打包到 dist/
 ```
 
-每次发布前跑 843 项单元测试和 17 套浏览器回归。`extension/manifest.json` 的版本号变化并推送到 main 后，GitHub Actions 会打包并发布 Release。
+每次发布前跑完全部单元测试和浏览器回归。`extension/manifest.json` 的版本号变化并推送到 main 后，GitHub Actions 会打包并发布 Release。
 
 ## 致谢与许可
 

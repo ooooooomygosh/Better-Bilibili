@@ -945,6 +945,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     const cover=String(it.cover||it.covers?.[0]||'').replace(/^http:/,'https:');
     return title?{href,title,cover:/^https:\/\/[\w.]+\.hdslb\.com\//.test(cover)?cover:'',at,dur,when}:null;
   }
+  const clock=t=>{const h=Math.floor(t/3600),m=Math.floor(t%3600/60),two=n=>String(n).padStart(2,'0');return h?`${h}:${two(m)}:${two(t%60)}`:`${m}:${two(t%60)}`;};
   function drawResume(r) {
     const a=refs.mResume;if(!a)return;
     if(!r||!resumeOn||!signedIn()){a.hidden=true;a.replaceChildren();return;}
@@ -953,7 +954,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     img.alt='';img.decoding='async';img.referrerPolicy='no-referrer';if(r.cover)img.src=`${r.cover}@112w_64h_1c.webp`;
     bar.style.setProperty('--p',String(Math.min(1,r.at/r.dur).toFixed(3)));th.append(img,bar);
     tx.append(el('small',null,`继续看 · 还剩 ${left} 分钟`),el('b',null,r.title));
-    a.href=r.href;a.title=`${r.title}\n看到 ${Math.floor(r.at/60)}:${String(r.at%60).padStart(2,'0')}，点一下接着看`;
+    a.href=r.href;a.title=`${r.title}\n看到 ${clock(r.at)}，点一下接着看`;
     a.setAttribute('aria-label',`继续看：${r.title}，还剩 ${left} 分钟`);
     a.replaceChildren(th,tx);a.hidden=false;
   }

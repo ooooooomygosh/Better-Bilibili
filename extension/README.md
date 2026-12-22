@@ -1,6 +1,6 @@
 # 哔哩节流阀 · BiliThrottle 3.6.0
 
-B 站的油门和刹车：场记界面、视频加载加速、首页无限下滑、屏蔽与净化、空降助手、AI 助手、观看额度、自律锁和周报。Chrome / Edge Manifest V3，安装时的权限只有 `storage`。
+B 站的油门和刹车：场记界面、视频加载加速、首页无限下滑、屏蔽与净化、空降助手、AI 助手、观看额度、自律锁和周报。Chrome / Edge Manifest V3，默认只在 B 站运行，每项权限的用途见[隐私与权限](docs/PRIVACY.zh-CN.md)。
 
 ## 安装和更新
 

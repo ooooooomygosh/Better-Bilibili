@@ -361,38 +361,11 @@
     if (event.data.type !== "stats") return;
     const input = event.data.payload;
     if (!input || typeof input !== "object") return;
+    // The badge and the takeover notice read these; the panel (settings-panel.js) hears the page's message itself.
     latestStats = {
-      version: String(input.version || ""),
-      architecture: String(input.architecture || ""),
-      mode: ["auto", "overseas", "custom", "mainland"].includes(input.mode) ? input.mode : "auto",
       playerState: String(input.playerState || "waiting").slice(0, 32),
-      quality: String(input.quality || "").slice(0, 24),
-      bufferedAhead: Math.max(0, Number(input.bufferedAhead) || 0),
-      acceleratedRequests: Math.max(0, Number(input.acceleratedRequests) || 0),
-      acceleratedBytes: Math.max(0, Number(input.acceleratedBytes) || 0),
-      parallelSubrequests: Math.max(0, Number(input.parallelSubrequests) || 0),
       activeThreads: Math.max(0, Number(input.activeThreads) || 0),
-      totalSpeedBps: Math.max(0, Number(input.totalSpeedBps) || 0),
-      discoveredCdns: Math.max(0, Number(input.discoveredCdns) || 0),
-      healthyCdns: Math.max(0, Number(input.healthyCdns) || 0),
-      blockedCdns: Math.max(0, Number(input.blockedCdns) || 0),
-      lastHost: String(input.lastHost || "").slice(0, 120),
-      lastError: String(input.lastError || "").replace(/[·•‧∙⋅]+/g, "，").slice(0, 180),
-      takeoverError: normalizeTakeoverError(input.takeoverError),
-      cdnHosts: Array.isArray(input.cdnHosts) ? input.cdnHosts.slice(0, 32).map((item) => ({
-        host: String(item?.host || "").slice(0, 120),
-        state: ["healthy", "blocked", "banned", "untested"].includes(item?.state) ? item.state : "untested"
-      })) : [],
-      threadSpeeds: Array.isArray(input.threadSpeeds) ? input.threadSpeeds.slice(0, 512).map((item) => ({
-        id: Number(item?.id) || 0,
-        label: String(item?.label || "").slice(0, 12),
-        kind: ["video", "audio", "meta"].includes(item?.kind) ? item.kind : "video",
-        loaded: Math.max(0, Number(item?.loaded) || 0),
-        totalBytes: Math.max(0, Number(item?.totalBytes) || 0),
-        bps: Math.max(0, Number(item?.bps) || 0),
-        state: ["active", "done", "error"].includes(item?.state) ? item.state : "active",
-        host: String(item?.host || "").slice(0, 120)
-      })) : []
+      takeoverError: normalizeTakeoverError(input.takeoverError)
     };
     updateBadge();
     syncTakeoverErrorNotice();

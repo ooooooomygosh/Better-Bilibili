@@ -555,7 +555,6 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring)
 
   /* ---------- your own marks (key ";" marks the start, then the end) ---------- */
   const videoTitle = () => (document.querySelector('h1.video-title, .video-title')?.textContent || document.title.replace(/_哔哩哔哩.*$/, '')).trim().slice(0, 120);
-  const stamp = t => { const m = Math.floor(t / 60), sec = Math.round((t - m * 60) * 10) / 10; return `${m}:${sec < 10 ? '0' : ''}${sec}`; };
   async function submit(id, targetCid, seg) {
     let {sbUserID} = await chrome.storage.local.get('sbUserID');
     if (!sbUserID) { sbUserID = sb.newUserId(); await chrome.storage.local.set({sbUserID}); }
@@ -582,8 +581,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--btr-brand-ring)
       info.className = '';
       info.textContent = draft.id ? '改好时间或分类后保存' : draft.end == null && !poi ? `开始 ${sb.fmt(draft.start)}，播放到结束处再按 ; 键（精彩时刻只需开始时间）` : '只存在这台电脑上，保存后马上生效';
       title.textContent = draft.id ? '修改我的标注' : '标注空降片段';
-      if (document.activeElement !== host || host.shadowRoot.activeElement !== from) from.value = stamp(draft.start);
-      if (document.activeElement !== host || host.shadowRoot.activeElement !== to) to.value = draft.end == null ? '' : stamp(draft.end);
+      if (document.activeElement !== host || host.shadowRoot.activeElement !== from) from.value = sb.fmt(draft.start, true);
+      if (document.activeElement !== host || host.shadowRoot.activeElement !== to) to.value = draft.end == null ? '' : sb.fmt(draft.end, true);
       to.disabled = poi;
       for (const b of cats.children) b.setAttribute('aria-pressed', String(b.dataset.c === draft.category));
       mine.replaceChildren();

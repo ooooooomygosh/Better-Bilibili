@@ -13,8 +13,6 @@
   if (!core || !ui || !slate || window.top !== window || globalThis.__BTR_SLATE_PALETTE__) return;
 
   const RECENT = 'slateRecent', QUERIES = 'slateQueries';
-  // 深浅色 settings (ui-kit themeMode) that are the extension's own choice, not B 站's (see toggleTheme).
-  const OWN_THEME = ['light', 'dark', 'system'];
   const html = document.documentElement;
   const MAC = /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform || '');
   const MOD = MAC ? '⌘' : 'Ctrl';
@@ -217,7 +215,6 @@ dialog[data-glide] .row[aria-selected=true]{background:none;box-shadow:none}
   const secondary = slate === ui.effects?.secondary;
   const isDark = () => secondary ? ui.isDark() : html.hasAttribute('data-btr-slate-dark');
   // The 深浅色 setting as ui-kit's resolver goes by it (its synchronous mirror, kept current across tabs).
-  const ownTheme = () => OWN_THEME.includes(ui.themeMode?.());
   const alive = () => { try { return !!chrome.runtime?.id; } catch (_) { return false; } };
   function deepActive() {
     let a = document.activeElement;
@@ -371,7 +368,7 @@ dialog[data-glide] .row[aria-selected=true]{background:none;box-shadow:none}
       has: {aiFeed: canAsk(), quick: !!globalThis.__BTR_QUICK__, studio: !!globalThis.__BTR_STUDIO__?.active?.(), ai: !!globalThis.__BTR_AI__,
         cinema: !!player?.querySelector?.('.bpx-player-ctrl-wide'), wide: player?.dataset?.screen === 'wide',
         lighting: slate.kind === 'watch' && !!player && !!globalThis.__BTR_SLATE_WATCH__, immersive: prefs.slateImmersive, glow: prefs.slateLight,
-        dark: isDark(), ownTheme: ownTheme(), mid, quickKey: globalThis.__BTR_QUICK__?.shortcut ?? quickKey ?? '',
+        dark: isDark(), mid, quickKey: globalThis.__BTR_QUICK__?.shortcut ?? quickKey ?? '',
         ...playerFacts(), accent: !!globalThis.__BTR_ACCENT__}, timer, presets: (globalThis.__BTR_ACCENT__?.PRESETS || []).map(p => p[0])};
   }
 
@@ -808,35 +805,8 @@ dialog[data-glide] .row[aria-selected=true]{background:none;box-shadow:none}
     }
   }
 
-  // B 站 moves its theme switch around; look for it by what it says, then by its class.
-  const THEME_TEXT = /^(?:深色模式|浅色模式|夜间模式|日间模式|深色|浅色|切换主题|主题切换)$/;
-  function themeSwitch() {
-    for (const n of document.querySelectorAll('[aria-label],[title]')) {
-      if (THEME_TEXT.test((n.getAttribute('aria-label') || n.getAttribute('title') || '').trim())) return n;
-    }
-    if (document.body) {
-      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {acceptNode: n => (THEME_TEXT.test(n.nodeValue.trim()) ? 1 : 3)});
-      const t = walk.nextNode();
-      if (t?.parentElement) return t.parentElement.closest('a,button,[role=button],[role=switch],[role=menuitem],li') || t.parentElement;
-    }
-    return document.querySelector('[class*="theme-switch"],[class*="theme-toggle"],[class*="dark-switch"],[class*="dark-mode"],[class*="darkmode"]');
-  }
-  /* The extension's 深浅色 setting decides first (ui-kit's resolver): set to 跟随系统, 浅色 or 深色, the command sets it
-   * to the other side of what is shown, and B 站's own preference stays as it is (ui-kit undoes a click on B 站's switch
-   * then). Following B 站 (the default), it is B 站's own switch, and every page follows B 站. */
-  function toggleTheme() {
-    const before = isDark();
-    if (ownTheme()) {
-      if (ui.effects?.switchTheme) return ui.effects.switchTheme();
-      if (alive()) Promise.resolve(ui.setThemeMode(before ? 'light' : 'dark')).catch(() => {});
-      return;
-    }
-    const sw = themeSwitch();
-    const miss = () => ui.toast({title: '没找到 B 站的深色开关', text: '这一页上没认出主题开关，B 站的头像菜单或设置里可以切换', timeout: 6000, key: 'slate-palette'});
-    if (!sw) return ui.effects?.switchTheme ? ui.effects.switchTheme() : miss();
-    sw.click();
-    setTimeout(() => { if (isDark() === before) miss(); }, 1200);
-  }
+  // The extension's 深浅色 setting decides every page (ui-kit's resolver); this sets it to the other side of what is shown.
+  const toggleTheme = () => ui.effects.switchTheme();
   function classic() {
     if (!alive()) return;
     chrome.storage.sync.set({slateEnabled: false}).then(() => ui.toast({

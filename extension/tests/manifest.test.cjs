@@ -317,3 +317,8 @@ test('share-clean.js on player pages and opener-guard.js on www and the other ta
   assert.ok(!load(URLS.live, {frame: true}).files.includes('MAIN:src/opener-guard.js'));
   for (const e of manifest.content_scripts) if ((e.js || []).some(f => f === 'src/opener-guard.js' || f === 'src/share-clean.js')) assert.equal(e.world, 'MAIN');
 });
+
+test('the note after an update is about this version', () => {
+  const minor = manifest.version.split('.').slice(0, 2).join('.');
+  assert.match(read('src/slate-entry.js'), new RegExp(`const NEWS = \\{v: '${minor.replace('.', '\\.')}', text: '`));
+});

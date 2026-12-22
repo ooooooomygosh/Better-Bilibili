@@ -19,6 +19,12 @@
   const ATTRS = ['data-btr-studio', 'data-btr-studio-title', 'data-btr-studio-hide', 'data-btr-studio-ghost', 'data-btr-studio-edit', 'data-btr-studio-wide'];
   const VARS = ['pad', 'pad-r', 'gap', 'top', 'stick', 'player', 'height', 'rail', 'full', 'full-height', 'lead'];
   let s = core.settings(), related = false, ready = false;
+  // The viewer's own word on the layout (null: none yet) and the 场记 switch it follows without one (studio-core.js).
+  let chosen = null, slateOn = true;
+  function take(patch) {
+    if ('studioEnabled' in patch) chosen = patch.studioEnabled ?? null;
+    s = core.settings({...s, ...patch, studioEnabled: chosen, slateEnabled: slateOn});
+  }
   let active = false, geo = null, stick = 0, editing = false, frame = 0, sheet = null, orderSheet = null;
   let player = null, container = null, uiHost = null, refs = null, loop = 0, drag = null, lastScreen = '';
   // The last pass written, with the window size it was made for; and that pass kept while the player covers the page.
@@ -299,7 +305,7 @@ html[data-btr-studio-edit]:not([data-btr-scene-video]) ${RIGHT} ${core.BY_ID.rel
     chrome.storage.sync.set(patch).catch(() => ui.toast({text: '布局没能保存，刷新后会回到上一次的样子。', kind: 'warn', timeout: 5000, key: 'studio'}));
   }
   function save(patch, delay = 0) {
-    s = core.settings({...s, ...patch});
+    take(patch);
     for (const k of Object.keys(patch)) pending[k] = s[k];
     schedule();
     paintEditor();
@@ -1008,14 +1014,16 @@ button:disabled{cursor:default;opacity:.45}
     };
     let hit = false;
     if (fresh(RELATED)) { related = changes[RELATED].newValue === true; hit = true; }
+    if (changes.slateEnabled) { slateOn = changes.slateEnabled.newValue !== false; hit = true; }
     const patch = {};
     for (const k of core.KEYS) if (fresh(k)) { patch[k] = changes[k].newValue; hit = true; }
     if (!hit) return;
-    s = core.settings({...s, ...patch});
+    take(patch);
     schedule(); paintEditor();
   });
-  chrome.storage.sync.get({...core.defaults, [RELATED]: false}).then(v => {
-    s = core.settings(v);
+  chrome.storage.sync.get({...core.defaults, studioEnabled: null, slateEnabled: true, [RELATED]: false}).then(v => {
+    slateOn = v.slateEnabled !== false;
+    take(v);
     related = v[RELATED] === true;
   }).catch(() => {}).finally(() => {
     ready = true;

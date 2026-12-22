@@ -8,6 +8,7 @@
  *   js      files, relative to the extension root
  *   world   'MAIN' | 'ISOLATED'
  *   flag    optional: only registered while universalSiteFlags[origin][flag] !== false
+ *   matchOriginAsFallback  optional: also in the site's about:srcdoc, blob: and data: frames (Chrome 119)
  * Needs the `scripting` permission (no install warning) and the host permission the viewer
  * grants for the site in the popup.
  */
@@ -36,7 +37,8 @@
         if (script.flag && site[script.flag] === false) continue;
         out.set(`${PREFIX}${script.id}:${origin}`, {
           id: `${PREFIX}${script.id}:${origin}`, matches: [core.sitePattern(origin)], js: script.js, world: script.world || 'ISOLATED',
-          allFrames: script.allFrames !== false, runAt: script.runAt || 'document_start', persistAcrossSessions: true
+          allFrames: script.allFrames !== false, runAt: script.runAt || 'document_start', persistAcrossSessions: true,
+          ...(script.matchOriginAsFallback ? {matchOriginAsFallback: true} : {})
         });
       }
     }
@@ -58,7 +60,11 @@
       if (stale.length) await chrome.scripting.unregisterContentScripts({ids: stale});
       const present = new Set(have.map(s => s.id).filter(id => !stale.includes(id)));
       const add = [...want.values()].filter(s => !present.has(s.id));
-      if (add.length) await chrome.scripting.registerContentScripts(add);
+      if (!add.length) return;
+      try { await chrome.scripting.registerContentScripts(add); } catch (_) {
+        // Chrome before 119 refuses the whole list over an option it does not know.
+        await chrome.scripting.registerContentScripts(add.map(({matchOriginAsFallback, ...rest}) => rest));
+      }
     }).catch(e => console.warn('BiliThrottle: universal sites', e));
     return chain;
   }

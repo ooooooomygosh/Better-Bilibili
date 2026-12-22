@@ -6,8 +6,7 @@
  * worker injects the named part into that frame: pages without video pay for one small script, and the heavy parts
  * (WebGL, speech, multi-view) arrive on first use.
  *
- * VP_SCRIPTS has the same shape as universal-background.js's UNIVERSAL_SCRIPTS. When that file is loaded first,
- * our entry joins its list and its reconcile() registers both; otherwise this file registers its own entry.
+ * VP_SCRIPTS joins universal-background.js's UNIVERSAL_SCRIPTS (loaded just before this file); its reconcile() registers both.
  */
 (function () {
   'use strict';
@@ -27,53 +26,11 @@
   });
   self.VP_PARTS = PARTS;
 
-  const shared = Array.isArray(self.UNIVERSAL_SCRIPTS);
-  if (shared) { for (const s of VP_SCRIPTS) if (!self.UNIVERSAL_SCRIPTS.some(u => u.id === s.id)) self.UNIVERSAL_SCRIPTS.push(s); }
-
-  /* ---------- own registration (only when universal-background.js is not there) ---------- */
-  const PREFIX = 'btr-vp:';
-  const originOf = o => { try { const u = new URL(o); return /^https?:$/.test(u.protocol) && !/(^|\.)bilibili\.com$/i.test(u.hostname) ? u.origin : ''; } catch (_) { return ''; } };
-  const patternOf = origin => `${origin}/*`;
-  let chain = Promise.resolve();
-  function reconcile(refresh) {
-    if (shared || !chrome.scripting?.registerContentScripts) return chain;
-    chain = chain.then(async () => {
-      const s = await chrome.storage.sync.get({universalSites: [], universalSiteFlags: {}});
-      const flags = s.universalSiteFlags && typeof s.universalSiteFlags === 'object' ? s.universalSiteFlags : {};
-      const want = new Map();
-      for (const origin of [...new Set((Array.isArray(s.universalSites) ? s.universalSites : []).map(originOf).filter(Boolean))]) {
-        let ok = false;
-        try { ok = await chrome.permissions.contains({origins: [patternOf(origin)]}); } catch (_) {}
-        if (!ok) continue;
-        for (const script of VP_SCRIPTS) {
-          if (script.flag && (flags[origin] || {})[script.flag] === false) continue;
-          const id = `${PREFIX}${script.id}:${origin}`;
-          want.set(id, {id, matches: [patternOf(origin)], js: script.js, world: script.world, allFrames: script.allFrames, runAt: script.runAt, persistAcrossSessions: true,
-            ...(script.matchOriginAsFallback ? {matchOriginAsFallback: true} : {})});
-        }
-      }
-      const have = (await chrome.scripting.getRegisteredContentScripts()).filter(r => r.id.startsWith(PREFIX));
-      const stale = have.filter(r => refresh || !want.has(r.id)).map(r => r.id);
-      if (stale.length) await chrome.scripting.unregisterContentScripts({ids: stale});
-      const present = new Set(have.map(r => r.id).filter(id => !stale.includes(id)));
-      const add = [...want.values()].filter(r => !present.has(r.id));
-      if (add.length) await chrome.scripting.registerContentScripts(add);
-    }).catch(e => console.warn('BiliThrottle: player sites', e));
-    return chain;
-  }
-  if (!shared && chrome.scripting?.registerContentScripts) {
-    chrome.runtime.onInstalled.addListener(() => reconcile(true));
-    chrome.runtime.onStartup.addListener(() => reconcile(false));
-    chrome.storage.onChanged.addListener((changes, area) => {
-      if (area === 'sync' && (changes.universalSites || changes.universalSiteFlags)) reconcile(false);
-    });
-    chrome.permissions.onAdded?.addListener(() => reconcile(false));
-    chrome.permissions.onRemoved?.addListener(() => reconcile(false));
-  }
+  self.UNIVERSAL_SCRIPTS?.push(...VP_SCRIPTS);
 
   /* ---------- messages ---------- */
+  const originOf = o => { try { const u = new URL(o); return /^https?:$/.test(u.protocol) && !/(^|\.)bilibili\.com$/i.test(u.hostname) ? u.origin : ''; } catch (_) { return ''; } };
   const own = sender => sender?.id === chrome.runtime.id;
-  const fromExtensionPage = sender => own(sender) && String(sender.url || '').startsWith(chrome.runtime.getURL(''));
   const clip = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
 
   async function load(msg, sender) {
@@ -114,7 +71,6 @@
       case 'vp-translate': job = translate(msg); break;
       case 'vp-open-multiview': job = chrome.tabs.create({url: chrome.runtime.getURL('ui/multiview.html')}).then(() => ({ok: true})); break;
       case 'vp-open-ai-settings': job = chrome.tabs.create({url: chrome.runtime.getURL('ui/ai.html#asr')}).then(() => ({ok: true})); break;
-      case 'vp-reconcile': if (!fromExtensionPage(sender)) return false; job = reconcile(false).then(() => ({ok: true})); break;
       default: return false;
     }
     Promise.resolve(job).then(reply, e => reply({ok: false, error: String(e?.message || e)}));

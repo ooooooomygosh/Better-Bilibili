@@ -14,6 +14,14 @@ test('settings fall back to the defaults and drop unknown values', () => {
   assert.equal(s.studioNoticeSeen, false);
 });
 
+test('without a choice of its own the layout goes with 场记; a choice stands either way', () => {
+  assert.equal(core.settings({slateEnabled: false}).studioEnabled, false);
+  assert.equal(core.settings({slateEnabled: false, studioEnabled: null}).studioEnabled, false);
+  assert.equal(core.settings({slateEnabled: true, studioEnabled: null}).studioEnabled, true);
+  assert.equal(core.settings({slateEnabled: false, studioEnabled: true}).studioEnabled, true);
+  assert.equal(core.settings({slateEnabled: true, studioEnabled: false}).studioEnabled, false);
+});
+
 test('a saved order keeps its sequence and gains blocks added later next to their neighbours', () => {
   assert.deepEqual(core.order(['related', 'up', 'ghost', 'related']), ['related', 'up', 'workspace', 'danmaku', 'pod']);
   assert.deepEqual(core.order(['pod', 'workspace']), ['up', 'pod', 'related', 'workspace', 'danmaku']);

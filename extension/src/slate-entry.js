@@ -53,13 +53,15 @@
 
   // After an update to a new minor version: one note on the first B 站 page opened, pointing at 这一版的新东西.
   // The service worker leaves {v, at} in storage.local; the note is marked shown as it appears, read on the page.
+  // NEWS is written with ui/whatsnew.html for each minor version (manifest.test.cjs keeps it in step).
+  const NEWS = {v: '3.6', text: '其他网站的视频也能用了：提前缓冲、通用播放器、超分和 AI 字幕。'};
   const news = () => {
     if (document.hidden || document.prerendering) return;
     chrome.storage.local.get({btrNews: null}).then(({btrNews: n}) => {
-      if (!n || n.shown || n.read || Date.now() - (n.at || 0) > 14 * 864e5) return;
+      if (!n || n.v !== NEWS.v || n.shown || n.read || Date.now() - (n.at || 0) > 14 * 864e5) return;
       chrome.storage.local.set({btrNews: {...n, shown: true}}).catch(() => {});
       const open = () => chrome.runtime.sendMessage({type: 'flow-open-news'}).catch(() => {});
-      ui.toast({title: `哔哩节流阀更新到 ${n.v}`, text: '消息中心重做，封面能看出上次看到哪里，播放器里多了台词拼图。',
+      ui.toast({title: `哔哩节流阀更新到 ${n.v}`, text: NEWS.text,
         actions: [{label: '看看新东西', primary: true, fn: open}], timeout: 14000, key: 'btr-news'});
     }).catch(() => {});
   };

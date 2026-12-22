@@ -57,7 +57,7 @@ const FIELDS=[
  // 播放
  {key:'sceneStudyComments',at:'play.scene',type:'switch',label:'学习模式保留评论',hint:'想看讨论或做笔记时打开。'},
  ...row(tweaks,{key:'sceneStudySpeed',at:'play.scene',type:'select',label:'学习模式默认倍速',hint:'进入学习模式后，新打开的视频用这个速度。',options:(tweaks?.STUDY_SPEEDS||[]).map(v=>[v,v?`${v}x`:'不改'])}),
- ...row(slateCore,{key:'slateEnabled',at:'quick.slate',type:'switch',label:'场记界面',hint:'把推荐、播放器和工具栏连成一个界面。关闭后恢复 B 站原有布局。',kw:'场记 界面 外观 主题 重设计 皮肤 原版'}),
+ ...row(slateCore,{key:'slateEnabled',at:'quick.slate',type:'switch',label:'场记界面',hint:'把推荐、播放器和工具栏连成一个界面。关闭后恢复 B 站原有布局，视频页布局也一起换回；想单独留着，到「播放」里打开。',kw:'场记 界面 外观 主题 重设计 皮肤 原版'}),
  ...row(slateCore,{key:'slateHero',at:'quick.slate',type:'switch',label:'每批放大一个',hint:'这批里播放最多、或者弹幕讨论最热的那个，放大占第一格，下面写着它的播放和弹幕数。',enabled:s=>s.slateEnabled,kw:'主角 大卡 推荐'}),
  ...row(slateCore,{key:'slateSameTab',at:'quick.slate',type:'switch',label:'在当前标签页打开视频',hint:'从首页和热门、排行、历史等列表点视频时不开新标签，封面会飞进播放器。按住 Ctrl / ⌘ 点照样开新标签。关掉后都开新标签。',enabled:s=>s.slateEnabled,kw:'新标签 转场 打开方式'}),
  ...row(slateCore,{key:'slateMotion',at:'quick.slate',type:'switch',label:'转场和入场动画',hint:'系统设了「减少动态效果」时一律不播。',enabled:s=>s.slateEnabled,kw:'动画 动效 转场'}),
@@ -255,7 +255,9 @@ function applyRules(s){
 // Block lists can be split over several storage items; filter-core reads and writes them whole.
 const FILTER=new Set(filterCore.KEYS);
 async function load(){
- const [s,l,fl]=await Promise.all([chrome.storage.sync.get({...defaults,...filterCore.defaults}),Object.keys(localDefaults).length?chrome.storage.local.get(localDefaults):{},filterCore.load(chrome.storage.sync)]);
+ const [s,l,fl]=await Promise.all([chrome.storage.sync.get({...defaults,...filterCore.defaults,studioEnabled:null}),Object.keys(localDefaults).length?chrome.storage.local.get(localDefaults):{},filterCore.load(chrome.storage.sync)]);
+ // No choice of its own: the video layout goes with 场记 (studio-core.js).
+ s.studioEnabled=studioCore?.settings(s).studioEnabled;
  // 跟随 B 站 is gone: a stored 'bili' is 跟随系统, here and (through ui-kit) on every page.
  if(s.uiTheme==='bili'){s.uiTheme='system';chrome.storage.sync.set({uiTheme:'system'}).catch(()=>{});}
  cur={...s,...l,...homeCore.settings(s),...focusCore.settings(s),...fl,...cleanCore.settings(s),...sbCore.settings(s)};
@@ -296,13 +298,13 @@ $('settings').addEventListener('submit',e=>e.preventDefault()); // Enter in a fi
 document.addEventListener('change',e=>{
  const k=e.target?.id;if(!k||!known(k))return;
  if(k==='filterDurationMin'||k==='filterDurationMax'){saveDuration();return;}
- save({[k]:read(k)});
+ save({[k]:read(k)}).then(()=>k==='slateEnabled'?load():null).catch(()=>{});
 });
 $('restore').onclick=async()=>{
  if(!await dialog({title:'恢复默认设置？',text:'所有开关和选项回到默认值。推荐历史、用量记录、屏蔽规则、自定义服务器、你的标注和 AI 的模型配置不动。',ok:'恢复默认'}))return;
  // Not settings but things the user typed in or collected: custom servers stay (as do the lists, marks and AI config, which are not in `defaults`).
- const back={...defaults,...localDefaults,bufferAheadAuto:true};delete back.sbServers;
- await save(back);await load();
+ const back={...defaults,...localDefaults,bufferAheadAuto:true};delete back.sbServers;delete back.studioEnabled;
+ await chrome.storage.sync.remove('studioEnabled').catch(()=>{});await save(back);await load();
 };
 $('clearHistory').onclick=async()=>{if(!await dialog({title:'清空推荐历史？',text:'本扩展保存的全部推荐批次都会删除，此操作无法撤销。',ok:'清空',danger:true}))return;try{await chrome.storage.local.set({flowHistoryClearedAt:Date.now()});const all=await chrome.storage.local.get(null);const keys=Object.keys(all).filter(k=>k.startsWith('flowHistory:'));await chrome.storage.local.remove(keys);status(`已清空 ${keys.length} 组推荐历史；之后刷到的推荐仍会记录，关闭「可回看上一批」可停止。`,'ok');}catch(e){status(e.message,'error');}};
 $('statsClear').onclick=async()=>{if(!await dialog({title:'清空观看统计？',text:'所有周报数据（每天的时长、视频数、UP 主和踩刹车次数）都会删除，此操作无法撤销。不影响观看额度的用量。',ok:'清空',danger:true}))return;try{const r=await chrome.runtime.sendMessage({type:'stats-clear'});if(r?.error)throw new Error(r.error);status('已清空观看统计。','ok');}catch(e){status(e.message,'error');}};
