@@ -270,9 +270,14 @@ try:
 
         # Hover, focus, reduced motion.
         pg.goto('https://x.com/home')
-        b = button(post_of('1001')); b.wait_for(); b.hover(); pg.wait_for_timeout(300)
+        b = button(post_of('1001')); b.wait_for(); b.hover()
         look = "b => { const h = getComputedStyle(b, '::before'), r = b.getBoundingClientRect(); return [getComputedStyle(b).color, h.opacity, h.backgroundColor, parseFloat(h.width) - r.width, h.transitionProperty, h.boxShadow]; }"
-        s = b.evaluate(look); shot('hover', clip={'x': 250, 'y': 0, 'width': 600, 'height': 330})
+        # The tint fades in, and on a slow machine its first frame alone can take longer than the 0.2 s: a picture asks for one.
+        for _ in range(100):
+            s = b.evaluate(look)
+            if s[1] == '1': break
+            pg.screenshot(clip={'x': 0, 'y': 0, 'width': 8, 'height': 8}); pg.wait_for_timeout(50)
+        shot('hover', clip={'x': 250, 'y': 0, 'width': 600, 'height': 330})
         assert s[:3] == ['rgb(29, 155, 240)', '1', 'rgba(29, 155, 240, 0.1)'] and near(s[3], 16) and s[4] == 'opacity', s
         pg.mouse.move(5, 5); post_of('1001').locator('[data-testid=bookmark]').focus(); pg.keyboard.press('Shift+Tab')
         assert pg.evaluate("document.activeElement.hasAttribute('btr-save-x')"), 'in the tab order, just before bookmark'
