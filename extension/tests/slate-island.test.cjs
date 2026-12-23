@@ -28,6 +28,7 @@ test('HUD formatting: seek delta, speed label, volume view', () => {
   assert.equal(core.rateLabel(2), '2.0\u00d7');
   assert.equal(core.rateLabel(1.5), '1.5\u00d7');
   assert.equal(core.rateLabel(1.25), '1.25\u00d7');
+  assert.deepEqual([0.25, 0.5, 1, 2, 4, 16].map(core.gaugeTurn), [-110, -55, 0, 55, 110, 110], 'the gauge: straight up at 1x');
   assert.deepEqual(core.volumeView(0.88, false), {level: 88, muted: false, text: '88', icon: 'high'});
   assert.equal(core.volumeView(0.3, false).icon, 'low');
   assert.deepEqual(core.volumeView(0.5, true), {level: 0, muted: true, text: '静音', icon: 'mute'});
@@ -190,6 +191,7 @@ test('分区直达: top-level channels are not under /v/, and 番剧 is its own 
 test('HUD gesture filter: player keys outside fields, wheel and press inside the player only', () => {
   const g = core.playerGesture;
   assert.ok(g({type: 'keydown', key: 'ArrowRight'}) && g({type: 'keydown', key: ' '}) && g({type: 'keydown', key: ']'}));
+  assert.ok(g({type: 'keydown', key: '!'}) && g({type: 'keydown', key: '@'}), "B 站's Shift+1 and Shift+2 change the speed");
   assert.ok(!g({type: 'keydown', key: 'ArrowRight', editable: true}), 'typing a comment is not a gesture');
   assert.ok(!g({type: 'keydown', key: 'a'}) && !g({type: 'keydown', key: 'Enter'}));
   assert.ok(g({type: 'wheel', inPlayer: true}) && g({type: 'pointerdown', inPlayer: true}));

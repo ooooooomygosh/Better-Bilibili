@@ -1,5 +1,15 @@
 # 哔哩节流阀 BiliThrottle 更新日志
 
+## 4.0.1 · 倍速 — 2026-12-24
+
+[下载手动安装包](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.0.1/BiliThrottle-4.0.1.zip) · [安装与升级](https://github.com/ooooooomygosh/Better-Bilibili/blob/v4.0.1/README.md#install)
+
+- **倍速提示只留一枚。** 以前换倍速或按住 → 时，B 站的提示条、插件的胶囊和「倍速中」小条叠在一起，小条还一直留在画面上。现在只有一枚胶囊，一秒多后自己收起。
+- **按住 → 快进，最高 4 倍。** 默认 3 倍，松手恢复原速。按住时用 ↑ ↓ 在 1.5、2、2.5、3、4 倍之间换档。起始倍速在设置「播放」里改，也可以跟随 B 站。
+- **倍速菜单多了三档：** 2.5x、3.0x 和 4.0x。
+- 倍速和清晰度菜单换成和播放器工具菜单一样的样式。音量胶囊的百分号紧跟在数字后面。
+- 开着「记住倍速」时，按住快进的速度不会再被记下来。
+
 ## 4.0.0 · 存片 — 2026-12-23
 
 [下载手动安装包](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.0.0/BiliThrottle-4.0.0.zip) · [安装与升级](https://github.com/ooooooomygosh/Better-Bilibili/blob/v4.0.0/README.md#install)

@@ -4,9 +4,13 @@
 (function (root) {
   'use strict';
   const MIN_RATE = 0.25, MAX_RATE = 4, STEP = 0.25;
+  // Holding → fast-forwards. B 站 clamps every speed to 0.25–4, so 4 is the top everywhere.
+  const HOLD_LADDER = Object.freeze([1.5, 2, 2.5, 3, 4]);  // what ↑ ↓ step through while → is held
+  const HOLD_SPEEDS = Object.freeze([2, 2.5, 3, 4, 0]);    // the setting; 0 is 跟随 B 站
+  const MENU_SPEEDS = Object.freeze([4, 3, 2.5]);          // added above B 站's own 2.0x … 0.5x
   const defaults = Object.freeze({
     autoplayMode: 'native', autoplayStopAtListEnd: false,
-    speedRemember: false, speedSteps: false, sceneStudySpeed: 0,
+    speedRemember: false, speedSteps: false, speedHold: 3, sceneStudySpeed: 0,
     playerDefaultMode: 'normal'
   });
   // Labels and hints for the settings UI, in display order.
@@ -33,6 +37,7 @@
       autoplayStopAtListEnd: raw.autoplayStopAtListEnd === true,
       speedRemember: raw.speedRemember === true,
       speedSteps: raw.speedSteps === true,
+      speedHold: HOLD_SPEEDS.includes(Number(raw.speedHold ?? NaN)) ? Number(raw.speedHold) : defaults.speedHold,
       sceneStudySpeed: rate(raw.sceneStudySpeed),
       playerDefaultMode: pick(SCREEN, raw.playerDefaultMode, 'normal')
     };
@@ -42,6 +47,16 @@
     const now = rate(current) || 1, cells = now / STEP;
     const next = dir > 0 ? Math.floor(cells + 1e-6) + 1 : Math.ceil(cells - 1e-6) - 1;
     return rate(next * STEP) || MIN_RATE;
+  }
+  /** The speed a held → plays at: what the viewer chose (or B 站's own), but always faster than the speed it started from. */
+  function holdRate(want, base) {
+    const from = rate(base) || 1, to = rate(want) || 2;
+    return to > from ? to : HOLD_LADDER.find(v => v > from) || MAX_RATE;
+  }
+  /** One step up (dir > 0) or down on the hold ladder; stays put at the ends. */
+  function holdStep(current, dir) {
+    const now = rate(current) || 1;
+    return (dir > 0 ? HOLD_LADDER.find(v => v > now) : HOLD_LADDER.findLast(v => v < now)) || now;
   }
   const label = value => `${Number((rate(value) || 1).toFixed(2))}x`;
   /** +1 for Shift+>, -1 for Shift+<, 0 for every other key. Works on layouts where the symbols sit elsewhere. */
@@ -67,8 +82,8 @@
   const playerPage = path => /^\/(?:video|bangumi\/play|list|medialist|festival)\//i.test(String(path || ''));
   const listPage = path => /^\/(?:bangumi\/play|list|medialist)\//i.test(String(path || ''));
 
-  const api = Object.freeze({MIN_RATE, MAX_RATE, STEP, defaults, AUTOPLAY, SCREEN, STUDY_SPEEDS, KEYS: Object.freeze(Object.keys(defaults)),
-    rate, settings, step, label, stepKey, wanted, cancels, playerPage, listPage});
+  const api = Object.freeze({MIN_RATE, MAX_RATE, STEP, defaults, AUTOPLAY, SCREEN, STUDY_SPEEDS, HOLD_LADDER, HOLD_SPEEDS, MENU_SPEEDS, KEYS: Object.freeze(Object.keys(defaults)),
+    rate, settings, step, holdRate, holdStep, label, stepKey, wanted, cancels, playerPage, listPage});
   root.__BTR_PLAYER_TWEAKS_CORE__ = api;
   if (typeof module === 'object') module.exports = api;
 })(globalThis);

@@ -1,10 +1,11 @@
 /* BiliThrottle r16 · 视频页「灵动控制岛 HUD」 — isolated world, loaded lazily through need('island') after idle.
  * On video, bangumi, list and festival players: when the volume changes (wheel, keys, the slider), the speed changes,
- * or the position jumps, a liquid-glass pill at the top of the picture says what changed, with rolling tabular
- * numbers, then fades. While playbackRate > 1 a compact 「2.0× 倍速中」 capsule with flowing chevrons stays under it.
- * Nothing here takes the pointer (pointer-events: none) and B 站's own controls are never touched. The wheel's own
- * volume pill (wheel-volume.js) and B 站's native .bpx-player-volume-hint step aside while this HUD is on
- * (__BTR_SLATE_HUD__.volume); B 站 has no native seek or long-press speed hint, and other toasts are left alone.
+ * or the position jumps, one liquid-glass pill at the top of the picture says what changed, with rolling tabular
+ * numbers, then fades. While → is held (player-tweaks.js) the same pill stays: flowing chevrons, the speed and a small
+ * ramp for ↑ ↓; it leaves with the key. At any other time nothing stays on the picture, whatever the speed.
+ * Nothing here takes the pointer (pointer-events: none) and B 站's own controls are never touched. What would say the
+ * same thing twice steps aside while this HUD is on: the wheel's own volume pill (wheel-volume.js), B 站's volume hint,
+ * its 「倍速播放中」 bar and the 「2.0x播放」 of its Shift+1 / Shift+2. Its other notices are left alone.
  * Setting: chrome.storage.sync slateHud (default on), only while the 场记 look is on.
  */
 (function (root) {
@@ -15,12 +16,12 @@
   const doc = root.document, html = doc.documentElement;
   const PLAYER = '.bpx-player-container';
   const INLINE = '.v-recommend-inline-player,.video-page-card-small,.bili-video-card,.bili-mini-mask';
-  const WHEEL_CSS = 'btr-hud-wheel-css';
+  const QUIET_CSS = 'btr-hud-quiet-css';
   const HIDE_MS = 1150;
   const settings = {slateHud: true, slateEnabled: true};
   let on = false, sheet = null, sheetAsk = null;
-  let host = null, hud = null, speed = null, box = null, hideT = 0, leaveT = 0, speedLeaveT = 0;
-  let lastVol = null, lastMute = null, lastRate = null, prev = null, gestureAt = -1e9, userRate = false, settling = 0;
+  let host = null, hud = null, box = null, hideT = 0, leaveT = 0, held = null, quietUntil = 0;
+  let lastVol = null, lastMute = null, lastRate = null, prev = null, gestureAt = -1e9, settling = 0;
 
   const isMain = el => !!el && /^(?:video|bwp-video)$/.test(el.localName) && !!el.closest(PLAYER) && !el.closest(INLINE);
   const reduced = () => ui.reduced?.matches || !html.hasAttribute('data-btr-slate') ? !!ui.reduced?.matches : !html.matches('[data-btr-slate~=motion]');
@@ -41,14 +42,15 @@
 
   const ICON = {
     vol: '<svg class="vol" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><g class="waves" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path class="w1" d="M16 9.5a3.6 3.6 0 010 5"/><path class="w2" d="M18.6 6.9a7.2 7.2 0 010 10.2"/></g><path class="x" d="M16.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-    gauge: '<svg class="gauge" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4.6 17.5a8.5 8.5 0 1 1 14.8 0"/><path class="needle" d="M12 14.5 16.2 9" /><circle cx="12" cy="14.5" r="1.4" fill="currentColor" stroke="none"/></svg>',
+    gauge: '<svg class="gauge" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path class="dial" d="M5.2 18a8.6 8.6 0 1 1 13.6 0"/><path class="needle" d="M12 13V7.6"/><circle cx="12" cy="13" r="1.5" fill="currentColor" stroke="none"/></svg>',
+    fast: '<svg class="fast" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7l5 5-5 5"/><path d="M11 7l5 5-5 5"/><path d="M17 7l5 5-5 5"/></svg>',
     seek: '<svg class="seek" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 13a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4 4.5v3.6h3.6"/><path class="hand" d="M12 9.5V13l2.4 1.6"/></svg>'
   };
-  const CHEV = '<span class="chev" aria-hidden="true"><svg viewBox="0 0 8 14"><path d="M1.5 1.5 6.5 7l-5 5.5"/></svg><svg viewBox="0 0 8 14"><path d="M1.5 1.5 6.5 7l-5 5.5"/></svg></span>';
+  const ladder = () => root.__BTR_PLAYER_TWEAKS_CORE__?.HOLD_LADDER || []; // what ↑ ↓ step through while → is held
 
   function mount(container) {
     if (host && box === container && host.isConnected) return true;
-    if (!sheet) { loadSheet().then(() => { if (on) syncSpeed(currentVideo()); }, () => {}); return false; }
+    if (!sheet) { loadSheet().then(() => { if (held) onHold(held); }, () => {}); return false; }
     host?.remove();
     box = container;
     host = doc.createElement('btr-slate-hud');
@@ -56,11 +58,10 @@
     const sr = host.attachShadow({mode: 'closed'});
     sr.adoptedStyleSheets = [sheet];
     hud = doc.createElement('div'); hud.className = 'hud';
-    hud.innerHTML = '<span class="ic">' + ICON.vol + ICON.gauge + ICON.seek + '</span><span class="body"><span class="n"></span>' +
-      '<span class="track"><span class="fill"></span></span><span class="lbl"></span><span class="pos"></span></span>';
-    speed = doc.createElement('div'); speed.className = 'speed';
-    speed.innerHTML = CHEV + '<span class="r"></span><span class="x">倍速中</span>';
-    sr.append(hud, speed);
+    hud.innerHTML = '<span class="ic">' + ICON.vol + ICON.gauge + ICON.fast + ICON.seek + '</span><span class="body"><span class="n"></span>' +
+      '<span class="lbl"></span><span class="track"><span class="fill"></span></span><span class="pos"></span>' +
+      '<span class="ramp">' + '<i></i>'.repeat(ladder().length) + '</span></span>';
+    sr.append(hud);
     if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
     container.append(host);
     return true;
@@ -80,7 +81,7 @@
       {duration: ui.motion?.SPRINGS.snappy.ms || 260, easing: ui.motion?.CURVE.snappy || 'ease-out'});
   }
 
-  /** Show the pill for one change: kind 'volume' | 'speed' | 'seek'. */
+  /** Show the pill for one change: kind 'volume' | 'speed' | 'seek'. A held → keeps its speed on the picture. */
   function show(video, kind, data) {
     const container = video.closest(PLAYER);
     if (!container || container.getAttribute('data-screen') === 'mini' || !mount(container)) return;
@@ -99,7 +100,13 @@
       hud.querySelector('.lbl').textContent = v.muted ? '' : '%';
       roll(n, v.text, data.dir || 0);
     } else if (kind === 'speed') {
-      roll(n, core.rateLabel(data.rate), data.dir || 0);
+      const holding = data === held;
+      hud.toggleAttribute('data-hold', holding);
+      hud.querySelector('.needle').style.setProperty('--turn', core.gaugeTurn(data.rate) + 'deg');
+      hud.querySelector('.lbl').textContent = '\u00d7';
+      if (holding) hud.querySelectorAll('.ramp i').forEach((bar, i) => bar.toggleAttribute('data-lit', ladder()[i] <= data.rate));
+      roll(n, core.rateLabel(data.rate).slice(0, -1), data.dir || 0);
+      dropTip(container);
     } else {
       hud.dataset.dir = data.delta < 0 ? 'back' : 'fwd';
       roll(n, core.seekDelta(data.delta), data.delta);
@@ -107,36 +114,28 @@
     }
     if (wasKind !== kind) n.getAnimations?.().forEach(a => a.cancel());
     hud.setAttribute('data-on', '');
-    speed.toggleAttribute('data-alone', false);
     clearTimeout(hideT);
-    hideT = setTimeout(hide, HIDE_MS);
+    if (data !== held) hideT = setTimeout(() => { if (held) show(video, 'speed', held); else hide(); }, HIDE_MS);
   }
   function hide() {
     if (!hud || !hud.hasAttribute('data-on')) return;
     hud.removeAttribute('data-on');
     hud.setAttribute('data-leave', '');
     leaveT = setTimeout(() => hud?.removeAttribute('data-leave'), 300);
-    speed?.toggleAttribute('data-alone', true);
   }
 
-  /* ---------- 倍速快进胶囊 ---------- */
-  function syncSpeed(video) {
-    const rate = video ? video.playbackRate : 1;
-    const want = on && userRate && rate > 1.001 && !!video;
-    if (!want) {
-      if (speed?.hasAttribute('data-on')) {
-        speed.removeAttribute('data-on'); speed.setAttribute('data-leave', '');
-        clearTimeout(speedLeaveT); speedLeaveT = setTimeout(() => speed?.removeAttribute('data-leave'), 280);
-      }
-      return;
-    }
-    const container = video.closest(PLAYER);
-    if (!container || !mount(container)) return;
-    clearTimeout(speedLeaveT);
-    speed.removeAttribute('data-leave');
-    speed.querySelector('.r').textContent = core.rateLabel(rate);
-    speed.toggleAttribute('data-alone', !hud.hasAttribute('data-on'));
-    speed.setAttribute('data-on', '');
+  /* ---------- from player-tweaks.js: a stepped speed, a held → ---------- */
+  const onRate = (rate, dir) => { const v = currentVideo(); if (v) show(v, 'speed', {rate, dir}); };
+  function onHold(state) {
+    const video = currentVideo();
+    held = on && video ? state : null;
+    if (held) show(video, 'speed', held);
+    else { quietUntil = performance.now() + 400; clearTimeout(hideT); hide(); } // the old speed coming back is not news
+  }
+  /** 「2.0x播放」 in the middle of the picture (Shift+1 / Shift+2) says what the pill already says. */
+  function dropTip(container) {
+    const tip = container.querySelector('.bpx-player-tooltip-item[data-name=shortcut]');
+    if (tip && /^\s*[\d.]+x/.test(tip.textContent)) tip.style.display = 'none';
   }
 
   /* ---------- media events (capturing: media events do not bubble) ---------- */
@@ -160,10 +159,9 @@
     const rate = v.playbackRate, had = lastRate != null, dir = had ? Math.sign(rate - lastRate) : 0;
     const changed = had && Math.abs(rate - lastRate) > 0.001;
     lastRate = rate;
-    if (performance.now() < settling) { syncSpeed(v); return; }
-    if (changed && performance.now() - gestureAt < 1500) { userRate = true; show(v, 'speed', {rate, dir}); }
-    else if (changed && rate <= 1.001) userRate = false; // back to normal on its own (hold released, next video)
-    syncSpeed(v);
+    const now = performance.now();
+    if (!changed || held || now < settling || now < quietUntil) return;
+    if (now - gestureAt < 1500) show(v, 'speed', {rate, dir});
   });
   const sample = v => ({time: v.currentTime, duration: v.duration, at: performance.now(), paused: v.paused, rate: v.playbackRate});
   const silent = v => core.silentSeek(v.dataset.btrSilentSeek);
@@ -182,12 +180,12 @@
     prev = now;
   });
   for (const t of ['loadstart', 'emptied']) media(t, v => { settling = performance.now() + 2500; prev = null; lastRate = v.playbackRate; });
-  media('loadedmetadata', v => { lastVol = v.volume; lastMute = v.muted; lastRate = v.playbackRate; prev = sample(v); syncSpeed(v); });
+  media('loadedmetadata', v => { lastVol = v.volume; lastMute = v.muted; lastRate = v.playbackRate; prev = sample(v); });
 
   /* ---------- on / off ---------- */
-  function wheelPill(hide) {
-    let st = doc.getElementById(WHEEL_CSS);
-    if (hide && !st) { st = doc.createElement('style'); st.id = WHEEL_CSS; st.textContent = 'btr-wheel-volume,html[data-btr-slate] .bpx-player-container .bpx-player-volume-hint{display:none!important}'; (doc.head || html).append(st); }
+  function quietNative(hide) {
+    let st = doc.getElementById(QUIET_CSS);
+    if (hide && !st) { st = doc.createElement('style'); st.id = QUIET_CSS; st.textContent = 'btr-wheel-volume,html[data-btr-slate] .bpx-player-container .bpx-player-volume-hint,html[data-btr-slate] .bpx-player-container:not([data-screen=mini]) .bpx-player-three-playrate-hint{display:none!important}'; (doc.head || html).append(st); }
     if (!hide && st) st.remove();
   }
   function apply() {
@@ -195,13 +193,15 @@
     if (next === on) return;
     on = next;
     root.__BTR_SLATE_HUD__.volume = on;
-    wheelPill(on);
+    quietNative(on);
+    const tweaks = root.__BTR_PLAYER_TWEAKS__;
+    if (tweaks) Object.assign(tweaks, on ? {onRate, onHold} : {onRate: null, onHold: null});
     if (on) {
       const v = currentVideo();
       if (v) { lastVol = v.volume; lastMute = v.muted; lastRate = v.playbackRate; prev = sample(v); }
       loadSheet().catch(() => {});
     } else {
-      host?.remove(); host = hud = speed = null; box = null;
+      host?.remove(); host = hud = null; box = held = null;
     }
   }
   root.__BTR_SLATE_HUD__ = {volume: false, show: (kind, data) => { const v = currentVideo(); if (on && v) show(v, kind, data || {}); }};

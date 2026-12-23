@@ -34,6 +34,8 @@
     const s = String(r);
     return (s.includes('.') ? s : s + '.0') + '\u00d7';
   }
+  /** Where the speed gauge's needle points, in degrees from straight up: 1× up, 4× far right, 0.25× far left. */
+  const gaugeTurn = rate => Math.round(clamp(Math.log2(Number(rate) || 1), -2, 2) * 55);
   /** Volume level 0–100 and the muted flag → what the HUD shows. */
   function volumeView(volume, muted) {
     const level = muted ? 0 : clamp(Math.round((Number(volume) || 0) * 100), 0, 100);
@@ -58,7 +60,7 @@
    * e: {type, key, inPlayer, editable}. Keys count anywhere on the page unless focus is in an editable field (typing
    * a comment never does); a wheel or press counts only inside the player.
    */
-  const PLAYER_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', '[', ']', '<', '>', ',', '.', 'm', 'M']);
+  const PLAYER_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', '[', ']', '<', '>', ',', '.', 'm', 'M', '!', '@']); // ! @: B 站's Shift+1 and Shift+2
   function playerGesture(e) {
     if (!e || e.editable) return false;
     if (e.type === 'keydown') return PLAYER_KEYS.has(e.key);
@@ -203,7 +205,7 @@
     return null;
   }
 
-  const api = Object.freeze({clamp, clock, countdown, seekDelta, rateLabel, volumeView, seekWorth, playerGesture, silentSeek, SILENT_MS,
+  const api = Object.freeze({clamp, clock, countdown, seekDelta, rateLabel, gaugeTurn, volumeView, seekWorth, playerGesture, silentSeek, SILENT_MS,
     TIMER_KEY, PRESETS, IDLE, MIN_MINUTES, MAX_MINUTES, normalizeTimer, startTimer, pauseTimer, resumeTimer, resetTimer, stopTimer,
     extendTimer, timerLeft, timerProgress, timerClick, TILT_MAX, tiltAngles, tiltTransform, parseTimeJump, jumpTarget, parseTimerCommand});
   if (typeof module === 'object' && module.exports) module.exports = api;

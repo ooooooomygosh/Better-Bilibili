@@ -1319,6 +1319,20 @@ html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-p
 html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-progress-area .bpx-player-progress-move-indicator::before{content:"";position:absolute;left:3px;top:1px;width:2px;height:14px;border-radius:1px;background:rgba(255,255,255,.9);box-shadow:0 0 0 .5px rgba(0,0,0,.24)}
 /* The time readout in tabular numerals, so 1:09 to 1:10 doesn't nudge the buttons beside it. */
 html[data-btr-slate~=watch] .bpx-player-ctrl-time :is(.bpx-player-ctrl-time-label,.bpx-player-ctrl-time-current,.bpx-player-ctrl-time-duration,input){font-variant-numeric:tabular-nums}
+/* The speed and quality menus in the 场记板 menu's finish: the same dark panel, hairline and rounded rows, the chosen row in
+ * plain white. Rows of speeds are a little lower than B 站's, so nine of them (player-tweaks.js adds 2.5x to 4.0x) take
+ * less height than its own seven and a half. Position, order and clicks stay B 站's. The quality menu's wrap stays in the
+ * page while closed (an empty box), so it is dressed only while open. */
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) :is(.bpx-player-ctrl-playbackrate-menu,.bpx-player-ctrl-quality.bpx-state-show .bpx-player-ctrl-quality-menu-wrap){padding:6px!important;border-radius:10px!important;background:rgba(21,21,24,.86)!important;
+  -webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);box-shadow:0 0 0 1px hsla(0,0%,100%,.08),0 12px 32px -8px rgba(0,0,0,.6)}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-ctrl-playbackrate-menu{box-sizing:border-box!important}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) .bpx-player-ctrl-playbackrate-menu-item{height:28px!important;font-size:13px!important;line-height:28px!important;font-variant-numeric:tabular-nums}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]):is([data-screen=full],[data-screen=web]) .bpx-player-ctrl-playbackrate-menu-item{height:32px!important;font-size:14px!important;line-height:32px!important}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) :is(.bpx-player-ctrl-playbackrate-menu-item,.bpx-player-ctrl-quality-menu-item){border-radius:7px;transition:background-color var(--sl-dur-fade,200ms) var(--sl-ease-fade,ease-out)}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) :is(.bpx-player-ctrl-playbackrate-menu-item,.bpx-player-ctrl-quality-menu-item):hover{background:hsla(0,0%,100%,.09)!important}
+html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) :is(.bpx-player-ctrl-playbackrate-menu-item,.bpx-player-ctrl-quality-menu-item).bpx-state-active{background:hsla(0,0%,100%,.14)!important;color:#fff!important;font-weight:600}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  html[data-btr-slate~=watch] .bpx-player-container:not([data-screen=mini]) :is(.bpx-player-ctrl-playbackrate-menu,.bpx-player-ctrl-quality.bpx-state-show .bpx-player-ctrl-quality-menu-wrap){-webkit-backdrop-filter:none;backdrop-filter:none;background:#151518!important}}
 /* B 站's preview frame: the capsule family's 12px radius, a light hairline rim drawn over the picture (::after, so the image
  * can't cover it), a soft lift. Paint only: no size changes.
  * Placeholder (pass 6): B 站 keeps the frame at 160x90 with class "hidden" and an empty image while the sprite loads, which

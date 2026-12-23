@@ -8,7 +8,7 @@
 
 <p>新的首页和播放页，更快的起播，能存视频和 GIF，也记得你一年看了多少。<br>推特和别的视频网站，同样用得上。</p>
 
-<p><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.0.0/BiliThrottle-4.0.0.zip"><b>下载 4.0.0</b></a>　·　<a href="#install">安装</a>　·　<a href="docs/guide.zh-CN.md">完整说明</a>　·　<a href="extension/CHANGELOG.md">更新日志</a>　·　<a href="README.en.md">English</a></p>
+<p><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.0.1/BiliThrottle-4.0.1.zip"><b>下载 4.0.1</b></a>　·　<a href="#install">安装</a>　·　<a href="docs/guide.zh-CN.md">完整说明</a>　·　<a href="extension/CHANGELOG.md">更新日志</a>　·　<a href="README.en.md">English</a></p>
 
 <sub>Chrome / Edge 114+　·　免费开源　·　没有账号，没有统计，没有服务器</sub>
 
@@ -250,7 +250,7 @@
 
 ## 安装
 
-1. [下载 BiliThrottle-4.0.0.zip](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.0.0/BiliThrottle-4.0.0.zip) 并解压。
+1. [下载 BiliThrottle-4.0.1.zip](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.0.1/BiliThrottle-4.0.1.zip) 并解压。
 2. 打开 `chrome://extensions/` 或 `edge://extensions/`，开启「开发者模式」。
 3. 点「加载已解压的扩展程序」，选中直接包含 `manifest.json` 的文件夹。
 
