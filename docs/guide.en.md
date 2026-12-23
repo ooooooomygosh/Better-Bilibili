@@ -2,7 +2,7 @@
 
 # Feature guide
 
-The README shows what each part looks like. This page has every setting and mode in detail. Version 4.0.0.
+The README shows what each part looks like. This page has every setting and mode in detail. Version 4.0.1.
 
 [Cinema](#design)　·　[Home](#journey)　·　[Filters](#clean)　·　[Segment skipping](#sponsor)　·　[AI](#ai)　·　[Player](#play)　·　[Saving and GIFs](#save)　·　[Watch records](#records)　·　[Watch limits](#brake)　·　[Other sites](#other)　·　[Tab memory saver](#tabs)
 
@@ -205,7 +205,11 @@ Presets are included for DeepSeek, OpenAI, Claude, Gemini, Tongyi Qianwen, Zhipu
 - **Zoom**: pinch, or hold <kbd>Ctrl</kbd> and scroll, to zoom into any spot; drag to pan, double-click to reset.
 - **Cover** and **ambient light** (off / cover / picture); bangumi pages add **cinema mode**.
 
-**Island HUD.** Volume, speed and seeks show in a small glass capsule above the picture, then fade.
+**Island HUD.** Volume, speed and seeks show in a small glass capsule above the picture, then fade. Bilibili's own volume and speed hints no longer appear beside it.
+
+**Hold → to fast-forward.** 3× by default; release to go back to the old speed. While holding, ↑ ↓ step through 1.5, 2, 2.5, 3 and 4×, and the small bars in the capsule show which step you are on. The starting speed is in Settings under 播放, where it can also follow Bilibili.
+
+**Speed menu.** Bilibili stops at 2×; here it also has 2.5, 3 and 4×.
 
 **Watched progress and Continue.** Covers on the homepage, search, 热门, 排行, zones, the video page's side column and uploader spaces carry a thin line at the bottom showing how far you got; the homepage's 推荐 row ends with the latest video you left part-way, one click to carry on. The progress comes from your own watch history and is cached on this machine only.
 
@@ -215,6 +219,7 @@ Presets are included for DeepSeek, OpenAI, Claude, Gemini, Tongyi Qianwen, Zhipu
 |---|---|
 | Autoplay | Follow Bilibili / collections only / stop at the end |
 | Remember speed | Keep the last speed across videos and sessions |
+| Held → speed | The speed while <kbd>→</kbd> is held, 3× by default |
 | Speed hotkeys | <kbd>Shift</kbd>+<kbd>></kbd> faster, <kbd>Shift</kbd>+<kbd><</kbd> slower |
 | Default player size | Wide or web fullscreen |
 | Study / cooking modes | The home page becomes a search entry for courses or recipes and related videos fold away; study mode can set a default speed |

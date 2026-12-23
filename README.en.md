@@ -8,7 +8,7 @@
 
 <p>A new home page and player, faster start-up, one-click saving of videos and GIFs, and a year of what you watched.<br>Much of it works on X and other video sites too.</p>
 
-<p><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.0.0/BiliThrottle-4.0.0.zip"><b>Download 4.0.0</b></a>　·　<a href="#install">Install</a>　·　<a href="docs/guide.en.md">Feature guide</a>　·　<a href="extension/CHANGELOG.md">Changelog</a>　·　<a href="README.md">简体中文</a></p>
+<p><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.0.1/BiliThrottle-4.0.1.zip"><b>Download 4.0.1</b></a>　·　<a href="#install">Install</a>　·　<a href="docs/guide.en.md">Feature guide</a>　·　<a href="extension/CHANGELOG.md">Changelog</a>　·　<a href="README.md">简体中文</a></p>
 
 <sub>Chrome / Edge 114+　·　Free and open source　·　No account, no analytics, no server</sub>
 
@@ -252,7 +252,7 @@ The loading kernel comes from [Bilibili-thread-ripper](https://github.com/MrTang
 
 ## Install
 
-1. [Download BiliThrottle-4.0.0.zip](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.0.0/BiliThrottle-4.0.0.zip) and unzip it.
+1. [Download BiliThrottle-4.0.1.zip](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.0.1/BiliThrottle-4.0.1.zip) and unzip it.
 2. Open `chrome://extensions/` or `edge://extensions/` and turn on developer mode.
 3. Choose "Load unpacked" and select the folder that directly contains `manifest.json`.
 

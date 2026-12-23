@@ -226,7 +226,7 @@ with sync_playwright() as p:
  ok('AI 助手: status line, a link to the model page, the other switches wait for 开启, budget clamped to 2000, usage shown and reset; 加载加速: 预缓冲时长 writes bufferAheadAuto + bufferAheadSeconds and reads pre-2.9 settings')
 
  # Every new row can be found by typing its own label into the search box.
- NEW=['filterDurationMin','filterDurationMax','filterViewsMin','filterMaxAgeDays','filterHideVertical','autoplayMode','autoplayStopAtListEnd','speedRemember','speedSteps','sceneStudySpeed','playerDefaultMode',
+ NEW=['filterDurationMin','filterDurationMax','filterViewsMin','filterMaxAgeDays','filterHideVertical','autoplayMode','autoplayStopAtListEnd','speedRemember','speedHold','speedSteps','sceneStudySpeed','playerDefaultMode',
   'sbSrc_local','sbSrc_server','sbSrc_chapter','sbSrc_ai','sbSrc_danmaku','sbDanmakuVotes','sbSubmit','sbUseDefaultServers','aiEnabled','aiButton','aiDefaultTab','aiOneClick','aiAutoRun','aiFeed','aiThinking','aiDetail','aiAsrAuto','aiBudget','smoothQualitySwitch','floatingButton','updateCheck']
  lost=[]
  for k in NEW:

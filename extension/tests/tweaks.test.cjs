@@ -6,13 +6,13 @@ const root = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const manifest = JSON.parse(read('manifest.json'));
 
-test('player tweaks are all off by default and survive junk in storage', () => {
-  assert.deepEqual(tweaks.settings({}), {autoplayMode: 'native', autoplayStopAtListEnd: false, speedRemember: false, speedSteps: false, sceneStudySpeed: 0, playerDefaultMode: 'normal'});
+test('player tweaks change nothing by default except the speed of a held →, and survive junk in storage', () => {
+  assert.deepEqual(tweaks.settings({}), {autoplayMode: 'native', autoplayStopAtListEnd: false, speedRemember: false, speedSteps: false, speedHold: 3, sceneStudySpeed: 0, playerDefaultMode: 'normal'});
   assert.deepEqual(tweaks.settings(), tweaks.defaults);
-  const odd = tweaks.settings({autoplayMode: '__proto__', autoplayStopAtListEnd: 1, speedRemember: 'yes', speedSteps: null, sceneStudySpeed: 'fast', playerDefaultMode: 'full'});
+  const odd = tweaks.settings({autoplayMode: '__proto__', autoplayStopAtListEnd: 1, speedRemember: 'yes', speedSteps: null, speedHold: 16, sceneStudySpeed: 'fast', playerDefaultMode: 'full'});
   assert.deepEqual(odd, tweaks.defaults);
-  const set = tweaks.settings({autoplayMode: 'listOnly', autoplayStopAtListEnd: true, speedRemember: true, speedSteps: true, sceneStudySpeed: 1.5, playerDefaultMode: 'webfull'});
-  assert.deepEqual(set, {autoplayMode: 'listOnly', autoplayStopAtListEnd: true, speedRemember: true, speedSteps: true, sceneStudySpeed: 1.5, playerDefaultMode: 'webfull'});
+  const set = tweaks.settings({autoplayMode: 'listOnly', autoplayStopAtListEnd: true, speedRemember: true, speedSteps: true, speedHold: '2.5', sceneStudySpeed: 1.5, playerDefaultMode: 'webfull'});
+  assert.deepEqual(set, {autoplayMode: 'listOnly', autoplayStopAtListEnd: true, speedRemember: true, speedSteps: true, speedHold: 2.5, sceneStudySpeed: 1.5, playerDefaultMode: 'webfull'});
   assert.deepEqual(Object.keys(tweaks.AUTOPLAY), ['native', 'listOnly', 'off']);
   assert.deepEqual(Object.keys(tweaks.SCREEN), ['normal', 'wide', 'webfull']);
   assert.equal(tweaks.STUDY_SPEEDS[0], 0);
@@ -26,6 +26,16 @@ test('playback rates stay inside 0.25–4 and step on a 0.25 grid', () => {
   let r = 0.25; for (let i = 0; i < 40; i++) r = tweaks.step(r, 1); assert.equal(r, 4);
   for (let i = 0; i < 40; i++) r = tweaks.step(r, -1); assert.equal(r, 0.25);
   assert.equal(tweaks.label(1.25), '1.25x'); assert.equal(tweaks.label(2), '2x');
+});
+test('a held → always plays faster than before, and ↑ ↓ step it between 1.5 and 4', () => {
+  assert.equal(tweaks.holdRate(3, 1), 3); assert.equal(tweaks.holdRate(2, 1.25), 2);
+  assert.equal(tweaks.holdRate(3, 3), 4); assert.equal(tweaks.holdRate(2, 2.5), 3); assert.equal(tweaks.holdRate(3, 4), 4);
+  assert.equal(tweaks.holdRate(0, 1), 2);                    // nothing usable: B 站's own 2x
+  assert.equal(tweaks.holdStep(3, 1), 4); assert.equal(tweaks.holdStep(4, 1), 4);
+  assert.equal(tweaks.holdStep(3, -1), 2.5); assert.equal(tweaks.holdStep(1.5, -1), 1.5);
+  assert.equal(tweaks.holdStep(1.75, -1), 1.5); assert.equal(tweaks.holdStep(1.75, 1), 2);
+  assert.equal(tweaks.settings({speedHold: 0}).speedHold, 0); assert.equal(tweaks.settings({speedHold: '0'}).speedHold, 0);
+  for (const v of [...tweaks.HOLD_LADDER, ...tweaks.MENU_SPEEDS]) assert.equal(tweaks.rate(v), v);
 });
 test('only Shift+< and Shift+> step the speed', () => {
   assert.equal(tweaks.stepKey({key: '>', code: 'Period', shiftKey: true}), 1);

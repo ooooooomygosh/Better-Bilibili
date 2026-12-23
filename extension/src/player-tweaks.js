@@ -1,6 +1,7 @@
 /* BiliThrottle 播放小功能 — isolated world, B 站 player pages (video / 番剧 / 列表).
- * Autoplay control, remembered and study-mode playback speed, Shift+< / Shift+> speed steps and the
- * default player size. Everything goes through what B 站 already offers: its own "播放方式" setting, the
+ * Autoplay control, remembered and study-mode playback speed, Shift+< / Shift+> speed steps, faster speeds in B 站's
+ * speed menu, the speed of a held → and the default player size.
+ * Everything goes through what B 站 already offers: its own "播放方式" setting, the
  * "取消连播" button of the end-of-video countdown, its 宽屏 / 网页全屏 buttons, and video.playbackRate.
  * The media element itself is never replaced or wrapped, so the playback core keeps full control of it.
  */
@@ -8,7 +9,9 @@
   'use strict';
   const core = globalThis.__BTR_PLAYER_TWEAKS_CORE__;
   if (!core || window.top !== window || globalThis.__BTR_PLAYER_TWEAKS__) return;
-  globalThis.__BTR_PLAYER_TWEAKS__ = true;
+  // slate-hud.js fills these in while the 灵动控制岛 is on: onRate(rate, dir) shows a new speed, onHold({rate, dir} | null)
+  // a held →. Without them a new speed gets the short hint, and a held → stays entirely B 站's.
+  const api = globalThis.__BTR_PLAYER_TWEAKS__ = {onRate: null, onHold: null};
 
   const PLAYER = '#bilibili-player, #bilibiliPlayer, .bpx-player-container';
   const INLINE = '.v-recommend-inline-player, .video-page-card-small, .bili-video-card';
@@ -64,6 +67,8 @@
     }
   }
   function onRateChange(video) {
+    beginHold();                             // B 站 has just started its fast-forward: before anything shows or keeps the speed
+    if (held?.on) return;
     const now = performance.now(), value = video.playbackRate;
     if (now < ownUntil && same(value, ownRate)) return;
     if (now < settleUntil) {
@@ -86,8 +91,66 @@
     const next = core.step(video.playbackRate, dir);
     setRate(video, next);
     if (cfg.speedRemember && !studySpeed()) remember(next);
-    hint(core.label(next));
+    if (api.onRate) api.onRate(next, dir); else hint(core.label(next));
   }
+
+  /* ---------- holding → ----------
+     300 ms into a held → B 站 changes the speed, shows its own hint and, on release, puts the old speed back. That
+     stays B 站's job; while it runs, the speed is the one chosen in the settings and ↑ ↓ step it. */
+  const HOLD_HINT = '.bpx-player-three-playrate-hint';
+  let held = null, holdNow = 0, steppedAt = 0; // holdNow: the speed last stepped to, kept while the page is open
+  const holdKey = event => event.keyCode === 39 || event.keyCode === 102;
+  function beginHold() {
+    if (!held || held.on || !api.onHold) return;
+    const video = mainVideo(), box = video?.closest('.bpx-player-container'), native = box?.querySelector(HOLD_HINT);
+    if (!native || native.style.display === 'none' || box.dataset.screen === 'mini') return;
+    held.on = true;
+    held.rate = core.holdRate(holdNow || cfg.speedHold || video.playbackRate, held.base);
+    setRate(video, held.rate);
+    api.onHold({rate: held.rate, dir: 1});
+  }
+  function endHold() {
+    if (!held) return;
+    clearTimeout(held.timer);
+    const was = held.on;
+    held = null;
+    if (was) api.onHold?.(null);
+  }
+  function onHoldKey(event) {
+    if (held?.on && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+      event.preventDefault(); event.stopImmediatePropagation();
+      if (event.repeat && performance.now() - steppedAt < 260) return;
+      steppedAt = performance.now();
+      const dir = event.key === 'ArrowUp' ? 1 : -1, next = core.holdStep(held.rate, dir);
+      if (next !== held.rate) { held.rate = holdNow = next; setRate(mainVideo(), next); }
+      api.onHold?.({rate: next, dir});
+      return;
+    }
+    if (held || event.repeat || !holdKey(event)) return;
+    const video = mainVideo();
+    // The timer is for a hold that changes nothing by itself: already at B 站's hold speed, so no ratechange comes.
+    if (video) held = {base: video.playbackRate, rate: 0, on: false, timer: setTimeout(beginHold, 340)};
+  }
+
+  /* ---------- faster speeds in B 站's menu ----------
+     Its list is one click handler that reads data-value, and it marks the current speed over every item it finds. */
+  function addSpeeds(event) {
+    const menu = event.target.closest?.('.bpx-player-ctrl-playbackrate')?.querySelector('.bpx-player-ctrl-playbackrate-menu');
+    if (!menu || menu.dataset.btrSpeeds != null) return;
+    const items = [...menu.children], sample = items.find(li => li.dataset.value === '2');
+    if (!sample) return;
+    menu.dataset.btrSpeeds = '';
+    const rate = mainVideo()?.playbackRate;
+    for (const value of core.MENU_SPEEDS) {
+      if (items.some(li => Number(li.dataset.value) === value)) continue;
+      const li = sample.cloneNode(false);
+      li.dataset.value = value;
+      li.textContent = `${value.toFixed(1)}x`;
+      li.classList.toggle('bpx-state-active', same(value, rate));
+      sample.before(li);
+    }
+  }
+
   /** Study mode switched on or off (or its speed changed) while a video is open. */
   function sceneChanged(wasStudy) {
     const video = mainVideo(), study = studySpeed();
@@ -180,6 +243,10 @@
   media('ratechange', onRateChange);
   media('ended', stopCountdown);
   window.addEventListener('keydown', onKey, true);
+  window.addEventListener('keydown', onHoldKey, true);
+  window.addEventListener('keyup', event => { if (holdKey(event)) endHold(); }, true);
+  for (const type of ['blur', 'contextmenu']) window.addEventListener(type, event => { if (type !== 'blur' || event.target === window) endHold(); }, true);
+  document.addEventListener('pointerover', addSpeeds, {capture: true, passive: true});
 
   function start() {
     loaded = true;
@@ -201,6 +268,7 @@
     cfg = core.settings(next);
     if (changes.sceneMode) scene = changes.sceneMode.newValue;
     if (changes.sceneMode || changes.sceneStudySpeed) sceneChanged(wasStudy);
+    if (cfg.speedHold !== before.speedHold) holdNow = 0;
     if (cfg.playerDefaultMode !== before.playerDefaultMode) screenDone = false;
     if (cfg.autoplayMode !== before.autoplayMode || cfg.playerDefaultMode !== before.playerDefaultMode) watchPlayer();
   });
