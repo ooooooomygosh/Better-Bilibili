@@ -35,6 +35,7 @@
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(`
     :host { all: initial; flex: none; align-self: center; display: block; width: var(--s); height: var(--s); margin-inline-end: var(--g); }
+    :host([data-no-room]) { display: none; }
     button { all: unset; box-sizing: border-box; position: relative; display: block; width: 100%; height: 100%; cursor: pointer; color: var(--c);
       -webkit-tap-highlight-color: transparent; }
     button::before { content: ""; position: absolute; inset: -8px; border-radius: 50%; background: rgba(29,155,240,.1); opacity: 0; transition: opacity .2s; }
@@ -202,12 +203,19 @@
     host.toggleAttribute("data-on-picture", look.white);
   }
   /** Items share a row equally, so in a narrow window a long counter would run into the next icon once ours takes
-   *  its place. There, and only there, each item gets the width of its content first. */
+   *  its place. There, and only there, each item gets the width of its content first. When even that is more than the
+   *  row has, ours goes until there is room: the numbers are X's, and the extension's icon saves the post as well. */
   function makeRoom(row) {
-    const cells = [...row.children].filter(cell => !cell.hasAttribute(HOST));
+    const cells = [...row.children].filter(cell => !cell.hasAttribute(HOST)), host = row.querySelector(`[${HOST}]`);
+    host?.removeAttribute("data-no-room");
     for (const cell of cells) if (cell.style.flexBasis) cell.style.flexBasis = "";
     if (row.clientWidth > 420 || !cells.some(cell => cell.scrollWidth > cell.clientWidth + 1)) return;
-    for (const cell of cells) if (getComputedStyle(cell).flexGrow !== "0") cell.style.flexBasis = "auto";
+    const elastic = cells.filter(cell => getComputedStyle(cell).flexGrow !== "0");
+    for (const cell of elastic) { cell.style.flexBasis = "auto"; cell.style.flexShrink = "0"; }
+    const ends = [cells[0], cells.at(-1)].map(cell => cell.getBoundingClientRect());
+    const full = Math.max(...ends.map(r => r.right)) - Math.min(...ends.map(r => r.left)) > row.clientWidth + 1;
+    for (const cell of elastic) { cell.style.flexShrink = ""; if (full) cell.style.flexBasis = ""; }
+    if (full) host?.setAttribute("data-no-room", "");
   }
 
   /** React owns this row by now (see save-x-hook.js). Without an answer for 8 s, go ahead. */

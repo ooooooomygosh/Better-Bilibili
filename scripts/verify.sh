@@ -32,7 +32,9 @@ mkdir "$work/scripts"
 cp scripts/browser-tests.py "$work/scripts/"
 cp -R extension/tests "$work/extension/"
 if ! python3 "$work/scripts/browser-tests.py" > dist/browser.log 2>&1; then
-    tail -n 50 dist/browser.log
+    # What the failing suites printed, and nothing else.
+    awk '/^Running /{s=""} {s=s $0 ORS} /^FAILED /{printf "%s", s}' dist/browser.log
+    tail -n 5 dist/browser.log
     exit 1
 fi
 echo "Packaged Chromium passed ($(grep -c '^Running ' dist/browser.log) suites)"

@@ -252,13 +252,19 @@ try:
         for width in (600, 390, 320):
             pg.set_viewport_size({'width': width, 'height': 900})
             pg.goto('https://x.com/home?theme=black')
-            button(post_of('1003')).wait_for()
+            # At 320 px it depends on the fonts and the scrollbar whether there is room for one more icon.
+            button(post_of('1003')).wait_for(state='attached' if width == 320 else 'visible')
             m = post_of('1003').evaluate(ROW)
             assert m['withOurs']['height'] == m['without']['height'] and m['withOurs']['last'] == m['without']['last'] and m['withOurs']['over'] <= m['without']['over'], (width, m)
-            assert not m['clash'], (width, m)
-            if width == 320: assert post_of('1003').evaluate("a => a.querySelector('[role=group]').firstChild.style.flexBasis") == 'auto'
+            # Without ours in it the row is X's own, crowded or not.
+            assert not m['clash'] or (width == 320 and not m['mine']['w']), (width, m)
+            if width == 320: assert post_of('1003').evaluate("a => a.querySelector('[role=group]').firstChild.style.flexBasis") == ('auto' if button(post_of('1003')).is_visible() else '')
             shot(f'narrow-{width}', clip={'x': 0, 'y': 0, 'width': width, 'height': 900})
         ok('the row neither grows, wraps nor overlaps at 600, 390 and 320 px')
+        pg.set_viewport_size({'width': 270, 'height': 900}); button(post_of('1003')).wait_for(state='hidden')
+        assert post_of('1003').evaluate("a => [...a.querySelectorAll('[role=group] > *')].every(c => !c.style.flexBasis && !c.style.flexShrink)")
+        pg.set_viewport_size({'width': 600, 'height': 900}); button(post_of('1003')).wait_for()
+        ok('with no room at all the button goes, and comes back with the room')
         pg.set_viewport_size({'width': 1100, 'height': 900})
         pg.wait_for_function("!document.querySelector('[role=group]').firstChild.style.flexBasis")
 
