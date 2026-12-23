@@ -31,14 +31,16 @@ for k, s in (('v', '0:v'), ('a', '0:a')): ff('-i', clip, '-map', s, '-c', 'copy'
 BLOB = '''<!doctype html><meta charset=utf-8><title>%s - 测试站</title><style>body{margin:0;background:%s}video{width:960px}</style><video id=v muted controls></video><script>
 fetch('%s').catch(()=>{});fetch('/clip.mp4').then(r=>r.blob()).then(b=>{v.src=URL.createObjectURL(b);v.loop=true;v.play()})</script>'''
 PAGES = {'/file.html': '<!doctype html><meta charset=utf-8><title>一段测试视频</title><body style="margin:0;background:#fff"><video id=v muted controls src="/clip.mp4" style="width:960px"></video>',
-         '/hls.html': BLOB % ('分段视频', '#111', '/master.m3u8'), '/aes.html': BLOB % ('加密分段', '#fff', '/aes/index.m3u8'), '/none.html': BLOB % ('只有画面', '#fff', '/nothing.m3u8')}
+         '/hls.html': BLOB % ('分段视频', '#111', '/master.m3u8'), '/aes.html': BLOB % ('加密分段', '#fff', '/aes/index.m3u8'), '/none.html': BLOB % ('只有画面', '#fff', '/nothing.m3u8'),
+         # A video from another server, without crossorigin: it plays, and its pictures cannot be read (X's GIFs).
+         **{f'/far.{e}.html': f'<!doctype html><meta charset=utf-8><title>别处的视频</title><video id=v muted loop autoplay style="width:960px"></video><script>v.src=`http://localhost:${{location.port}}/clip.{e}`</script>' for e in ('mp4', 'webm')}}
 
 class H(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
     def log_message(self, *a): pass
     def do_HEAD(self): self.do_GET(True)
     def do_GET(self, head=False):
-        path = self.path.split('?')[0]
+        path = self.path.split('?')[0].replace('clip.webm', 'clip.mp4')
         body = PAGES[path].encode() if path in PAGES else (m / path[1:]).read_bytes() if (m / path[1:]).is_file() else None
         if body is None: self.send_response(404); self.send_header('content-length', '0'); self.end_headers(); return
         total, r = len(body), re.match(r'bytes=(\d+)-(\d*)', self.headers.get('range', ''))
@@ -47,7 +49,7 @@ class H(http.server.BaseHTTPRequestHandler):
             a, b = int(r[1]), min(int(r[2] or total - 1), total - 1); body = body[a:b + 1]
             self.send_response(206); self.send_header('content-range', f'bytes {a}-{b}/{total}')
         else: self.send_response(200)
-        self.send_header('content-type', kind); self.send_header('content-length', str(len(body))); self.send_header('accept-ranges', 'bytes'); self.end_headers()
+        self.send_header('content-type', kind); self.send_header('content-length', str(len(body))); self.send_header('accept-ranges', 'bytes'); self.send_header('access-control-allow-origin', '*'); self.end_headers()
         if not head:
             try: self.wfile.write(body)
             except OSError: pass
@@ -133,6 +135,20 @@ with sync_playwright() as p:
     gap = differs(picture(f, .02), picture(clip, 3.02)); assert gap < 12, gap
     ok('a GIF recorded from the player', kb=round(f.stat().st_size / 1000), frames=s.get('nb_frames'), picture_gap=round(gap, 1)); cards_gone(page)
     assert not page.errs, page.errs; page.close()
+
+    # 4b. a video the page may show but not read: the GIF comes out of its file; with no file to cut, it says so once
+    page = visit('/far.mp4.html'); assert page.evaluate("()=>{const g=document.createElement('canvas').getContext('2d');g.drawImage(v,0,0);try{g.getImageData(0,0,1,1);return false}catch(e){return e.name==='SecurityError'}}")
+    box = panel(page, 'gif'); a, b = box.get_by_label('起点时间'), box.get_by_label('终点时间'); page.wait_for_timeout(200)
+    assert (a.input_value(), b.input_value()) == ('0:00.0', '0:24.0'), (a.input_value(), b.input_value())      # it loops: all of it
+    b.fill('2'); b.press('Enter'); a.fill('9'); a.press('Enter')                                              # a start past the end takes the piece along
+    assert (a.input_value(), b.input_value()) == ('0:09.0', '0:11.0'), (a.input_value(), b.input_value())
+    box.locator('.go').click(); f, d = saved(); s = streams(f)['video']; gap = differs(picture(f, 1), picture(clip, 10))
+    assert s['codec_name'] == 'gif' and s['width'] == 480 and s['nb_frames'] == '30' and abs(seconds(f) - 2) < .15 and gap < 4, (gap, seconds(f), s)
+    ok('a GIF of a video from another server', frames=s['nb_frames'], picture_gap=round(gap, 1)); assert not page.errs, page.errs; page.close()
+    page = visit('/far.webm.html'); box = panel(page, 'gif')
+    for _ in range(3): box.locator('.go').click(); box.locator('.no').wait_for(); page.wait_for_timeout(400)
+    assert box.locator('.no').all_inner_texts() == ['这个网站不让读取画面。'], box.locator('.no').all_inner_texts()
+    ok('what cannot be recorded is said once, however often it is tried'); page.close()
 
     # 5. HLS: the list of qualities, fMP4 and TS, a clip out of TS, and AES-128
     page = visit('/hls.html'); box = panel(page); rows(page); shot(page, 'web-hls-dark')

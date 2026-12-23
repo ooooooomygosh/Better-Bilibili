@@ -26,6 +26,12 @@
     return (src && list.find(v => v.currentSrc === src || v.src === src)) || list.map(v => [v, (area(v) + 1) * (v.paused ? 1 : 4)]).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
   }
 
+  /** On X every page is called after the site: the post the video is in says more. */
+  function post(video) {
+    if (!/^(?:www\.|mobile\.)?(?:x|twitter)\.com$/.test(location.hostname)) return null;
+    const own = [...(video?.closest('article')?.querySelectorAll('a[href*="/status/"]') || [])].map(a => a.pathname), m = [...own, location.pathname].map(p => /^\/(\w{1,20})\/status\/(\d+)/.exec(p)).find(Boolean);
+    return m && {name: `@${m[1]}_${m[2]}`, url: `https://x.com/${m[1]}/status/${m[2]}`};
+  }
   function title() {
     const og = document.querySelector('meta[property="og:title"]')?.content?.trim(), t = (og || document.title || location.hostname).trim();
     // "Title | Site", "Title - Site": the last part goes when it is short.
@@ -79,21 +85,23 @@
   }
 
   function open(tab = 'video', src = '') {
-    const video = find(src), name = title(), site = location.hostname.replace(/^www\./, ''), now = video?.currentSrc || video?.src || '';
+    const video = find(src), from = post(video), name = from?.name || title(), site = location.hostname.replace(/^www\./, ''), now = video?.currentSrc || video?.src || '';
     const locked = !!video?.mediaKeys;
-    const meta = {title: name, comment: location.href.split('#')[0], cover: video?.poster || document.querySelector('meta[property="og:image"]')?.content || ''};
-    const clip = r => r ? `${name} ${core.clock(r.start).replace(/:/g, '.')}-${core.clock(r.end).replace(/:/g, '.')}` : name;
+    const meta = {title: name, comment: from?.url || location.href.split('#')[0], cover: video?.poster || document.querySelector('meta[property="og:image"]')?.content || ''};
+    const whole = r => !r || (r.start < .05 && r.end > (video?.duration || Infinity) - .05);
+    const clip = r => !whole(r) ? `${name} ${core.clock(r.start).replace(/:/g, '.')}-${core.clock(r.end).replace(/:/g, '.')}` : name;
     const job = (kind, from, r, more) => ({kind, src: from, range: r, name: clip(r), meta, site, here: true, ...more});
+    const gif = src => (r, g) => ({...job('gif', src, r), gif: {...g}, meta: undefined});
     root.__BTR_SAVE_PANEL__.open({
       key: `${now}|${location.href}`, title: name, sub: site, cover: '', video, more: false, seconds: video?.duration || 0,
       async load() {
         if (locked) return {videos: [], audios: [], extras: [], none: LOCKED, noAudio: LOCKED};
         if (/^https?:/.test(now) && !LIST.test(now)) {
-          const ext = (FILE.exec(now) || [])[1]?.toLowerCase() || 'mp4', plain = !/^(mp4|m4v|mov)$/.test(ext), from = {type: 'url', url: now};
+          const ext = (FILE.exec(now) || [])[1]?.toLowerCase() || 'mp4', plain = !/^(mp4|m4v|mov)$/.test(ext), file = {type: 'url', url: now};
           const bytes = await fetch(now, {method: 'HEAD', signal: AbortSignal.timeout(5000)}).then(r => +r.headers.get('content-length') || 0, () => 0);
           return {
-            videos: [{id: 'file', label: video.videoHeight ? `${video.videoHeight}P` : '原画质', note: ext.toUpperCase(), bytes, clip: plain ? false : undefined, job: r => r ? job('mp4', from, r) : job('file', from, undefined, {ext})}],
-            audios: plain ? [] : [{id: 'sound', label: '原音轨', note: 'M4A', job: r => job('m4a', from, r)}], extras: [], noAudio: '这种格式拆不出单独的音轨。'
+            videos: [{id: 'file', label: video.videoHeight ? `${video.videoHeight}P` : '原画质', note: ext.toUpperCase(), bytes, clip: plain ? false : undefined, job: r => r ? job('mp4', file, r) : job('file', file, undefined, {ext})}],
+            audios: plain ? [] : [{id: 'sound', label: '原音轨', note: 'M4A', job: r => job('m4a', file, r)}], extras: [], screenFirst: true, gif: plain ? null : gif(file), noAudio: '这种格式拆不出单独的音轨。'
           };
         }
         let {list, why} = await playlist(video);
@@ -106,7 +114,8 @@
         const seconds = list.seconds || video?.duration || 0;
         return {
           videos: list.videos.map((v, i) => ({id: i, label: label(v.h, v.bandwidth), bytes: core.bytesOf(seconds, v, {bandwidth: v.sound}), job: r => job('mp4', v.src, r)})),
-          audios: list.audios.map((a, i) => ({id: i, label: a.bandwidth ? `${Math.round(a.bandwidth / 1000)}K` : '原音轨', note: 'M4A', bytes: core.bytesOf(seconds, a), job: r => job('m4a', a.src, r)})), extras: []
+          audios: list.audios.map((a, i) => ({id: i, label: a.bandwidth ? `${Math.round(a.bandwidth / 1000)}K` : '原音轨', note: 'M4A', bytes: core.bytesOf(seconds, a), job: r => job('m4a', a.src, r)})), extras: [],
+          screenFirst: true, gif: gif([...list.videos].reverse().find(v => v.h >= 480)?.src || list.videos[0].src)
         };
       }
     }, video ? tab : 'video');

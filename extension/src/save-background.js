@@ -128,7 +128,7 @@
     if (m.type === 'save-show') { if (Number.isInteger(m.download)) chrome.downloads.show(m.download); return false; }
     // The pipeline itself, for a site whose servers answer only to its own pages (save-client.js runs it there).
     if (m.type === 'save-tools' && Number.isInteger(sender.tab?.id)) {
-      chrome.scripting.executeScript({target: {tabId: sender.tab.id, frameIds: [sender.frameId || 0]}, files: ['src/sidx.js', 'src/universal-stream-core.js', 'src/media-mp4.js', 'src/media-ts.js', 'src/save-core.js', 'src/save-work.js']})
+      chrome.scripting.executeScript({target: {tabId: sender.tab.id, frameIds: [sender.frameId || 0]}, files: ['src/sidx.js', 'src/universal-stream-core.js', 'src/media-mp4.js', 'src/media-ts.js', 'src/media-gif.js', 'src/save-core.js', 'src/save-work.js']})
         .then(() => reply({ok: true}), () => reply({ok: false}));
       return true;
     }

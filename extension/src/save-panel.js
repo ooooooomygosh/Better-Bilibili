@@ -75,7 +75,7 @@ input{font:inherit;color:var(--ink);background:none;border:0;box-shadow:inset 0 
     const st = {tab, got: null, error: '', id: {}, clip: false, part: 'one', range: null, gif: {width: 480, fps: 15, caption: ''}, busy: false};
     const length = () => [video?.duration, source.seconds].find(n => Number.isFinite(n) && n > 0) || 0;     // 0: live
     const before = video ? {time: video.currentTime, paused: video.paused} : null;
-    let looping = false, touched = false;
+    let looping = false, touched = false, loading = null;
 
     /* header */
     const head = el('div', 'h'), names = el('div'), x = el('button', 'x');
@@ -133,7 +133,13 @@ input{font:inherit;color:var(--ink);background:none;border:0;box-shadow:inset 0 
       });
       for (const [inp, which] of [[ia, 'a'], [ib, 'b']]) {
         inp.inputMode = 'decimal'; inp.setAttribute('aria-label', which === 'a' ? '起点时间' : '终点时间');
-        const take = () => { const t = core.parseClock(inp.value); if (Number.isFinite(t)) move(which, t); else paint(); startLoop(); };
+        const take = () => {
+          const t = core.parseClock(inp.value), {start: s, end: e} = st.range;
+          // A start typed past the end (or an end before the start) takes the whole piece along.
+          if (which === 'a' ? t >= e : t <= s) { st.range = which === 'a' ? clampRange(t, t + e - s, max) : clampRange(t - e + s, Math.max(.1, t), max); paint(); }
+          else if (Number.isFinite(t)) move(which, t); else paint();
+          startLoop();
+        };
         inp.addEventListener('keydown', e => { if (e.key === 'Enter') { inp.blur(); } }); inp.addEventListener('change', take); inp.addEventListener('blur', paint);
       }
       const la = el('label', null, '从'), lb = el('label', null, '到'); la.append(ia); lb.append(ib);
@@ -186,7 +192,8 @@ input{font:inherit;color:var(--ink);background:none;border:0;box-shadow:inset 0 
         if (!video || !(length() > 0 || video.readyState > 1)) body.append(el('div', 'v', '先让视频播放起来，再来录 GIF。'));
         else {
           const s = length() ? Math.min(video.currentTime, Math.max(0, length() - 1)) : 0;
-          if (!st.gifRange) st.gifRange = length() ? clampRange(s, s + 4, GIF_MAX) : {start: 0, end: 4, live: true};
+          // A short video that goes round (X's GIFs) is one piece; of others, the four seconds from here on.
+          if (!st.gifRange) st.gifRange = !length() ? {start: 0, end: 4, live: true} : video.loop && length() <= GIF_MAX ? {start: 0, end: length()} : clampRange(s, s + 4, GIF_MAX);
           st.range = st.gifRange;
           if (length()) body.append(rangePicker(GIF_MAX, () => { st.gifRange = st.range; foot(); }));
           else body.append(field('时长', segment([[3, '3 秒'], [5, '5 秒'], [8, '8 秒']], 4, v => { st.gifRange = st.range = {start: 0, end: v, live: true}; foot(); }, 'radio', '时长').node));
@@ -229,8 +236,11 @@ input{font:inherit;color:var(--ink);background:none;border:0;box-shadow:inset 0 
       if (st.busy === 'rec') { st.stopRec?.(); return; }
       const t = st.tab;
       if (t === 'gif') {
-        const made = st.got?.gif?.(st.range, st.gif);
-        if (made && !st.range.live) { close(); start(made); } else record();
+        // Off the screen where the page's video may be read, else out of the file it plays.
+        const screen = readable();
+        if (!screen && !st.got && !st.error) { go.disabled = true; await loading; if (signal.aborted) return; go.disabled = false; }
+        const made = !st.range.live && !(screen && st.got?.screenFirst) && st.got?.gif?.(st.range, st.gif);
+        if (made) { close(); start(made); } else record();
         return;
       }
       const o = chosen(t);
@@ -239,6 +249,14 @@ input{font:inherit;color:var(--ink);background:none;border:0;box-shadow:inset 0 
       close(); start(o.job(st.clip ? {...st.range} : undefined));
     });
 
+    /** A video from another server that did not agree to it can be watched but not read (X's GIFs). */
+    function readable() {
+      try {
+        const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d');
+        g.drawImage(video, 0, 0, 1, 1); g.getImageData(0, 0, 1, 1);
+        return true;
+      } catch (_) { return false; }
+    }
     /** Takes the pictures while the player plays the range once. */
     async function record() {
       const {start: from, end: to, live} = st.range, seconds = to - from, step = 1 / st.gif.fps, frames = [];
@@ -263,7 +281,7 @@ input{font:inherit;color:var(--ink);background:none;border:0;box-shadow:inset 0 
       } catch (e) { problem = e?.name === 'SecurityError' ? '这个网站不让读取画面。' : '没录到画面，再试一次。'; }
       video.playbackRate = rate; st.busy = false;
       if (signal.aborted) return;
-      if (problem || frames.length < 2) { body.append(el('p', 'no', problem || '没录到画面，再试一次。')); foot(); return; }
+      if (problem || frames.length < 2) { body.querySelector('.no')?.remove(); body.append(el('p', 'no', problem || '没录到画面，再试一次。')); foot(); return; }
       close();
       start({kind: 'gif', src: {type: 'frames', count: frames.length, delay: Math.round(step * 1000)}, gif: {...st.gif}, name: `${source.title || '视频'} ${core.clock(live ? 0 : from).replace(/:/g, '.')}`, site: location.hostname}, {frames});
     }
@@ -297,7 +315,7 @@ input{font:inherit;color:var(--ink);background:none;border:0;box-shadow:inset 0 
     const self = {source, show, close};
     current = self;
     chrome.storage?.local?.get(STORE).then(s => { const g = s?.[STORE]; if (g) { if ([320, 480, 640].includes(g.width)) st.gif.width = g.width; if ([10, 15, 25].includes(g.fps)) st.gif.fps = g.fps; if (st.tab === 'gif' && !signal.aborted) render(); } }).catch(() => {});
-    load(); w.focus({preventScroll: true});
+    loading = load(); w.focus({preventScroll: true});
     return self;
   }
 
