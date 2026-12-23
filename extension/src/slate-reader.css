@@ -14,7 +14,7 @@
     margin:16px auto 72px!important;padding-top:3px;
   }
   .page-home .header {display:flex!important;align-items:center;justify-content:space-between;gap:22px;margin-block:20px!important}
-  .page-home .header :is(h1,h2,.title){color:var(--btr-page-ink)!important;font:640 30px/40px var(--btr-page-font)!important;letter-spacing:-.02em}
+  .page-home .header :is(h1,h2,.title){color:var(--btr-page-ink)!important;font:600 30px/40px var(--btr-page-font)!important;letter-spacing:-.02em}
   .page-home .search-bar{border-radius:24px!important;background:var(--btr-page-well)!important;border:0!important}
   .page-home .search-bar input{background:none!important;color:var(--btr-page-ink)}
   .page-home .feed-item{padding:0!important;border:0!important}
@@ -29,12 +29,12 @@
     max-height:56px!important;height:auto!important;text-wrap:pretty;
     display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal!important;
   }
-  .page-home .article-item__desc{color:var(--btr-page-sub)!important;font:430 15px/24px var(--btr-page-font)!important;height:24px!important;margin-top:6px}
+  .page-home .article-item__desc{color:var(--btr-page-sub)!important;font:400 15px/24px var(--btr-page-font)!important;height:24px!important;margin-top:6px}
   .page-home .article-item__desc[data-btr-excerpt]{font-size:0!important;line-height:24px!important;letter-spacing:0!important;color:transparent!important}
   .page-home .article-item__desc[data-btr-excerpt]::before{
     content:attr(data-btr-excerpt);content:attr(data-btr-excerpt) / "";
     display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:top;
-    color:var(--btr-page-sub);font:430 15px/24px var(--btr-page-font);
+    color:var(--btr-page-sub);font:400 15px/24px var(--btr-page-font);
   }
   .page-home .article-item .article-item__meta,.page-home .article-item .article-item__stats,.page-home .article-item .article-item__uname {color:var(--btr-page-sub)!important;font-variant-numeric:tabular-nums}
   .page-home .article-item :is(.article-item__cover,.article-item__right,.article-item__cover .b-img){overflow:hidden;border-radius:15px!important;flex-shrink:0}
@@ -53,12 +53,12 @@
   :is(.article-holder,.article-content,.opus-module-content) :is(img.normal-img,.opus-para-pic,.cover,.image-wrap){border-radius:16px;max-width:100%}
   :is(.article-holder,.article-content,.opus-module-content) blockquote{padding-inline:18px;border-inline-start:3px solid var(--btr-page-tint);color:var(--btr-page-sub)}
   :is(.article-holder,.article-content,.opus-module-content) pre{white-space:pre;overflow:auto;overscroll-behavior-x:contain;border-radius:14px}
-  :is(.article-holder,.opus-module-content) h2{font:620 24px/1.45 var(--btr-page-font);margin-top:1.75em}
+  :is(.article-holder,.opus-module-content) h2{font:600 24px/1.45 var(--btr-page-font);margin-top:1.75em}
   :is(.opus-module-action,.opus-module-extend,.opus-detail .toolbar,.read-action,.article-action) {border-radius:20px;border-color:var(--btr-page-rule)}
 
   /* Type hierarchy. Weight and size step down evenly; author inline styles
      still win because nothing here is important or touches [style]. */
-  :is(.article-holder,.opus-module-content) h3 {font:610 20px/1.5 var(--btr-page-font);margin-top:1.6em;letter-spacing:-.008em}
+  :is(.article-holder,.opus-module-content) h3 {font:600 20px/1.5 var(--btr-page-font);margin-top:1.6em;letter-spacing:-.008em}
   :is(.article-holder,.opus-module-content) h4 {font:600 17px/1.6 var(--btr-page-font);margin-top:1.4em}
   .article-holder,.article-content,.opus-module-content {
     text-autospace:normal;font-kerning:normal;
@@ -82,7 +82,7 @@
     margin-inline:0;padding-block:.15em;border-inline-start-width:2px;border-radius:1px;
   }
   :is(.article-holder,.article-content,.opus-module-content) :is(figcaption,.img-caption,.opus-para-pic__caption):not([style]) {
-    margin-top:8px;text-align:center;font:430 13px/1.55 var(--btr-page-font);color:var(--btr-page-sub);
+    margin-top:8px;text-align:center;font:400 13px/1.55 var(--btr-page-font);color:var(--btr-page-sub);
   }
   :is(.article-holder,.article-content,.opus-module-content) :is(img.normal-img,.opus-para-pic img) {
     border-radius:16px;box-shadow:0 0 0 .5px var(--btr-page-rule);

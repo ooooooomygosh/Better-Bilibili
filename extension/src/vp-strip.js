@@ -36,7 +36,7 @@
 <span class="grow" style="flex:1"></span><button class="tool primary" data-x="save">保存图片</button><button class="tool" data-x="copy">复制</button><button class="tool" data-x="close" aria-label="关闭">关闭</button></header>
 <div class="progress-line"><i></i></div><div class="frames"></div><p class="note" style="margin:0 12px 10px"></p>`;
     root.append(el);
-    const s = {ctx, el, n: 16, mode: 'even', frames: [], run: 0, tainted: false, ratio: 16 / 9};
+    const s = {ctx, el, n: 16, mode: 'even', frames: [], run: 0, origin: null, tainted: false, ratio: 16 / 9};
     el.addEventListener('pointerdown', e => e.stopPropagation());
     el.addEventListener('wheel', e => e.stopPropagation(), {passive: true});
     el.addEventListener('click', e => {
@@ -48,9 +48,13 @@
       else if (b.dataset.x === 'close') close(s);
       else if (b.dataset.x === 'save') save(s, false);
       else if (b.dataset.x === 'copy') save(s, true);
-      else if (b.dataset.t) { ctx.video.currentTime = +b.dataset.t; close(s); ctx.poke(); }
+      else if (b.dataset.t) {
+        if (s.origin) s.origin.t = +b.dataset.t; else ctx.video.currentTime = +b.dataset.t;
+        close(s);
+        ctx.poke();
+      }
     });
-    ctx.onDestroy(() => { s.run++; el.remove(); });
+    ctx.onDestroy(() => { s.run++; putBack(s); el.remove(); });
     return s;
   }
   const mark = (el, g, b) => { for (const x of el.querySelectorAll(`[data-g=${g}] .chip`)) x.setAttribute('aria-pressed', String(x === b)); };
@@ -66,7 +70,17 @@
   }
   function close(s) {
     s.run++;
+    putBack(s);
     s.el.removeAttribute('data-open');
+  }
+  // Where the viewer was before sampling moved the video itself. It belongs to the sheet, not to one run: a run can be
+  // cut short (关闭, another mode or count), and the next one must not take a sampling position for the viewer's.
+  function putBack(s) {
+    const o = s.origin, v = s.ctx.video;
+    s.origin = null;
+    if (!o || o.src !== (v.currentSrc || v.src)) return;
+    v.currentTime = o.t;
+    if (!o.paused) v.play().catch(() => {});
   }
 
   async function run(s) {
@@ -78,18 +92,18 @@
     if (!(d > 0) || !Number.isFinite(d)) { note(s, '直播或时长未知的视频取不了帧。'); return; }
     s.ratio = v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 16 / 9;
     const direct = /^https?:\/\//.test(v.currentSrc || v.src);
-    let el = v, restore = null;
+    let el = v;
     if (direct) {
       el = document.createElement('video');
       el.muted = true; el.preload = 'auto'; el.playsInline = true;
       if (v.crossOrigin != null) el.crossOrigin = v.crossOrigin;
       el.src = v.currentSrc || v.src;
       if (!(await wait(el, 'loadeddata', 8000))) { el = v; }
+      if (id !== s.run) { if (el !== v) { el.removeAttribute('src'); el.load(); } return; }
     }
     if (el === v) {
-      const t0 = v.currentTime, wasPaused = v.paused;
+      s.origin ||= {t: v.currentTime, paused: v.paused, src: v.currentSrc || v.src};
       v.pause();
-      restore = async () => { await seek(v, t0); if (!wasPaused) v.play().catch(() => {}); };
       note(s, '这个视频是分段推流的，取帧时画面会临时跳动，完成后回到原处。');
     } else note(s, '');
     try {
@@ -102,6 +116,7 @@
         for (const [i, t] of core.frameTimes(d, dense).entries()) {
           if (id !== s.run) return;
           await seek(el, t);
+          if (id !== s.run) return;
           pc.drawImage(el, 0, 0, 48, 27);
           let px;
           try { px = pc.getImageData(0, 0, 48, 27).data; } catch (_) { blocked = true; break; }
@@ -120,6 +135,7 @@
       for (const [i, t] of times.entries()) {
         if (id !== s.run) return;
         await seek(el, t);
+        if (id !== s.run) return;
         const c = document.createElement('canvas');
         c.width = tw; c.height = th;
         c.getContext('2d').drawImage(el, 0, 0, tw, th);
@@ -137,7 +153,7 @@
       s.el.dataset.frames = String(s.frames.length);
     } finally {
       if (el !== v) { el.removeAttribute('src'); el.load(); }
-      if (restore && id === s.run) await restore();
+      if (id === s.run) putBack(s);
     }
   }
 

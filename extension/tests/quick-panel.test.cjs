@@ -84,7 +84,7 @@ test('场记 glass: the finished C6 recipes (tier filter, rim+lens edge, shadow,
   // The mapping points at slate.css's tokens, with slate.css's own values as the fallback where it is not loaded.
   for (const [name, token] of [['g3-filter', '--sl-g-filter-3'], ['g-edge', '--sl-g-edge'], ['g-shadow-3', '--sl-g-shadow-3'], ['g-border', '--sl-g-border'], ['g4-dark-filter', '--sl-g-filter-dark-4']])
     assert.ok(kitSrc.includes(`'${name}': ['${token}'`), name);
-  assert.ok(kitSrc.includes("'g3-tint': ['--sl-g-tint-3', 'rgba(250,248,244,.72)', 'rgba(30,30,34,.72)']"));
+  assert.ok(kitSrc.includes("'g3-tint': ['--sl-g-tint-3', 'rgba(253,253,252,.86)', 'rgba(31,31,34,.86)']"));
   // Reduced transparency / more contrast reach the fallbacks too: solid, no filter.
   assert.match(kitSrc, /@media \(prefers-reduced-transparency:reduce\),\(prefers-contrast:more\)\{\$\{SOLID/);
 });
@@ -115,8 +115,8 @@ test('one floating button: the 44px ink disc of T1 glass on every page, 场记 o
   const tokens = i => Object.entries(sb.__BTR_UI__.SLATE).map(([k, v]) => `--btr-${k}:var(${v[0]},${v[i]})`).join(';');
   assert.ok(css.startsWith(`.a{${tokens(1)}}.b{${tokens(2)}}`));
   assert.ok(css.startsWith('.a{--btr-brand:var(--sl-pink,#fb7299);'));
-  assert.ok(css.includes('--btr-g1-tint:var(--sl-g-tint-1-settled,rgba(250,248,244,.78))'));
-  assert.ok(css.includes('.b{--btr-brand:var(--sl-pink,#fb7299);') && css.includes('--btr-g1-tint:var(--sl-g-tint-1-settled,rgba(30,30,34,.76))'));
+  assert.ok(css.includes('--btr-g1-tint:var(--sl-g-tint-1-settled,rgba(255,255,255,.74))'));
+  assert.ok(css.includes('.b{--btr-brand:var(--sl-pink,#fb7299);') && css.includes('--btr-g1-tint:var(--sl-g-tint-1-settled,rgba(31,31,34,.76))'));
   assert.match(css, /@media \(prefers-reduced-transparency:reduce\),\(prefers-contrast:more\)\{\.a\{--btr-g1-tint:var\(--sl-glass-solid,#f6f4ef\);[^}]*--btr-g1-filter:none/);
 });
 

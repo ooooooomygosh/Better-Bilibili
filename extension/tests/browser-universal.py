@@ -413,10 +413,10 @@ try:
         popup.on('pageerror', lambda e: errors.append(str(e)))
         popup.goto(f'chrome-extension://{eid}/ui/popup.html')
         popup.wait_for_selector('#uni:not([hidden])')
-        assert popup.locator('#uniOn').is_checked() is False and popup.locator('#uniAccelRow').is_hidden()
-        assert '在这个网站启用' in popup.locator('#uni').text_content() and '视频多线程加速' in popup.locator('#uni').text_content()
+        assert popup.locator('#uniOn').is_checked() is False and popup.locator('#uniSubs').is_hidden()
+        assert '在这个网站启用' in popup.locator('#uni').text_content() and '视频加速' in popup.locator('#uniSubs').text_content()
         popup.locator('#uniOn').evaluate('e => e.click()')
-        try: popup.wait_for_selector('#uniAccelRow:not([hidden])', timeout=8000)
+        try: popup.wait_for_selector('#uniSubs:not([hidden]) #uniAccel', timeout=8000)
         except Exception: raise AssertionError('popup note: ' + popup.locator('#uniNote').text_content() + str(errors))
         stored = popup.evaluate("chrome.storage.sync.get(['universalSites','universalSiteFlags'])")
         assert stored['universalSites'] == [ENABLED] and stored['universalSiteFlags'][ENABLED] == {'accel': True, 'player': True}, stored
@@ -527,20 +527,22 @@ try:
             pg.close()
 
         if want('fast'):
-            # (5) a fast CDN (unthrottled): never slower than native.
-            def timed(origin, fn, arg, n=5):
-                pg = page_for(origin, 'stream'); xs = []
-                for _ in range(n): xs.append(pg.evaluate(fn, arg))
-                pg.close(); return xs
+            # (5) a fast CDN (unthrottled): never slower than native. The two take turns, so that a busy machine slows both
+            # alike, and the lower quartile is compared: other work only ever adds time.
             FILES['/v/big.mp4'] = FILES['/v/high/init.mp4'] + b''.join(FILES[f'/v/high/seg{i}.m4s'] for i in range(40))
-            full = lambda origin: timed(origin, """async u => { const t = performance.now(); const b = await (await fetch(u)).arrayBuffer(); return [performance.now() - t, b.byteLength]; }""", f'{origin}/u/v/big.mp4', 7)
-            e_full, c_full = [], []
-            for _ in range(2): e_full += full(ENABLED); c_full += full(CONTROL)
-            assert all(x[1] == len(FILES['/v/big.mp4']) for x in e_full + c_full)
-            me, mc_ = statistics.median(x[0] for x in e_full), statistics.median(x[0] for x in c_full)
-            segs_e = timed(ENABLED, 'm => loadAll(m)', f'{ENABLED}/u/v/low/index.m3u8', 3)
-            segs_c = timed(CONTROL, 'm => loadAll(m)', f'{CONTROL}/u/v/low/index.m3u8', 3)
-            se, sc = statistics.median(segs_e), statistics.median(segs_c)
+            def turns(fn, path, n):
+                pages = [(page_for(o, 'stream'), f'{o}{path}', []) for o in (ENABLED, CONTROL)]
+                for i in range(n + 1):
+                    for pg, url, xs in pages if i % 2 else pages[::-1]:
+                        pg.bring_to_front(); x = pg.evaluate(fn, url)
+                        if i: xs.append(x)      # the first of each only opens connections
+                for pg, *_ in pages: pg.close()
+                return [xs for *_, xs in pages]
+            low = lambda xs: statistics.quantiles(xs, n=4)[0]
+            full = turns("""async u => { const t = performance.now(); const b = await (await fetch(u)).arrayBuffer(); return [performance.now() - t, b.byteLength]; }""", '/u/v/big.mp4', 20)
+            assert all(x[1] == len(FILES['/v/big.mp4']) for xs in full for x in xs)
+            me, mc_ = (low([x[0] for x in xs]) for xs in full)
+            se, sc = map(low, turns('m => loadAll(m)', '/u/v/low/index.m3u8', 6))
             assert me <= mc_ * 1.05 + 15, (me, mc_)
             assert se <= sc * 1.05 + 15, (se, sc)
             ok('fast CDN (unthrottled): a full-file GET and a run of segments are not slower than native',
@@ -681,7 +683,7 @@ try:
         row.add_init_script(f"""(() => {{ const q = chrome.tabs.query.bind(chrome.tabs);
           chrome.tabs.query = async o => (o && o.active) ? [{{id: {tab_key.split(':')[1]}, url: '{ENABLED}/page/stream'}}] : q(o); }})();""")
         row.goto(f'chrome-extension://{eid}/ui/popup.html')
-        row.wait_for_function("document.getElementById('uniStats').textContent.includes('已提前缓冲')")
+        row.wait_for_function("document.getElementById('uniStats').textContent.includes('提前缓冲了')")
         ok('popup row shows the seconds buffered ahead', text=row.locator('#uniStats').text_content())
         row.close(); pg.close()
 

@@ -102,7 +102,7 @@
     let duration = null, range = null, map = null, sequence = 0, time = 0, endList = false, target = 0, type = "";
     let pendingByteRange = null;
     const lastEnd = new Map();   // url -> next byte after the previous byte-range segment of that file
-    let discontinuity = false;
+    let discontinuity = false, key = null;   // the key in force: {method, url, iv, format}
     for (const raw of lines) {
       const line = raw.trim();
       if (!line) continue;
@@ -114,7 +114,10 @@
         else if (line.startsWith("#EXT-X-ENDLIST")) endList = true;
         else if (line.startsWith("#EXT-X-PLAYLIST-TYPE:")) type = line.slice(21).trim().toUpperCase();
         else if (line.startsWith("#EXT-X-DISCONTINUITY") && !line.startsWith("#EXT-X-DISCONTINUITY-SEQUENCE")) discontinuity = true;
-        else if (line.startsWith("#EXT-X-MAP:")) {
+        else if (line.startsWith("#EXT-X-KEY:")) {
+          const attrs = parseAttributes(line.slice(11)), method = attrs.METHOD || "NONE";
+          key = method === "NONE" ? null : { method, url: attrs.URI ? resolve(attrs.URI, baseUrl) : "", iv: attrs.IV || "", format: attrs.KEYFORMAT || "identity" };
+        } else if (line.startsWith("#EXT-X-MAP:")) {
           const attrs = parseAttributes(line.slice(11));
           const url = attrs.URI ? resolve(attrs.URI, baseUrl) : "";
           map = url ? { url, range: attrs.BYTERANGE ? parseByteRangeSpec(attrs.BYTERANGE, 0) : null } : null;
@@ -127,7 +130,7 @@
         range = parseByteRangeSpec(pendingByteRange, lastEnd.get(url) || 0);
         if (range) lastEnd.set(url, range.end + 1);
       } else range = null;
-      segments.push({ url, range, duration, start: time, sn: sequence + segments.length, map, discontinuity });
+      segments.push({ url, range, duration, start: time, sn: sequence + segments.length, map, discontinuity, ...(key ? { key } : {}) });
       time += duration;
       duration = null; pendingByteRange = null; discontinuity = false;
     }

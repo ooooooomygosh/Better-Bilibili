@@ -20,7 +20,7 @@
   const core = root.__BTR_CINEMA_CORE__, ui = root.__BTR_UI__;
   if (!core || root.top !== root || root.__BTR_CINEMA__) return;
   const doc = root.document, html = doc.documentElement;
-  const PLAYER = '.bpx-player-container', STORE = 'btrMoments', SEEN = 'btrToolsSeen', TOOLS_VERSION = 2;
+  const PLAYER = '.bpx-player-container', STORE = 'btrMoments', SEEN = 'btrToolsSeen', TOOLS_VERSION = 3;
   const isEpisode = () => /\/bangumi\/play\//.test(location.pathname);
   const prefs = {slateTools: true, slateLight: true, slateLiveLight: false};
   let on = false, video = null, key = '', moments = [], ab = core.abIdle(), abFrame = 0;
@@ -149,6 +149,8 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
     // 场记板: the slate the 场记 look is named after.
     tools: '<svg viewBox="0 0 24 24" aria-hidden="true" class="solid"><path fill-rule="evenodd" d="M4.2 10h15.6c.66 0 1.2.54 1.2 1.2v7.3a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5v-7.3c0-.66.54-1.2 1.2-1.2zm6 2.6v5.3l4.5-2.65z"/><path fill-rule="evenodd" d="M2.9 6.6 19.3 3.2c.6-.12 1.2.27 1.32.88l.33 1.6L3.5 9.3zm5.3-1.1 1.9 2.6 2.6-.54-1.9-2.6zm5.4-1.12 1.9 2.6 2.6-.54-1.9-2.6z"/></svg>',
     snap: svg('<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.2"/>'),
+    gif: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M10 10.2a2 2 0 1 0 0 3.6v-1.6H9M12.6 9.8v4.4M15 14.2V9.8h2.2M15 12h1.8"/>'),
+    save: svg('<path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14"/>'),
     mark: svg('<path d="M7 4.5h10v15l-5-3.5-5 3.5z"/>'),
     loop: svg('<path d="M4 12a6 6 0 0 1 6-6h8m0 0-3-3m3 3-3 3M20 12a6 6 0 0 1-6 6H6m0 0 3 3m-3-3 3-3"/>'),
     pip: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><rect x="11.5" y="11" width="7" height="5.5" rx="1" fill="currentColor" stroke="none"/><path d="M6 8.5h5M6 11h3"/>'),
@@ -270,6 +272,10 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
     head.lastChild.textContent = core.formatTime(t);
     const parts = [head];
     parts.push(row('snap', '截一帧', v?.videoWidth ? `${v.videoWidth}×${v.videoHeight}` : '', () => snap(), {disabled: !v}));
+    if (ui?.effects?.save) {
+      parts.push(row('gif', '录一段 GIF', '', () => { toggleMenu(false); ui.effects.save('gif'); }, {disabled: !v}));
+      parts.push(row('save', '保存', isEpisode() ? '' : '视频、音频、字幕', () => { toggleMenu(false); ui.effects.save('video'); }, {disabled: !v || isEpisode()}));
+    }
     parts.push(row('stitch', '台词拼图', stitch.frames.length ? `${stitch.frames.length} 张 · 再加一帧` : '从这一帧开始', () => { toggleMenu(false); addStitch(); }, {on: stitch.frames.length > 0, disabled: !v}));
     parts.push(row('mark', '记下此刻', moments.length ? `${moments.length} 个` : '', () => { noting = true; renderMenu(); menu.sr.querySelector('.note input')?.focus(); }, {disabled: !v || !key}));
     if (noting) {

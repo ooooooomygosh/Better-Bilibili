@@ -627,7 +627,9 @@ ${st && !st.fallback ? `<p class="stat">${st.fps} fps · GPU ${Number(st.gpuMs).
         const tools = `<button class="item" data-do="speedmenu">倍速<small>${core.speedLabel(desired)}</small></button><button class="item" data-do="submenu">字幕<small>${sub.active ? '开' : ''}</small></button><button class="item" data-do="srmenu">超分<small>${sr ? '开' : '关'}</small></button><div class="sep"></div>`;
         const liteTools = n === 'lite' ? `<button class="item" data-do="full">接管播放器<small>手势、进度条、快捷键</small></button><div class="sep"></div>${tools}`
           : root.hasAttribute('data-narrow') ? tools : '';
-        html = `${liteTools}<button class="item" data-do="multi">多画面<small>把这页的视频排在一屏</small></button>
+        html = `${liteTools}<button class="item" data-do="save">保存视频<small>也能只存声音</small></button>
+<button class="item" data-do="gif">录一段 GIF</button>
+<button class="item" data-do="multi">多画面<small>把这页的视频排在一屏</small></button>
 <button class="item" data-do="strip">取帧<small>一组画面拼成一张图</small></button>
 <button class="item" data-do="shot">截图<small>S</small></button>
 <button class="item" data-do="ab">${abA == null ? 'A-B 循环：设 A 点' : abB == null ? 'A-B 循环：设 B 点' : 'A-B 循环：取消'}</button>
@@ -661,6 +663,7 @@ ${n === 'more' ? '<div class="sep"></div><button class="item" data-do="lite">用
       else if (b.dataset.do) {
         const d = b.dataset.do;
         if (d === 'multi') { closeMenu(); multiView(); }
+        else if (d === 'save' || d === 'gif') { closeMenu(); chrome.runtime.sendMessage({type: 'save-page', what: d}).then(r => { if (!r?.ok) toast('没能打开保存，刷新网页再试。'); }, () => {}); }
         else if (d === 'strip') strip();
         else if (d === 'shot') { closeMenu(); screenshot(); }
         else if (d === 'ab') { abLoop(); renderMenu(); }

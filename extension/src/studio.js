@@ -19,6 +19,12 @@
   const ATTRS = ['data-btr-studio', 'data-btr-studio-title', 'data-btr-studio-hide', 'data-btr-studio-ghost', 'data-btr-studio-edit', 'data-btr-studio-wide'];
   const VARS = ['pad', 'pad-r', 'gap', 'top', 'stick', 'player', 'height', 'rail', 'full', 'full-height', 'lead'];
   let s = core.settings(), related = false, ready = false;
+  // The viewer's own word on the layout (null: none yet) and the 场记 switch it follows without one (studio-core.js).
+  let chosen = null, slateOn = true;
+  function take(patch) {
+    if ('studioEnabled' in patch) chosen = patch.studioEnabled ?? null;
+    s = core.settings({...s, ...patch, studioEnabled: chosen, slateEnabled: slateOn});
+  }
   let active = false, geo = null, stick = 0, editing = false, frame = 0, sheet = null, orderSheet = null;
   let player = null, container = null, uiHost = null, refs = null, loop = 0, drag = null, lastScreen = '';
   // The last pass written, with the window size it was made for; and that pass kept while the player covers the page.
@@ -299,7 +305,7 @@ html[data-btr-studio-edit]:not([data-btr-scene-video]) ${RIGHT} ${core.BY_ID.rel
     chrome.storage.sync.set(patch).catch(() => ui.toast({text: '布局没能保存，刷新后会回到上一次的样子。', kind: 'warn', timeout: 5000, key: 'studio'}));
   }
   function save(patch, delay = 0) {
-    s = core.settings({...s, ...patch});
+    take(patch);
     for (const k of Object.keys(patch)) pending[k] = s[k];
     schedule();
     paintEditor();
@@ -400,7 +406,7 @@ button:disabled{cursor:default;opacity:.45}
   width:max-content;max-width:calc(100vw - 32px);padding:12px 12px 10px 16px;border-radius:12px;background:var(--btr-bg);
   border:1px solid var(--btr-line);box-shadow:0 8px 24px rgba(0,0,0,.12)}
 .dock-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px}
-.dock h2{display:flex;align-items:center;gap:7px;margin:0 2px 0 0;font-size:14px;font-weight:650}
+.dock h2{display:flex;align-items:center;gap:7px;margin:0 2px 0 0;font-size:14px;font-weight:600}
 .dock h2 .icon{color:var(--btr-brand-text);width:18px;height:18px}
 .field{display:flex;align-items:center;gap:8px;color:var(--btr-text2)}
 .seg{display:inline-flex;padding:2px;border-radius:8px;background:var(--btr-soft)}
@@ -435,7 +441,7 @@ button:disabled{cursor:default;opacity:.45}
 .map .v{fill:#2b2c31}.root.dark .map .v{fill:#3a3c43}
 .map .play{fill:#fff}
 .map .mine{fill:none;stroke:var(--btr-brand);stroke-width:1.2}
-.intro h2{margin:0 0 4px;font-size:15px;font-weight:650}
+.intro h2{margin:0 0 4px;font-size:15px;font-weight:600}
 .intro p{margin:0;color:var(--btr-text2);line-height:1.6}
 .intro p.more{margin:4px 0 14px;color:var(--btr-text3);font-size:12px}
 .intro .row{display:flex;align-items:center;gap:6px}
@@ -1008,14 +1014,16 @@ button:disabled{cursor:default;opacity:.45}
     };
     let hit = false;
     if (fresh(RELATED)) { related = changes[RELATED].newValue === true; hit = true; }
+    if (changes.slateEnabled) { slateOn = changes.slateEnabled.newValue !== false; hit = true; }
     const patch = {};
     for (const k of core.KEYS) if (fresh(k)) { patch[k] = changes[k].newValue; hit = true; }
     if (!hit) return;
-    s = core.settings({...s, ...patch});
+    take(patch);
     schedule(); paintEditor();
   });
-  chrome.storage.sync.get({...core.defaults, [RELATED]: false}).then(v => {
-    s = core.settings(v);
+  chrome.storage.sync.get({...core.defaults, studioEnabled: null, slateEnabled: true, [RELATED]: false}).then(v => {
+    slateOn = v.slateEnabled !== false;
+    take(v);
     related = v[RELATED] === true;
   }).catch(() => {}).finally(() => {
     ready = true;

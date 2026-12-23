@@ -1,0 +1,109 @@
+/* The small moving pictures in 新手引导 and 新东西. Drawn here, so they follow the theme and weigh nothing; ui/scenes.js
+   plays them while they are on screen. Covers: ui/img/covers.svg. */
+:root{--ui-well:light-dark(#ebe9e5,#0b0b0c)}
+.tick{width:12px;height:12px;stroke-dasharray:12;stroke-dashoffset:12;transition:stroke-dashoffset 260ms 40ms var(--btr-ease-fade)}
+.cv{display:block;width:100%;aspect-ratio:16/10}
+.win{position:relative;width:min(var(--w,440px),calc(100% - 56px));border-radius:16px;background:var(--btr-bg);box-shadow:var(--ui-float)}
+.win.dark{background:#141416}
+
+.sc-home{height:330px;overflow:hidden;padding:18px 18px 0}
+.sc-home .top{display:flex;align-items:center;gap:8px;height:26px;margin-bottom:14px}
+.sc-home .top b{margin-right:6px;font-size:18px;letter-spacing:-.02em}
+.sc-home s{display:block;height:6px;border-radius:9px;background:var(--ui-control)}
+.sc-home .top s{width:24px}
+.sc-home .swap{margin-left:auto;padding:4px 11px;border-radius:99px;background:var(--btr-brand-fill);color:var(--btr-on-brand);font-size:12px;font-weight:500;transition:opacity var(--btr-d-fade) var(--btr-ease-fade)}
+.sc-home[data-mode=infinite] .swap{opacity:0}
+.sc-home .view{height:272px;overflow:hidden}
+.sc-home .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 12px}
+.sc-home .it s{margin-top:8px;width:88%}
+.sc-home .it s+s{margin-top:6px;width:52%}
+.sc-home .cv{border-radius:9px}
+
+.sc-time{display:grid;justify-items:center;gap:26px}
+.sc-time svg{grid-area:1/1;width:232px;height:232px;rotate:-90deg}
+.sc-time circle{fill:none;stroke-width:11;stroke-linecap:round}
+.sc-time .rail{stroke:color-mix(in srgb,var(--btr-text1) 8%,transparent)}
+.sc-time .fill{stroke:var(--ui-accent);stroke-dasharray:0 100;transition:stroke-dasharray 700ms var(--btr-spring-soft),opacity var(--btr-d-fade) var(--btr-ease-fade)}
+.sc-time .num{grid-area:1/1;align-self:center;display:grid;justify-items:center;line-height:1.1}
+.sc-time .num b{font-size:60px;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
+.sc-time .num span{margin-top:2px;font-size:14px;color:var(--btr-text1)}
+.sc-time .num small{margin-top:7px;font-size:13px;color:var(--btr-text2)}
+.sc-time ul{display:flex;gap:8px;margin:0;padding:0;list-style:none}
+.sc-time li{padding:6px 14px;border-radius:99px;background:var(--btr-bg);font-size:13px;color:var(--btr-text2);transition:opacity var(--btr-d-fade) var(--btr-ease-fade)}
+.sc-time.free li[data-k=rest]{display:none}
+
+.sc-skip{overflow:hidden}
+.sc-skip .pic{position:relative;overflow:hidden}
+.sc-skip .ad{position:absolute;inset:0;opacity:0;transition:opacity 160ms linear}
+.sc-skip .tag{position:absolute;left:14px;top:14px;padding:3px 10px;border-radius:99px;background:rgb(0 0 0/.55);color:#fff;font-size:12px;opacity:0;transition:opacity 160ms linear}
+.sc-skip.in-ad :is(.ad,.tag){opacity:1}
+.sc-skip .toast{position:absolute;right:14px;bottom:14px;display:flex;gap:12px;padding:8px 14px;border-radius:10px;background:rgb(20 20 22/.82);color:#fff;font-size:13px;opacity:0;translate:0 8px;transition:opacity var(--btr-d-fade) var(--btr-ease-fade),translate var(--btr-d-soft) var(--btr-spring-soft)}
+.sc-skip .toast u{color:color-mix(in srgb,var(--ui-accent) 70%,#fff);text-decoration:none;font-weight:500}
+.sc-skip.said .toast{opacity:1;translate:0}
+.sc-skip .line{position:relative;height:4px;margin:20px 18px;border-radius:9px;background:rgb(255 255 255/.18)}
+.sc-skip .line i{position:absolute;left:0;top:0;height:100%;border-radius:9px}
+.sc-skip .seg{left:42%!important;width:24%;background:var(--ui-accent)}
+.sc-skip .run{width:100%;background:#fff;transform-origin:0 50%;transform:scaleX(var(--at,0))}
+.sc-skip .dot{width:12px;height:12px!important;top:-4px!important;margin-left:-6px;left:calc(var(--at,0)*100%)!important;background:#fff}
+.sc-skip .seg{z-index:1}.sc-skip .dot{z-index:2}
+
+.sc-save{--w:380px;padding:18px}
+.sc-save .who{display:flex;gap:10px;align-items:center;font-size:14px;line-height:1.5}
+.sc-save .who span{color:var(--btr-text2)}
+.sc-save .av{flex:none;width:38px;height:38px;border-radius:50%;overflow:hidden}
+.sc-save .av .cv{height:100%;aspect-ratio:auto}
+.sc-save .pic{position:relative;margin-top:12px;border-radius:14px;overflow:hidden}
+.sc-save .pic .cv{transform:scale(1.08)}
+.sc-save .pic em{position:absolute;left:10px;bottom:10px;padding:1px 7px;border-radius:5px;background:rgb(0 0 0/.7);color:#fff;font:600 12px/18px var(--btr-font)}
+.sc-save .acts{display:flex;align-items:center;justify-content:space-between;margin-top:14px;color:var(--btr-text3)}
+.sc-save .acts .glyph{width:19px;height:19px}
+.sc-save .btn{display:grid;place-items:center;width:32px;height:32px;margin:-7px;border-radius:50%;transition:background-color var(--btr-d-fade) var(--btr-ease-fade),color var(--btr-d-fade) var(--btr-ease-fade)}
+.sc-save .btn.hot{background:rgb(29 155 240/.12);color:#1d9bf0}
+.sc-save :is(.menu,.done){position:absolute;border-radius:12px;background:var(--btr-bg);box-shadow:var(--ui-float);opacity:0}
+.sc-save .menu{right:12px;bottom:52px;width:190px;padding:5px;transform-origin:90% 100%}
+.sc-save .menu p{display:flex;align-items:center;gap:9px;height:34px;padding:0 9px;border-radius:8px;font-size:14px;transition:background-color var(--btr-d-fade) var(--btr-ease-fade)}
+.sc-save .menu p.on{background:var(--sl-state-selected)}
+.sc-save .menu small{margin-left:auto;font-size:12px;color:var(--btr-text2)}
+.sc-save .done{left:50%;bottom:-40px;width:240px;margin-left:-120px;display:flex;align-items:center;gap:12px;padding:12px 14px}
+.sc-save .done i{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:color-mix(in srgb,var(--btr-ok) 14%,transparent);color:var(--btr-ok)}
+.sc-save .done .tick{width:13px;height:13px;stroke-dashoffset:0}
+.sc-save .done :is(b,small){display:block;font-size:14px;font-weight:500;line-height:1.4}
+.sc-save .done small{font-size:12px;font-weight:400;color:var(--btr-text2)}
+
+
+/* 保存面板: the video slides by, the two handles close in on the part to keep */
+.sc-clip{--w:320px;padding:16px;border-radius:18px}
+.sc-clip .who{display:flex;gap:12px;align-items:center;font-size:13px;line-height:1.45}
+.sc-clip .who .cv{width:64px;border-radius:7px}
+.sc-clip .who small{display:block;font-size:12px;color:var(--btr-text2)}
+.sc-clip .tabs{position:relative;display:grid;grid-template-columns:repeat(3,1fr);margin-top:14px;padding:2px;border-radius:9px;background:var(--ui-control);font-size:13px;font-weight:500;line-height:28px;text-align:center;color:var(--btr-text2)}
+.sc-clip .tabs::before{content:"";position:absolute;left:2px;top:2px;bottom:2px;width:calc((100% - 4px)/3);border-radius:7px;background:var(--ui-seg-on,light-dark(#fff,#48484c));box-shadow:var(--ui-thumb);transform:translateX(calc(var(--tab,0)*100%));transition:transform var(--btr-d-soft) var(--btr-spring-soft)}
+.sc-clip .tabs span{position:relative;transition:color var(--btr-d-fade) var(--btr-ease-fade)}
+.sc-clip[data-tab="0"] span:nth-child(1),.sc-clip[data-tab="1"] span:nth-child(2),.sc-clip[data-tab="2"] span:nth-child(3){color:var(--btr-text1)}
+.sc-clip .strip{position:relative;display:flex;margin-top:14px;height:44px;border-radius:8px;overflow:hidden}
+.sc-clip .strip .cv{flex:1;min-width:0;height:100%;aspect-ratio:auto}
+.sc-clip .strip i{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--btr-bg) 72%,transparent);width:100%}
+.sc-clip .strip i:nth-of-type(1){right:calc(100% - var(--a,0)*100%)}
+.sc-clip .strip i:nth-of-type(2){left:calc(var(--b,1)*100%)}
+.sc-clip .strip em{position:absolute;top:0;bottom:0;left:calc(var(--a,0)*100%);right:calc(100% - var(--b,1)*100%);border:2.5px solid var(--btr-text1);border-radius:8px}
+.sc-clip .out{display:flex;justify-content:space-between;margin-top:9px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--btr-text2)}
+.sc-clip .go{margin-top:12px;border-radius:10px;background:var(--btr-brand-fill);color:var(--btr-on-brand);text-align:center;font-size:14px;font-weight:500;line-height:38px}
+
+/* 观看记录: half a year of days */
+.sc-heat{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,1fr);gap:4px}
+.sc-heat i{width:13px;height:13px;border-radius:3.5px;background:color-mix(in srgb,var(--ui-accent) calc(var(--v)*1%),color-mix(in srgb,var(--btr-text1) 7%,var(--btr-bg)))}
+
+/* 深色模式: one page, and its dark side drawn over it from the right */
+.sc-dark{overflow:hidden;height:250px;align-self:end;border-radius:16px 16px 0 0;background:#fff}
+.sc-dark .pg{position:absolute;inset:0;padding:22px 24px;background:#fff;color:#222}
+.sc-dark .pg.d{background:#181a1b;color:#e8e6e3;clip-path:inset(0 0 0 calc(var(--cut,.5)*100%))}
+.sc-dark .pg b{display:block;font-size:19px;letter-spacing:-.01em}
+.sc-dark .pg p{margin-top:8px;font-size:13px;line-height:1.75;opacity:.78}
+.sc-dark .pg .cv{float:right;width:132px;margin:4px 0 8px 18px;border-radius:8px}
+.sc-dark .pg.d .cv{filter:brightness(.86)}
+.sc-dark>u{position:absolute;top:0;bottom:0;left:calc(var(--cut,.5)*100%);width:2px;margin-left:-1px;background:var(--ui-accent)}
+
+/* 恢复复制 */
+.sc-copy{--w:360px;padding:24px 26px;font-size:15px;line-height:2}
+.sc-copy mark{color:inherit;background:linear-gradient(color-mix(in srgb,var(--ui-accent) 30%,transparent),color-mix(in srgb,var(--ui-accent) 30%,transparent)) no-repeat 0 50%/calc(var(--sel,0)*100%) 100%}
+.sc-copy .ok{position:absolute;left:50%;bottom:-18px;translate:-50%;padding:7px 14px;border-radius:99px;background:#19191b;color:#fff;font-size:13px;line-height:1.5;box-shadow:var(--ui-float);opacity:0}

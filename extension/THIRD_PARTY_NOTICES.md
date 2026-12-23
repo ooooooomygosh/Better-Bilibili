@@ -60,3 +60,10 @@ SOFTWARE.
 - Copyright (c) 2019 bloc97
 - 许可证：MIT
 - `extension/src/vp-sr.js` 的动画线条模式按 Anime4K v0.9 的 Push → ComputeGradient → PushGrad 流程改写。
+
+## Dark Reader（其他网站的暗色模式）
+
+- 项目：https://github.com/darkreader/darkreader
+- Copyright (c) 2026 Dark Reader Ltd.
+- 许可证：MIT，条款与上面「Bilibili-thread-ripper」一节的 MIT 全文相同
+- `extension/src/vendor-darkreader.js` 收录 npm 包 `darkreader` 4.9.135 的发布文件。除换行符由 CRLF 改为 LF、外层加了一个包装函数外，内容未改动；来源和校验值写在文件开头。

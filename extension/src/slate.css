@@ -17,7 +17,7 @@
  * "alias" are the earlier ones; they point at the canonical token and keep working. */
 html[data-btr-slate][data-btr-slate]{
   /* Paper in three layers: the card is one step lighter (raised), the well one step darker (sunk). Same in dark. */
-  --sl-paper-0:#f4f3f0;--sl-paper-2-0:#eae8e3;--sl-card-0:#fdfcfa;--sl-sunk-0:#e4e2dd;--sl-scheme:light;
+  --sl-paper-0:#f4f3f0;--sl-paper-2-0:#ebe9e5;--sl-card-0:#fefefd;--sl-sunk-0:#e5e3de;--sl-scheme:light;
   /* Round 11b: the canvas and every elevation take a faint tint of the colour in play (the video's, or the reader's own
      from the theme picker): --sl-amb-accent mixed in at --sl-tint-amt. With no colour the mix is the base with itself. */
   --sl-tint-amt:3%;--sl-amb-tint:var(--sl-amb-accent,var(--sl-paper-0));
@@ -37,7 +37,7 @@ html[data-btr-slate][data-btr-slate]{
   --sl-grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E");
   /* Ink on paper 16.2 / 8.1 / 5.4:1 (on card 17.6 / 8.8 / 5.9). ink-3 is the lightest ink text may use;
      ink-4 is for icons, disabled and decoration only (3:1, WCAG 1.4.11). */
-  --sl-ink:#141620;--sl-ink-2:#464b5b;--sl-ink-3:#5b6071;--sl-ink-4:#7f8085;
+  --sl-ink:#19191b;--sl-ink-2:#4a4a4f;--sl-ink-3:#5f5f65;--sl-ink-4:#7f8085;
   /* Two hairline weights: rule separates content, rule-2 outlines controls. */
   --sl-rule:rgba(20,20,22,.10);--sl-rule-2:rgba(20,20,22,.18);
   /* pink marks things (dots, bars, the caret) and is never text; pink-ink carries text and white-on-pink, 5.3:1 on paper. */
@@ -58,15 +58,15 @@ html[data-btr-slate][data-btr-slate]{
   --sl-display:system-ui,-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","HarmonyOS Sans SC","MiSans","Microsoft YaHei UI",sans-serif;
   --sl-mono:"SF Mono","JetBrains Mono","Cascadia Mono",ui-monospace,Menlo,Consolas,monospace;
   /* The variable system face interpolates between weights. PingFang maps to its nearest cut. */
-  --sl-t-display:650 34px/44px var(--sl-display);
+  --sl-t-display:600 34px/44px var(--sl-display);
   --sl-t-headline:600 32px/40px var(--sl-display);
   --sl-t-title-l:600 24px/32px var(--sl-display);
-  --sl-t-title:540 15px/22px var(--sl-sans);
+  --sl-t-title:500 15px/22px var(--sl-sans);
   --sl-t-body:400 14px/22px var(--sl-sans);
   --sl-t-control:500 14px/20px var(--sl-sans);
   --sl-t-meta:400 13px/20px var(--sl-sans);
   --sl-t-label:500 12px/16px var(--sl-sans);
-  --sl-t-code:580 12px/16px var(--sl-sans);
+  --sl-t-code:600 12px/16px var(--sl-sans);
   --sl-t-numeral-l:700 48px/40px var(--sl-mono);
   --sl-t-numeral:600 20px/24px var(--sl-mono);
   --sl-track-display:-.03em;--sl-track-title:-.015em;
@@ -94,7 +94,7 @@ html[data-btr-slate][data-btr-slate]{
      popovers and menus, T4 toasts. One recipe for all of them: a single backdrop-filter, a tint, the rim and lens as
      inset shadows on the same box, the outer shadow. Budget: the largest blur is 28px, at most two steady backdrop
      surfaces on a page (three with a modal), and a tint at .9 or more gets no filter at all (that would be fake glass). */
-  --sl-g-blur-1:32px;--sl-g-blur-1-lens:8px;--sl-g-blur-2:20px;--sl-g-blur-3:36px;--sl-g-blur-4:16px;
+  --sl-g-blur-1:32px;--sl-g-blur-1-lens:8px;--sl-g-blur-2:20px;--sl-g-blur-3:28px;--sl-g-blur-4:16px;
   --sl-g-sat:190%;--sl-g-bright:1.05;
   --sl-g-filter-1:blur(var(--sl-g-blur-1)) saturate(var(--sl-g-sat)) brightness(var(--sl-g-bright));
   --sl-g-filter-3:blur(var(--sl-g-blur-3)) saturate(var(--sl-g-sat)) brightness(var(--sl-g-bright));
@@ -102,19 +102,18 @@ html[data-btr-slate][data-btr-slate]{
   /* Paper tints: the capsule at rest and settled (scrolled), sheets, toasts. --sl-g-settle is what the settled capsule
      lays over its rest tint: (1 - .56)(1 - .5) = 1 - .78, so rest plus settle is the settled tint exactly. */
   --sl-g-tint-1:rgba(255,255,255,.5);--sl-g-tint-1-settled:rgba(255,255,255,.74);--sl-g-settle:rgba(255,255,255,.48);
-  --sl-g-tint-3:rgba(251,252,255,.72);--sl-g-tint-4:rgba(251,252,255,.8);
-  --sl-glass-solid:#f8f9fc;
-  /* Rim and lens on the glass box itself: a bright 1px top edge, a quieter bottom one, a hairline all round, the soft
-     inner light. As inset shadows they follow any radius and cost no mask. */
-  --sl-g-edge:inset 0 1px 0 rgba(255,255,255,.8),inset 0 -1px 0 rgba(255,255,255,.28),inset 0 0 0 .5px rgba(255,255,255,.45),
-    inset 0 10px 16px -12px rgba(255,255,255,.9),inset 0 -10px 16px -14px rgba(20,20,22,.14);
+  --sl-g-tint-3:rgba(253,253,252,.86);--sl-g-tint-4:rgba(253,253,252,.88);
+  --sl-glass-solid:#fbfbfa;
+  /* The rim on the glass box itself: a bright 1px top edge and a hairline all round. As inset shadows they follow any
+     radius and cost no mask. */
+  --sl-g-edge:inset 0 1px 0 rgba(255,255,255,.75),inset 0 0 0 .5px rgba(255,255,255,.5);
   --sl-g-outline:0 0 0 .5px rgba(20,20,22,.12);
   /* No border, except in forced colours, where box-shadows are dropped and each glass surface needs a real edge. */
   --sl-g-border:0 solid transparent;
   --sl-g-shadow-1:var(--sl-g-outline),0 1px 2px rgba(30,26,20,.08),0 6px 16px -6px rgba(30,26,20,.14),0 24px 48px -20px rgba(30,26,20,.24);
-  /* The refraction-like sheen across the glass: light gathers at the top edge and at the far end. */
-  --sl-g-sheen:linear-gradient(172deg,rgba(255,255,255,.34),rgba(255,255,255,0) 46%),radial-gradient(120% 140% at 100% 0,rgba(255,255,255,.18),transparent 60%);
-  --sl-g-shadow-3:var(--sl-g-outline),0 36px 86px -22px rgb(8 16 40 / .27),0 8px 24px -10px rgb(8 16 40 / .16);
+  /* No sheen across the glass: flat and quiet (a surface may still lay one here). */
+  --sl-g-sheen:linear-gradient(transparent,transparent);
+  --sl-g-shadow-3:var(--sl-g-outline),0 28px 72px -24px rgba(20,20,22,.28),0 8px 24px -12px rgba(20,20,22,.14);
   --sl-g-shadow-4:var(--sl-g-outline),var(--sl-shadow-float);
   /* Pressed glass catches a little light (a state layer, opacity only). */
   --sl-g-press-light:rgba(255,255,255,.22);
@@ -127,7 +126,7 @@ html[data-btr-slate][data-btr-slate]{
   --sl-g-ink-on-dark:#fff;--sl-g-ink-on-dark-2:rgba(255,255,255,.78);
   --sl-glass-dark-tint:var(--sl-g-media-tint);--sl-glass-dark-filter:var(--sl-g-filter-2);--sl-glass-dark-edge:var(--sl-g-edge-dark);--sl-glass-dark-shadow:var(--sl-g-shadow-2);
   /* A modal's scrim: 40% paper, no blur (the sheet over it is the one surface that filters). */
-  --sl-g-scrim:rgb(12 16 28 / .28);
+  --sl-g-scrim:rgba(20,20,22,.26);
   /* Glass grows into place from .96 of its size. */
   --sl-glass-from:.96;
   --sl-chip-on-image:rgba(12,12,14,.62);
@@ -164,33 +163,32 @@ html[data-btr-slate][data-btr-slate]{
   --sl-ease-exit:cubic-bezier(.3,0,.8,.15);
   --sl-dur-snappy:240ms;--sl-dur-soft:420ms;--sl-dur-fade:200ms;--sl-dur-exit:160ms;--sl-dur-press:90ms;
   --sl-move-lift:-6px;--sl-move-enter:8px;--sl-scale-press:.97;--sl-scale-press-card:.985;--sl-scale-zoom:1.04;--sl-scale-grow:1.025;--sl-hover-bright:1.05;--sl-hover-sat:1.06;
-  --sl-shadow-lift-card:0 24px 40px -16px color-mix(in oklab,var(--sl-amb-accent,#141620) 42%,rgba(20,20,22,.5)),0 8px 16px -8px rgba(20,20,22,.2),0 0 0 .5px rgba(20,20,22,.08);
+  --sl-shadow-lift-card:0 24px 40px -16px color-mix(in oklab,var(--sl-amb-accent,#19191b) 42%,rgba(20,20,22,.5)),0 8px 16px -8px rgba(20,20,22,.2),0 0 0 .5px rgba(20,20,22,.08);
   --sl-ease:var(--sl-ease-out);      /* alias */
   --sl-spring:var(--sl-ease-spring); /* alias */
   --sl-bloom:var(--sl-ease-out);
   /* Glass motion: a sheet grows from its anchor (scale .96, 340ms, glass spring), leaves in 150ms. Opacity and scale only (no filter over a backdrop-filter). */
   --sl-dur-pop:340ms;--sl-dur-dismiss:150ms;--sl-pop-scale:.96;--sl-pop-out-scale:.98;
   /* Small glass (the capsule's tooltip), same family as the sheets (pass 5 read the dark pill as flat paint on the white
-     header): light glass in the light theme, dark in the dark one. A thin tint over a strongly saturated blur, a bright
-     specular line on top, a half-pixel rim, a soft inner glow, then a hairline and a lift so it parts from a white page. */
-  --sl-g-tip-tint:linear-gradient(180deg,rgba(255,255,255,.74),rgba(238,244,255,.16) 62%,rgba(226,236,252,.1)),rgba(216,226,244,.34);--sl-g-tip-filter:blur(20px) saturate(220%) brightness(1.04);--sl-g-tip-ink:var(--sl-ink,#141620);
-  --sl-g-rim:inset 0 .5px 0 rgba(255,255,255,1),inset 0 -.5px 0 rgba(30,44,80,.2),inset 0 0 0 .5px rgba(255,255,255,.5);
-  --sl-g-glow:inset 0 0 12px rgba(255,255,255,.42);
-  --sl-g-tip-lift:0 0 0 .5px rgba(30,44,80,.16),0 1px 2px rgba(30,44,80,.14),0 12px 26px -8px rgba(30,44,80,.42);
+     header): light glass in the light theme, dark in the dark one. A thin tint over a strongly saturated blur, a
+     half-pixel rim, then a hairline and a lift so it parts from a white page. */
+  --sl-g-tip-tint:rgba(255,255,255,.86);--sl-g-tip-filter:blur(16px) saturate(180%);--sl-g-tip-ink:var(--sl-ink,#19191b);
+  --sl-g-rim:inset 0 0 0 .5px rgba(255,255,255,.6);--sl-g-glow:0 0 transparent;
+  --sl-g-tip-lift:0 0 0 .5px rgba(20,20,22,.12),0 1px 2px rgba(20,20,22,.08),0 10px 24px -10px rgba(20,20,22,.28);
 
 }
 html[data-btr-slate][data-btr-slate][data-btr-slate-dark]{
-  --sl-g-tip-tint:linear-gradient(180deg,rgba(255,255,255,.18),rgba(255,255,255,.02) 60%),rgba(44,44,54,.5);--sl-g-tip-filter:blur(20px) saturate(200%) brightness(.94);--sl-g-tip-ink:#fff;
-  --sl-g-rim:inset 0 .5px 0 rgba(255,255,255,.42),inset 0 -.5px 0 rgba(0,0,0,.4),inset 0 0 0 .5px rgba(255,255,255,.12);--sl-g-glow:inset 0 0 12px rgba(255,255,255,.05);
-  --sl-g-tip-lift:0 0 0 .5px rgba(0,0,0,.5),0 8px 22px -8px rgba(0,0,0,.6);
+  --sl-g-tip-tint:rgba(44,44,48,.88);--sl-g-tip-filter:blur(16px) saturate(160%);--sl-g-tip-ink:#fff;
+  --sl-g-rim:inset 0 0 0 .5px rgba(255,255,255,.1);--sl-g-glow:0 0 transparent;
+  --sl-g-tip-lift:0 0 0 .5px rgba(0,0,0,.5),0 10px 24px -10px rgba(0,0,0,.6);
   /* Dark: the card still rises (#1b1b1f) and the well still sinks (#08080a). Ink on paper 16.1 / 8.9 / 6.3:1. */
-  --sl-paper-0:#101115;--sl-paper-2-0:#181a20;--sl-card-0:#20232a;--sl-sunk-0:#090b0f;--sl-scheme:dark;--sl-tint-amt:7%;--sl-bloom-a:58%;
+  --sl-paper-0:#121213;--sl-paper-2-0:#1a1a1c;--sl-card-0:#222225;--sl-sunk-0:#0b0b0c;--sl-scheme:dark;--sl-tint-amt:7%;--sl-bloom-a:58%;
   /* Layered charcoal, never black: each elevation one step lighter with a faint top highlight. */
   --sl-e1:rgba(36,36,41,.82);--sl-e2:rgba(44,44,50,.86);
   --sl-e1-shadow:inset 0 .5px 0 rgba(255,255,255,.07),0 0 0 .5px rgba(0,0,0,.5),0 10px 28px -12px rgba(0,0,0,.6);
   --sl-slab-shadow:inset 0 0 0 .5px rgba(255,255,255,.06),0 0 0 .5px rgba(0,0,0,.7),0 2px 6px rgba(0,0,0,.45),0 16px 36px -12px rgba(0,0,0,.6),0 56px 120px -36px rgba(0,0,0,.75);
 
-  --sl-ink:#f6f7fb;--sl-ink-2:#cbced9;--sl-ink-3:#a0a6ba;--sl-ink-4:#6c6c71;
+  --sl-ink:#f5f4f2;--sl-ink-2:#cbcacc;--sl-ink-3:#a5a4aa;--sl-ink-4:#6c6c71;
   --sl-rule:rgba(238,235,229,.10);--sl-rule-2:rgba(238,235,229,.18);
   --sl-pink-ink:#ff8cae;--sl-pink-soft:rgba(251,114,153,.16);
   --sl-cover-edge:rgba(255,255,255,.06);
@@ -200,14 +198,12 @@ html[data-btr-slate][data-btr-slate][data-btr-slate-dark]{
   --sl-shadow-float:0 16px 40px -12px rgba(0,0,0,.72),0 2px 8px rgba(0,0,0,.3);
   /* Dark glass: (1 - .5)(1 - .52) = 1 - .76, the settled tint again. */
   --sl-g-sat:160%;--sl-g-bright:.88;
-  --sl-g-tint-1:rgba(26,29,37,.5);--sl-g-tint-1-settled:rgba(29,31,39,.76);--sl-g-settle:rgba(18,20,26,.52);
-  --sl-g-tint-3:rgba(29,31,39,.72);--sl-g-tint-4:rgba(29,31,39,.8);
+  --sl-g-tint-1:rgba(28,28,31,.5);--sl-g-tint-1-settled:rgba(31,31,34,.76);--sl-g-settle:rgba(20,20,22,.52);
+  --sl-g-tint-3:rgba(31,31,34,.86);--sl-g-tint-4:rgba(31,31,34,.88);
   --sl-glass-solid:#1d1d21;
-  --sl-g-edge:inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(255,255,255,.05),inset 0 0 0 .5px rgba(255,255,255,.1),
-    inset 0 10px 16px -12px rgba(255,255,255,.1),inset 0 -10px 16px -14px rgba(0,0,0,.55);
+  --sl-g-edge:inset 0 1px 0 rgba(255,255,255,.1),inset 0 0 0 .5px rgba(255,255,255,.08);
   --sl-g-outline:0 0 0 .5px rgba(0,0,0,.7);
   --sl-g-shadow-1:var(--sl-g-outline),0 2px 4px rgba(0,0,0,.35),0 10px 24px -8px rgba(0,0,0,.55),0 28px 56px -22px rgba(0,0,0,.6);
-  --sl-g-sheen:linear-gradient(172deg,rgba(255,255,255,.09),rgba(255,255,255,0) 46%),radial-gradient(120% 140% at 100% 0,rgba(255,255,255,.05),transparent 60%);
   --sl-grain:none;
   --sl-g-shadow-3:var(--sl-g-outline),0 24px 48px -20px rgba(0,0,0,.72),0 4px 12px -4px rgba(0,0,0,.4);
   --sl-g-press-light:rgba(255,255,255,.08);

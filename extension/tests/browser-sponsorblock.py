@@ -27,7 +27,7 @@ with sync_playwright() as p:
             if 'welcome.html' in pg.url: welcome = pg
         # --- welcome asks, and respects the choice
         welcome = next((pg for pg in ctx.pages if 'welcome.html' in pg.url), None) or ctx.new_page()
-        if 'welcome.html' not in welcome.url: welcome.goto(f'chrome-extension://{ext}/ui/welcome.html')
+        welcome.goto(f'chrome-extension://{ext}/ui/welcome.html#skip')
         welcome.wait_for_selector('#sbChoice button[data-sb="0"]')
         welcome.click('#sbChoice button[data-sb="0"]'); welcome.wait_for_timeout(300)
         assert sw.evaluate("chrome.storage.sync.get(['sbEnabled','sbChosen'])") == {'sbEnabled': False, 'sbChosen': True}

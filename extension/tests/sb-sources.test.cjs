@@ -193,6 +193,10 @@ test('local marks: storage wrappers write chrome.storage.local only and merged m
 test('time fields: m:ss(.s), h:mm:ss and plain seconds', () => {
   assert.equal(sb.parseTime('2:30'), 150); assert.equal(sb.parseTime('2：30.5'), 150.5); assert.equal(sb.parseTime('1:02:03'), 3723); assert.equal(sb.parseTime(' 95 '), 95);
   for (const x of ['2:75', 'abc', '', '1:2:3:4', '-5']) assert(Number.isNaN(sb.parseTime(x)), x);
+  for (const [t, text, exact] of [[0, '0:00', '0:00'], [65, '1:05', '1:05'], [179.97, '3:00', '3:00'], [3599, '59:59', '59:59'], [3725, '1:02:05', '1:02:05'], [3725.4, '1:02:05', '1:02:05.4']]) {
+    assert.equal(sb.fmt(t), text); assert.equal(sb.fmt(t, true), exact);
+    assert.equal(sb.parseTime(sb.fmt(t, true)), Math.round(t * 10) / 10);
+  }
 });
 
 test('chapters: ad / intro / outro / recap titles become segments; ordinary chapters do not', () => {

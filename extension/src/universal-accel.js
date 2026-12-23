@@ -28,6 +28,10 @@
 
   const STALL_MS = 8000, READY_MS = 12000, TRIES = 3;
   const MEASURE_MS = 300, MEASURE_BYTES = 1048576;
+  // What a split transfer may hold for the page: a little when the page is not reading, up to the memory budget while
+  // it waits for bytes that are still on their way.
+  const HOLD_IDLE = 16 * 1048576, HOLD_WAITING = stream ? stream.memoryBudget(root.navigator && root.navigator.deviceMemory) : HOLD_IDLE;
+  const LET_GO_MS = 1000;
   const state = { enabled: true, threads: 0 };
   const governor = core.createGovernor(core.governorSettings(0));
   const stats = core.createStats();
@@ -65,6 +69,8 @@
 
   // ---- the download engine ------------------------------------------------------------------
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  // As the browser resolves it: a page with <base href> does not resolve against its own address.
+  const absolute = url => new URL(String(url), root.document && root.document.baseURI || root.location.href).href;
   function fatal(message) { const error = new Error(message); error.fatal = true; return error; }
   function withRange(headers, start, end) {
     const copy = new Headers(headers);
@@ -268,7 +274,8 @@
   // body is asked for over extra range connections. The head connection stops where they begin
   // only once every one of them has answered correctly; until then, and if any of them fails,
   // the head simply carries on to the end. Bytes go to the page in order, from whichever
-  // connection holds them first.
+  // connection holds them first. A page that stops reading stops the download soon after, as it
+  // would stop its own request.
   async function headTail(info, range) {
     const controller = new AbortController();
     const unlink = link(info.signal, controller);
@@ -304,6 +311,23 @@
     const stopTails = () => tailController.abort(new DOMException("已取消", "AbortError"));
     controller.signal.addEventListener("abort", stopTails, { once: true });
     const wake = () => { const w = waiter; waiter = null; if (w) w(); };
+    let held = 0;
+    const parked = new Set();
+    const unpark = () => { const list = [...parked]; parked.clear(); for (const go of list) go(); };
+    const keep = (source, start, bytes) => { source.queue.push({ start, bytes }); held += bytes.byteLength; };
+    const drop = source => { const c = source.queue.shift(); held -= c.bytes.byteLength; return c; };
+    // Whether the connection reading `at`..`end` has to wait. The one that holds what the page is waiting for never does.
+    const full = (at, end) => at <= end && held >= (waiter ? HOLD_WAITING : HOLD_IDLE) && !(waiter && at <= emitAt && emitAt <= end);
+    // Resolves when it may read on, with the time it waited. A long wait gives its slot to other requests.
+    async function room(at, end, signal, letGo) {
+      if (signal.aborted || !full(at, end)) return 0;
+      const t = performance.now(), timer = letGo ? setTimeout(letGo, LET_GO_MS) : 0;
+      while (!signal.aborted && full(at, end)) await new Promise(resolve => parked.add(resolve));
+      clearTimeout(timer);
+      return performance.now() - t;
+    }
+    controller.signal.addEventListener("abort", unpark, { once: true });
+    tailController.signal.addEventListener("abort", unpark, { once: true });
     const fail = error => { if (!failure) { failure = error; controller.abort(error); } wake(); };
 
     function decide() {
@@ -330,10 +354,18 @@
         tailController.signal.addEventListener("abort", abort, { once: true });
         const arm = () => { clearTimeout(timer); timer = setTimeout(() => attempt.abort(new DOMException("下载停滞", "TimeoutError")), STALL_MS); };
         try {
-          slot = await governor.acquire(host, attempt.signal);
-          arm();
           const from = tail.start + tail.received;
           if (from > tail.end) { tail.done = true; wake(); return; }
+          // Room may have run out while it queued for a slot: the slot goes back, or a paused download would keep taking
+          // the host's connections one piece after another.
+          for (;;) {
+            await room(from, tail.end, tailController.signal);
+            slot = await governor.acquire(host, attempt.signal);
+            if (!full(from, tail.end)) break;
+            slot();
+            slot = null;
+          }
+          arm();
           const r = await nativeFetch(info.request.url, { ...info.init, method: "GET", headers: withRange(info.request.headers, from, tail.end), signal: attempt.signal });
           const verdict = core.validatePiece({ start: from, end: tail.end, length: tail.end - from + 1 }, r.status, r.headers);
           if (!verdict.ok) {
@@ -342,19 +374,22 @@
           }
           if (!tail.ok) { tail.ok = true; checkCut(); }
           const reader = r.body.getReader(), t1 = performance.now();
-          let got = 0;
+          let got = 0, idle = 0;
           for (;;) {
             const { done, value } = await reader.read();
             if (done) break;
-            arm();
+            clearTimeout(timer);
             if (tail.received + value.byteLength > tail.length) throw fatal("piece-overrun");
-            tail.queue.push({ start: tail.start + tail.received, bytes: value });
+            keep(tail, tail.start + tail.received, value);
             tail.received += value.byteLength; got += value.byteLength;
             wake();
+            idle += await room(tail.start + tail.received, tail.end, tailController.signal, slot);
+            arm();
           }
           if (tail.received !== tail.length) throw new Error("piece-short");
-          busy += performance.now() - t1;
-          if (readahead) readahead.noteTransfer(host, got, performance.now() - t1);
+          const ms = performance.now() - t1 - idle;
+          busy += ms;
+          if (readahead) readahead.noteTransfer(host, got, ms);
           governor.success(host);
           tail.done = true; wake();
           return;
@@ -373,6 +408,7 @@
       fail(new Error("piece-failed"));
     }
     (async () => {
+      let idle = 0;
       try {
         for (;;) {
           if (head.at >= head.stopAt) { head.reader.cancel().catch(() => {}); break; }
@@ -380,13 +416,14 @@
           if (done) break;
           let v = value;
           if (head.at + v.byteLength > head.stopAt) v = v.subarray(0, head.stopAt - head.at);
-          head.queue.push({ start: head.at, bytes: v });
+          keep(head, head.at, v);
           head.at += v.byteLength;
           if (!decided && (performance.now() - tBody >= MEASURE_MS || head.at - first >= MEASURE_BYTES)) decide();
           wake();
+          idle += await room(head.at, head.stopAt - 1, controller.signal, release);
         }
         if (head.at <= last && head.at < head.stopAt) throw new Error("head-short");
-        if (readahead) readahead.noteTransfer(host, head.at - first, performance.now() - tBody);
+        if (readahead) readahead.noteTransfer(host, head.at - first, performance.now() - tBody - idle);
         head.done = true; wake();
       } catch (error) {
         if (!controller.signal.aborted) fail(error);
@@ -396,9 +433,9 @@
     function take() {
       for (const source of [head, ...tails]) {
         const q = source.queue;
-        while (q.length && q[0].start + q[0].bytes.byteLength <= emitAt) q.shift();
+        while (q.length && q[0].start + q[0].bytes.byteLength <= emitAt) drop(source);
         if (q.length && q[0].start <= emitAt) {
-          const c = q.shift();
+          const c = drop(source);
           return c.start === emitAt ? c.bytes : c.bytes.subarray(emitAt - c.start);
         }
       }
@@ -415,12 +452,12 @@
             return;
           }
           const chunk = take();
-          if (chunk) { emitAt += chunk.byteLength; out.enqueue(chunk); return; }
+          if (chunk) { emitAt += chunk.byteLength; out.enqueue(chunk); unpark(); return; }
           // Still to come from the head, or from a tail connection whose part holds it.
           const headCan = !head.done && head.at <= emitAt && emitAt < head.stopAt;
           const tailCan = tails.some(t => !t.dead && !t.done && t.start <= emitAt && emitAt <= t.end);
           if (!headCan && !tailCan) throw new Error("gap");
-          await new Promise(resolve => { waiter = resolve; });
+          await new Promise(resolve => { waiter = resolve; unpark(); });
         }
       },
       cancel(reason) { controller.abort(reason); stopTails(); unlink(); }
@@ -473,7 +510,7 @@
   function describeFetch(input, init) {
     const isRequest = typeof Request !== "undefined" && input instanceof Request;
     const pick = (key, fallback) => (init && init[key] !== undefined ? init[key] : (isRequest ? input[key] : fallback));
-    const url = isRequest ? input.url : new URL(String(input), root.location.href).href;
+    const url = isRequest ? input.url : absolute(input);
     const headers = new Headers(init && init.headers !== undefined ? init.headers : (isRequest ? input.headers : undefined));
     const request = {
       url, method: String(pick("method", "GET")).toUpperCase(), headers,
@@ -665,7 +702,7 @@
     }
     const result = nativeOpen.call(this, method, url, async, ...rest);
     try {
-      requests.set(this, { method: String(method).toUpperCase(), url: new URL(String(url), root.location.href).href,
+      requests.set(this, { method: String(method).toUpperCase(), url: absolute(url),
         async: async !== false, headers: new Headers(), authenticated: rest.some(value => value != null), sending: false, synthetic: false });
       // Before the page's own handlers, which it sets after open(): the manifest is read first.
       if (state.enabled && readahead) watchNative(this);

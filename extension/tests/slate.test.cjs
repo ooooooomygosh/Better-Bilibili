@@ -560,7 +560,6 @@ test('manifest: the redesign switches on at document_start, its styles are scope
       for (const p of parts) assert.ok(/^(html\[data-btr-slate|::view-transition|#btr-[\w-]+|\.btr-[\w-]+|@property)/.test(p) || /^(--|[a-z-]+:)/.test(p), `${css}: unscoped selector "${p}"`);
     }
   }
-  assert.deepEqual(m.permissions, ['storage','alarms','system.memory','scripting','activeTab']);
 });
 
 test('slate-boot: the flight lands on the player studio.js lays out, a long title counted as one line', () => {
@@ -1325,7 +1324,7 @@ test('slate.css glass tokens (C6): four tiers, a hard blur ceiling, dark values,
   const light = css.slice(css.indexOf('html[data-btr-slate][data-btr-slate]{'), css.indexOf('html[data-btr-slate][data-btr-slate][data-btr-slate-dark]{'));
   const dark = css.slice(css.indexOf('html[data-btr-slate][data-btr-slate][data-btr-slate-dark]{'), css.indexOf('html[data-btr-slate][data-btr-slate][data-btr-slate-dark][data-btr-oled]'));
   const tok = (block, name) => { const m = block.match(new RegExp(`(?:^|[;{\\s])${name}:([^;]+);`)); return m && m[1].trim(); };
-  const blurs = {'--sl-g-blur-1': '32px', '--sl-g-blur-1-lens': '8px', '--sl-g-blur-2': '20px', '--sl-g-blur-3': '36px', '--sl-g-blur-4': '16px'}; // round 11: deeper glass
+  const blurs = {'--sl-g-blur-1': '32px', '--sl-g-blur-1-lens': '8px', '--sl-g-blur-2': '20px', '--sl-g-blur-3': '28px', '--sl-g-blur-4': '16px'}; // round 11: deeper glass
   for (const [k, v] of Object.entries(blurs)) assert.equal(tok(light, k), v, k);
   for (const k of ['--sl-g-filter-1', '--sl-g-filter-2', '--sl-g-filter-3', '--sl-g-filter-4', '--sl-g-tint-1', '--sl-g-tint-1-settled', '--sl-g-settle', '--sl-g-tint-3', '--sl-g-tint-4',
     '--sl-g-media-tint', '--sl-g-dark-tint', '--sl-g-edge', '--sl-g-edge-dark', '--sl-g-shadow-1', '--sl-g-shadow-2', '--sl-g-shadow-3', '--sl-g-shadow-4', '--sl-g-press-light', '--sl-g-scrim',

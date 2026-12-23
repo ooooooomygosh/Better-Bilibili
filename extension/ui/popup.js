@@ -10,14 +10,14 @@ async function init(){
 for(const k of ['enabled','strategy','mode'])$(k).addEventListener('change',async()=>{
  try{
   await chrome.storage.sync.set({[k]:k==='enabled'?$(k).checked:$(k).value});
-  say(k==='enabled'?($(k).checked?'已开启视频加速。':'已关闭视频加速。'):'已保存。新的请求会使用更新后的策略。','ok');
+  if(k!=='enabled')say('已保存，新的请求开始用这个设置。','ok');
   // The player hooks are installed when the page starts, so the master switch needs a reload.
   if(k==='enabled'&&tab?.id&&reachable)$('reload').hidden=false;
  }catch(e){say(e.message,'error');}
 });
 // 空降助手: the content script listens to storage changes, so this takes effect at once (no reload).
 chrome.storage.sync.get({sbEnabled:true}).then(s=>{$('sbEnabled').checked=s.sbEnabled;});
-$('sbEnabled').addEventListener('change',async()=>{try{const on=$('sbEnabled').checked;await chrome.storage.sync.set({sbEnabled:on,sbChosen:true});say(on?'空降助手已开启，当前视频立即生效。':'空降助手已关闭。','ok');}catch(e){say(e.message,'error');}});
+$('sbEnabled').addEventListener('change',async()=>{try{const on=$('sbEnabled').checked;await chrome.storage.sync.set({sbEnabled:on,sbChosen:true});}catch(e){say(e.message,'error');}});
 // 悬停预览: the homepage reads these from storage on every hover, so changes apply at once (a playing clip follows too).
 const pvSeg=$('homePreview'),pvMute=$('homePreviewMuted');
 function pvPaint(mode,muted){for(const b of pvSeg.querySelectorAll('button')){const on=b.dataset.v===mode;b.setAttribute('aria-checked',String(on));b.tabIndex=on?0:-1;}pvMute.checked=muted;pvMute.closest('.pv-mute').classList.toggle('off',mode!=='video');pvMute.disabled=mode!=='video';}
@@ -27,8 +27,17 @@ pvSeg.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight'].includes(e.k
 pvMute.addEventListener('change',async()=>{try{await chrome.storage.sync.set({homePreviewMuted:pvMute.checked});say(pvMute.checked?'悬停播放默认静音。':'悬停播放会带声音。','ok');}catch(e){say(e.message,'error');}});
 $('reloadBtn').onclick=async()=>{try{await chrome.tabs.reload(tab.id);window.close();}catch(e){say(e.message,'error');}};
 $('options').onclick=()=>chrome.runtime.openOptionsPage();
-$('report').onclick=async()=>{try{await chrome.tabs.create({url:chrome.runtime.getURL('ui/report.html')});window.close();}catch(e){say(e.message,'error');}};
 $('quick').onclick=async()=>{try{await chrome.tabs.sendMessage(tab.id,{type:'flow-quick-open'});window.close();}catch(_){say('这个标签页打不开快捷面板。请先打开或刷新 B 站页面。','error');}};
+// 保存视频, 录 GIF: the panel opens in the page itself, over its player.
+(async()=>{
+ const [t]=await chrome.tabs.query({active:true,currentWindow:true}),u=t?.url||'',bili=/^https:\/\/www\.bilibili\.com\/(?:[a-z]{2,3}(?:-[a-z]{2,4})?\/)?(?:video|list|medialist|bangumi\/play)\//i.test(u),other=!!globalThis.__BTR_UNIVERSAL_CORE__?.siteOrigin(u);
+ if(!bili&&!other)return;
+ $('savePair').hidden=false;if(other)$('uni').append($('savePair'));
+ for(const[id,what]of[['saveVideo','video'],['saveGif','gif']])$(id).addEventListener('click',async()=>{
+  const r=await chrome.runtime.sendMessage({type:'save-page',tab:t.id,what,bili}).catch(()=>null);
+  if(r?.ok)window.close();else say(bili?'这个页面还没准备好，刷新后再试。':'这个页面不让扩展进入。','error');
+ });
+})().catch(()=>{});
 let reachable=false,pinged=null;
 for(const n of document.querySelectorAll('[data-version]'))n.textContent=chrome.runtime.getManifest().version;
 // "更多" stays the way it was left.
@@ -109,87 +118,30 @@ document.addEventListener('visibilitychange',()=>{polling();if(!document.hidden)
 init().catch(e=>say(e.message,'error'));
 polling();
 
-/* ---------- 今日观看迷你仪表板 ---------- */
-(function initPopupDelight(){
- const st=globalThis.__BTR_STATS_CORE__,delight=globalThis.__BTR_STUDIO_DELIGHT__,sc=globalThis.__BTR_SCENE_CORE__;
- if(!st||!delight)return;
- const SVG='http://www.w3.org/2000/svg';
- const svgEl=(tag,attrs)=>{const n=document.createElementNS(SVG,tag);for(const[k,v]of Object.entries(attrs||{}))n.setAttribute(k,String(v));return n;};
-
- function paintThemePills(val){
-  const cur=val==='light'||val==='dark'?val:'system';
-  for(const b of document.querySelectorAll('#popupThemePills button')){
-   const on=b.dataset.themeVal===cur;
-   b.setAttribute('aria-checked',String(on));
-   b.tabIndex=on?0:-1;
-  }
+/* ---------- today, and the last half year a day at a time ---------- */
+(function today(){
+ const st=globalThis.__BTR_STATS_CORE__,SVG='http://www.w3.org/2000/svg',WEEKS=26,C=10,G=2.6;
+ async function paint(){
+  const now=Date.now(),key=st.dayKey(now),items=await chrome.storage.local.get(st.storageKeys(now,WEEKS*7+7)),data=st.assemble(items,now);
+  const day=n=>Number(data.days[st.addDays(key,n)]?.s)||0,seconds=day(0),m=Math.floor(seconds/60);
+  ui.effects.numerals($('todayMin'),m>=60?`${Math.floor(m/60)}:${String(m%60).padStart(2,'0')}`:m);$('todayUnit').textContent=m>=60?'小时':'分钟';
+  let sum=0,n=0;for(let i=-7;i<0;i++){sum+=day(i);if(day(i)>=60)n++;}
+  $('todaySub').textContent=n?`最近 7 天平均每天 ${st.fmt(sum/7)}`:seconds?'今天是有记录的第一天':'在 B 站看过的时间会记在这里';
+  const c=st.calendar(data,st.addDays(st.weekKey(now),-7*(WEEKS-1)),key),svg=document.createElementNS(SVG,'svg');
+  svg.setAttribute('viewBox',`0 0 ${WEEKS*(C+G)-G} ${7*(C+G)-G}`);
+  c.weeks.forEach((w,x)=>w.forEach((d,y)=>{if(!d)return;const r=document.createElementNS(SVG,'rect');for(const[k,v]of Object.entries({class:'heat','data-l':d.level,x:x*(C+G),y:y*(C+G),width:C,height:C,rx:2.4}))r.setAttribute(k,v);svg.append(r);}));
+  $('todayCal').replaceChildren(svg);$('todayCal').setAttribute('aria-label',`最近半年，${Object.values(data.days).filter(d=>d.s>=60).length} 天有观看记录`);
  }
-
- async function refreshHero(){
-  try{
-   const now=Date.now();
-   const [items,s]=await Promise.all([
-    chrome.storage.local.get(st.storageKeys(now)),
-    chrome.storage.sync.get({sceneMode:'normal',uiTheme:'system',focusEnabled:false,focusWeeklyHours:10})
-   ]);
-   paintThemePills(s.uiTheme);
-   const modeObj=sc?.MODES?.[sc.mode(s.sceneMode)]||{label:'日常'};
-   const badge=$('popupModeBadge');
-   if(badge)badge.textContent=modeObj.label+'模式';
-
-   const assembled=st.assemble(items,now);
-   const todayKey=st.dayKey(now);
-   const secs=n=>Number(assembled.days?.[st.addDays(todayKey,n)]?.s)||0;
-   const daySecs=[];for(let i=-6;i<=0;i++)daySecs.push(secs(i));
-   const before=[];for(let i=-7;i<=-1;i++)before.push(secs(i));
-   const day=delight.computeDaySummary(secs(0),before,s);
-
-   const minNode=$('popupTodayMin'),unitNode=$('popupTodayUnit'),tgt=$('popupTarget');
-   if(minNode)minNode.textContent=String(day.minutes);
-   if(unitNode)unitNode.textContent='分钟';
-   // Nothing to compare with yet: say what today is instead of a dash.
-   if(tgt)tgt.textContent=day.target.kind!=='none'?day.targetText:day.seconds>0?'近 7 天还没有记录可对照':'今天还没开始看';
-
-   const ringHost=$('popupRing');
-   if(ringHost){
-    const geom=delight.ringGeometry(day.progress,18,5);
-    const sv=svgEl('svg',{viewBox:'0 0 46 46',width:46,height:46});
-    sv.append(svgEl('circle',{class:'p-ring-track',cx:23,cy:23,r:geom.radius,'stroke-width':5}));
-    if(day.hasFill){
-     const arc=svgEl('circle',{class:'p-ring-arc',cx:23,cy:23,r:geom.radius,'stroke-width':5,stroke:'var(--ui-accent)','stroke-dasharray':geom.circumference,'stroke-dashoffset':geom.circumference});
-     sv.append(arc);
-     requestAnimationFrame(()=>{arc.setAttribute('stroke-dashoffset',String(geom.dashOffset));});
-    }
-    const lbl=document.createElement('span');lbl.className='p-ring-pct';lbl.textContent=day.hasFill?Math.min(999,day.pct)+'%':'';
-    ringHost.replaceChildren(sv,lbl);
-   }
-
-   const sparkHost=$('popupSpark');
-   if(sparkHost){
-    const sp=delight.sparklinePoints(daySecs,78,28,4);
-    const sv=svgEl('svg',{viewBox:'0 0 78 28',width:78,height:28});
-    // A week with no viewing is a quiet dotted baseline, not an accent line.
-    sv.append(svgEl('path',sp.max>0?{d:sp.linePath,fill:'none',stroke:'var(--ui-accent)','stroke-width':'2','stroke-linecap':'round','stroke-linejoin':'round'}
-     :{d:sp.linePath,fill:'none',stroke:'currentColor','stroke-opacity':'.28','stroke-width':'1.5','stroke-linecap':'round','stroke-dasharray':'1 4'}));
-    const last=sp.points[sp.points.length-1];
-    if(last&&sp.max>0)sv.append(svgEl('circle',{cx:last.x,cy:last.y,r:2.6,fill:'var(--ui-accent)'}));
-    sparkHost.replaceChildren(sv);
-    sparkHost.setAttribute('aria-label','近 7 天观看趋势：'+daySecs.map(v=>Math.floor(v/60)+' 分钟').join('，'));
-   }
-  }catch(_){}
- }
-
- for(const b of document.querySelectorAll('#popupThemePills button')){
-  b.addEventListener('click',async()=>{
-   try{
-    const val=b.dataset.themeVal;
-    await chrome.storage.sync.set({uiTheme:val});
-    paintThemePills(val);
-    say(val==='light'?'已切到浅色外观。':val==='dark'?'已切到深色外观。':'外观已设为跟随系统。','ok');
-   }catch(e){say(e.message,'error');}
-  });
- }
-
- chrome.storage.onChanged.addListener((_,area)=>{if(area==='sync'||area==='local')refreshHero();});
- refreshHero();
+ chrome.storage.local.onChanged.addListener(c=>{if(Object.keys(c).some(k=>k.startsWith(st.DAY_PREFIX)))paint().catch(()=>{});});
+ paint().catch(()=>{});
+})();
+/* ---------- 浅色 / 深色 / 跟随系统 ---------- */
+(function theme(){
+ const seg=$('theme'),all=[...seg.querySelectorAll('button')];
+ const paint=v=>{const cur=v==='light'||v==='dark'?v:'system';for(const b of all){const on=b.dataset.v===cur;b.setAttribute('aria-checked',String(on));b.tabIndex=on?0:-1;}};
+ const set=async v=>{try{await chrome.storage.sync.set({uiTheme:v});paint(v);}catch(e){say(e.message,'error');}};
+ for(const b of all)b.addEventListener('click',()=>set(b.dataset.v));
+ seg.addEventListener('keydown',e=>{const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(!d)return;e.preventDefault();const i=all.findIndex(b=>b.getAttribute('aria-checked')==='true'),n=all[(i+d+3)%3];set(n.dataset.v);n.focus();});
+ chrome.storage.sync.get({uiTheme:'system'}).then(s=>paint(s.uiTheme));
+ chrome.storage.sync.onChanged.addListener(c=>{if(c.uiTheme)paint(c.uiTheme.newValue);});
 })();

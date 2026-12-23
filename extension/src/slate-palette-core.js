@@ -15,7 +15,7 @@
       keywords: ['找一批', '想看', '来点', '推荐', '换口味', 'zyp', 'zhaoyipi', 'xk', 'tj', 'tuijian', 'ask']},
     {id: 'cinema', title: '进入影院模式', sub: '保持放大，按 Esc 退出', icon: 'cinema', kinds: ['watch', 'other'], needs: 'cinema',
       keywords: ['影院', '影院模式', '电影模式', '剧院模式', '宽屏', '开电影模式', '开影院模式', '打开影院模式', '退出影院', 'yy', 'dianying', 'cinema', 'theater', 'theatre']},
-    {id: 'dark', title: '切换深色', sub: '用 B 站自己的主题开关', icon: 'moon', kinds: ALL,
+    {id: 'dark', title: '切换深色', sub: '改的是扩展设置里的深浅色', icon: 'moon', kinds: ALL,
       keywords: ['深色', '浅色', '暗色', '夜间', '夜间模式', '黑色', '主题', '换肤', 'qhsh', 'sh', 'ys', 'yj', 'zt', 'shense', 'yejian', 'dark', 'light', 'theme']},
     {id: 'cinemaSize', title: '影院画面大小', sub: '按窗口自动适配，或缩小到 90%、80%', icon: 'cinema', kinds: ['watch'], needs: 'lighting',
       keywords: ['影院大小', '画面大小', '视频大小', '调整画面', '画幅', '影院缩放', '比例', '自动适配', '缩放', 'size', 'zoom']},
@@ -31,6 +31,10 @@
       keywords: ['历史', '看过', '观看记录', '浏览记录', 'lsjl', 'ls', 'gkjl', 'lishi', 'history']},
     {id: 'quick', title: '打开快捷面板', sub: '首页、净化、播放的开关都在这里', icon: 'panel', kinds: ALL, needs: 'quick',
       keywords: ['快捷面板', '面板', '设置', '开关', '节流阀', 'dkkjmb', 'kjmb', 'kj', 'mb', 'sz', 'kuaijie', 'shezhi', 'settings', 'panel']},
+    {id: 'save', title: '保存这个视频', sub: '视频、音频、封面、字幕和弹幕', icon: 'save', kinds: ['watch'], needs: 'save',
+      keywords: ['保存', '下载', '下载视频', '音频', '封面', '字幕', '弹幕', 'mp4', 'mp3', 'bc', 'xz', 'baocun', 'xiazai', 'save', 'download']},
+    {id: 'gif', title: '录一段 GIF', sub: '选一段画面，做成动图', icon: 'gif', kinds: ['watch', 'other'], needs: 'gif',
+      keywords: ['动图', 'gif', '录制', '表情包', '截取', 'dt', 'lz', 'dongtu', 'luzhi']},
     {id: 'layout', title: '调整视频页布局', sub: '隐藏、排序、调宽度', icon: 'layout', kinds: ['watch'], needs: 'studio',
       keywords: ['布局', '排版', '侧栏', '宽度', '工作台', 'tzbj', 'bj', 'buju', 'layout']},
     {id: 'brief', title: 'AI 速览这个视频', sub: '要点和章节', icon: 'doc', kinds: ['watch'], needs: 'ai',
@@ -57,8 +61,6 @@
       if (c.id === 'immersion' && has.immersive) cmd.title = '关闭自动沉浸';
       if (c.id === 'glow' && has.glow) cmd.title = '关闭环境光';
       if (c.id === 'dark' && has.dark) cmd.title = '切换浅色';
-      // With the extension's own 配色 chosen, that setting is what changes, not B 站's switch (slate-palette.js).
-      if (c.id === 'dark' && has.ownTheme) cmd.sub = '改的是扩展设置里的深浅色';
       if (c.id === 'quick' && has.quickKey) cmd.hint = String(has.quickKey);
       if (c.id === 'fav') cmd.url = /^\d{1,20}$/.test(String(has.mid || '')) ? `https://space.bilibili.com/${has.mid}/favlist` : 'https://space.bilibili.com/';
       return cmd;
@@ -297,7 +299,7 @@
 
   /**
    * Everything the palette shows for one state.
-   * ctx: {query, scope: 'all'|'video'|'up'|'cmd', kind, has: {aiFeed, quick, studio, ai, dark, ownTheme, mid, quickKey}, recent, queries, asking, now}
+   * ctx: {query, scope: 'all'|'video'|'up'|'cmd', kind, has: {aiFeed, quick, studio, ai, dark, mid, quickKey}, recent, queries, asking, now}
    * → {groups: [{id, label, rows}], rows (flat), active (index into rows), intent, empty (message when nothing shows)}
    */
   function build(ctx = {}) {

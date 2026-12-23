@@ -714,6 +714,9 @@ html[data-btr-slate~=watch] .right-container .next-play .split-line{height:0!imp
 html[data-btr-slate~=watch] .right-container .next-play .rec-title{display:flex!important;align-items:center!important;justify-content:space-between!important;margin:0!important;padding:var(--sl-s-2,8px) var(--sl-s-2,8px) var(--sl-s-1,4px)!important;height:auto!important;
   font:var(--sl-t-label)!important;color:var(--sl-ink-3)!important}
 html[data-btr-slate~=watch] .right-container .next-play :is(.title-txt,.continuous-btn,.continuous-btn .txt){font:inherit!important;color:inherit!important}
+html[data-btr-slate~=watch] .right-container .next-play .switch-btn{background:var(--sl-rule-2)!important}
+html[data-btr-slate~=watch] .right-container .next-play .switch-btn.on{background:var(--sl-ink)!important}
+html[data-btr-slate~=watch] .right-container .next-play .switch-block{background:var(--sl-paper)!important}
 /* With 连播 on the tab strip, B 站's own header row is not needed. */
 html[data-btr-slate~=watch][data-btr-sl-auto] .right-container .next-play .rec-title{display:none!important}
 /* Always, whether 连播 is on or not (it is the video that comes next either way): keyed on the switch, the label came
@@ -1030,7 +1033,7 @@ html[data-btr-slate~=watch][data-btr-studio] .bpx-player-container:where(:not([d
     &:not(:has(>.bpx-player-tooltip-area)) .bpx-player-ctrl-wide::after {
       box-sizing:border-box;width:max-content!important;max-width:none!important;white-space:nowrap;
       color:white;background:rgb(22 23 29 / .94);border-radius:10px;padding:6px 11px;
-      font:520 13px/18px var(--sl-sans,system-ui);box-shadow:inset 0 1px 0 #ffffff24,0 3px 12px #0003;pointer-events:none;
+      font:500 13px/18px var(--sl-sans,system-ui);box-shadow:inset 0 1px 0 #ffffff24,0 3px 12px #0003;pointer-events:none;
     }
     .bpx-player-tooltip-item[data-name="ctrl:widescreen"] {
       &>.bpx-player-tooltip-title {display:none}
@@ -1132,7 +1135,7 @@ html[data-btr-slate~=watch][data-btr-studio] #bilibili-player-placeholder-bottom
     & .bpx-player-sending-bar {
       background:transparent!important;border:0!important;box-shadow:none!important;
       top:var(--sl-dm-offset)!important;align-items:center!important;padding:0 2px!important;color:inherit!important;
-      font:460 13px/20px var(--btr-page-font,var(--sl-sans,system-ui))!important;
+      font:400 13px/20px var(--btr-page-font,var(--sl-sans,system-ui))!important;
     }
     /* Leave room for a live count to grow by a digit without nudging
        either icon or the input. Narrow compact players keep their space. */
@@ -1142,7 +1145,7 @@ html[data-btr-slate~=watch][data-btr-studio] #bilibili-player-placeholder-bottom
     }
     & .bpx-player-video-info .bpx-player-video-info-online-num {
       display:inline-block;position:relative;vertical-align:baseline;min-inline-size:5.65ch;margin-inline-end:3px;text-align:end;
-      font-weight:570!important;color:var(--dm-ink)!important;
+      font-weight:600!important;color:var(--dm-ink)!important;
     }
     & .bpx-player-dm-root {min-width:0;align-items:center!important;height:36px!important}
     & :is(.bpx-player-dm-switch,.bpx-player-dm-setting) {
@@ -1166,11 +1169,11 @@ html[data-btr-slate~=watch][data-btr-studio] #bilibili-player-placeholder-bottom
     }
     & :is(.bpx-player-dm-input,.bpx-player-dm-wrap,.bpx-player-dm-hint) {
       --bpx-fn-color:var(--dm-ink);--bpx-fn-hover-color:var(--dm-ink);
-      color:var(--dm-soft)!important;font:440 13px/20px var(--btr-page-font,var(--sl-sans,system-ui))!important;
+      color:var(--dm-soft)!important;font:400 13px/20px var(--btr-page-font,var(--sl-sans,system-ui))!important;
     }
     & .bpx-player-dm-input {color:var(--dm-ink)!important;caret-color:var(--dm-ink)}
     & .bpx-player-dm-input::placeholder {color:var(--dm-soft)!important}
-    & .bpx-player-dm-wrap :is(a,.bpx-player-dm-login) {font-weight:550;color:var(--dm-ink)!important;text-decoration:none!important}
+    & .bpx-player-dm-wrap :is(a,.bpx-player-dm-login) {font-weight:500;color:var(--dm-ink)!important;text-decoration:none!important}
     & .bpx-player-dm-wrap a:hover {text-decoration:underline!important;text-underline-offset:3px}
     & .bpx-player-dm-hint {margin-right:10px!important;font-size:12px!important}
     & .bpx-player-dm-hint a {color:var(--dm-soft)!important}
@@ -1181,12 +1184,12 @@ html[data-btr-slate~=watch][data-btr-studio] #bilibili-player-placeholder-bottom
     }
     & .bpx-player-dm-btn-send .bui-button-blue {
       width:100%!important;height:30px!important;padding:0!important;border-radius:inherit!important;border:none!important;
-      font:550 13px/30px var(--btr-page-font,var(--sl-sans,system-ui))!important;
+      font:500 13px/30px var(--btr-page-font,var(--sl-sans,system-ui))!important;
       background:var(--dm-ink)!important;color:var(--dm-face)!important;
     }
     & .bpx-player-dm-btn-send:is(.bui-disabled,[aria-disabled=true]) .bui-button-blue {
       background:color-mix(in srgb,var(--dm-ink) 6%,transparent)!important;
-      color:var(--dm-soft)!important;font-weight:480!important;
+      color:var(--dm-soft)!important;font-weight:500!important;
     }
   }
   .playlist-container #playlistToolbar {margin-top:12px!important}

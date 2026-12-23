@@ -199,8 +199,8 @@ test('the palette is a T3 glass sheet over a plain 40% scrim, on the same spring
   // The contrast scrim dims the document and filters nothing: the sheet is the one backdrop surface of the modal.
   const scrim = src.match(/dialog::backdrop\{([^}]*)\}/)[1];
   assert.match(scrim, /^background:var\(--sl-g-scrim,[^)]*\.4\)\)$/);
-  assert.equal(token('--sl-g-scrim'), 'rgb(12 16 28 / .28)');
-  assert.match(token('--sl-g-blur-3'), /^36px$/);
+  assert.equal(token('--sl-g-scrim'), 'rgba(20,20,22,.26)');
+  assert.match(token('--sl-g-blur-3'), /^28px$/);
   // One spring, written twice: the stylesheet's token and the script animation's copy.
   assert.equal(src.match(/const SPRING = '([^']+)'/)[1], token('--sl-ease-glass'));
   assert.equal(String(Number(src.match(/const GLASS_FROM = ([\d.]+)/)[1])), String(Number(token('--sl-glass-from'))));
@@ -216,21 +216,12 @@ test('one theme (T1): the palette paints from the page\'s answer and its command
   assert.match(dialog, /color-scheme:var\(--sl-scheme,light\)/);
   assert.doesNotMatch(src, /dialog\.dark|onTheme|prefers-color-scheme|paintTheme/);
   assert.match(src, /const isDark = \(\) => secondary \? ui\.isDark\(\) : html\.hasAttribute\('data-btr-slate-dark'\);/);
-  // The command: the extension's own 配色 wins over B 站's switch (ui-kit's resolver); following B 站, B 站's switch.
-  // The setting is read from ui-kit's resolver (themeMode, its synchronous mirror) and changed through it
-  // (setThemeMode): no storage reads or theme state of the palette's own.
-  const toggle = src.slice(src.indexOf('function toggleTheme('), src.indexOf('function classic('));
-  assert.match(src, /const ownTheme = \(\) => OWN_THEME\.includes\(ui\.themeMode\?\.\(\)\);/);
-  assert.match(toggle, /if \(ownTheme\(\)\) \{/);
-  assert.match(toggle, /ui\.setThemeMode\(before \? 'light' : 'dark'\)/);
-  assert.ok(toggle.indexOf('ownTheme()') < toggle.indexOf('sw.click()'), 'the setting is checked before B 站\'s switch is used');
-  assert.match(src, /const OWN_THEME = \['light', 'dark', 'system'\];/);
+  // The command changes the extension's 配色 through ui-kit's resolver: no storage reads or theme state of its own.
+  assert.match(src, /const toggleTheme = \(\) => ui\.effects\.switchTheme\(\);/);
   assert.doesNotMatch(src, /uiTheme|themePref/);
-  assert.match(src, /ownTheme: ownTheme\(\)/);
   // Named for what it changes.
-  assert.equal(cmds('home').find(c => c.id === 'dark').sub, '用 B 站自己的主题开关');
-  assert.equal(cmds('home', {ownTheme: true}).find(c => c.id === 'dark').sub, '改的是扩展设置里的深浅色');
-  assert.equal(cmds('home', {ownTheme: true, dark: true}).find(c => c.id === 'dark').title, '切换浅色');
+  assert.equal(cmds('home').find(c => c.id === 'dark').sub, '改的是扩展设置里的深浅色');
+  assert.equal(cmds('home', {dark: true}).find(c => c.id === 'dark').title, '切换浅色');
 });
 
 test('a prerendered video page is not recorded as watched until it is shown (C3)', () => {

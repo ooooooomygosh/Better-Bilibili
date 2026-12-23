@@ -12,7 +12,7 @@
   "passed": true
  },
  {
-  "test": "playing into the segment skips it on time without a polling timer (landed at 4.21s); toast \"已跳过「赞助/恰饭」\" names the source and uses BiliThrottle tokens",
+  "test": "playing into the segment skips it on time without a polling timer (landed at 4.02s); toast \"已跳过「赞助/恰饭」\" names the source and uses BiliThrottle tokens",
   "passed": true
  },
  {

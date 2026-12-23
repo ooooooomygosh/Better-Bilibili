@@ -36,10 +36,10 @@
     const pad = n => String(n).padStart(2, '0');
     return h || withHours ? `${h}:${pad(m)}:${pad(r)}` : `${pad(m)}:${pad(r)}`;
   }
-  /** "+0:32" / "−1:05" for a seek preview. */
+  /** "+0:32" / "−1:05" / "+1:02:05" for a seek preview. */
   function formatDelta(d) {
     const sign = d < 0 ? '−' : '+', a = Math.abs(Math.round(d));
-    return `${sign}${Math.floor(a / 60)}:${String(a % 60).padStart(2, '0')}`;
+    return sign + (a < 600 ? formatTime(a).slice(1) : formatTime(a));
   }
 
   /* ---------- gestures ---------- */

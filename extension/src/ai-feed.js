@@ -363,7 +363,7 @@ ${ui.scoped('.root')}
 .mark svg{width:18px;height:18px}
 svg{width:17px;height:17px;flex:none}
 .identity-text{display:grid;min-width:0}
-.identity-text h2{font-size:15px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.identity-text h2{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .surface[data-active] h2{color:var(--text)}
 .identity-text small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 form{min-width:0;display:flex;align-items:center;gap:6px;height:44px;padding:4px;border:1px solid var(--line);border-radius:999px;background:var(--card);transition:border-color .16s ease,box-shadow .18s ease}
@@ -373,7 +373,7 @@ form input{flex:1;height:34px;padding-inline:14px 6px;border:0;border-radius:999
 form input:focus-visible{outline:0}
 input::placeholder{color:var(--muted)}
 select{height:38px;width:100%;padding-inline:9px}
-button,.link{min-height:35px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:8px;padding:0 10px;font:inherit;font-weight:560;color:var(--muted);background:transparent;white-space:nowrap;cursor:pointer;text-decoration:none}
+button,.link{min-height:35px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:8px;padding:0 10px;font:inherit;font-weight:600;color:var(--muted);background:transparent;white-space:nowrap;cursor:pointer;text-decoration:none}
 button:hover,.link:hover,button[aria-expanded=true]{color:var(--ink);background:var(--tint)}
 button:focus-visible,.link:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 button:disabled{opacity:.52;cursor:default}
@@ -419,7 +419,7 @@ form .primary{min-height:34px;flex:none}
 .criteria label{display:grid;min-width:0;gap:4px}
 .criteria input{height:38px}
 .criteria .actions{display:flex;align-items:center;gap:4px}
-.disclosure h3{font-size:13px;font-weight:620;color:var(--btr-text1);margin-bottom:5px}
+.disclosure h3{font-size:13px;font-weight:600;color:var(--btr-text1);margin-bottom:5px}
 .disclosure p{overflow-wrap:anywhere}
 .terms{display:flex;align-items:center;gap:3px 6px;flex-wrap:wrap;margin:5px 0}
 .terms a{min-height:27px;padding-inline:8px;background:var(--btr-bg2)}
@@ -441,7 +441,7 @@ form .primary{min-height:34px;flex:none}
 :host([data-slate]) :is(input,button,a,select){scroll-margin-block-start:var(--topic-inset)}
 :host([data-slate]) .root{--accent:var(--sl-pink-ink);--focus:var(--sl-amb-ink,var(--sl-pink-ink));--tint:var(--sl-state-hover);--ink:var(--sl-ink);--muted:var(--sl-ink-3);--line:var(--sl-rule);
   --card:var(--sl-card);--text:var(--sl-ink);--fade:var(--sl-state-hover);
-  font:440 13px/20px var(--sl-sans,var(--btr-font));color:var(--sl-ink-2)}
+  font:400 13px/20px var(--sl-sans,var(--btr-font));color:var(--sl-ink-2)}
 :host([data-slate]) .surface,:host([data-slate]) .surface[data-active]{max-width:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 5px;min-height:54px;padding:8px 0;
   border:0;border-radius:0;background:none;box-shadow:none;animation:btr-in var(--sl-dur-2,180ms) var(--sl-ease-out,ease) both}
 :host([data-slate]) .surface[data-active]{padding-top:16px}
@@ -458,7 +458,7 @@ form .primary{min-height:34px;flex:none}
 :host([data-slate]) form .primary:hover{background:var(--sl-ink-2);color:var(--sl-paper)}
 :host([data-slate]) form .primary:disabled,:host([data-slate]) form .primary:disabled:hover{background:var(--sl-card);color:var(--sl-ink-3)}
 :host([data-slate]) .context .active-meta{order:1;flex:0 1 auto;gap:4px 12px;margin-inline-end:8px;max-width:100%}
-:host([data-slate]) .lead{display:inline-flex;align-items:center;gap:8px;min-width:0;max-width:min(100%,24em);font:620 17px/24px var(--sl-sans,var(--btr-font));color:var(--sl-ink);letter-spacing:-.012em}
+:host([data-slate]) .lead{display:inline-flex;align-items:center;gap:8px;min-width:0;max-width:min(100%,24em);font:600 17px/24px var(--sl-sans,var(--btr-font));color:var(--sl-ink);letter-spacing:-.012em}
 :host([data-slate]) .topic{min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
 :host([data-slate]) .lead svg{width:21px;height:21px;color:var(--focus)}
 :host([data-slate]) .context .active-meta>span.filters-summary{min-height:0;padding:0;background:none;color:var(--sl-ink-3)}

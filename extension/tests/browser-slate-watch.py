@@ -313,7 +313,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     expect(rows.nth(2)).to_have_class('on')
     expect(rows.nth(1)).to_have_class('done')
     page.wait_for_timeout(400)  # the marks move on the same nodes, with their colour transition
-    assert rows.nth(2).evaluate("b => getComputedStyle(b).color") == 'rgb(20, 22, 32)', ('the current chapter in ink', rows.nth(2).evaluate("b => getComputedStyle(b).color"), page.evaluate("document.documentElement.hasAttribute('data-btr-slate-dark')"))
+    assert rows.nth(2).evaluate("b => getComputedStyle(b).color") == 'rgb(25, 25, 27)', ('the current chapter in ink', rows.nth(2).evaluate("b => getComputedStyle(b).color"), page.evaluate("document.documentElement.hasAttribute('data-btr-slate-dark')"))
     assert rows.nth(2).evaluate("b => getComputedStyle(b, '::after').width") == '2px', 'the current chapter carries the ink bar, as in 选集'
     assert rows.nth(1).locator('.nm').evaluate("n => getComputedStyle(n).color") == 'rgb(127, 128, 133)', 'played chapters recede (ink-4)'
     assert rows.nth(2).locator('.nm').evaluate("n => getComputedStyle(n).fontWeight") == '500'

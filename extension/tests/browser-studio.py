@@ -95,7 +95,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
     sw = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')
     sw.evaluate('s => chrome.storage.sync.set(s)', {'enabled': False, 'sbEnabled': False, 'statsEnabled': False, 'focusEnabled': False,
                                                     'quickFab': False, 'homeModeChosen': True, 'aiEnabled': True,
-                                                    'slateEnabled': False})  # the layout under B 站's own look; 场记 on top of it is browser-slate-watch.py
+                                                    'slateEnabled': False, 'studioEnabled': True})  # the layout under B 站's own look; 场记 on top of it is browser-slate-watch.py
     cfg = lambda **kw: sw.evaluate('s => chrome.storage.sync.set(s)', kw)
     read = lambda *keys: sw.evaluate('k => chrome.storage.sync.get(k)', list(keys))
 
@@ -318,6 +318,12 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
     page.wait_for_function("document.documentElement.getAttribute('data-btr-studio') === 'left'")
     assert read('studioEnabled')['studioEnabled'] is True
     ok('「恢复默认」和「用回原版」都能撤销；用回原版立刻还原 B 站布局')
+    sw.evaluate("() => chrome.storage.sync.remove('studioEnabled')")
+    page.wait_for_function("!document.documentElement.hasAttribute('data-btr-studio')")
+    assert rect('.left-container')['w'] == page.evaluate(native_width)
+    cfg(studioEnabled=True)
+    page.wait_for_function("document.documentElement.getAttribute('data-btr-studio') === 'left'")
+    ok('关掉场记、又没单独选过布局时，视频页就是 B 站原版；自己打开的布局照旧保留')
 
     if PREVIEW:
         # B 站's dark theme as the extension sees it, for the screenshots only.

@@ -51,15 +51,23 @@
   }
   document.addEventListener('btr-surface-ready', sync);
 
+  // 保存: from the player's tools, the command palette, the popup and the right-click menu.
+  ui.effects.save = tab => need('save').then(() => root.__BTR_SAVE_BILI__?.open(tab), () => null).then(panel => {
+    if (!panel) ui.toast({title: '这个页面没有能存的视频', text: '打开一个视频再试。', timeout: 3600, key: 'btr-save'});
+  });
+  chrome.runtime.onMessage.addListener(m => { if (m?.type === 'save-open') ui.effects.save(m.tab === 'gif' ? 'gif' : 'video'); return false; });
+
   // After an update to a new minor version: one note on the first B 站 page opened, pointing at 这一版的新东西.
   // The service worker leaves {v, at} in storage.local; the note is marked shown as it appears, read on the page.
+  // NEWS is written with ui/whatsnew.html for each minor version (manifest.test.cjs keeps it in step).
+  const NEWS = {v: '4.0', text: '视频、音频和 GIF 都能存下来了，推特的也行。观看记录能翻看一整年。'};
   const news = () => {
     if (document.hidden || document.prerendering) return;
     chrome.storage.local.get({btrNews: null}).then(({btrNews: n}) => {
-      if (!n || n.shown || n.read || Date.now() - (n.at || 0) > 14 * 864e5) return;
+      if (!n || n.v !== NEWS.v || n.shown || n.read || Date.now() - (n.at || 0) > 14 * 864e5) return;
       chrome.storage.local.set({btrNews: {...n, shown: true}}).catch(() => {});
       const open = () => chrome.runtime.sendMessage({type: 'flow-open-news'}).catch(() => {});
-      ui.toast({title: `哔哩节流阀更新到 ${n.v}`, text: '消息中心重做，封面能看出上次看到哪里，播放器里多了台词拼图。',
+      ui.toast({title: `哔哩节流阀更新到 ${n.v}`, text: NEWS.text,
         actions: [{label: '看看新东西', primary: true, fn: open}], timeout: 14000, key: 'btr-news'});
     }).catch(() => {});
   };

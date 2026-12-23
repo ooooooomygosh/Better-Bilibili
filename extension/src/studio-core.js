@@ -51,10 +51,11 @@
     return seen;
   }
 
+  /** studioEnabled without a choice of the viewer's own goes with 场记: 用回原版 gives B 站's page back, layout and all. */
   function settings(raw = {}) {
     const rail = Number(raw.studioRail);
     return {
-      studioEnabled: typeof raw.studioEnabled === 'boolean' ? raw.studioEnabled : defaults.studioEnabled,
+      studioEnabled: typeof raw.studioEnabled === 'boolean' ? raw.studioEnabled : raw.slateEnabled !== false,
       studioSide: pick(SIDES, raw.studioSide, defaults.studioSide),
       studioTitle: pick(TITLES, raw.studioTitle, defaults.studioTitle),
       studioRail: Number.isFinite(rail) && rail > 0 ? Math.round(rail) : 0,

@@ -95,8 +95,8 @@
     header,.line{user-select:none;touch-action:none;cursor:grab}
     header:active,.line:active{cursor:grabbing}
     header{padding:0 2px;margin-bottom:12px;gap:9px}
-    h2{font-size:16px;line-height:24px;font-weight:610;letter-spacing:-.015em}
-    h3{font-weight:520;letter-spacing:.02em;margin-bottom:6px}
+    h2{font-size:16px;line-height:24px;font-weight:600;letter-spacing:-.015em}
+    h3{font-weight:500;letter-spacing:.02em;margin-bottom:6px}
     .sign{width:32px;height:32px;border-radius:11px;display:grid;place-items:center;color:var(--accent);background:color-mix(in srgb,currentColor 10%,transparent);flex:none}
     .sign svg{width:20px;height:20px}
     .icon-btn{width:29px;height:29px;border-radius:50%;background:var(--sl-state-hover);color:var(--sl-ink-2)}
@@ -113,7 +113,7 @@
     .video .row>svg{grid-column:3}
     .row>svg{transition:translate 200ms ease}
     .row:hover>svg{translate:2px 0}
-    .row b{font-weight:555}
+    .row b{font-weight:500}
     .find .row{min-height:36px}
     .find .row b{font-size:13px}
     form{border-radius:15px;height:46px;gap:9px;padding:6px 6px 6px 13px;box-shadow:inset 0 0 0 .5px var(--sl-rule)}

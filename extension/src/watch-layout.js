@@ -76,7 +76,7 @@ button:focus-visible{outline:2px solid var(--btr-brand-ring);outline-offset:-2px
 .assistant-entry .icon{width:19px;height:19px;color:var(--watch-accent)}
 .assistant-entry>.chevron{transform:rotate(-90deg)}
 .copy{display:grid;flex:1;gap:1px;min-width:0}
-.copy strong{font-weight:620}
+.copy strong{font-weight:600}
 .copy small{font-size:12px;color:var(--watch-muted)}
 .assistant-slot{min-width:0}
 .tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 4px;padding-top:3px}

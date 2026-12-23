@@ -2,18 +2,29 @@
   "manifest_version": 3,
   "name": "哔哩节流阀 · BiliThrottle",
   "short_name": "BiliThrottle",
-  "version": "3.6.0",
-  "description": "B 站的油门和刹车：视频加载加速、无限下滑、屏蔽与净化、空降助手、AI 速览与思维导图、一句话换推荐，加上观看额度和自律锁，想停的时候停得下来。",
+  "version": "4.0.0",
+  "description": "B 站刷得清爽、看得顺畅，喜欢的视频、音频和 GIF 存得下来，推特也行。还有空降助手、AI 总结、观看额度，以及给任何网站的播放器和暗色模式。",
   "minimum_chrome_version": "114",
   "permissions": [
     "storage",
     "alarms",
     "system.memory",
     "scripting",
-    "activeTab"
+    "activeTab",
+    "downloads",
+    "offscreen",
+    "contextMenus",
+    "declarativeNetRequestWithHostAccess"
   ],
   "optional_permissions": [
     "tabs"
+  ],
+  "host_permissions": [
+    "https://*.bilibili.com/*",
+    "https://*.bilivideo.com/*",
+    "https://*.bilivideo.cn/*",
+    "https://*.akamaized.net/*",
+    "https://*.hdslb.com/*"
   ],
   "optional_host_permissions": [
     "https://*/*",
@@ -883,7 +894,11 @@
         "src/slate-excerpts.js",
         "src/slate-light.js",
         "src/cinema-core.js",
-        "src/cinema-tools.js"
+        "src/cinema-tools.js",
+        "src/save-core.js",
+        "src/save-client.js",
+        "src/save-panel.js",
+        "src/save-bili.js"
       ],
       "matches": [
         "https://www.bilibili.com/*"
@@ -929,6 +944,6 @@
       "use_dynamic_url": true
     }
   ],
-  "version_name": "3.6.0 · 放映",
+  "version_name": "4.0.0 · 存片",
   "options_page": "ui/options.html"
 }

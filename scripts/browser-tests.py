@@ -41,13 +41,21 @@ SUITES = [
     'browser-tab-saver.py',
     'browser-universal.py',
     'browser-vp.py',
+    'browser-save.py',
+    'browser-save-x.py',
+    'browser-web.py',
 ]
+failed = []
 for name in SUITES:
     print(f'Running {name}', flush=True)
-    subprocess.run([sys.executable, str(ROOT / 'extension/tests' / name)], cwd=ROOT, env=env, check=True)
+    # One failure does not hide the next: a round of CI takes twenty minutes.
+    if subprocess.run([sys.executable, str(ROOT / 'extension/tests' / name)], cwd=ROOT, env=env).returncode:
+        print(f'FAILED {name}', flush=True); failed.append(name)
     # Upload only results produced by this run, never historical JSON checked into Git.
     if os.environ.get('BROWSER_RESULTS_DIR'):
         output = Path(os.environ['BROWSER_RESULTS_DIR']); output.mkdir(parents=True, exist_ok=True)
         result = ROOT / 'extension/tests' / name.replace('.py', '-results.json')
         if result.is_file():
             shutil.copy2(result, output / result.name)
+if failed:
+    sys.exit(f'{len(failed)} of {len(SUITES)} suites failed: ' + ', '.join(failed))

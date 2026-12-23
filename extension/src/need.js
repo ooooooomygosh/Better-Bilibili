@@ -31,6 +31,8 @@
     'excerpts': Object.freeze(['src/slate-excerpts.js']),
     'light': Object.freeze(['src/slate-light.js']),
     'cinema': Object.freeze(['src/cinema-core.js', 'src/cinema-tools.js']),
+    // 保存 (video, sound, GIF, cover, subtitles): asked for when the panel is opened.
+    'save': Object.freeze(['src/ai-core.js', 'src/feed-core.js', 'src/save-core.js', 'src/save-client.js', 'src/save-panel.js', 'src/save-bili.js']),
     // 看过的进度 (cover progress lines): slate-entry.js asks for it after load on the pages with video cards.
     'seen': Object.freeze(['src/seen-core.js', 'src/seen.js']),
     'browse': Object.freeze(['src/slate-browse.js'])

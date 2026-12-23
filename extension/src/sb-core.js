@@ -458,7 +458,12 @@
     }
   });
 
-  const fmt = t => { t = Math.max(0, Math.round(t)); const m = Math.floor(t / 60), s = t % 60; return `${m}:${String(s).padStart(2, '0')}`; };
+  /** 125 → "2:05", 3725 → "1:02:05"; with tenths for editing a mark by hand: 3725.5 → "1:02:05.5" (parseTime reads it back). */
+  function fmt(t, tenths) {
+    const unit = tenths ? 10 : 1, n = Math.round(Math.max(0, t) * unit) / unit, h = Math.floor(n / 3600), m = Math.floor(n % 3600 / 60);
+    const s = Math.round((n % 60) * unit) / unit, two = v => `${v < 10 ? '0' : ''}${v}`;
+    return h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
+  }
   /** "1:02:03", "2:30", "2:30.5" or plain seconds → seconds; NaN when it is not a time. For editing a mark by hand. */
   function parseTime(text) {
     const m = String(text ?? '').trim().replace(/：/g, ':').match(/^(?:(\d+):)?(?:(\d+):)?(\d+(?:\.\d+)?)$/);

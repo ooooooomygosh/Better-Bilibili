@@ -242,9 +242,6 @@
       // such key: a length other than the old default was picked by hand and stays in force.
       bufferAheadAuto: typeof source.bufferAheadAuto === "boolean" ? source.bufferAheadAuto : ![30, 90, 180].includes(Number(source.bufferAheadSeconds)),
       bufferAheadSeconds: 45,
-      // 二级缓冲: what the browser's buffer has no room for waits in memory (native-mse-player.js).
-      // Experimental, off unless switched on.
-      secondaryBuffer: source.secondaryBuffer === true,
       // 音频加速: switched off, only the video is sped up. The full takeover then fetches the
       // audio as one piece over one connection; the compatibility mode leaves it to Bilibili.
       audioAcceleration: source.audioAcceleration !== false,

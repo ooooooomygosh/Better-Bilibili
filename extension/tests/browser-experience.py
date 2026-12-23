@@ -55,13 +55,17 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
     ctx.route('https://**/*', route)
     errors = []
     home = ctx.new_page(); home.on('pageerror', lambda e: errors.append(str(e))); home.goto('https://www.bilibili.com/')
-    options = ctx.new_page(); options.on('pageerror', lambda e: errors.append(str(e))); options.goto(f'chrome-extension://{eid}/ui/options.html')
+    options = ctx.new_page(); options.on('pageerror', lambda e: errors.append(str(e))); options.goto(f'chrome-extension://{eid}/ui/options.html#play')
     options.wait_for_selector('[data-scene-mode="study"]')
+    def at(sel):
+        """The settings page shows one section at a time: go to the one that holds `sel`."""
+        options.evaluate("s => { const id = document.querySelector(s).closest('.sec').id; if (location.hash !== '#' + id) location.hash = id; }", sel)
+        options.wait_for_function('s => document.querySelector(s).closest(".sec").checkVisibility()', arg=sel); return sel
     # Activate through the real UI and establish a lock to check that modes do not change it.
     locked = options.evaluate("chrome.runtime.sendMessage({type:'lock-create',cooldownHours:1})")
     assert locked['locked'], locked
     approved = sw.evaluate("chrome.storage.local.get('focusLock').then(s=>s.focusLock.approved)")
-    options.click('[data-scene-mode="study"]')
+    options.click(at('[data-scene-mode="study"]'))
     home.wait_for_selector('#btr-scene-hub')
     assert home.locator('.recommended-container_floor-aside').is_hidden()
     assert home.locator('#btr-flow-feed').count() == 0
@@ -71,20 +75,20 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
     with home.expect_navigation(): home.locator('#btr-scene-hub button[type=submit]').click()
     assert home.url == 'https://search.bilibili.com/all?keyword=%E7%BA%BF%E6%80%A7%E4%BB%A3%E6%95%B0', home.url
     home.goto('https://www.bilibili.com/zh-Hans'); home.wait_for_selector('#btr-scene-hub')
-    options.check('#cleanHomeBackToTop')
+    options.check(at('#cleanHomeBackToTop'))
     expect(home.locator('.to-top-btn')).to_be_hidden()
-    options.uncheck('#cleanHomeBackToTop')
+    options.uncheck(at('#cleanHomeBackToTop'))
     expect(home.locator('.to-top-btn')).to_be_visible()
     ok('学习模式以课程搜索入口替换推荐，停止本扩展无限下滑，搜索正确编码')
     video = ctx.new_page(); video.on('pageerror', lambda e: errors.append(str(e))); video.goto('https://www.bilibili.com/video/BV1xx411c7mD/')
     video.wait_for_selector('#btr-scene-badge')
     assert video.locator('.recommend-list-v1').is_hidden(); assert video.locator('#comment').is_hidden()
-    options.check('#sceneStudyComments'); video.wait_for_function("!document.documentElement.hasAttribute('data-btr-scene-comments')")
+    options.check(at('#sceneStudyComments')); video.wait_for_function("!document.documentElement.hasAttribute('data-btr-scene-comments')")
     assert video.locator('#comment').is_visible()
     video.bring_to_front()
     video.wait_for_function("reply.shadowRoot.querySelector('.btr-comment-location')?.textContent==='IP属地：浙江'")
     ok('学习视频收起相关推荐；可独立恢复评论，现代 Shadow DOM 评论显示公开属地')
-    options.click('[data-scene-mode="food"]')
+    options.click(at('[data-scene-mode="food"]'))
     home.wait_for_function("document.querySelector('#btr-scene-hub')?.shadowRoot.textContent.includes('今天，想吃点什么？')")
     assert home.locator('#btr-scene-hub a').first.inner_text() == '家常菜教程'
     assert video.locator('#comment').is_visible(); assert video.locator('.recommend-list-v1').is_hidden()
@@ -114,8 +118,8 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
     video.wait_for_function("!sub.shadowRoot.querySelector('.btr-comment-location')")
     video.evaluate("sub.shadowRoot.querySelector('#location').remove()")
     video.wait_for_function("!!sub.shadowRoot.querySelector('.btr-comment-location')")
-    options.uncheck('#commentLocation'); video.wait_for_function("!sub.shadowRoot.querySelector('.btr-comment-location')")
-    options.check('#commentLocation'); video.bring_to_front(); video.wait_for_function("!!sub.shadowRoot.querySelector('.btr-comment-location')")
+    options.uncheck(at('#commentLocation')); video.wait_for_function("!sub.shadowRoot.querySelector('.btr-comment-location')")
+    options.check(at('#commentLocation')); video.bring_to_front(); video.wait_for_function("!!sub.shadowRoot.querySelector('.btr-comment-location')")
     # In today's Lit comments, only the action-bar data holds the location.
     video.evaluate("""() => {
         history.replaceState({}, '', '/zh-Hans/video/BV1xx411c7mD/');

@@ -96,9 +96,9 @@ button:focus-visible{box-shadow:0 0 0 1px rgba(244,243,240,.6)}
     const shadow = host.attachShadow({mode: document.documentElement.hasAttribute('data-btr-vp-test') ? 'open' : 'closed'});
     const style = el('style'); style.textContent = CSS;
     const root = el('div', 'root'); root.tabIndex = -1;
-    root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', '同屏多看');
+    root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', '多画面');
     const bar = el('div', 'bar');
-    const title = el('div', 'title', '同屏'); const count = el('span', null, String(videos.length)); title.append(count);
+    const title = el('div', 'title', '多画面'); const count = el('span', null, String(videos.length)); title.append(count);
     const seg = el('div', 'seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', '版式');
     const layoutBtns = LAYOUT_BUTTONS.map(([k, label]) => { const b = el('button', null, label); b.type = 'button'; b.dataset.kind = k; seg.append(b); return b; });
     const acts = el('div', 'acts');

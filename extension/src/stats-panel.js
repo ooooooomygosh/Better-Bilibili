@@ -21,7 +21,7 @@
   const HEIGHT = 14;
   const CODECS = [[/^av01|^av1/i, "AV1"], [/^hev1|^hvc1|^hevc/i, "HEVC"], [/^avc/i, "AVC"]];
   // The rows from top to bottom, and the drawing in front of the value of some.
-  const ROWS = [["接管方式"], ["画面"], ["平均码率"], ["当前码率"], ["分段", "meter"], ["丢帧"], ["卡顿"], ["加速"], ["失败"], ["二级缓冲"], ["下载速度", "graph"], ["缓冲", "graph"], ["线程", "cells"]];
+  const ROWS = [["接管方式"], ["画面"], ["平均码率"], ["当前码率"], ["分段", "meter"], ["丢帧"], ["卡顿"], ["加速"], ["失败"], ["下载速度", "graph"], ["缓冲", "graph"], ["线程", "cells"]];
 
   // The look is that of the player's own 视频统计信息 panel, as measured on the page: its
   // surface, its distance from the corner, its title bar, its rows of 12 px text with a column
@@ -187,7 +187,6 @@
     write("卡顿", full ? `${Number(debug.underflowRebuffers) || 0} 次` : undefined);
     write("加速", full ? undefined : `${Number(debug.acceleratedRanges) || 0} 次`);
     write("失败", full ? undefined : `${Number(debug.failedRanges) || 0} 次`);
-    write("二级缓冲", settings.secondaryBuffer && debug.reserve ? `${Math.round(debug.reserve.seconds)} 秒 [${Math.round(debug.reserve.bytes / 1048576)} MB]` : undefined);
     write("下载速度", speedText(speeds.at(-1) ?? stats.totalSpeedBps));
     draw(rows["下载速度"].part, speeds, 1);
     // The compatibility mode leaves how far to buffer to Bilibili's player.

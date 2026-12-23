@@ -2,9 +2,9 @@
 
 # Feature guide
 
-The README shows what each part looks like. This page has every setting and mode in detail. Version 3.6.0.
+The README shows what each part looks like. This page has every setting and mode in detail. Version 4.0.0.
 
-[Cinema](#design)　·　[Home](#journey)　·　[Filters](#clean)　·　[Segment skipping](#sponsor)　·　[AI](#ai)　·　[Player](#play)　·　[Watch limits](#brake)　·　[Other sites](#other)　·　[Tab memory saver](#tabs)
+[Cinema](#design)　·　[Home](#journey)　·　[Filters](#clean)　·　[Segment skipping](#sponsor)　·　[AI](#ai)　·　[Player](#play)　·　[Saving and GIFs](#save)　·　[Watch records](#records)　·　[Watch limits](#brake)　·　[Other sites](#other)　·　[Tab memory saver](#tabs)
 
 <a id="design"></a>
 
@@ -25,6 +25,11 @@ Cinema fits the entire frame to the window and fills the remaining space with am
 <a id="journey"></a>
 
 ## Start on the home page
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="media/home-dark.webp">
+  <img src="media/home-light.webp" width="100%" alt="The BiliThrottle home page: a floating capsule toolbar, and the most-watched video of the batch enlarged in the first cell">
+</picture>
 
 Browse one batch at a time or scroll continuously. Distant batches collapse and return as you approach. Hovering over a cover prepares its video page. Open it in the same tab and the cover expands into the player. Go back and the feed returns to your place.
 
@@ -128,7 +133,12 @@ Only the clear ad categories are on by default; the rest is a matter of taste.
 
 Sponsor reads, intros, outros, like-and-subscribe reminders and other categories, twelve in all, can each be set to skip automatically, skip on request, mark only, or off. Segments are coloured on the progress bar, and the notice after a skip has an undo that returns you to the start. The skip notice is a dark bar like the player's own; when the player shows its own at the same time, only one remains. It also says which source the segment came from.
 
-<p align="center"><img src="media/skip.webp" width="520" alt="The skip notice in the player: segment type, time range, source, a skip button and the Enter keycap"></p>
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="media/skip-dark.webp">
+  <img src="media/skip-light.webp" width="56%" alt="The skip notice in the player: segment type, time range, source and an undo button">
+</picture>
+</p>
 
 The original BilibiliSponsorBlock server stopped in December 2026. Since 2.9.0, segments come from five sources, each with its own switch and action:
 
@@ -187,6 +197,7 @@ Presets are included for DeepSeek, OpenAI, Claude, Gemini, Tongyi Qianwen, Zhipu
 **Viewing tools.** A clapperboard sits left of the picture-in-picture button in the control bar. It opens a small menu that also works in web fullscreen and fullscreen:
 
 - **Grab a frame**: the current picture at the video's own resolution, copied or saved as PNG.
+- **Record a GIF**, **Save**: see [Saving and GIFs](#save).
 - **Subtitle stitch**: the first frame whole, then only the subtitle band of each frame you add, stacked into one tall image; band height and position are adjustable, and Bilibili's CC line is drawn in.
 - **Mark this moment**: a note and a tick on the progress bar; click it to jump back. Each part and each episode keeps its own marks.
 - **A-B loop**: two clicks set the ends; the loop is checked every frame.
@@ -228,14 +239,64 @@ All in the "场记界面" group under "外观与快捷键" in settings:
 
 "视频放一侧，另一侧放工具和推荐" is under 播放, and light/dark is on the same page.
 
+<a id="save"></a>
+
+## Saving and GIFs
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="media/set-save-dark.webp">
+  <img src="media/set-save-light.webp" width="100%" alt="The saving section of the settings page: where to find it, codec, folder and whether to ask each time">
+</picture>
+
+**Bilibili video pages.** The save panel opens from the player tools in the control bar, the command palette, the extension icon and the context menu.
+
+| What | Notes |
+|---|---|
+| Video | MP4 in the qualities your account can normally play, picture and sound joined as they are. Cover, title and original link are written into the file |
+| One stretch | Drag two handles, or type the start and end |
+| Audio | M4A with its cover |
+| Several parts | This part, or all of them |
+| Other | Original cover, subtitles as SRT, danmaku as ASS or XML |
+
+**Record a GIF.** Choose the start and end, the width (320 / 480 / 640) and the smoothness, and add a line of text over the bottom of the picture. The player loops the stretch while you decide, and the button shows roughly how big the file will be. Bangumi and films work too.
+
+**X.** Turn it on once in settings, the welcome page or the extension icon, then refresh X. Every post with media gets a save button. GIFs are saved as `.gif` or as X's own MP4; videos in the quality you pick, as audio only or as a GIF; pictures at original size. It uses data the page has already received and sends no requests of its own to find them.
+
+**Other sites.** Open the extension icon on the site and choose 保存视频 or 录 GIF. Direct, HLS and DASH videos are supported. Right-click a picture to save it as PNG or JPG.
+
+DRM-protected content and YouTube are not supported. Files go to your downloads folder; settings can put them in a 哔哩节流阀 folder or ask every time.
+
+<a id="records"></a>
+
+## Watch records
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="media/report-dark.webp">
+  <img src="media/report-light.webp" width="88%" alt="Watch records: a year of squares, then each month of this year, the most-watched uploaders and the hours of the day; sample data">
+</picture>
+</p>
+
+At the top is a whole year, one square a day, darker for longer. Click a square for that day; change the year at the top right.
+
+Below, view by day, week, month or year: total time, number of videos, daily average and longest day, with the previous period in grey beside each bar. The arrows page back. Then come the most-watched uploaders, the hours of the day, and every day's numbers, which export as CSV.
+
+- **Fill in earlier days**　Reads your Bilibili history once and estimates how long you watched before the extension was installed. How far back it goes depends on how much history Bilibili still has. Estimated days are marked and can be removed at any time.
+- **Share picture**　A portrait card of the period on screen, with uploader names hidden by default.
+- **Weekly note**　The first time you open Bilibili each week, it says how long you watched last week. It can be turned off.
+
+Only real playback in the main player counts; hover previews on the home page do not. Records are kept with watch limits off too, stay on your device, and are kept for five years.
+
 <a id="other"></a>
 
 ## Other sites
 
-On any site that plays video, open the extension icon. At the top is 在这个网站启用 (enable on this site). The browser asks once for access to that site; reload the page after you agree. Two parts are switched on their own:
+On any site, open the extension icon and turn on 在这个网站启用 (enable on this site). The browser asks once for access to that site; reload the page after you agree. Each part has its own switch:
 
-- **视频多线程加速** (multi-connection loading): read-ahead and parallel ranges.
-- **通用播放器** (the player): gestures, speed, super-resolution, subtitles, multi-view and frame strip.
+- **视频加速** (faster video): read-ahead and parallel ranges.
+- **播放器增强** (the player): gestures, speed, super-resolution, subtitles, multi-view and frame strip.
+- **深色模式** (dark mode): off, on, or following the system.
+- **允许选中和复制** (selection and copying) and **跳过中转、去掉跟踪参数** (direct links).
 
 Nothing is injected into a site you have not turned on. Sites you have turned on are listed under 其他网站 in settings, where each can be switched off or removed and the connection count set (auto, 4, 8, 16).
 
@@ -258,9 +319,15 @@ Speeds run from 0.25× to 16×, remembered per site, with pitch kept; if the sit
 
 **AI subtitles.** The page's own subtitle tracks, and .srt or .vtt files loaded from the menu, get one readable style in small, medium or large, and can be translated into Chinese with the model set in the AI assistant. For a video with no subtitles, the sound is sent to the speech recognition you configured as it plays; a direct video link is transcribed a little ahead. Timing stays right through speed changes and pauses.
 
-**Multi-view.** 多画面 in the bar arranges the videos on the page into one screen: 2×2, one large and three small, or 3×3. You hear the cell you click and the rest are muted; play and pause go together. <kbd>Esc</kbd> exits and puts the page back as it was. 打开多画面 in the extension icon opens a separate page where several video links or local files play side by side.
+**Multi-view.** 多画面 in the bar arranges the videos on the page into one screen: 2×2, one large and three small, or 3×3. You hear the cell you click and the rest are muted; play and pause go together. <kbd>Esc</kbd> exits and puts the page back as it was. 多画面 under 其他网站 in settings opens a separate page where several video links or local files play side by side.
 
 **Frame strip.** Takes 8, 16, 24 or 36 frames, evenly spaced or one per scene change, and lays them out as one sheet. Click a frame to jump there, or save or copy the sheet as an image.
+
+**Dark mode.** The engine is Dark Reader. A site with its own dark theme uses that one; otherwise colours are changed rule by rule, and pictures, videos and covers are left alone. On pages with a lot of CSS the first paint comes a few tens to a few hundred milliseconds later. Other sites embedded in the page, such as ad frames, stay as they are.
+
+**Selection and copying.** Brings back selecting, copying and the context menu where a page has disabled them.
+
+**Direct links.** Outbound links on Zhihu, Juejin, SSPAI, CSDN and others go straight to their destination instead of a "you are leaving" page, and parameters used only for tracking, such as `utm_*`, are removed.
 
 <a id="tabs"></a>
 
@@ -288,7 +355,12 @@ The rules borrow from Claude Code's usage windows:
 
 Only real playback in the main player counts, across all tabs. When the limit is reached the video pauses, and the notice says how much you used and when it resets; you can also save the current video to Watch Later. Off by default. The ring that shows your limit is at the right end of the capsule.
 
-<img src="media/limit.webp" width="100%" alt="The limit-reached notice: leave Bilibili, save to Watch Later, watch 5 more minutes; light and dark">
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="media/limit-dark.webp">
+  <img src="media/limit-light.webp" width="52%" alt="The limit-reached notice: leave Bilibili, save to Watch Later, watch 5 more minutes">
+</picture>
+</p>
 
 **The self-discipline lock** guards against yourself. Once locked, tightening applies at once; loosening (raising a limit, turning one off, unlocking) waits out a cooldown or needs the password. Only a salted PBKDF2 hash of the password is stored, so a friend can set one you don't know. If you forget it, you wait out the cooldown.
 
@@ -296,12 +368,3 @@ Only real playback in the main player counts, across all tabs. When the limit is
   <source media="(prefers-color-scheme: dark)" srcset="media/set-lock-dark.webp">
   <img src="media/set-lock-light.webp" width="100%" alt="The self-discipline lock section of the settings page: cooldown, password, start button">
 </picture>
-
-**The weekly report** shows how long you watched this week, how much each day, which hours, your top five uploaders, and a comparison with last week. It can make a portrait share card, with uploader names hidden by default. It records even with limits off, stays on your device and is kept for 10 weeks.
-
-<p align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="media/report-dark.webp">
-  <img src="media/report-light.webp" width="74%" alt="The weekly report: total time this week, a daily bar chart, top uploaders, hours of the day; sample data">
-</picture>
-</p>

@@ -347,7 +347,7 @@ test('engine: HLS segments ahead are fetched in parallel, mirrored, and served b
   ra.observeManifest('https://cdn.example.com/v/low.m3u8', playlist('seg', 60));
   const tpl = { credentials: 'include', mode: 'cors', referrerPolicy: 'no-referrer' };
   assert.equal(ra.request({ url: 'https://cdn.example.com/v/seg0.ts', headers: hdrs({ 'X-Token': 'abc' }), template: tpl }), null);   // nothing held yet: the player fetches it
-  await settle(250);
+  for (let i = 0; i < 100 && ra.snapshot().prefetched < 8; i++) await settle(50);
   const pre = net.log.filter(e => /seg\d+\.ts/.test(e.url));
   // 90 s target at 4 s segments: 1..22 planned; at most 4 per track at a time, all mirrored.
   assert.ok(pre.length >= 8, String(pre.length));

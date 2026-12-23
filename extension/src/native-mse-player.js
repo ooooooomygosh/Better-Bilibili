@@ -37,12 +37,7 @@
   // the session is restarted with that quality instead, the way every change of quality
   // was made before.
   const QUALITY_PREPARE_TIMEOUT_MS = 20000;
-  // 二级缓冲: segments the browser's buffer has no room for wait in memory, at most this much
-  // for both tracks together; 64 MB for each GB the browser reports, 4 GB when it reports none.
-  const RESERVE_MAX_MB = 512;
-  const RESERVE_MB_PER_GB = 64;
   const IDLE_RELEASE_MS = 120000;
-  const reserveLimitBytes = () => Math.min(RESERVE_MAX_MB, (Number(root.navigator?.deviceMemory) || 4) * RESERVE_MB_PER_GB) * 1024 * 1024;
 
   // How many seconds of video already played stay in the buffer, for a jump back. It was
   // thirty for every video (up to forty before a removal ran): at 4K that alone is 75 to
@@ -1276,8 +1271,7 @@
         startupScheduled: false,
         followupScheduled: false,
         prefetches: new Map(),
-        // The prefetched segments that are in, whole and not yet written: with 二级缓冲 on, a
-        // seek keeps those still ahead of it; only the others count as downloads on their way.
+        // The prefetched segments that are in, whole and not yet written.
         ready: new Set(),
         // The segments written whole in this session (see alreadyBuffered).
         written: new Set(),
@@ -1439,16 +1433,6 @@
       return Math.min(seconds, Math.max(0.5, aheadTarget(candidate) - 2));
     }
 
-    // 二级缓冲: once the browser's buffer holds what it can, further segments are downloaded up
-    // to the whole 预缓冲时长 and wait in memory, written as playback makes room. Without it
-    // the downloads stop where the buffer does, as they always did.
-    function downloadTarget(candidate) {
-      const settings = cfg();
-      // Called in either case: it also refreshes uiBufferLimit, read below.
-      const buffer = aheadTarget(candidate);
-      return settings.secondaryBuffer ? Math.min(settings.bufferAheadSeconds, uiBufferLimit || Infinity, startCaps(candidate)) : buffer;
-    }
-
     // Bytes of the segments downloaded or on their way and not yet written, both tracks, the
     // ordinary window included; a segment held back by a full buffer (track.held) is not
     // counted.
@@ -1478,27 +1462,6 @@
       }
     }
 
-    function scheduleReserve(candidate, track, current) {
-      if (candidate.reserveParked) return;
-      const target = downloadTarget(candidate);
-      const limit = reserveLimitBytes();
-      // A few at a time, like the window that fills the buffer, behind its segments.
-      let onTheirWay = 0;
-      for (const index of track.prefetches.keys()) if (!track.ready.has(index)) onTheirWay += 1;
-      for (let index = track.nextIndex; onTheirWay < fillWindow(track); index += 1) {
-        const segment = track.sidx.segments.at(index);
-        if (!segment || segment.startTime - current >= target) break;
-        if (track.prefetches.has(index) || track.held?.index === index || alreadyBuffered(track, index)) continue;
-        if (reserveBytes(candidate) + (Number(segment.length) || 0) > limit) break;
-        onTheirWay += 1;
-        track.prefetches.set(index, segmentDownload(candidate, track, segment, index, { priority: 20 }).then((settled) => {
-          // The next one starts as soon as this one is in, not at the next check.
-          if (!settled.error && sessionIsCurrent(candidate)) ensureBuffer(candidate);
-          return settled;
-        }));
-      }
-    }
-
     async function fillTrack(candidate, track) {
       // The lock carries its generation: a loop cancelled by a seek must not unlock the loop
       // that replaced it, which would leave two loops downloading the same segments.
@@ -1515,7 +1478,6 @@
             break;
           }
           if (bufferedEndAt(track.sourceBuffer, current) - current >= aheadTarget(candidate)) {
-            if (cfg().secondaryBuffer) scheduleReserve(candidate, track, current);
             break;
           }
           // A sliding window: the next segment starts as soon as one has been appended. Waiting
@@ -2098,7 +2060,6 @@
       candidate.ending = false;
       clearTimeout(candidate.endRetryTimer);
       candidate.quotaWaits = 0;
-      const keepReady = cfg().secondaryBuffer;
       let videoCleanup = null;
       for (const track of candidate.tracks) {
         track.downloads.abort(new DOMException("已经跳到新的位置", "AbortError"));
@@ -2109,15 +2070,8 @@
           if (candidate.mediaSource.readyState === "open") track.sourceBuffer.abort();
         }).catch(() => {});
         const index = sidxTools.segmentIndexAt(track.sidx.segments, target);
-        // 二级缓冲: segments already in memory past the new position are used, not downloaded
-        // again; the ones still on their way were cancelled with the old generation.
-        const kept = keepReady ? [...track.prefetches].filter(([at]) => at >= index && track.ready.has(at)) : [];
         track.prefetches.clear();
         track.ready.clear();
-        for (const [at, entry] of kept) {
-          track.prefetches.set(at, entry);
-          track.ready.add(at);
-        }
         track.held = null;
         track.complete = false;
         track.started = false;
@@ -2298,7 +2252,7 @@
         candidate.viewerPaused = true;
       }
     }, { signal: eventController.signal });
-    // 后台标签页省内存: hidden with the video paused for two minutes, the tab drops its in-memory reserve (二级缓冲) and the warm-start ranges.
+    // 后台标签页省内存: hidden with the video paused for two minutes, the tab drops the segments waiting in memory and the warm-start ranges.
     const hiddenNow = () => document.visibilityState === "hidden";
     let idleTimer = 0;
     function wakeReserve() {
@@ -2648,7 +2602,7 @@
       playableQualities: () => selection.videos.map((item) => ({ id: Number(item.id) || 0, bandwidth: Number(item.bandwidth) || 0 })).filter((item) => item.id),
       video,
       getDebug: () => ({
-        version: "3.6.0",
+        version: "4.0.0",
         architecture: "bilibili-native-ui-progressive-mse-0.8-core",
         quality: qualityLabel(presentedVideo()),
         qualityId: Number(presentedVideo()?.id) || 0,
@@ -2685,14 +2639,10 @@
         startupBufferSeconds: session?.startupTargetSeconds || 0,
         startupWaitingEvents: session?.startupWaitingEvents || 0,
         bufferAheadLimit: session?.bufferAheadLimit || 0,
-        // 二级缓冲: the seconds of video waiting in memory, and the bytes downloaded or on
-        // their way and not yet written (see reserveBytes).
+        // The bytes downloaded or on their way and not yet written (see reserveBytes).
         reserve: session?.tracks?.length ? {
-          seconds: Math.round([...(session.tracks.find((track) => track.kind === "video")?.ready || [])]
-            .reduce((sum, index) => sum + (Number(session.tracks.find((track) => track.kind === "video").sidx.segments.at(index)?.durationSeconds) || 0), 0) * 10) / 10,
           bytes: reserveBytes(session),
-          parked: Boolean(session.reserveParked),
-          limitBytes: reserveLimitBytes()
+          parked: Boolean(session.reserveParked)
         } : null,
         uiBufferLimit,
         urlDeadline: urlDeadlineSeconds(),

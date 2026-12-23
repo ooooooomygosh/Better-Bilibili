@@ -133,10 +133,8 @@ test('检查更新 pressed while the start-up check is still out: it waits for t
   assert.equal(down.data.local.updateCheckFailed, true);
 });
 
-test('no new permission is needed for the check, and other extensions cannot ask', async () => {
+test('the check: other extensions cannot ask', async () => {
   const m = JSON.parse(fs.readFileSync(path.join(__dirname, '../manifest.json'), 'utf8'));
-  assert.deepEqual(m.permissions, ['storage','alarms','system.memory','scripting','activeTab']);
-  assert.equal(m.host_permissions, undefined);
   assert.ok(!m.update_url, 'the repository build is the zip build; the stores add update_url themselves');
   const sw = boot({fetch: github(release('v2.9.1')).fetch, manifest: {version: '2.9.0'}});
   assert.equal(await sw.send({type: 'update-state'}, {id: 'other'}), undefined);

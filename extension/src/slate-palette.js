@@ -13,8 +13,6 @@
   if (!core || !ui || !slate || window.top !== window || globalThis.__BTR_SLATE_PALETTE__) return;
 
   const RECENT = 'slateRecent', QUERIES = 'slateQueries';
-  // 深浅色 settings (ui-kit themeMode) that are the extension's own choice, not B 站's (see toggleTheme).
-  const OWN_THEME = ['light', 'dark', 'system'];
   const html = document.documentElement;
   const MAC = /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform || '');
   const MOD = MAC ? '⌘' : 'Ctrl';
@@ -37,6 +35,8 @@
     clock: P('M12 7v5l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z'),
     history: P('M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4M12 8v4l2.5 1.5'),
     panel: P('M5 7h9m4 0h1M5 17h3m4 0h7M16 5v4M10 15v4'),
+    save: P('M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14'),
+    gif: P('M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5zM10 10.2a2 2 0 1 0 0 3.6v-1.6H9M12.6 9.8v4.4M15 14.2V9.8h2.2M15 12h1.8'),
     layout: P('M4 5h16v14H4zM14 5v14'),
     doc: P('M7 3.5h7l4 4v13H7zM14 3.5v4h4M10 12h5M10 16h5'),
     undo: P('M9 7 4.5 11.5 9 16M5 11.5h9a5 5 0 0 1 0 10h-2'),
@@ -131,26 +131,27 @@ kbd svg{width:14px;height:14px}
 kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:var(--sl-r-xs,4px);box-shadow:inset 0 0 0 1px var(--sl-rule-2,rgba(20,20,22,.18));
   font:500 12px/16px var(--sl-sans,system-ui,sans-serif);color:var(--sl-ink-3,#5f6168);background:transparent}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-dialog{background-color:color-mix(in srgb,var(--sl-g-tint-3,rgba(251,252,255,.76)) 72%,var(--sl-card,#fcfcfe))}
+dialog{background-color:color-mix(in srgb,var(--sl-g-tint-3,rgba(253,253,252,.86)) 60%,var(--sl-card,#fefefd))}
 :host(.dark) dialog{background-color:rgb(29 31 39 / .84)}
 .plane[popover]::before{background:rgb(10 14 26 / .34)}
-.t span,.hint,.foot{color:color-mix(in srgb,var(--sl-ink-3,#5b6071) 83%,var(--sl-ink,#141620))}
+.t span,.hint,.foot{color:color-mix(in srgb,var(--sl-ink-3,#5f5f65) 83%,var(--sl-ink,#19191b))}
 .in{height:54px;background:none;padding:0 8px 8px 12px;border-radius:0;border-bottom:1px solid var(--sl-rule,#181a2014)}
 .in>svg{width:23px;height:23px;color:var(--sl-ink-2,#3d404b)}
 input{font-size:20px;letter-spacing:-.018em}
 input::placeholder{font-size:18px}
-.scope{position:relative;isolation:isolate;background:var(--sl-fill-well,#7b7d8c12);border-radius:999px;padding:3px;gap:0}
-.scope::before{content:'';position:absolute;z-index:-1;top:3px;bottom:3px;left:3px;width:calc(25% - 1.5px);border-radius:999px;background:var(--sl-ink,#1c202a);transform:translateX(calc(var(--i,0)*100%))}
-.scope button{width:51px;font-size:12px;height:29px;padding:0;font-weight:500;border-radius:999px;color:var(--sl-ink-2,#46484f)}
-.scope button[aria-checked=true]{background:none;color:var(--sl-paper-0,#fff);font-weight:600}
-:host(.dark) .scope button[aria-checked=true]{color:#15161d}
-.label{height:26px;letter-spacing:.04em;font-weight:550}
-.row{min-height:50px;padding:7px 12px;border-radius:14px;position:relative}
-.row[aria-selected=true]{background:var(--sl-state-selected,#888b9c24);box-shadow:inset 0 .5px 0 #ffffff33}
-.row[aria-selected=true] .ic{color:var(--sl-ink,#141416);background:color-mix(in srgb,currentColor 9%,transparent)}
-.t b{font-size:15px;font-weight:555;line-height:22px;letter-spacing:-.012em}
-.ic{background:transparent;border-radius:11px}
-.ic svg{width:21px;height:21px}
+.scope{position:relative;isolation:isolate;background:var(--sl-fill-well,#7b7d8c12);border-radius:9px;padding:2px;gap:0}
+.scope::before{content:'';position:absolute;z-index:-1;top:2px;bottom:2px;left:2px;width:calc(25% - 1px);border-radius:7px;background:#fff;box-shadow:0 0 0 .5px rgb(20 20 22 / .08),0 1px 2px rgb(20 20 22 / .1);transform:translateX(calc(var(--i,0)*100%))}
+.scope button{width:52px;font-size:12px;height:28px;padding:0;font-weight:500;border-radius:7px;color:var(--sl-ink-2,#46484f)}
+.scope button:hover{background:none}
+.scope button[aria-checked=true]{background:none;color:var(--sl-ink,#141416)}
+:host(.dark) .scope::before,:host-context(html[data-btr-slate-dark]) .scope::before{background:#48484c}
+.label{height:26px;font-weight:500}
+.row{min-height:48px;padding:7px 12px;border-radius:10px;position:relative}
+.row[aria-selected=true]{background:var(--sl-state-selected,#888b9c24)}
+.row[aria-selected=true] .ic{color:var(--sl-ink,#141416)}
+.t b{font-size:14px;font-weight:500;line-height:20px}
+.ic{width:24px;background:transparent}
+.ic svg{width:20px;height:20px}
 .foot{height:44px;gap:18px}
 kbd{background:var(--sl-fill-well,#8b919b0e);border-radius:5px}
 dialog[data-motion] :is(.scope button,.row){transition:scale 150ms ease,background-color 130ms ease}
@@ -188,7 +189,7 @@ dialog[data-motion][data-split] .pane+.pane{animation-delay:35ms}
 /* One selection plate glides from row to row on the glass spring (keyboard or pointer), instead of a highlight
    blinking off one row and on the next. A first placement, a pane of another width or less motion: it is put there. */
 .list{position:relative}
-.hl{position:absolute;left:0;top:0;z-index:0;border-radius:14px;pointer-events:none;opacity:0;background:var(--sl-state-selected,#888b9c24);box-shadow:inset 0 .5px 0 #ffffff33;
+.hl{position:absolute;left:0;top:0;z-index:0;border-radius:10px;pointer-events:none;opacity:0;background:var(--sl-state-selected,#888b9c24);
   transition:translate 280ms var(--sl-ease-glass,cubic-bezier(.2,.8,.2,1)),opacity 120ms ease}
 .hl[data-jump]{transition:opacity 120ms ease}
 dialog[data-glide] .row[aria-selected=true]{background:none;box-shadow:none}
@@ -217,7 +218,6 @@ dialog[data-glide] .row[aria-selected=true]{background:none;box-shadow:none}
   const secondary = slate === ui.effects?.secondary;
   const isDark = () => secondary ? ui.isDark() : html.hasAttribute('data-btr-slate-dark');
   // The 深浅色 setting as ui-kit's resolver goes by it (its synchronous mirror, kept current across tabs).
-  const ownTheme = () => OWN_THEME.includes(ui.themeMode?.());
   const alive = () => { try { return !!chrome.runtime?.id; } catch (_) { return false; } };
   function deepActive() {
     let a = document.activeElement;
@@ -369,9 +369,10 @@ dialog[data-glide] .row[aria-selected=true]{background:none;box-shadow:none}
     const prefs = slate.settings;
     return {query: input.value, scope, kind: slate.kind, recent, queries, asking, now: Date.now(),
       has: {aiFeed: canAsk(), quick: !!globalThis.__BTR_QUICK__, studio: !!globalThis.__BTR_STUDIO__?.active?.(), ai: !!globalThis.__BTR_AI__,
+        save: !!ui.effects.save, gif: !!ui.effects.save && !!mainVideo(),
         cinema: !!player?.querySelector?.('.bpx-player-ctrl-wide'), wide: player?.dataset?.screen === 'wide',
         lighting: slate.kind === 'watch' && !!player && !!globalThis.__BTR_SLATE_WATCH__, immersive: prefs.slateImmersive, glow: prefs.slateLight,
-        dark: isDark(), ownTheme: ownTheme(), mid, quickKey: globalThis.__BTR_QUICK__?.shortcut ?? quickKey ?? '',
+        dark: isDark(), mid, quickKey: globalThis.__BTR_QUICK__?.shortcut ?? quickKey ?? '',
         ...playerFacts(), accent: !!globalThis.__BTR_ACCENT__}, timer, presets: (globalThis.__BTR_ACCENT__?.PRESETS || []).map(p => p[0])};
   }
 
@@ -429,7 +430,10 @@ dialog[data-glide] .row[aria-selected=true]{background:none;box-shadow:none}
     if (!shown) { plate.style.opacity = '0'; plateW = 0; return; }
     const w = cur.offsetWidth, jump = w !== plateW || !moving() || plate.style.opacity !== '1';
     plate.toggleAttribute('data-jump', jump);
-    Object.assign(plate.style, {width: w + 'px', height: cur.offsetHeight + 'px', translate: cur.offsetLeft + 'px ' + cur.offsetTop + 'px', opacity: '1'});
+    // Groups are positioned, so a row's offsets start at its group: add them up to the list.
+    let x = 0, y = 0;
+    for (let n = cur; n && n !== list; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
+    Object.assign(plate.style, {width: w + 'px', height: cur.offsetHeight + 'px', translate: x + 'px ' + y + 'px', opacity: '1'});
     plateW = w;
   }
   function render() {
@@ -801,6 +805,8 @@ dialog[data-glide] .row[aria-selected=true]{background:none;box-shadow:none}
       case 'immersion': afterClose(() => preference('slateImmersive', '自动沉浸')); return;
       case 'dark': afterClose(toggleTheme); return;
       case 'quick': afterClose(() => globalThis.__BTR_QUICK__?.open()); return;
+      case 'save': afterClose(() => ui.effects.save?.('video')); return;
+      case 'gif': afterClose(() => ui.effects.save?.('gif')); return;
       case 'layout': afterClose(() => globalThis.__BTR_STUDIO__?.edit(true, true)); return;
       case 'brief': afterClose(() => globalThis.__BTR_AI__?.open()); return;
       case 'classic': afterClose(classic); return;
@@ -808,35 +814,8 @@ dialog[data-glide] .row[aria-selected=true]{background:none;box-shadow:none}
     }
   }
 
-  // B 站 moves its theme switch around; look for it by what it says, then by its class.
-  const THEME_TEXT = /^(?:深色模式|浅色模式|夜间模式|日间模式|深色|浅色|切换主题|主题切换)$/;
-  function themeSwitch() {
-    for (const n of document.querySelectorAll('[aria-label],[title]')) {
-      if (THEME_TEXT.test((n.getAttribute('aria-label') || n.getAttribute('title') || '').trim())) return n;
-    }
-    if (document.body) {
-      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {acceptNode: n => (THEME_TEXT.test(n.nodeValue.trim()) ? 1 : 3)});
-      const t = walk.nextNode();
-      if (t?.parentElement) return t.parentElement.closest('a,button,[role=button],[role=switch],[role=menuitem],li') || t.parentElement;
-    }
-    return document.querySelector('[class*="theme-switch"],[class*="theme-toggle"],[class*="dark-switch"],[class*="dark-mode"],[class*="darkmode"]');
-  }
-  /* The extension's 深浅色 setting decides first (ui-kit's resolver): set to 跟随系统, 浅色 or 深色, the command sets it
-   * to the other side of what is shown, and B 站's own preference stays as it is (ui-kit undoes a click on B 站's switch
-   * then). Following B 站 (the default), it is B 站's own switch, and every page follows B 站. */
-  function toggleTheme() {
-    const before = isDark();
-    if (ownTheme()) {
-      if (ui.effects?.switchTheme) return ui.effects.switchTheme();
-      if (alive()) Promise.resolve(ui.setThemeMode(before ? 'light' : 'dark')).catch(() => {});
-      return;
-    }
-    const sw = themeSwitch();
-    const miss = () => ui.toast({title: '没找到 B 站的深色开关', text: '这一页上没认出主题开关，B 站的头像菜单或设置里可以切换', timeout: 6000, key: 'slate-palette'});
-    if (!sw) return ui.effects?.switchTheme ? ui.effects.switchTheme() : miss();
-    sw.click();
-    setTimeout(() => { if (isDark() === before) miss(); }, 1200);
-  }
+  // The extension's 深浅色 setting decides every page (ui-kit's resolver); this sets it to the other side of what is shown.
+  const toggleTheme = () => ui.effects.switchTheme();
   function classic() {
     if (!alive()) return;
     chrome.storage.sync.set({slateEnabled: false}).then(() => ui.toast({

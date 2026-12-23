@@ -154,10 +154,10 @@
           "audio": 2
         },
         "seek": {
-          "headersBeforeSeek": 4,
-          "headersAfterSeek": 4,
+          "headersBeforeSeek": 2,
+          "headersAfterSeek": 2,
           "sessions": 1,
-          "lastSeekMs": 309,
+          "lastSeekMs": 165,
           "startedAtTarget": true
         },
         "seekKeptHeaders": true,
@@ -188,10 +188,11 @@
           "gapIsDownloaded": true,
           "otherPathFromMemory": true,
           "diagnosticsSayIt": true,
+          "fetchBodyIsolated": true,
           "newPlayerStartsEmpty": true
         },
         "again": {
-          "ms": 0.5,
+          "ms": 0.40000003576278687,
           "status": 206,
           "range": "bytes 1000000-2999999/8388608",
           "right": true,

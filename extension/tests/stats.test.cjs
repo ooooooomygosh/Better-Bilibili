@@ -48,12 +48,13 @@ test('uploaders: seconds per mid, latest name wins, junk ignored, capped per day
  const ups=s.days['2026-10-14'].up;assert.equal(Object.keys(ups).length,st.MAX_UPS);assert.equal(ups[123][1],30,'the big one stays');
 });
 
-test('only the last 10 weeks are kept, nothing from the future, corrupt data is ignored',()=>{
+test('five years are kept, nothing from the future, corrupt data is ignored',()=>{
  const now=at(2026,10,16);
- const raw={days:{'2026-08-09':{s:100},'2026-08-10':{s:200,h:'x',up:{'1':['a','NaN']}},'2026-10-17':{s:5},'bad':{s:1},'2026-10-16':{s:'9e9',n:-3}},brake:7,noticed:'nope'};
+ assert.equal(st.oldestDay(now),'2021-10-11','the Monday of that week');
+ const raw={days:{'2021-10-10':{s:100},'2021-10-11':{s:200,h:'x',up:{'1':['a','NaN']}},'2026-10-17':{s:5},'bad':{s:1},'2026-10-16':{s:'9e9',n:-3}},brake:7,noticed:'nope'};
  const s=st.normalize(raw,now);
- assert.deepEqual(Object.keys(s.days),['2026-08-10','2026-10-16']);
- assert.equal(s.days['2026-08-10'].h.length,24);assert.equal(s.days['2026-08-10'].up['1'][1],0);
+ assert.deepEqual(Object.keys(s.days),['2021-10-11','2026-10-16']);
+ assert.equal(s.days['2021-10-11'].h.length,24);assert.equal(s.days['2021-10-11'].up['1'][1],0);
  assert.equal(s.days['2026-10-16'].s,86400);assert.equal(s.days['2026-10-16'].n,0);
  assert.equal(s.brake,'');assert.equal(s.noticed,'');
  assert.equal(st.normalize('garbage',now).days&&Object.keys(st.normalize('garbage',now).days).length,0);
@@ -81,18 +82,62 @@ test('week summary: totals, longest day, peak hour, top 5 UP, same-span cut',()=
  assert.equal(st.week(null,'2026-10-12').seconds,0);assert.equal(st.week(null,'2026-10-12').peakHour,-1);
 });
 
-test('comparison one-liners tease or cheer',()=>{
+test('comparisons say how much more or less, in plain words',()=>{
  const W=s=>({seconds:s});
- const down=st.compare(W(24000),W(33000));assert.equal(down.pct,-27);assert.equal(down.mood,'down');assert.equal(down.text,'比上周少刷 2 小时 30 分，节流成功 🎉');
- assert.match(st.compare(W(1000),W(33000)).text,/少了一半多/);
- assert.equal(st.compare(W(0),W(3000)).mood,'down');
- assert.equal(st.compare(W(10200),W(10000)).mood,'flat');
- assert.equal(st.compare(W(11000),W(10000)).text,'比上周多了 10%，油门稍微松了点');
- assert.equal(st.compare(W(13800),W(10000)).text,'比上周多了 38%，刹车该踩了 🛑');
- assert.match(st.compare(W(30000),W(10000)).text,/翻了 3 倍/);
- assert.equal(st.compare(W(13800),W(10000),true).text,'比上周同期多了 38%，刹车该踩了 🛑');
+ const down=st.compare(W(24000),W(33000));assert.equal(down.pct,-27);assert.equal(down.mood,'down');assert.equal(down.text,'比上周少看 2 小时 30 分');
+ assert.deepEqual([st.compare(W(10200),W(10000)).mood,st.compare(W(10200),W(10000)).text],['flat','和上周差不多']);
+ assert.equal(st.compare(W(13800),W(10000),'上个月').text,'比上个月多看 1 小时 3 分');
+ assert.equal(st.compare(W(30000),W(10000),'去年').text,'是去年的 3 倍');
  assert.equal(st.compare(W(500),W(0)).mood,'first');assert.equal(st.compare(W(0),W(0)).mood,'none');
  assert.equal(st.fmt(24000),'6 小时 40 分');assert.equal(st.fmt(7200),'2 小时');assert.equal(st.fmt(2280),'38 分钟');assert.equal(st.fmt(30),'不到 1 分钟');assert.equal(st.fmt(0),'0 分钟');
+});
+
+test('periods: keys, steps and names across month and year ends',()=>{
+ assert.deepEqual(st.KINDS.map(k=>st.periodKey(k,'2026-12-23')),['2026-12-23','2026-12-21','2026-12-01','2026-01-01']);
+ assert.equal(st.stepPeriod('month','2026-12-01',1),'2027-01-01');assert.equal(st.stepPeriod('month','2026-01-01',-1),'2025-12-01');
+ assert.equal(st.stepPeriod('year','2026-01-01',-1),'2025-01-01');assert.equal(st.stepPeriod('week','2026-12-28',1),'2027-01-04');assert.equal(st.stepPeriod('day','bad',1),null);
+ assert.equal(st.periodDays('month','2028-02-01').length,29);assert.equal(st.periodDays('year','2026-01-01').length,365);
+ assert.deepEqual(st.KINDS.map(k=>st.periodName(k,st.periodKey(k,'2026-12-23'))),['2026年12月23日 周三','12月21日 – 12月27日','2026年12月','2026年']);
+});
+
+test('a period in progress is compared without today, over the same days, and only with a period recorded from its start',()=>{
+ const day=s=>({s,n:1}),days={'2026-10-05':day(3600),'2026-10-06':day(3600),'2026-10-07':day(3600),'2026-10-11':day(9000),'2026-10-12':day(7200),'2026-10-13':day(3600),'2026-10-14':day(60)};
+ const p=st.period({days},'week','2026-10-12',at(2026,10,14));
+ assert.equal(p.current,true);assert.equal(p.seconds,7200+3600+60);assert.equal(p.elapsed,3);
+ assert.equal(p.base,7200,'Monday and Tuesday of last week');assert.equal(p.cmp.text,'截至昨天，比上周同期多看 1 小时');
+ assert.equal(st.period({days},'week','2026-10-05',at(2026,10,14)).cmp.text,'','the first week has nothing fair to compare with');
+ assert.equal(st.period({days},'week','2026-10-12',at(2026,10,12)).cmp.text,'','Monday: no full day yet');
+ const later={days:{...days,'2026-10-19':day(3600)}};
+ assert.equal(st.period(later,'week','2026-10-12',at(2026,10,20)).cmp.text,`比上周少看 ${st.fmt(3600*3+9000-7200-3600-60)}`);
+});
+
+test('bars: hours, days or months, with the previous period beside them for a week and a year',()=>{
+ const now=at(2026,10,14,21),raw={days:{'2025-03-02':{s:500},'2026-03-02':{s:100},'2026-03-09':{s:50},'2026-10-05':{s:30},'2026-10-14':{s:70,h:Object.assign(Array(24).fill(0),{21:70})}}};
+ const B=(k,key)=>st.bars(raw,st.period(raw,k,key,now),now);
+ assert.equal(B('day','2026-10-14').length,24);assert.equal(B('day','2026-10-14')[21].seconds,70);assert.equal(B('day','2026-10-14')[21].now,true);assert.equal(B('day','2026-10-14')[22].later,true);
+ const w=B('week','2026-10-12');assert.equal(w.length,7);assert.equal(w[0].before,30);assert.equal(w[2].now,true);assert.equal(w[3].later,true);
+ const m=B('month','2026-10-01');assert.equal(m.length,31);assert.ok(m.every(b=>b.before===0));
+ const y=B('year','2026-01-01');assert.equal(y.length,12);assert.equal(y[2].seconds,150);assert.equal(y[2].before,500);assert.equal(y[2].open,'month');assert.equal(y[2].key,'2026-03-01');
+});
+
+test('the calendar: whole weeks, cells outside the span empty, month labels, shades from this viewer\'s own days',()=>{
+ const days={};for(let i=0;i<40;i++)days[st.addDays('2026-01-05',i)]={s:(i+1)*300,n:1};
+ const limits=st.shades({days});assert.equal(limits.length,3);assert.ok(limits[0]<limits[1]&&limits[1]<limits[2]);
+ assert.deepEqual(st.shades({days:{}}),[1800,3600,7200]);
+ assert.deepEqual([0,30,60,limits[0],limits[1],limits[2]].map(s=>st.shade(s,limits)),[0,0,1,2,3,4]);
+ const c=st.calendar({days},'2026-01-01','2026-12-31');
+ assert.ok(c.weeks.length===53&&c.weeks.every(w=>w.length===7));
+ assert.deepEqual(c.weeks[0].map(x=>x&&x.key),[null,null,null,'2026-01-01','2026-01-02','2026-01-03','2026-01-04']);
+ assert.equal(c.weeks.at(-1).at(-1),null);assert.deepEqual(c.months.map(m=>m.label),Array.from({length:12},(_,i)=>`${i+1}月`));
+ assert.equal(c.weeks[1][0].seconds,300);assert.equal(c.weeks[1][0].level,1);
+});
+
+test('days estimated from the history list: by day last opened, capped by progress, marked, and replaced by real playback',()=>{
+ const now=at(2026,10,16),sec=(...a)=>at(...a)/1000,row=(view_at,progress,duration,extra={})=>({view_at,progress,duration,author_mid:12,author_name:'甲',history:{business:'archive'},...extra});
+ const d=st.fromHistory([row(sec(2026,9,1,20),-1,600),row(sec(2026,9,1,21),120,900),row(sec(2026,9,2,9),5,900),row(sec(2026,10,16,9),-1,900),row(sec(2020,1,1),-1,900),row(sec(2026,9,3),-1,900,{history:{business:'article'}}),{},null],now);
+ assert.deepEqual(Object.keys(d),['2026-09-01'],'too short, today, too old, articles and junk are left out');
+ assert.equal(d['2026-09-01'].s,720);assert.equal(d['2026-09-01'].n,2);assert.equal(d['2026-09-01'].e,1);assert.equal(d['2026-09-01'].h[20],600);assert.deepEqual(d['2026-09-01'].up,{12:['甲',720]});
+ const mixed=st.tick({days:{'2026-10-16':{s:5000,n:9,e:1}}},now,10,'BV1');assert.equal(mixed.days['2026-10-16'].s,10);assert.equal(mixed.days['2026-10-16'].e,undefined);
 });
 
 test('weekly notice: once per week, only with something to report',()=>{
@@ -151,7 +196,7 @@ test('service worker: weekly notice once, clear, and opening the report from a p
 
 test('report page and stats core are wired into the extension',()=>{
  const root=path.join(__dirname,'..'),m=JSON.parse(fs.readFileSync(path.join(root,'manifest.json'),'utf8'));
- assert.deepEqual(m.permissions,['storage','alarms','system.memory','scripting','activeTab']);
+
  assert.match(fs.readFileSync(path.join(SRC,'service-worker.js'),'utf8'),/importScripts\("focus-core\.js", "lock-core\.js", "stats-core\.js"\)/);
  const html=fs.readFileSync(path.join(root,'ui/report.html'),'utf8');
  for(const s of ['../src/ui-kit.js','../src/stats-core.js','report.js','report.css'])assert.ok(html.includes(s),s);

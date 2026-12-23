@@ -11,13 +11,13 @@
 @scope ([data-btr-surface]) {
   :scope {
     /* Paper in three steps, warm: canvas, raised card (lighter), sunk well (darker). Ink 15.7 / sub 6.0:1 on the canvas (5.5 on the well). */
-    --btr-page-bg-0:#f4f3f0;--btr-page-card-0:#fdfcfa;--btr-page-well-0:#eae8e3;
+    --btr-page-bg-0:#f4f3f0;--btr-page-card-0:#fefefd;--btr-page-well-0:#ebe9e5;
     --btr-page-amb:var(--sl-amb-accent,var(--btr-page-bg-0));--btr-page-amt:3%;
     --btr-page-bg:color-mix(in oklab,var(--btr-page-bg-0),var(--btr-page-amb) var(--btr-page-amt));
     --btr-page-card:color-mix(in oklab,var(--btr-page-card-0),var(--btr-page-amb) calc(var(--btr-page-amt) * .6));
     --btr-page-well:color-mix(in oklab,var(--btr-page-well-0),var(--btr-page-amb) var(--btr-page-amt));
-    --btr-page-ink:#1a191e;
-    --btr-page-sub:#5d5b63;
+    --btr-page-ink:#19191b;
+    --btr-page-sub:#5b5b60;
     --btr-page-rule:rgb(44 38 30 / .10);
     --btr-page-rule-2:rgb(44 38 30 / .18);
     --btr-page-tint:var(--sl-amb-ink,#af285a);
@@ -26,20 +26,20 @@
     --btr-page-selected:color-mix(in oklab,var(--btr-page-ink) 8%,transparent);
     /* Depth: content casts a hairline and a soft, warm, layered shadow; lifted cards take the colour in play. */
     --btr-page-shadow:0 0 0 .5px rgb(44 38 30 / .07),0 1px 2px rgb(44 38 30 / .05),0 4px 10px -4px rgb(44 38 30 / .08),0 18px 36px -18px rgb(44 38 30 / .18);
-    --btr-page-lift:var(--sl-shadow-lift-card,0 24px 40px -16px color-mix(in oklab,var(--sl-amb-accent,#141620) 42%,rgba(20,20,22,.5)),0 8px 16px -8px rgba(20,20,22,.2),0 0 0 .5px rgba(20,20,22,.08));
+    --btr-page-lift:var(--sl-shadow-lift-card,0 24px 40px -16px color-mix(in oklab,var(--sl-amb-accent,#19191b) 42%,rgba(20,20,22,.5)),0 8px 16px -8px rgba(20,20,22,.2),0 0 0 .5px rgba(20,20,22,.08));
     /* Glass, the 场记 tiers: T1 the capsule, T3 sheets, popovers, menus and dialogs. */
     --btr-page-glass:var(--sl-g-tint-1,rgba(255,255,255,.5));
     --btr-page-glass-settle:var(--sl-g-settle,rgba(255,255,255,.48));
-    --btr-page-glass-3:var(--sl-g-tint-3,rgba(251,252,255,.72));
+    --btr-page-glass-3:var(--sl-g-tint-3,rgba(253,253,252,.86));
     --btr-page-glass-solid:var(--sl-glass-solid,#f8f7f4);
     --btr-page-lens:var(--sl-g-filter-1,blur(32px) saturate(190%) brightness(1.05));
-    --btr-page-lens-3:var(--sl-g-filter-3,blur(36px) saturate(190%) brightness(1.05));
-    --btr-page-edge:var(--sl-g-edge,inset 0 1px 0 rgba(255,255,255,.8),inset 0 -1px 0 rgba(255,255,255,.28),inset 0 0 0 .5px rgba(255,255,255,.45),inset 0 10px 16px -12px rgba(255,255,255,.9),inset 0 -10px 16px -14px rgba(20,20,22,.14));
+    --btr-page-lens-3:var(--sl-g-filter-3,blur(28px) saturate(190%) brightness(1.05));
+    --btr-page-edge:var(--sl-g-edge,inset 0 1px 0 rgba(255,255,255,.75),inset 0 0 0 .5px rgba(255,255,255,.5));
     --btr-page-outline:var(--sl-g-outline,0 0 0 .5px rgba(20,20,22,.12));
-    --btr-page-sheen:var(--sl-g-sheen,linear-gradient(172deg,rgba(255,255,255,.34),rgba(255,255,255,0) 46%),radial-gradient(120% 140% at 100% 0,rgba(255,255,255,.18),transparent 60%));
+    --btr-page-sheen:var(--sl-g-sheen,linear-gradient(transparent,transparent));
     --btr-page-float:var(--sl-g-shadow-1,0 0 0 .5px rgba(20,20,22,.12),0 1px 2px rgba(30,26,20,.08),0 6px 16px -6px rgba(30,26,20,.14),0 24px 48px -20px rgba(30,26,20,.24));
-    --btr-page-float-3:var(--sl-g-shadow-3,0 0 0 .5px rgba(20,20,22,.12),0 36px 86px -22px rgb(8 16 40 / .27),0 8px 24px -10px rgb(8 16 40 / .16));
-    --btr-page-scrim:var(--sl-g-scrim,rgb(12 16 28 / .28));
+    --btr-page-float-3:var(--sl-g-shadow-3,0 0 0 .5px rgba(20,20,22,.12),0 28px 72px -24px rgba(20,20,22,.28),0 8px 24px -12px rgba(20,20,22,.14));
+    --btr-page-scrim:var(--sl-g-scrim,rgba(20,20,22,.26));
     --btr-page-rim:var(--btr-page-edge),var(--btr-page-outline);
     /* Shape: the 场记 radii; nested corners are the outer radius less the gap between them. */
     --btr-page-radius:20px;--btr-page-r-panel:var(--sl-r-panel,24px);--btr-page-r-sheet:var(--sl-r-xl,16px);--btr-page-r-control:var(--sl-r-l,12px);
@@ -70,23 +70,23 @@
   }
   :scope[data-btr-surface-dark] {
     /* Layered charcoal, never black: each step up one shade lighter. Ink 16.9 / sub 9.1:1 on the canvas (7.3 on the well). */
-    --btr-page-bg-0:#101115;--btr-page-card-0:#20232a;--btr-page-well-0:#26262e;--btr-page-amt:7%;
-    --btr-page-ink:#f4f3f6;
-    --btr-page-sub:#b6b4bf;
+    --btr-page-bg-0:#121213;--btr-page-card-0:#222225;--btr-page-well-0:#28282b;--btr-page-amt:7%;
+    --btr-page-ink:#f5f4f2;
+    --btr-page-sub:#b7b6ba;
     --btr-page-rule:rgb(236 232 224 / .11);
     --btr-page-rule-2:rgb(236 232 224 / .19);
     --btr-page-tint:var(--sl-amb-ink,#ff95b9);
     --btr-page-shadow:inset 0 .5px 0 rgb(255 255 255 / .06),0 0 0 .5px rgb(0 0 0 / .5),0 2px 6px -2px rgb(0 0 0 / .3),0 18px 40px -18px rgb(0 0 0 / .6);
     --btr-page-lift:var(--sl-shadow-lift-card,0 26px 44px -16px color-mix(in oklab,var(--sl-amb-accent,#000) 36%,rgba(0,0,0,.78)),0 8px 18px -8px rgba(0,0,0,.5),0 0 0 .5px rgba(255,255,255,.07));
-    --btr-page-glass:var(--sl-g-tint-1,rgba(26,29,37,.5));
-    --btr-page-glass-settle:var(--sl-g-settle,rgba(18,20,26,.52));
-    --btr-page-glass-3:var(--sl-g-tint-3,rgba(29,31,39,.72));
+    --btr-page-glass:var(--sl-g-tint-1,rgba(28,28,31,.5));
+    --btr-page-glass-settle:var(--sl-g-settle,rgba(20,20,22,.52));
+    --btr-page-glass-3:var(--sl-g-tint-3,rgba(31,31,34,.86));
     --btr-page-glass-solid:var(--sl-glass-solid,#1d1d21);
     --btr-page-lens:var(--sl-g-filter-1,blur(32px) saturate(160%) brightness(.88));
-    --btr-page-lens-3:var(--sl-g-filter-3,blur(36px) saturate(160%) brightness(.88));
-    --btr-page-edge:var(--sl-g-edge,inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(255,255,255,.05),inset 0 0 0 .5px rgba(255,255,255,.1),inset 0 10px 16px -12px rgba(255,255,255,.1),inset 0 -10px 16px -14px rgba(0,0,0,.55));
+    --btr-page-lens-3:var(--sl-g-filter-3,blur(28px) saturate(160%) brightness(.88));
+    --btr-page-edge:var(--sl-g-edge,inset 0 1px 0 rgba(255,255,255,.1),inset 0 0 0 .5px rgba(255,255,255,.08));
     --btr-page-outline:var(--sl-g-outline,0 0 0 .5px rgba(0,0,0,.7));
-    --btr-page-sheen:var(--sl-g-sheen,linear-gradient(172deg,rgba(255,255,255,.09),rgba(255,255,255,0) 46%),radial-gradient(120% 140% at 100% 0,rgba(255,255,255,.05),transparent 60%));
+    --btr-page-sheen:var(--sl-g-sheen,linear-gradient(transparent,transparent));
     --btr-page-float:var(--sl-g-shadow-1,0 0 0 .5px rgba(0,0,0,.7),0 2px 4px rgba(0,0,0,.35),0 10px 24px -8px rgba(0,0,0,.55),0 28px 56px -22px rgba(0,0,0,.6));
     --btr-page-float-3:var(--sl-g-shadow-3,0 0 0 .5px rgba(0,0,0,.7),0 24px 48px -20px rgba(0,0,0,.72),0 4px 12px -4px rgba(0,0,0,.4));
     --btr-page-scrim:var(--sl-g-scrim,rgb(0 0 0 / .42));
@@ -234,7 +234,7 @@
   .bili-header__bar .login-panel-popover .lt-text {color:var(--btr-page-sub)!important}
   .bili-header__bar .login-panel-popover .login-tip-content-item-icon {color:var(--btr-page-tint)!important;fill:currentColor}
   .bili-header__bar .login-panel-popover .login-btn {
-    background:var(--btr-page-ink)!important;color:var(--btr-page-bg-0)!important;border:0!important;border-radius:var(--btr-page-r-control)!important;font-weight:560!important;
+    background:var(--btr-page-ink)!important;color:var(--btr-page-bg-0)!important;border:0!important;border-radius:var(--btr-page-r-control)!important;font-weight:600!important;
     box-shadow:0 1px 2px rgb(0 0 0 / .14),0 8px 18px -8px rgb(0 0 0 / .32)!important;transition:scale var(--btr-page-dur-snappy) var(--btr-page-snappy),opacity var(--btr-page-dur-2) var(--btr-page-ease)!important;
   }
   .bili-header__bar .login-panel-popover .login-btn:hover {opacity:.9}
@@ -255,7 +255,7 @@
   .lt-row .login-tip .close {color:var(--btr-page-sub)!important;border-radius:50%;transition:background-color var(--btr-page-dur-2) var(--btr-page-ease)}
   .lt-row .login-tip .close:hover {background:var(--btr-page-hover)!important;color:var(--btr-page-ink)!important}
   .lt-row .login-tip .login-btn {
-    background:var(--btr-page-ink)!important;color:var(--btr-page-bg-0)!important;border:0!important;border-radius:var(--btr-page-r-control)!important;font-weight:560!important;
+    background:var(--btr-page-ink)!important;color:var(--btr-page-bg-0)!important;border:0!important;border-radius:var(--btr-page-r-control)!important;font-weight:600!important;
     transition:scale var(--btr-page-dur-snappy) var(--btr-page-snappy),opacity var(--btr-page-dur-2) var(--btr-page-ease)!important;
   }
   .lt-row .login-tip .login-btn:active {scale:.97;transition-duration:var(--btr-page-dur-press)!important}
@@ -328,13 +328,13 @@
   .bili-video-card__title {height:auto!important;max-height:44px!important;min-height:22px}
   .bili-video-card__subtitle {height:auto!important;min-height:20px}
   :is(.bili-video-card__info--tit,.bili-video-card__title,.bili-video-card__title a,.bili-video-card__info--tit a) {
-    font:550 15px/22px var(--btr-page-font)!important;letter-spacing:-.009em;color:var(--btr-page-ink)!important;text-wrap:pretty;line-break:strict;
+    font:500 15px/22px var(--btr-page-font)!important;letter-spacing:-.009em;color:var(--btr-page-ink)!important;text-wrap:pretty;line-break:strict;
   }
   .bili-video-card__info--owner,.bili-video-card__info--author,.bili-video-card__author,.bili-video-card__subtitle,.bili-video-card__info--date {
-    color:var(--btr-page-sub)!important;font:430 13px/20px var(--btr-page-font)!important;
+    color:var(--btr-page-sub)!important;font:400 13px/20px var(--btr-page-font)!important;
   }
   .bili-video-card__stats,.bili-cover-card__stat,.bili-video-card__stats__duration,.video-stat {font-variant-numeric:tabular-nums}
-  .bili-video-card__stats__duration,.bili-cover-card__stat--duration {border-radius:6px;font-size:12px;font-weight:560}
+  .bili-video-card__stats__duration,.bili-cover-card__stat--duration {border-radius:6px;font-size:12px;font-weight:600}
   .bili-video-card .bili-video-card__info--owner:hover,.bili-video-card .bili-video-card__author:hover {color:var(--btr-page-tint)!important}
   /* Loading blanks: one quiet tinted fill in the card's own geometry. Still: B 站 keeps these blanks in every card,
    * so any loop here would run on every card for the life of the page. */

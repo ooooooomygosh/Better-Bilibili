@@ -30,6 +30,8 @@ test('time formatting', () => {
   assert.equal(core.formatTime(NaN), '00:00');
   assert.equal(core.formatDelta(32), '+0:32');
   assert.equal(core.formatDelta(-65), '−1:05');
+  assert.equal(core.formatDelta(3725), '+1:02:05');
+  assert.equal(core.formatDelta(-600), '−10:00');
 });
 
 test('gestures: axis lock after the dead zone, seek span, level drag, wheel', () => {
@@ -134,14 +136,14 @@ test('service worker: VP_SCRIPTS matches the shared universal-site shape, parts 
   vm.runInContext(read('src/vp-background.js'), ctx);
   assert.deepEqual(JSON.parse(JSON.stringify(ctx.VP_SCRIPTS)), [{id: 'player', js: ['src/vp-boot.js'], world: 'ISOLATED', allFrames: true, runAt: 'document_idle', flag: 'player', matchOriginAsFallback: true}]);
   for (const files of Object.values(ctx.VP_PARTS)) for (const f of files) assert.ok(fs.existsSync(path.join(__dirname, '..', f)), f);
-  // With universal-background.js loaded first, the entry joins its list instead of registering on its own.
+  // universal-background.js, loaded first, owns the list and registers it.
   const shared = {...ctx, __BTR_VP_BG__: false, UNIVERSAL_SCRIPTS: [{id: 'accel'}]};
   shared.self = shared;
   vm.createContext(shared);
   vm.runInContext(read('src/vp-background.js'), shared);
   assert.deepEqual(shared.UNIVERSAL_SCRIPTS.map(s => s.id), ['accel', 'player']);
   assert.match(read('src/vp-boot.js'), /bilibili\\\.com\$\/i\.test\(location\.hostname\)\) return;/);
-  assert.match(read('src/service-worker.js'), /importScripts\('vp-background\.js'\);/);
+  assert.match(read('src/service-worker.js'), /importScripts\('universal-background\.js'\);\nimportScripts\('vp-background\.js'\);/);
 });
 
 test('injected parts are plain scripts that guard against running twice', () => {

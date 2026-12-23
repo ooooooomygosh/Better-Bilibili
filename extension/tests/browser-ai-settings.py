@@ -186,8 +186,9 @@ def run():
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             heading, token = page.locator('h1').evaluate("""node => {
               const paint = document.createElement('span');
-              paint.style.color = getComputedStyle(document.documentElement).getPropertyValue('--btr-text1').trim();
-              return [getComputedStyle(node).color, paint.style.color];
+              paint.style.color = 'var(--btr-text1)'; document.body.append(paint);
+              const token = getComputedStyle(paint).color; paint.remove();
+              return [getComputedStyle(node).color, token];
             }""")
             assert heading == token
             theme_colors[theme] = heading

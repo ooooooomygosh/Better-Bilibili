@@ -1,7 +1,7 @@
 {
   "the player is registered only for the opted-in site": {
     "registrations": [
-      "btr-u:player:http://127.0.0.1:59484"
+      "btr-u:player:http://127.0.0.1:60790"
     ]
   },
   "overlay attaches on a plain <video> and replaces the browser controls": true,
@@ -26,13 +26,13 @@
     ]
   },
   "超分: FSR renders at device pixels and sharper than plain upscaling, split compare, anime mode, off removes the canvas": {
-    "fsr": 8.46,
-    "plain": 5.67,
-    "anime": 7.4,
+    "fsr": 8.43,
+    "plain": 5.66,
+    "anime": 7.43,
     "out": "1920x1080",
-    "fps": 20.0,
+    "fps": 17.4,
     "gpuMs": 1.6,
-    "stat": "20 fps · GPU 1.6 ms960×540 → 1920×1080"
+    "stat": "17.4 fps · GPU 1.6 ms960×540 → 1920×1080"
   },
   "取帧: 16 and 8 evenly spaced frames, a contact sheet PNG, clicking a frame seeks there": {
     "sheet": "1600x1043",
@@ -58,13 +58,13 @@
   "trace: menus and scrubbing": {
     "longestFrameMs": 16.8,
     "frames": 400,
-    "longestMainTaskMs": 9.0,
+    "longestMainTaskMs": 2.4,
     "top5TasksMs": [
-      9.0,
-      3.0,
-      1.9,
-      1.7,
-      1.6
+      2.4,
+      2.2,
+      2.0,
+      2.0,
+      1.5
     ]
   },
   "small players keep the bar on one line and move the rest into ⋯": {
@@ -102,7 +102,7 @@
   "AI 听写: WAV clips from captureStream go to the speech service, lines land at the right media time at 2×, translation shows under them": {
     "firstCueSeconds": 11.4,
     "requests": 1,
-    "lastRoundTripMs": 316,
+    "lastRoundTripMs": 324,
     "cues": "2",
     "shown": "第1段第一句",
     "translated": "译：第1段第一句",
