@@ -1225,7 +1225,9 @@ with sync_playwright() as p:
     post = page.evaluate("document.querySelector('[data-btr-grid] > [data-btr-hero] a').href.match(/BV\\w{10}/)[0]")
     # At mount the same masthead moves into its place: nothing on screen moves, and it is live.
     moved = page.evaluate("""() => { const t = document.querySelector('#btr-flow-toolbar'), h1 = t.shadowRoot.querySelector('.mast h1').getBoundingClientRect();
-      return {inGrid: t.nextElementSibling === document.querySelector('[data-btr-grid]'), mark: t.hasAttribute('data-btr-early'), inert: t.inert, h1: [h1.left, h1.top], count: document.querySelectorAll('#btr-flow-toolbar').length}; }""")
+      // The empty AI strip (ai-feed.js) joins them a little later, between the two.
+      const next = t.nextElementSibling, strip = next?.id === 'btr-ai-feed' && !next.getBoundingClientRect().height;
+      return {inGrid: (strip ? next.nextElementSibling : next) === document.querySelector('[data-btr-grid]'), mark: t.hasAttribute('data-btr-early'), inert: t.inert, h1: [h1.left, h1.top], count: document.querySelectorAll('#btr-flow-toolbar').length}; }""")
     assert moved['inGrid'] and not moved['mark'] and not moved['inert'] and moved['count'] == 1 and moved['h1'] == pre['early']['h1'], (moved, pre['early'])
     assert post == pre['hero'] and page.evaluate(RECT, '[data-btr-grid] > [data-btr-hero]') == hero_rect, (post, pre)
     assert page.evaluate("document.querySelector('[data-btr-grid] > [data-btr-hero] .bili-video-card__info--owner').getAttribute('data-btr-tally')") == pre['tally']
