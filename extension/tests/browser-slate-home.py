@@ -1622,14 +1622,15 @@ with sync_playwright() as p:
     PLACES = """() => [...document.querySelectorAll('[data-btr-grid] > :is(.feed-card,.bili-feed-card)')].filter(n => n.getClientRects().length)
       .map(n => { const r = n.getBoundingClientRect(); return [(n.querySelector('a[href*="/video/BV"]').href.match(/BV\\w{10}/) || [''])[0], Math.round(r.x), Math.round(r.y + scrollY)]; })"""
     page.mouse.move(2, 2)
-    before_scroll = page.evaluate(PLACES)
+    # The first screen fills itself, so a page may already be here.
+    before_scroll, start = page.evaluate(f"[({PLACES})(), window.pages]")
     for _ in range(12):
-        if page.evaluate('window.pages') >= 2:
+        if page.evaluate('window.pages') >= start + 2:
             break
         page.mouse.wheel(0, 900); page.wait_for_timeout(300)
     page.wait_for_timeout(400)
     grown = page.evaluate(PLACES)
-    assert page.evaluate('window.pages') >= 2 and len(grown) >= len(before_scroll) + 10, (page.evaluate('window.pages'), len(before_scroll), len(grown))
+    assert page.evaluate('window.pages') >= start + 2 and len(grown) >= len(before_scroll) + 10, (page.evaluate('window.pages'), len(before_scroll), len(grown))
     # Nothing on the first screen moved, and our feed asks B 站 for nothing here.
     assert grown[:len(before_scroll)] == before_scroll, (grown[:len(before_scroll)], before_scroll)
     assert calls['rcmd'] == 0, calls
@@ -1651,22 +1652,29 @@ with sync_playwright() as p:
     ok('海外首页 /zh-Hans, 换一批: B 站\'s load-more anchor keeps its box (unseen, no cell), so its own loader keeps adding pages as the reader scrolls, with nothing above moving; Back without the page cache keeps the height only, with no restore mark')
     ctx.close()
 
-    # A short /zh-Hans response used to be trimmed to seven cards. Keep the third row on screen,
-    # leave B 站's anchor within its own loading threshold and let the next real scroll append a page.
+    # A short /zh-Hans response used to be trimmed to seven cards, and then to end in a row with empty cells until the
+    # reader scrolled. That row is on screen, so B 站's loader is asked for the next page at once, and only for what fills it.
     for count in (10, 11):
         ctx, page, errors, calls = open_home(browser, infinite=False, viewport=(1680, 931), url=ZH, first=FIRST[:count])
         lead_spans(page, 5)
-        places = page.evaluate(PLACES)
-        assert len(places) == count and len({r[2] for r in places}) == 3, places
-        assert page.evaluate(ANCHOR) == anchor
-        assert page.evaluate("document.querySelector('[data-btr-grid] > .load-more-anchor').getBoundingClientRect().bottom + 200 <= innerHeight")
-        page.mouse.wheel(0, 920)
-        page.wait_for_function("window.pages >= 1")
+        early = page.evaluate(PLACES)
         page.wait_for_function(f"({PLACES})().length >= {count + 10}")
-        assert page.evaluate(PLACES)[:count] == places
+        page.wait_for_timeout(2600)     # past the last of the three checks
+        places, pages, high, y = page.evaluate(f"[({PLACES})(), window.pages, innerHeight, scrollY]")
+        assert y == 0 and pages in (1, 2), (y, pages)
+        # The cards that were there first stay where they were, in three rows, and every row on screen is full.
+        assert len(early) >= count and places[:count] == early[:count] and len({r[2] for r in places[:count]}) == 3, (early, places)
+        rows = {}
+        for _, x, top in places[1:]: rows.setdefault(top, set()).add(x)
+        columns = max(map(len, rows.values())); lead_rows = sorted(rows)[:2]
+        assert all(len(xs) == columns for top, xs in rows.items() if top < high and top not in lead_rows), (columns, rows)
+        assert page.evaluate(ANCHOR) == anchor
+        page.mouse.move(2, 2); page.mouse.wheel(0, 920)
+        page.wait_for_function(f"window.pages > {pages} && ({PLACES})().length >= {len(places) + 10}")
+        assert page.evaluate(PLACES)[:count] == places[:count]
         assert calls['rcmd'] == 0 and not errors, (calls, errors)
         ctx.close()
-    ok('海外首页 /zh-Hans shows all 10 or 11 native cards and appends the next ten on a single scroll')
+    ok('海外首页 /zh-Hans: a first response of 10 or 11 cards is topped up until every row on screen is full, without a scroll and without moving a card; a real scroll appends the next ten')
 
     # ---------- the overseas homepage (/zh-Hans), 往下刷: Back puts the first screen back as on the mainland grid ----------
     ctx, page, errors, calls = open_home(browser, infinite=True, before=flags, viewport=(1440, 640), url=ZH)
