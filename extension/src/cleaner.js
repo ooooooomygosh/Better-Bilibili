@@ -43,6 +43,7 @@
   function markKinds() {
     for (const n of document.querySelectorAll('.floor-single-card:not([data-btr-kind])')) {
       const t = (n.querySelector('.floor-title,.title,[class*="title"]')?.textContent || '').trim();
+      if (!t && !n.querySelector('a[href]')) continue; // still empty: it is told apart once its content is there
       n.dataset.btrKind = /直播/.test(t) || n.querySelector('a[href*="live.bilibili.com"]') ? 'live' : 'floor';
     }
   }

@@ -184,8 +184,15 @@
     const sheets = [...document.querySelectorAll('style.darkreader, style[class^="btr-web-dark-"]')].map(s => s.sheet);
     for (const s of document.adoptedStyleSheets) if (s.cssRules[0]?.selectorText === '#__darkreader__adoptedOverride') sheets.push(s);
     const off = sheets.filter(s => s && !s.disabled);
+    // A page that fades its colours would answer with ours, where its fade begins, and would then fade back into the
+    // theme: nothing fades while we look, up to the first style with our sheets on again.
+    const calm = off.length ? styleEl('calm', '*,*::before,*::after{transition:none!important}') : null;
+    if (calm) { calm.classList.add('darkreader'); (document.head || html).append(calm); }
     for (const s of off) s.disabled = true;
-    try { return darkByItself(); } finally { for (const s of off) s.disabled = false; }
+    try { return darkByItself(); } finally {
+      for (const s of off) s.disabled = false;
+      if (calm) { void html.offsetHeight; calm.remove(); }
+    }
   }
   const unreadable = () => closed().some(url => !readable.has(url));
 

@@ -1,30 +1,20 @@
 /* BiliThrottle 场记 (Slate) — the homepage's lead card. Isolated world, document_start, homepage only.
  *
- * Every batch (B 站's own first screen, each 无限下滑 / AI batch) gets one lead: the card people are talking about
- * most, which is the one with the most danmaku (plays break a tie; plays alone when no card shows danmaku), and only
- * when a 2×2 card leaves the rows as full as they would be without it. The lead is marked with data-btr-hero (CSS
- * spans it 2×2 and moves it first with `order`); its plays and danmaku go after its UP line, printed by CSS from an
- * attribute on its UP link (data-btr-tally), so the lead looks the same before and after hydration. Why it was picked
- * is not printed. B 站's card nodes are never moved or edited, only marked.
+ * Every batch (B 站's first screen, each 无限下滑 / AI batch) gets one lead: the card with the most danmaku (plays break
+ * a tie, or decide where no card shows danmaku), and only when a 2×2 card leaves the rows as full as they would be
+ * without it. It is marked data-btr-hero (CSS spans it 2×2 and moves it first with `order`); its plays and danmaku go
+ * after its UP line (data-btr-tally, printed by CSS). B 站's card nodes are only marked, never moved or edited.
  *
- * In 换一批 mode B 站's own grid also ends on a full row. 换一换 replaces only the top cards and the tail it keeps is
- * hidden as repeats; home-enhancer.js tops the grid back up to its earlier size with fresh cards of ours
- * (data-btr-fill) and calls lead() in the same frame. Whatever still overhangs the last full row is marked
- * data-btr-overflow (hidden by home-enhancer.js's stylesheet) until the next change, our cards first. After a warm
- * 换一批 swap the grid carries data-btr-own: B 站's cards are hidden and only ours (data-btr-flow-owned: the swapped-in
- * cards, a 不感兴趣 placeholder, the spares a refill brings) count.
+ * In 换一批 mode B 站's own grid also ends on a full row: home-enhancer.js tops it up with cards of ours (data-btr-fill)
+ * and calls lead() in the same frame; whatever overhangs the last full row is marked data-btr-overflow, our cards first.
+ * After a warm swap (data-btr-own) B 站's cards are hidden and only ours (data-btr-flow-owned) count.
  *
- * A batch's lead is decided once. B 站 keeps adding cards to its first screen after it is painted (its skeleton row,
- * then each page its loader fetches), and some of them have more danmaku than the card leading: the lead stays with
- * its video as long as that video is in the grid and still fits, so the 2×2 card never changes under the reader's
- * pointer. A new batch (a 换一换 that replaced the cards, a warm swap, one of our own batches) picks afresh. A Back that
- * puts the reader's batch back names the lead it had (hold()).
+ * A batch's lead is decided once: it stays with its video while that is in the grid and still fits, whatever B 站 adds
+ * later, so the 2×2 card never changes under the pointer. A new batch picks afresh; a Back names the lead it had (hold()).
  *
- * No layout is read to decide any of this. The column count comes from the same breakpoints slate-home.css uses
- * (5 / 4 / 3 / 2 columns at 1400 / 1100 / 680 px) and a cell counts unless one of our marks or a known hidden class says
- * otherwise, so lead() and trim() are arithmetic and one write pass: they run in the same task as the change that
- * calls for them (B 站's cards or marks landing, before the browser draws that frame), and before B 站's hydration
- * (mark()). Either way only attributes are written, and only those that change.
+ * No layout is read: columns come from slate-home.css's breakpoints (5 / 4 / 3 / 2 at 1400 / 1100 / 680 px) and a cell
+ * counts unless a mark or a known hidden class says otherwise. So lead() and trim() run in the same task as the change
+ * that calls for them, before that frame is drawn and before hydration (mark()), and write only what changes.
  */
 (function () {
   'use strict';
@@ -42,7 +32,14 @@
     const best = idx.reduce((a, b) => (talk && dm(b) !== dm(a) ? dm(b) > dm(a) : cards[b].views > cards[a].views) ? b : a);
     return {index: best, why: talk ? 'talk' : 'views'};
   }
-  if (typeof module === 'object' && module.exports) { module.exports = {pickLead: choose}; return; }
+  /** Cells left empty after `cards` cards, one of them a 2×2 lead when `lead`: what completes the last row. A lead always
+   * stands on two full rows. */
+  function rest(cards, lead, columns) {
+    if (!(cards > 0) || !(columns > 0)) return 0;
+    const used = cards + (lead ? 3 : 0), rows = Math.max(lead ? 2 : 1, Math.ceil(used / columns));
+    return rows * columns - used;
+  }
+  if (typeof module === 'object' && module.exports) { module.exports = {pickLead: choose, rest}; return; }
   const core = globalThis.__BTR_SLATE_CORE__, site = globalThis.__BTR_BILIBILI_SITE__;
   if (!core || window.top !== window || globalThis.__BTR_SLATE_HOME__) return;
   const html = document.documentElement;
@@ -61,7 +58,7 @@
   /** Numbers from a card: our own feed cards carry their data, B 站's are read from the text. */
   function facts(item) {
     if (item.hidden || item.matches('[data-btr-ad],[data-btr-filtered],[data-btr-dup],[data-btr-empty]') || item.closest('[hidden]')) return {skip: true};
-    if (owned(item)) return {skip: true};
+    if (owned(item) || isSpare(item)) return {skip: true};
     if (!item.querySelector('.bili-video-card__image--link,a[href*="/video/"]') || item.querySelector('.bili-live-card,.bili-video-card__info--ad')) return {skip: true};
     const c = item.__btrCard || item.querySelector('.feed-card')?.__btrCard;
     if (c) {
@@ -117,7 +114,7 @@
    * positions outside the cells (carousel, floors, the 换一换 button). */
   // B 站's loader skeletons (bare .bili-video-card with a skeleton inside; the ones 换一换 shows while it loads are
   // .feed-card and do take their cells) and its load-more anchor: slate-home.css hides them from the first frame.
-  const NO_SLOT = '[data-btr-ad],[data-btr-filtered],[data-btr-dup],[data-btr-empty],[hidden],.recommended-swipe,.floor-single-card,.feed-roll-btn,.flexible-roll-btn,[data-btr-native-refresh],.load-more-anchor,.bili-video-card:not(.feed-card):has(>.bili-video-card__skeleton),style,script,template';
+  const NO_SLOT = '[data-btr-filtered],[data-btr-dup],[data-btr-empty],[hidden],.recommended-swipe,.floor-single-card,.feed-roll-btn,.flexible-roll-btn,[data-btr-native-refresh],.load-more-anchor,.bili-video-card:not(.feed-card):has(>.bili-video-card__skeleton),style,script,template';
   /** A warm 换一批 swap hides B 站's cards behind data-btr-own on the grid: only ours count there (home-enhancer.js
    * hides every child that is not data-btr-flow-owned by the same rule). */
   const owned = n => !!n.parentElement?.hasAttribute('data-btr-own') && !n.hasAttribute('data-btr-flow-owned');
@@ -125,20 +122,38 @@
   const native = grid => grid.matches('[data-btr-grid],:is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container') && !grid.closest('[data-btr-flow-owned]');
   // A slot takes a cell unless trim() cut it (data-btr-overflow); lead and trim decide on slots, so a pass does not need
   // to take the cut away first and put it back (every write restyles the card).
-  const isSlot = n => !n.matches(NO_SLOT) && !owned(n);
+  // An ad keeps its cell while 隐藏广告 is off. 页面净化 (clean-core.js) takes two kinds of card out with a rule alone, no
+  // mark on the card: 「被插件屏蔽」 placeholders and live rooms.
+  const SWEPT = [['data-btr-clean-adblock-tips', ':has(.bili-video-card > div:only-child:not([class*="bili-video-card"]))'],
+    ['data-btr-clean-home-live', '.bili-live-card,:has(.bili-live-card,a[href*="live.bilibili.com"])']];
+  const swept = n => SWEPT.some(([flag, sel]) => html.hasAttribute(flag) && n.matches(sel));
+  const isSlot = n => !n.matches(NO_SLOT) && !owned(n) && !(n.hasAttribute('data-btr-ad') && html.hasAttribute('data-btr-hide-ads')) && !(native(n.parentElement) && swept(n));
   const isCell = n => isSlot(n) && !n.hasAttribute('data-btr-overflow');
   /** Cells the grid fills now: every child that takes part in the layout, by our marks. */
   const cells = grid => [...grid.children].filter(isCell).length;
+  /* 无限下滑: home-infinite.js completes the last row of B 站's grid with spare cards of ours. How many it needs follows
+   * from B 站's cards and their lead, and the lead follows from B 站's cards, so the spares themselves count for neither:
+   * counted, adding them changes the answer that asked for them, and the row is built and taken down for ever. A
+   * restored batch's cards (data-btr-own-card) stand for B 站's. */
+  const SPARE = '[data-btr-fill]:not([data-btr-own-card])';
+  const completes = grid => !!grid && html.hasAttribute('data-btr-infinite') && native(grid);
+  const isSpare = n => n.matches(SPARE) && completes(n.parentElement);
+  /** Spares the last row of a 无限下滑 grid calls for, and those it has. In our own batches nothing is a spare: every
+   * card stays, and `want` is what is missing. null: not a grid whose cells can be counted here. */
+  function tail(grid) {
+    if (!homeOn() || !(completes(grid) || (html.hasAttribute('data-btr-infinite') && grid?.closest('#btr-flow-feed')))) return null;
+    const slots = [...grid.children].filter(isSlot), base = slots.filter(n => !n.matches(SPARE));
+    return {want: rest(base.length, base.some(n => n.hasAttribute('data-btr-hero')), columns(grid)), have: slots.length - base.length};
+  }
   /** A 2×2 lead takes three more cells. Our own batches are sized for it (home-infinite.js): lead when that leaves no
    * more empty cells in the last row than no lead would. B 站's own grid in 换一批 mode is cut to full rows, so the
-   * lead only needs two rows' worth of cells; in 无限下滑 mode it keeps growing as it loads, so there the rule is the
-   * prototype's: eight cards or more, or fewer only when the lead fills the rows exactly. */
+   * lead only needs two rows' worth of cells; in 无限下滑 mode it keeps growing as it loads, so eight cards are enough
+   * there, and fewer follow the rule of our own batches. */
   function fits(grid, eligible) {
-    const c = columns(grid), n = [...grid.children].filter(isSlot).length, holes = k => (c - k % c) % c;
+    const c = columns(grid), n = [...grid.children].filter(x => isSlot(x) && !isSpare(x)).length, holes = k => (c - k % c) % c;
     // In 换一批 mode the cards past the last full row are cut off (trim): the lead needs two full rows to stand in.
     if (trims(grid)) return n + 3 >= 2 * c;
-    if (native(grid)) return eligible >= 8 || holes(n + 3) === 0;
-    return holes(n + 3) <= holes(n);
+    return (native(grid) && eligible >= 8) || holes(n + 3) <= holes(n);
   }
   // The lead is drawn first (order:-1). Where the browser can make reading and Tab order follow the drawn order
   // (reading-flow, slate-home.css), any card may lead; elsewhere only the first card can, so keyboard and screen
@@ -175,7 +190,8 @@
    * read from the layout in between, so the browser restyles once for the whole pass. */
   function lead(grid, changed) {
     if (!grid?.isConnected) return;
-    if (changed && pinned(grid, changed)) return;
+    if (grid !== watched && grid.hasAttribute('data-btr-grid')) watchNative(); // B 站 put another grid in its place
+    if (changed && pinned(grid, changed)) { squareUp(grid); return; }
     // A synchronous full pass (including a warm swap) already covers all
     // mutations so far. Future edits still notify both observers normally.
     if (!changed && grid === watched) {
@@ -184,6 +200,20 @@
     }
     crown(grid);
     trim(grid);
+    squareUp(grid);
+  }
+  /** The cards, the lead or the columns changed what the last row needs: home-infinite.js sets it right in this frame.
+   * In the classic look only the layout tells, so it has a look itself. */
+  function squareUp(grid) {
+    const row = tail(grid);
+    if (row ? row.want !== row.have : html.hasAttribute('data-btr-infinite')) document.dispatchEvent(new CustomEvent('btr-slate-row'));
+  }
+  /** 换一批 mode: cards missing for the least a screen shows, two full rows (more where rows are short). The user's rules
+   * can hide nearly all of B 站's batch; home-enhancer.js has fresh cards take the missing cells. */
+  function lacks(grid) {
+    if (!grid?.isConnected || !trims(grid)) return 0;
+    const c = columns(grid);
+    return Math.max(0, Math.max(2, Math.ceil(8 / c)) * c - 3 - [...grid.children].filter(isSlot).length);
   }
   /** The video each grid's lead was given to (bvid). It keeps the lead while it is in the grid and fits, whatever node
    * shows it (Vue may replace a card's node) and whatever lands after it. */
@@ -243,7 +273,7 @@
   function later(grid, ms = 180) {
     if (!grid) return;
     clearTimeout(timers.get(grid));
-    timers.set(grid, setTimeout(() => lead(grid), ms));
+    timers.set(grid, setTimeout(() => { timers.delete(grid); lead(grid); }, ms));
   }
   /** Lead and cut once the records of this task are in (a microtask: B 站's cards and the marks they get are drawn in
    * the same frame as the cut, so no card shows in a cell it then leaves). Several records in one task: one pass. */
@@ -252,9 +282,10 @@
     if (!grid) return;
     let pending = queued.get(grid);
     if (!pending) {
-      pending = {changed: new Set()};
+      // A full pass that was due (the mode or the columns changed) is made here, not dropped for a look at one card.
+      pending = {changed: timers.has(grid) ? null : new Set()};
       queued.set(grid, pending);
-      clearTimeout(timers.get(grid));
+      clearTimeout(timers.get(grid)); timers.delete(grid);
       queueMicrotask(() => { queued.delete(grid); lead(grid, pending.changed); });
     }
     if (!records) { pending.changed = null; return; }
@@ -315,7 +346,7 @@
   const all = () => document.querySelectorAll('[data-btr-grid],#btr-flow-feed .btr-grid');
   // Ready / filtered / ad marks arrive as attributes after the cards: one cheap observer on the root's flags.
   const flags = new MutationObserver(() => { if (!isHome()) return; watchNative(); if (watched) later(watched); });
-  flags.observe(html, {attributes: true, attributeFilter: ['data-btr-slate', 'data-btr-home-clean', 'data-btr-home-fallback', 'data-btr-home-ui', 'data-btr-infinite', 'data-btr-ai-feed']});
+  flags.observe(html, {attributes: true, attributeFilter: ['data-btr-slate', 'data-btr-home-clean', 'data-btr-home-fallback', 'data-btr-home-ui', 'data-btr-infinite', 'data-btr-ai-feed', 'data-btr-hide-ads', ...SWEPT.map(x => x[0])]});
   document.addEventListener('btr-slate-change', () => { if (!isHome()) return; watchNative(); all().forEach(g => later(g, 0)); });
   // A different column count changes whether a 2×2 lead fills its rows, and where the last full row ends.
   let resizeT = 0;
@@ -331,5 +362,5 @@
     if (!grid) return;
     if (typeof bvid === 'string' && /^BV[0-9A-Za-z]{10}$/.test(bvid)) leads.set(grid, bvid); else leads.delete(grid);
   }
-  globalThis.__BTR_SLATE_HOME__ = Object.freeze({lead, pick: choose, mark: grid => lead(grid), hold, columns: breakpointColumns, cells});
+  globalThis.__BTR_SLATE_HOME__ = Object.freeze({lead, pick: choose, mark: grid => lead(grid), hold, columns: breakpointColumns, cells, tail, lacks});
 })();

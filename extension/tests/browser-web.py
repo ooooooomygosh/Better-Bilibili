@@ -49,6 +49,7 @@ PAGES = {
     '/names': PAGE(f'<link rel="stylesheet" href="{CDN}/uses.css"><link rel="stylesheet" href="{CDN}/names.css">', '<div class="hero" id="hero">颜色变量后到 <span class="badge">1</span></div>'),
     '/dark': PAGE('<link rel="stylesheet" href="/dark.css">', '<p>本来就是深色</p>'),
     '/scheme': PAGE('<meta name="color-scheme" content="light dark"><style>@media (prefers-color-scheme:dark){body{background:#111;color:#eee}}</style>', '<p style="height:900px">跟随系统</p>'),
+    '/fade': PAGE('<style>body{background:#fff;color:#222;min-height:900px;transition:background-color .4s,color .4s}</style>', '<p>颜色会渐变的页面</p>'),
     '/csp': PAGE('<link rel="stylesheet" href="/slow.css">', '<div class="card" id="card">严格的 CSP</div><div id="fill"></div>'),
 }
 COPY = PAGE('<style>body{user-select:none;-webkit-user-select:none}.code{user-select:text;-webkit-user-select:text}button{user-select:none}</style>', '''
@@ -253,6 +254,11 @@ try:
         pg.evaluate("document.documentElement.classList.add('light')"); until(lambda: state()['mode'] == 'theme' and pg.locator('body').evaluate(LUM)['bg'] < .06, 'its light theme')
         pg.evaluate("document.documentElement.classList.remove('light')"); until(lambda: state()['mode'] == 'off' and state()['native'], 'its dark theme again'); pg.close()
         ok("a page dark by itself is left alone, also when the viewer switches the page's own theme")
+
+        pg = page('/fade'); until(lambda: pg.locator('body').evaluate(LUM)['bg'] < .06, 'a page that fades its colours'); pg.wait_for_timeout(900); assert state()['mode'] == 'theme', state()
+        pg.evaluate("window.lightest = 0; (function look() { lightest = Math.max(lightest, +getComputedStyle(document.body).backgroundColor.match(/[\\d.]+/)[0]); requestAnimationFrame(look); })(); document.documentElement.className = 'theme-b'")
+        pg.wait_for_timeout(1800); top = pg.evaluate('lightest'); assert top < 60 and state()['mode'] == 'theme', (top, state()); pg.close()
+        ok('a page with colour transitions is measured by its own colours: the theme stays on, no light flash', lightest=top)
 
         flags(dark='auto'); pg = page('/main'); pg.wait_for_timeout(300); assert state()['mode'] == 'off' and lum(pg, '#text')['bg'] > .9
         pg.emulate_media(color_scheme='dark'); until(lambda: lum(pg, '#card')['bg'] < .06, 'system goes dark')

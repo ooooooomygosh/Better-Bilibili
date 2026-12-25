@@ -1329,14 +1329,12 @@
   }
 
   /* ---------- video page: B 站's server text, written the way it will stay ----------
-   * slate-watch.js (document_idle, often after the first frames) gives two pieces of server text their final form: the
-   * publish time ("2026-11-12 16:30:00", China time → slate-watch-core pubDate in the reader's zone, drawn from
-   * --btr-sl-date) and a placeholder description ("-", 无 …: <html data-btr-sl-nodesc>, the card holds the tags alone).
-   * Both are read here as the parser lays them down, with the same functions, so the first frame already shows the
-   * final text. The 速览 row is held from the start when the brief index has this video (<html data-btr-sl-vwait>); the
-   * rail's first appearance starts 「脉络」's limit. slate.css holds the byline row (<html data-btr-sl-byline>) until the
-   * UP card is parsed (<html data-btr-sl-upin>): the rail comes first in B 站's markup, and a slow stream would show an
-   * empty slot for a second or more. First document only; after a move inside the page it is all slate-watch.js's. */
+   * slate-watch.js (document_idle) gives two pieces of server text their final form: the publish time (China time →
+   * slate-watch-core pubDate in the reader's zone, --btr-sl-date) and a placeholder description ("-", 无 …:
+   * data-btr-sl-nodesc). Both are read here as the parser lays them down, with the same functions, so the first frame
+   * already shows the final text. The 速览 row is held from the start when the brief index has this video
+   * (data-btr-sl-vwait); the rail's first appearance starts 「脉络」's limit. slate.css holds the byline row
+   * (data-btr-sl-byline) until the UP card is parsed (data-btr-sl-upin). First document only. */
   const DATE_TEXT = '.video-info-detail-list .pubdate-ip-text', BRIEF_IDX = 'btr-slate-brief-idx';
   /** Whether the parser is done with a node: something follows it or one of its ancestors in the document. */
   const parsed = n => { for (let e = n; e && e !== html; e = e.parentNode) if (e.nextSibling) return true; return document.readyState !== 'loading'; };
@@ -1345,13 +1343,11 @@
   // and then widened by 314px (2026-12). The 联合投稿 card is drawn once its first name is in.
   const UP_REST = '.upinfo-btn-panel';
   /* ---------- video page: the blank (from the first frame) and the signals that retire its parts ----------
-   * #btr-sl-blank is a child of <body> (never inside B 站's tree: Vue hydrates #app and would meet it), laid by anchor
-   * positioning on B 站's own server-rendered boxes (slate-watch.css), from the first frame: the danmaku bar's, the
-   * byline's, the rail's (with the 场记板), the comments'. Only where the studio layout is (the one place its geometry is
-   * known at document_start) and anchor positioning is there; else nothing is drawn. Each blank leaves in the frame its
-   * region arrives, on the region's own fade, when the page says so: data-btr-sl-upin (the UP card parsed),
-   * -sendin (the real danmaku bar), -cmtin (the comments' list has come), data-btr-sl-outline + -railready (the rail).
-   * A region that never reports in goes after 8s on its own (CSS). */
+   * #btr-sl-blank is a child of <body> (never inside B 站's tree: Vue hydrates #app and would meet it), anchored on B 站's
+   * own server-rendered boxes (slate-watch.css): the danmaku bar's, the byline's, the rail's (with the 场记板), the
+   * comments'. Only in the studio layout and with anchor positioning; else nothing is drawn. Each blank leaves in the
+   * frame its region arrives: data-btr-sl-upin (the UP card parsed), -sendin (the real danmaku bar), -cmtin (the
+   * comments' list), data-btr-sl-outline + -railready (the rail), or after 8s on its own (CSS). */
   let blank = null, blankPod = null;
   function watchBlank() {
     if (blank !== null || !document.body || kind !== 'watch' || !s.slateEnabled) return;

@@ -35,6 +35,7 @@ class Server(http.server.ThreadingHTTPServer):
     daemon_threads = True
     def handle_error(self, *a): pass
 SEEN = []
+for n in '999', '888', '777': R.PAGES['www.zhihu.com', f'/question/{n}'] = '<!doctype html><meta charset="utf-8"><title>知乎</title><p>登录后查看</p>' # pages that never bring a text
 
 tmp = pathlib.Path(tempfile.mkdtemp(prefix='btr-reader-'))
 subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=reader', '-keyout', tmp / 'key.pem', '-out', tmp / 'cert.pem'], check=True, capture_output=True)
@@ -103,7 +104,9 @@ try:
         shot(pg, 'novel')
         ok('起点 chapter', paragraphs=s['n'], by=s['by'])
 
-        click(pg, '.aa'); shot(pg, 'settings'); click(pg, '.pap button:nth-child(2)'); click(pg, '.seg button:nth-of-type(2)'); click(pg, '.siz button:last-child')
+        click(pg, '.aa'); pg.evaluate(f"() => {{ window.panel = ({IN})('.set'); }}"); pg.keyboard.press('+'); pg.keyboard.press('-'); time.sleep(.2)
+        assert pg.evaluate(f"() => ({IN})('.set') === panel && panel.isConnected && ({IN})('.set output').textContent") == '19', 'the keys change the size in the open panel'
+        shot(pg, 'settings'); click(pg, '.pap button:nth-child(2)'); click(pg, '.seg button:nth-of-type(2)'); click(pg, '.siz button:last-child')
         s = until(pg, lambda s: s['paper'] == CREAM, 'the paper turns cream'); assert s['size'] == '20px' and 'Songti' in s['face'], s
         shot(pg, 'cream')
         pg.emulate_media(color_scheme='dark'); until(pg, lambda s: s['dark'] and s['paper'] == DUSK, 'the system went dark'); assert pg.evaluate(f"() => ({IN})('.pap [aria-checked=true]').dataset.v") == 'dusk'; shot(pg, 'dusk'); pg.emulate_media(color_scheme='light')
@@ -184,6 +187,16 @@ try:
         pg.keyboard.press('ArrowRight'); pg.wait_for_url('**/800000002/'); s = until(pg, lambda s: s and s['n'], 'and so does the next'); assert s['title'] == '第二章 旧信号'
         pg.keyboard.press('Escape'); until(pg, lambda s: s is None, 'left'); pg.reload(); time.sleep(.8); assert pg.evaluate(STATE) is None, 'left on purpose: a reload does not bring it back'
         ok('自动进入 on a site switched on for it')
+
+        # Paper before the text: a page that never brings one gives way, to Escape at once and by itself after a while.
+        ui.evaluate("() => chrome.runtime.sendMessage({type: 'universal-set', origin: 'https://www.zhihu.com', on: true, patch: {accel: false, player: false, reader: true}})"); time.sleep(.6)
+        pg = visit('www.zhihu.com', '/question/999'); until(pg, lambda s: s and s['cover'], 'the paper'); pg.keyboard.press('Escape'); until(pg, lambda s: s is None, 'Escape gives the page back', 1000); time.sleep(1); assert pg.evaluate(STATE) is None
+        pg = visit('www.zhihu.com', '/question/888'); until(pg, lambda s: s and s['cover'], 'the paper'); until(pg, lambda s: s is None, 'the paper lifts by itself', 6500)
+        # The page becomes another one under the paper, or under the open text: the text is never the wrong page's.
+        pg = visit('www.zhihu.com', '/question/777'); until(pg, lambda s: s and s['cover'], 'the paper'); pg.evaluate("history.pushState({}, '', '/people/shazhou')"); until(pg, lambda s: s is None, 'another page under the paper', 1500)
+        pg = visit('www.zhihu.com', '/question/500000001'); until(pg, lambda s: s and s['n'], 'opens by itself'); pg.evaluate("history.pushState({}, '', '/people/shazhou')"); until(pg, lambda s: s is None, 'another page under the text', 1500)
+        assert pg.evaluate("() => getComputedStyle(document.documentElement).overflow") == 'visible'
+        ok('the paper gives way to Escape, to time and to another page')
         assert not errors, errors
         ctx.close()
 finally:

@@ -5,8 +5,9 @@
   const R = root.__BTR_READER__, core = root.__BTR_READER_CORE__;
   if (root.__BTR_READER_BOOT__ || !R || window.top !== window) return;
   root.__BTR_READER_BOOT__ = true;
-  let at = '';
+  let at = '', busy = false;
   function start() {
+    if (busy) return; // still on the page before: looked at again when that is settled
     const r = core.route(location.href);
     if (r.key === at) return;
     at = r.key;
@@ -15,7 +16,8 @@
     try { left = sessionStorage.getItem('btr-reader-left'); turned = JSON.parse(sessionStorage.getItem('btr-reader-go') || 'null'); sessionStorage.removeItem('btr-reader-go'); } catch (_) { /* a page without storage */ }
     // The viewer went back to the page here: a reload does not take it away again.
     if (left === r.key && !turned) return;
-    R.open({auto: true, turned: !!turned, title: typeof turned?.title === 'string' ? turned.title.slice(0, 80) : ''});
+    busy = true;
+    R.open({auto: true, turned: !!turned, title: typeof turned?.title === 'string' ? turned.title.slice(0, 80) : ''}).catch(() => {}).then(() => { busy = false; if (at !== 'off' && !R.on) start(); });
   }
   start();
   // Sites that change the address without a new page.

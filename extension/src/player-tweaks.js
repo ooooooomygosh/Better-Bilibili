@@ -61,7 +61,7 @@
   /** Give a (newly loaded) video the study-mode or remembered rate. */
   function applyWanted(video, announce) {
     const want = loaded && core.wanted(cfg, scene, last);
-    if (!want || !video) return;
+    if (!want || !video || held?.on) return; // a held → has the speed until it is let go
     if (setRate(video, want.rate) && announce && !same(want.rate, 1)) {
       hint(`${core.label(want.rate)} · ${want.why === 'study' ? '学习模式默认倍速' : '已恢复上次的倍速'}`);
     }

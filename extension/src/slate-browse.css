@@ -51,6 +51,7 @@
  * sequence with the native numeric labels, links, tabs and filters. */
 @scope ([data-btr-surface=popular],[data-btr-surface=rank]) {
   #biliMainHeader,.bili-header {height:82px!important;min-height:82px!important;background:none!important}
+  #bili-header-container {min-height:82px!important}
   .bili-header__banner {height:0!important;min-height:0!important;overflow:hidden!important}
   #app,.popular-container,.popular-video-container,.rank-container,.rank-tab-wrap,.rank-list-wrap,.flow-loader,.rank-list,.card-list {
     background:none!important;color:var(--btr-page-ink)!important;
@@ -96,7 +97,8 @@
   }
   .video-card .video-card__content,.rank-item .img {
     position:relative;overflow:hidden;isolation:isolate;
-    width:100%!important;height:auto!important;aspect-ratio:16/9;flex:none;
+    /* min-height: the square picture shown until the cover arrives would push the box open, and the row shrink again. */
+    width:100%!important;height:auto!important;min-height:0!important;aspect-ratio:16/9;flex:none;
     border-radius:16px!important;background:var(--btr-page-well);box-shadow:0 0 0 .5px var(--btr-page-rule);
   }
   :is(.video-card__content,.rank-item .img)>a,:is(.video-card__content,.rank-item .img) img {
@@ -707,7 +709,6 @@
     transition:translate 360ms var(--btr-b-spring),box-shadow 260ms var(--btr-b-out);
   }
   .b-user-info-card:hover,.b-user-live-card:hover,.media-card:hover {box-shadow:var(--btr-b-shadow-raise-hi)}
-  :scope[data-btr-surface-motion] .b-user-info-card:hover,:scope[data-btr-surface-motion] .b-user-live-card:hover,:scope[data-btr-surface-motion] .media-card:hover {translate:0 -3px}
 
 }
 @keyframes btr-b-panel {from{opacity:0;translate:0 -6px;scale:.985}to{opacity:1;translate:0 0;scale:1}}
@@ -854,7 +855,6 @@
   }
   :scope[data-btr-surface-motion] .inner-content-item-index {transition:translate 360ms var(--btr-b-spring),box-shadow 260ms var(--btr-b-out)}
   .inner-content-item-index:hover {box-shadow:var(--btr-b-shadow-raise-hi)!important}
-  :scope[data-btr-surface-motion] .inner-content-item-index:hover {translate:0 -3px}
   .index-categary-content-inner .item-link-a {
     display:inline-flex;align-items:center;padding:4px 11px;border-radius:999px;
     color:var(--btr-page-sub)!important;font-weight:500;

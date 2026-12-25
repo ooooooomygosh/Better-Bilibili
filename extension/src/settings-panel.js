@@ -243,7 +243,7 @@
     const safely = (f) => { try { return f(); } catch (_) { return "不可读取"; } };
     const parse = (s) => { try { return JSON.parse(s); } catch (_) { return String(s); } };
     const sections = [
-      ["环境", {BiliThrottle:"4.1.1",upstream:"2026.12.1.1",package:"BiliThrottle / MV3 extension",browser:navigator.userAgent,page:location.origin+location.pathname,at:new Date().toISOString()}],
+      ["环境", {BiliThrottle:"4.1.2",upstream:"2026.12.1.1",package:"BiliThrottle / MV3 extension",browser:navigator.userAgent,page:location.origin+location.pathname,at:new Date().toISOString()}],
       ["设置",latestSettings || "未加载"]
     ];
     if (root.__biliThreadRipperDebug?.report) sections.push(["视频接管",safely(()=>parse(root.__biliThreadRipperDebug.report()))]);
@@ -328,9 +328,17 @@
       customSection.hidden = mode !== "custom";
     }
 
+    let drawnHosts = null;
     function renderHosts() {
       $("custom-count").textContent = String(customHosts.length);
       $("custom-empty").hidden = customHosts.length > 0;
+      // Every message with settings comes through here: rows that are there already keep their place and their focus.
+      const manual = customHosts.filter((value) => !KNOWN_HOSTS.includes(value)).join("\n");
+      if (manual === drawnHosts) {
+        for (const input of $("known-hosts").querySelectorAll("input")) input.checked = customHosts.includes(input.value);
+        return;
+      }
+      drawnHosts = manual;
       const known = $("known-hosts");
       known.replaceChildren(...HOST_GROUPS.map(([title, hosts]) => {
         const group = document.createElement("fieldset");

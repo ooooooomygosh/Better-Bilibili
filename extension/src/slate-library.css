@@ -433,7 +433,7 @@
     }
     & .relation-content .relation-card {transition:translate 420ms var(--lib-spring),box-shadow 260ms var(--lib-ease)}
     @media (hover:hover) {
-      & .relation-content .relation-card:hover {translate:0 -3px;box-shadow:var(--lib-raise)}
+      & .relation-content .relation-card:hover {box-shadow:var(--lib-raise)}
     }
     & .history-timeline .section-anchor-icon .inner {transition-duration:360ms;transition-timing-function:var(--lib-spring)}
     /* B 站 writes the cursor's left and width inline (Vue), so they stay what moves: an absolutely positioned bar, so a

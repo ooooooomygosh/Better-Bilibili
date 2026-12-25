@@ -415,6 +415,22 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     return infinite.topUp(grid,Math.max(0,topTarget-onScreen(false)),renew,hold);
   }
   const relook=()=>{if(active()&&grid?.isConnected){collect();render();}};
+  /* The user's rules can hide nearly all of a batch B 站 drew: fresh cards then make the screen two full rows. Looked at
+     once the batch has come to rest, and asked for at most twice for the same cards under the same rules, so a day with
+     nothing left to show ends in a short screen and not in endless requests. */
+  let thinTimer=0, thinKey='', thinTries=0, rulesAt=0;
+  function thicken() {
+    if(!active()||!grid?.isConnected||!batchFill()||ownGrid()||busy||topping&&!topping.done||document.hidden)return;
+    const missing=globalThis.__BTR_SLATE_HOME__?.lacks?.(grid)||0;
+    if(!missing)return;
+    topTarget=Math.min(core.MAX_CARDS,Math.max(topTarget,onScreen(false)+onScreen(true)+missing));
+    if(topUp(false)){slateLead();if(!globalThis.__BTR_SLATE_HOME__?.lacks?.(grid))return;}
+    const key=`${nativeKey}#${rulesAt}`;
+    if(key!==thinKey){thinKey=key;thinTries=0;}
+    if(thinTries>=2)return;
+    thinTries++;
+    infinite.stock(missing+2).then(()=>{if(thinKey===key)relook();});
+  }
   // A grid change that brings B 站 cards (a node with a video link, or a link given another video), not ours.
   const VIDEO_LINK='a[href*="/video/"]';
   const cardsLanded=records=>records.some(r=>!owns(r.target)&&(r.type==='attributes'?r.attributeName==='href'
@@ -431,7 +447,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
       if(src&&!feedAvailable())return false;
       if(src){resetWatchdog();closeHistory();}
       infinite?.setSource(src,first);
-      if(!src&&feedAvailable())armWatchdog();
+      if(!src&&feedAvailable()){armWatchdog();relook();}
       return true;
     },
     kick:more=>{infinite?.kick(more);},
@@ -652,7 +668,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     }
     markEmpty();
     const nodes=[...grid.querySelectorAll(CARD)].filter(n=>!owns(n)&&!n.closest('.recommended-swipe')).slice(0,144);
-    const result=[], dups=dedupeSet(), rows=nodes.map(n=>({n,c:cardFrom(n)}));
+    const result=[], dups=dedupeSet(), rows=nodes.map(n=>({n,c:cardFrom(n)})), again=[];
     nativeKey=settings.homeInfinite?'':rows.map(x=>x.c?.url).filter(Boolean).join('|');
     filtered=[];repeats=0;readyCount=0;
     // 换一批 pressed: the repeats stay up until B 站's new cards are in and the fresh ones are here, or 2.5 s after the
@@ -679,10 +695,18 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
         if(!hit&&dups?.has(c.url))dup=true;
       }
       mark(holder,'data-btr-filtered',hit?hit.label:null);
-      if(!hold&&dup!==holder.hasAttribute('data-btr-dup')){mark(holder,'data-btr-dup',dup);moved=true;}
+      again.push([holder,dup,c]);
       // 屏蔽了 N 个 counts the user's rules only; repeats of earlier batches are housekeeping, counted apart.
       if(hit)filtered.push({title:c.title,why:hit.label});else if(dup)repeats++;
       if(c&&!(ad&&settings.homeHideAds)&&!hit&&!dup)result.push(c);
+    }
+    // Repeats make room for fresh cards. Where there is nothing else (a batch of ours was taken away by a change of mode
+    // or feed) they are the screen, and stay.
+    const only=repeats>0&&!result.length&&!transaction&&(!t||t.done)&&!grid.querySelector(':scope > [data-btr-fill]');
+    if(only)repeats=0;
+    if(!hold)for(const [holder,dup,c] of again) {
+      if(only&&dup)result.push(c);
+      if((dup&&!only)!==holder.hasAttribute('data-btr-dup')){mark(holder,'data-btr-dup',dup&&!only);moved=true;}
     }
     if(readyCount&&!firstAt)firstAt=Date.now();
     // After ads are hidden the native last row can be short; the infinite feed tops it up (it owns the spares).
@@ -698,6 +722,8 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
       topUp(false,true);slateLead();
     }
     if(!settings.homeInfinite)infinite?.note?.(grid);
+    clearTimeout(thinTimer);
+    if(!settings.homeInfinite&&!hold&&filtered.length)thinTimer=setTimeout(thicken,500);
     // Our fresh cards belong to the batch too: the saved snapshot and the next press's repeats include them. While the
     // repeats are held the cards at the end are still the previous batch's, so they are left out until the swap.
     if(!hold)for(const n of grid.querySelectorAll(':scope > .feed-card[data-btr-fill]')) {
@@ -812,14 +838,12 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
   }
   function notify(text,error=false) {status=text;statusError=error;render();}
   /* ---------- before hydration: the first paint is already the final layout (场记) ----------
-     B 站 server-renders its first screen; Vue then hydrates those same nodes 1–3 s later. Inserting nodes before that
-     breaks hydration (hydration-signal.js), but attributes survive it. So while the parser streams the grid in, one
-     pass per frame (requestAnimationFrame: before that frame is painted) marks ads, the user's blocked cards, empty
-     slots, the lead and the cut to full rows, exactly as the hydrated page will. The lead and the cut need the whole
-     first screen, and Chrome paints while the HTML still streams in: so the grid is held unseen
-     (html[data-btr-early-wait], capped at EARLY_CAP_MS by the stylesheet) until a pass over the complete grid, with
-     the user's rules known (start()), has run; that pass and the release land in the same frame. Then the document
-     observer goes: nothing more is parsed into the grid before hydration. Attribute writes only. */
+     B 站 server-renders its first screen; Vue hydrates those nodes 1–3 s later. Inserting nodes before that breaks
+     hydration (hydration-signal.js), attributes survive it. So while the parser streams the grid in, one pass per frame
+     marks ads, blocked cards, empty slots, the lead and the cut to full rows, as the hydrated page will. The lead and the
+     cut need the whole first screen: the grid is held unseen (html[data-btr-early-wait], capped at EARLY_CAP_MS by the
+     stylesheet) until a pass over the complete grid, with the user's rules known (start()), has run; the release lands in
+     the same frame, and the observer goes. Attribute writes only. */
   // A larger cover for the 2×2 lead. Off until measured: a bigger image is a later, larger LCP candidate.
   let leadHires=false;
   try{leadHires=localStorage.getItem('btr-lead-hires')==='1';}catch(_){}
@@ -1289,8 +1313,11 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     }
   }
   function scheduleSettle(records) {
-    if(records&&!records.some(r=>!owns(r.target)&&
-      (r.type!=='attributes'||['href','src','data-src'].includes(r.attributeName))))return;
+    // In 无限下滑 the spares home-infinite.js puts in B 站's grid (and takes back) are not B 站's change: reading the grid
+    // again for them would only ask for the same row again.
+    const matters=r=>r.type==='attributes'?['href','src','data-src'].includes(r.attributeName)
+      :!infiniteMode()||[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&!owns(n));
+    if(records&&!records.some(r=>!owns(r.target)&&matters(r)))return;
     candidateKey='';clearTimeout(settleTimer);settleTimer=setTimeout(settle,QUIET_MS);
   }
   const REFRESH_TEXT=/^\s*换\s*[一1]\s*[换批]\s*$/;
@@ -1374,15 +1401,12 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     candidateKey=core.key(items);
   }
   /* ---------- 换一批 under 场记: a warm screen, swapped in within one frame ----------
-     A warm screen (home-infinite.js warm()) is built ahead only for a reader who shows the intent to press: the
-     pointer resting 80 ms on 换一批 or keyboard focus on it, a press earlier in this tab (then it is refilled after
-     every batch), or a reader who pressed on at least 30% of their last 20 homepage visits. Anyone else costs B 站
-     nothing extra until they press. The press then hides B 站's cards behind one attribute, appends the built cards,
-     picks the lead and cuts the rows (arithmetic, no layout read) in the same task: the next frame shows the new grid.
-     A press that finds no screen ready waits for one (the switch spins), with the old screen untouched, at most
-     PRESS_WAIT_MS: B 站's 换一换 instead would show its own redrawn grid first and our top-up a moment later, two
-     screens per press, with covers still loading. History and the next warm screen are taken care of afterwards. At
-     most one press waits while another is under way. */
+     A warm screen (home-infinite.js warm()) is built ahead only for a reader likely to press: the pointer resting 80 ms
+     on 换一批 or keyboard focus on it, a press earlier in this tab, or one who pressed on at least 30% of their last 20
+     homepage visits. Anyone else costs B 站 nothing extra. The press hides B 站's cards behind one attribute, appends the
+     built cards, picks the lead and cuts the rows in the same task: the next frame shows the new grid. With no screen
+     ready it waits for one (the switch spins, the old screen stays), at most PRESS_WAIT_MS, so a press never shows two
+     screens. At most one press waits while another is under way. */
   const PRESS_LOG='flowPressLog', HOVER_MS=80, PRESS_WAIT_MS=2500;
   let pressLog=[], pressedHere=false, visitPressed=false, logged=false, warmTimer=0, queued=false, waiting=false;
   try{pressedHere=sessionStorage.getItem('btr-flow-pressed')==='1';}catch(_){}
@@ -1553,18 +1577,14 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     scheduleSettle();
   }
   /* ---------- Back to a homepage the browser did not keep (场记) ----------
-     pagehide stores the first screen on show (B 站's grid: in 换一批 mode the batch, in 无限下滑 mode batch 1, whose
-     batches below are home-infinite.js's own record) and the scroll position in this tab's sessionStorage. A back/forward
-     load that finds it marks html[data-btr-feed-restore] (token "batch") at document_start: B 站's new first screen
-     keeps its place, unseen, and slate-boot.js flies the picture back to where its card was (btr-slate-return). It
-     starts decoding those covers from the cache, and scrolls to where the reader was as soon as the page is tall enough,
-     before the first frame is drawn, so the picture's landing spot and the card's place agree from the start. At mount
+     pagehide stores the first screen on show (home-infinite.js keeps the batches below it) and the scroll position in
+     this tab's sessionStorage. A back/forward load that finds it marks html[data-btr-feed-restore] (token "batch") at
+     document_start: B 站's new first screen keeps its place, unseen, and slate-boot.js flies the picture back to where
+     its card was (btr-slate-return). The page scrolls to where the reader was before the first frame is drawn. At mount
      the same cards are swapped in as a warm screen would be (data-btr-own), their covers already decoded.
-     The mark is a promise to slate-boot.js that the card the reader opened comes back where it was, so cards are only
-     kept (mode 'batch' or 'feed') where ours can stand in for B 站's: under 场记, with B 站's mainland grid, and
-     without a theme feed or the saved-batch view up. The overseas grid outside 往下刷 grows by itself (B 站's loader,
-     no 换一换), so there only the scroll position is kept (mode ''): no mark and no promise. Under 往下刷 that loader is
-     parked, so its first screen comes back as on the mainland grid.
+     The mark promises that the card comes back where it was, so cards are only kept (mode 'batch' or 'feed') where ours
+     can stand in for B 站's: under 场记, no theme feed, no saved batch up, and on the overseas grid only under 往下刷,
+     where B 站's loader is parked. Elsewhere only the scroll position is kept (mode ''): no mark and no promise.
      The page can write that storage too: only plain fields of valid BV cards are read back (home-infinite.js). */
   const BATCH_BACK='btrFlowBatchBack', BATCH_BACK_TTL=30*60000;
   let batchBack=null, backScroll=null, feedBack=false, stage=null;
@@ -1815,7 +1835,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     clearTimeout(settleTimer);clearTimeout(mountTimer);clearTimeout(paintTimer);finishTransaction();
     gridObserver?.disconnect();mountObserver?.disconnect();resizeObserver?.disconnect();
     infinite?.ownOut?.(grid);
-    gridObserver=mountObserver=resizeObserver=null;closeHistory();bar?.remove();bar=shadow=null;refs={};grid=null;topping=null;topTarget=0;
+    gridObserver=mountObserver=resizeObserver=null;closeHistory();bar?.remove();bar=shadow=null;refs={};grid=null;topping=null;topTarget=0;clearTimeout(thinTimer);thinKey='';
     nativeRefresh?.removeAttribute('data-btr-native-refresh');nativeRefresh=nativeTarget=null;clearMarks();
     toggle('data-btr-mast-early',false);toggle('data-btr-home-ui',false);infinite?.setSource(null);infinite?.stop();
     // Before the settings are read the mirror stands for 纯黑 (oledWanted), so the black first frame stays black.
@@ -1841,7 +1861,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
   async function reloadFilters() {
     const token=++filterLoads, raw=await filt.load(chrome.storage.sync);
     if(token!==filterLoads)return;
-    filterRaw=raw;filters=filt.compile(raw);infinite?.refilter?.();
+    filterRaw=raw;filters=filt.compile(raw);rulesAt++;infinite?.refilter?.(true);
     if(active()&&grid?.isConnected){collect();slateLead();render();filterHistory();}
   }
   chrome.storage.onChanged.addListener((changes,area)=>{
@@ -1851,8 +1871,10 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
       const priorHistory=settings.homeHistory;
       settings=core.settings({...settings,...Object.fromEntries(Object.keys(core.defaults).filter(k=>changes[k]).map(k=>[k,changes[k].newValue]))});
       if(!settings.homeHistory){saveGeneration++;clearTimeout(saveTimer);closeHistory();}
+      // Another mode: a saved batch that is open would stand in front of its feed.
+      if(changes.homeInfinite&&root().hasAttribute('data-btr-history-open')){closeHistory();index=snapshots.length-1;}
       if(!priorHistory&&settings.homeHistory)liveReady=false;
-      syncRoute();scheduleSettle();
+      syncRoute();if(changes.homeInfinite)relook();scheduleSettle();
     }
     if(area==='local') {
       if(changes.flowHistoryClearedAt){clearHistory(changes.flowHistoryClearedAt.newValue);}
@@ -1901,13 +1923,10 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
   // Homepage work starts the first time this tab is on the homepage; on any other page the script stays idle (no storage
   // reads, no observers, no stylesheet, no page listeners).
   /* ---------- back from the back/forward cache ----------
-     Chrome hands the page back exactly as it was left: the feed, its scroll, its timers (they simply resume, nothing is
-     fetched again) and its hover. The card the reader opened still counts as hovered, because the pointer was on it at
-     the click, so its hover styles, B 站's inline preview and the browser's hover prefetch would start on a card the
-     pointer left long ago, under the picture flying back into it. So on the way into the cache the card hears the
-     pointer leave (B 站's preview and ours let go), and on the way back <html data-btr-hover-hold> keeps every hover
-     effect off, and the browser's own enter events away from the cards, until the reader really moves, presses,
-     scrolls or types. */
+     Chrome hands the page back exactly as it was left, its hover too: the card the reader opened would play its preview
+     although the pointer left long ago. So on the way into the cache the card hears the pointer leave, and on the way
+     back <html data-btr-hover-hold> keeps every hover effect off, and the browser's own enter events away from the
+     cards, until the reader really moves, presses, scrolls or types. */
   const HOVER_HOLD='data-btr-hover-hold', HOVER_CARD='.bili-video-card,.feed-card', HOLD_ENDS=['pointermove','pointerdown','keydown','wheel','touchstart'];
   const BOUNDARY=['pointerover','pointerenter','mouseover','mouseenter'];
   const pausePreviews=()=>{for(const v of document.querySelectorAll('.v-inline-player video,.btr-inline video'))try{v.pause();}catch(_){}};

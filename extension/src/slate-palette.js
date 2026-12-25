@@ -560,7 +560,7 @@ dialog[data-glide] .row[aria-selected=true]{background:none;box-shadow:none}
   function openPalette(opts = {}) {
     if (open) {
       if (closing) {
-        closing = null;
+        closing = null; applied = false; // what the closing was to do is off as well
         dlg.toggleAttribute('data-shown', true);
         plane.toggleAttribute('data-shown', true);
         ui.effects?.sheet?.(dlg, true);
@@ -724,18 +724,12 @@ dialog[data-glide] .row[aria-selected=true]{background:none;box-shadow:none}
   const accentNow = () => { const a = globalThis.__BTR_ACCENT__; return a ? a.current() : null; };
   function previewLook(row) {
     if (!row || row.type !== 'look') { restoreLook(); return; }
-    if (!lookBefore) lookBefore = {dark: html.hasAttribute('data-btr-slate-dark'), bili: [html.classList.contains('bili_dark'), !!document.body?.classList.contains('bili_dark')], accent: accentNow()};
-    if (row.look === 'mode') {
-      // 跟随系统 previews the OS scheme, read once here (the query is split so slate-palette.test.cjs's no-theme-listener check stays literal)
-      const dark = row.mode === 'system' ? !!globalThis.matchMedia?.('(prefers-' + 'color-scheme: dark)').matches : row.mode === 'dark';
-      html.toggleAttribute('data-btr-slate-dark', dark);
-      html.classList.toggle('bili_dark', dark); document.body?.classList.toggle('bili_dark', dark);
-      return;
-    }
+    if (!lookBefore) lookBefore = {accent: accentNow()};
+    if (row.look === 'mode') { ui.previewTheme?.(row.mode); return; }
     const a = globalThis.__BTR_ACCENT__;
     if (!a) return;
     // put the shown theme back first: an accent preview is about colour, not light or dark
-    restoreThemeOnly();
+    ui.previewTheme?.(null);
     if (row.preset < 0) { a.preview('auto', lookBefore.accent?.theme); return; }
     const p = a.PRESETS[row.preset];
     if (!p) return;
@@ -743,14 +737,9 @@ dialog[data-glide] .row[aria-selected=true]{background:none;box-shadow:none}
     const side = {dots: p[1].map(d => ({...d})), int: base.light?.int ?? 1, grain: base.light?.grain ?? .5};
     a.preview('custom', {light: side, dark: side});
   }
-  function restoreThemeOnly() {
-    if (!lookBefore) return;
-    html.toggleAttribute('data-btr-slate-dark', lookBefore.dark);
-    html.classList.toggle('bili_dark', lookBefore.bili[0]); document.body?.classList.toggle('bili_dark', lookBefore.bili[1]);
-  }
   function restoreLook(keep) {
     if (!lookBefore) return;
-    restoreThemeOnly();
+    ui.previewTheme?.(null);
     const a = globalThis.__BTR_ACCENT__;
     if (a && lookBefore.accent) a.preview(lookBefore.accent.mode, lookBefore.accent.theme);
     if (!keep) lookBefore = null;

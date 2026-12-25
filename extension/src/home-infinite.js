@@ -1,22 +1,17 @@
 /* BiliThrottle infinite feed — isolated world. Opt-in (home settings → 无限下滑).
- * Fetches more homepage recommendations from B 站's own feed API as the reader nears the bottom,
- * several requests at once, and appends them below the native grid as numbered batches.
- * Native cards keep their links and gain the same menu as the extra batches.
+ * Fetches more recommendations from B 站's own feed API as the reader nears the bottom and appends them below the
+ * native grid as numbered batches. Native cards gain the same menu.
  *
- * The page stays light however long the reader scrolls: only the batches around the viewport are rendered.
- * A batch further away is an empty box of the same height that keeps its card data and is rendered again
- * when the reader comes back; past KEEP_BATCHES the oldest are forgotten. Cards carry no listeners of their
- * own — presses, keys, image loads and the hover preview are handled by a few listeners on the document.
+ * Only the batches around the viewport are rendered. One further away is an empty box of the same height that keeps its
+ * card data; past KEEP_BATCHES the oldest are forgotten. Cards carry no listeners of their own: a few on the document
+ * handle presses, keys, image loads and the hover preview.
  *
- * In 换一批 mode the feed runs "lite": no batches, footer or indicator. B 站's 换一换 replaces only the top of its grid
- * and the tail it keeps is hidden as repeats; when the user presses 换一批, stock() asks the same feed API for fresh
- * cards and topUp() puts them at the end of B 站's grid (data-btr-fill), so the grid keeps the size it had.
- * Under 场记 the enhancer may ask for a warm screen ahead of a press, but only on intent (see warm()): the cards are
- * fetched, built off-page and their covers decoded, so the press swaps them in within one frame (swapIn()).
+ * In 换一批 mode the feed runs "lite": no batches, footer or indicator. A press asks stock() for fresh cards and topUp()
+ * puts them at the end of B 站's grid (data-btr-fill), so the grid keeps its size; under 场记 a warm screen can be built
+ * off-page ahead of a likely press (warm(), swapIn()).
  *
- * 无限下滑 keeps one batch ready below the reader (AHEAD): after each append the next one is fetched at idle, and a
- * batch appended below the screen gets content-visibility:auto (data-btr-cv), so it costs no style, layout or paint
- * until it nears the viewport. A reader who never scrolls costs B 站 no more requests than before.
+ * 无限下滑 keeps one batch ready below the reader (AHEAD), fetched at idle and skipped by the browser until it comes near
+ * (data-btr-cv). A reader who never scrolls costs B 站 no more requests than before.
  *
  * Events: 'btr-flow-batch' {grid} when a batch grid is built (slate-home.js picks its lead), and 'btr-feed-batch'
  * {mode:'infinite', n, total} when the batch under the middle of the viewport changes (the capsule's 「第 N 批 ↑」
@@ -129,6 +124,9 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
 html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
 :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) [hidden]{display:none!important}
 :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .btr-batch{display:flow-root} /* its box includes the divider's margins, so an emptied batch can hold the exact height */
+/* A card that leaves moves its neighbours up a row; a browser anchored to a card scrolls after it, once for each. */
+:is([data-btr-grid],#btr-flow-feed .btr-grid){overflow-anchor:none}
+#btr-flow-feed .btr-void{height:0;overflow:hidden;visibility:hidden}
 /* A batch fetched ahead, below the viewport: skipped until it comes near (its size is set inline from the last batch). */
 #btr-flow-feed .btr-batch[data-btr-cv]{content-visibility:auto}
 :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .btr-feed-list>.btr-batch:first-child .btr-divider{margin-top:10px}
@@ -428,7 +426,7 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
        in place (built, content-visibility-skipped) before the reader reaches the end, without fetching further ahead
        than that: a visit that never scrolls asks for the one batch it always did (plan: one infinite batch ahead). */
     const AHEAD = 1;
-    const ahead = () => { let n = 0; for (let k = records.length - 1; k >= 0 && n < AHEAD; k--) { if (records[k].sec.getBoundingClientRect().top > innerHeight) n++; else break; } return n; };
+    const ahead = () => { let n = 0; for (let k = records.length - 1; k >= 0 && n < AHEAD; k--) { if (isVoid(records[k])) continue; if (records[k].sec.getBoundingClientRect().top > innerHeight) n++; else break; } return n; };
     const wantMore = () => isNear() || ahead() < AHEAD;
     let idleT = 0;
     /** After an append: the next batch is asked for when the page is idle, not when the reader gets there. */
@@ -438,71 +436,100 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       idleT = typeof requestIdleCallback === 'function' ? requestIdleCallback(run, {timeout: 1000}) : setTimeout(run, 200);
     }
 
-    /* ---------- the native grid's last row ----------
-       Hidden ads (and B 站's fixed first-screen count) can leave the native grid's last row short,
-       which shows as empty cells above our first batch. Spare cards complete that row; they are ours
-       (data-btr-flow-owned), sit at the end of the native grid, and are removed again when the native
-       grid no longer needs them. Rows are read from the layout, so the carousel, floor cards and
-       B 站's nth-of-type margins don't matter. */
+    /* ---------- the last row of every grid ----------
+       Hidden ads, block lists, another window width can leave a grid's last row short. Spare cards complete it. How
+       many is always worked out from the other cards, never from spares already added, so doing it again changes
+       nothing. In our batches a spare becomes one of the batch; in B 站's grid it stays ours, at the end, and goes when
+       the row no longer needs it. Under 场记 slate-home.js counts the cells (the 2×2 lead takes four); in the classic
+       look they are read from the layout. */
     const nativeGrid = () => { const g = document.querySelector('[data-btr-grid]'); return g && !g.closest('[data-btr-flow-owned]') ? g : null; };
     function markFill(n, data) { n.setAttribute('data-btr-fill', ''); n.dataset.btrFlowOwned = ''; n.__btrCard = data; }
     function lastRow(g) {
-      // 场记 fixes auto-placement to row order. Stop one card into the preceding row even on a very long
-      // native feed. A loader, a toolbar or an absolute anchor never occupies a grid cell.
-      const ordered = slateHome() && getComputedStyle(g).gridAutoFlow === 'row';
       const row = [];
       let last = -Infinity;
       for (let n = g.lastElementChild; n; n = n.previousElementSibling) {
+        // A loader, a toolbar or an absolute anchor never occupies a grid cell.
         const s = getComputedStyle(n);
         if (s.display === 'none' || s.position === 'absolute' || s.position === 'fixed' || n.matches('.load-more-anchor')) continue;
         const y = Math.round(n.getBoundingClientRect().top - (parseFloat(s.marginTop) || 0));
-        // A hero is painted first via order:-1 even when it is last in the DOM.
-        if (ordered && y <= last - 6 && !n.hasAttribute('data-btr-hero')) break;
         if (y >= last + 6) row.length = 0;
         if (y > last - 6) row.push(n);
         last = Math.max(y, last);
       }
       return row.length ? row.reverse() : null;
     }
-    function holes() {
-      if (source) return 0;
-      const g = box && host.enabled() && !host.hidden() ? nativeGrid() : null, row = g && lastRow(g);
-      return row ? Math.max(0, cols() - row.length) : 0;
+    /** A batch the rules have emptied takes no room until cards come for it again. */
+    const isVoid = r => !!r.grid && !r.grid.firstElementChild;
+    const isSpare = n => n.matches('.feed-card[data-btr-fill]:not([data-btr-own-card])');
+    /** Spares to add to a grid's last row; below zero (the native grid only), to take back. */
+    function rowGap(g) {
+      const counted = slateHome() ? globalThis.__BTR_SLATE_HOME__?.tail?.(g) : null;
+      if (counted) return counted.want - counted.have;
+      if (!g.hasAttribute('data-btr-grid')) { const c = cols(); return (c - g.childElementCount % c) % c; }
+      // B 站's own columns, as they are drawn now: the count we keep is a moment old while the window is being dragged.
+      const tracks = getComputedStyle(g).gridTemplateColumns, c = tracks === 'none' ? cols() : tracks.split(' ').length, row = lastRow(g);
+      // A row made only of our spares (the native grid shrank or columns changed) goes.
+      return !row ? 0 : row.every(isSpare) ? -row.length : c - row.length;
     }
-    let holeAsked = false;
-    function fillNative() {
-      if (source || isLite()) return;
-      const g = box && host.enabled() && !host.hidden() ? nativeGrid() : null;
-      if (!g) return;
-      const row = lastRow(g); if (!row) return;
-      const need = cols() - row.length;
-      if (need <= 0) { holeAsked = false; return; }
-      // A short row made only of our spares (the native grid shrank or columns changed): take them back.
-      if (row.every(n => n.matches('.feed-card[data-btr-fill]'))) {
-        for (const n of row.reverse()) { if (n.__btrCard && !hidden(n.__btrCard)) buffer.unshift(n.__btrCard); n.remove(); }
-        return;
+    /** B 站's grid and our drawn batches, top to bottom. A found (AI) feed shows what was found, as it is. */
+    const rowGrids = () => source || isLite() || !box || !host.enabled() || host.hidden() ? []
+      : [nativeGrid(), ...records.map(r => r.parked ? null : r.grid)].filter(g => g?.firstElementChild);
+    const holes = () => rowGrids().reduce((n, g) => n + Math.max(0, rowGap(g)), 0);
+    let asked = 0, askT = 0; // Rounds asked for a short row alone, since every row was full or the rules changed.
+    function toBuffer(nodes) {
+      for (const n of nodes.reverse()) {
+        if (n.__btrCard && !hidden(n.__btrCard)) buffer.unshift(n.__btrCard);
+        if (openMenu && n.contains(openMenu.more)) closeMenu();
+        dropHover(n); revealer?.unobserve(n); n.remove();
       }
-      const spare = buffer.filter(c => !hidden(c));
-      if (spare.length < need) {
-        // Only ever complete the row; never leave a different short row. With batches already loaded ahead the next
-        // round may be a while off: ask for it once now (it brings the spare with its batch), not on every look.
-        if (!holeAsked && !loading && !paused) { holeAsked = true; setTimeout(() => round(true), 0); }
-        return;
+    }
+    /** No spares, and asking brought none: the end of the last batch, still below the window, completes the rows above. */
+    function borrow(g, need) {
+      const last = rowGrids().at(-1), end = [...last.children].filter(n => n.__btrCard).slice(-need);
+      if (last === g || last.hasAttribute('data-btr-grid') || end.length < need || end[0].getBoundingClientRect().top < innerHeight) return false;
+      toBuffer(end); return true;
+    }
+    function fillRows() {
+      let short = false;
+      for (const r of records) r.sec.classList.toggle('btr-void', isVoid(r));
+      for (const g of rowGrids()) {
+        let need = rowGap(g);
+        if (need < 0) {
+          const c = cols(), extra = [...g.children].filter(n => n.matches('[data-btr-fill]:not([data-btr-own-card])')).slice(need);
+          // One the reader is on, or that still offers its 撤销, stays: then its row is made full.
+          if (extra.every(n => isSpare(n) && !n.matches(':focus-within'))) toBuffer(extra); else need = (need % c + c) % c;
+        }
+        if (need <= 0) continue;
+        const spares = () => buffer.filter(c => !hidden(c));
+        let spare = spares();
+        // Only ever complete the row; never leave a different short row.
+        if (spare.length < need) { short = true; if (asked < 3 && !paused || !borrow(g, need)) continue; spare = spares(); }
+        for (const data of spare.slice(0, need)) {
+          buffer.splice(buffer.indexOf(data), 1);
+          const n = card(data); n.setAttribute('role', 'listitem');
+          if (g.hasAttribute('data-btr-grid')) markFill(n, data);
+          g.append(n);
+        }
       }
-      holeAsked = false;
-      for (const data of spare.slice(0, need)) {
-        buffer.splice(buffer.indexOf(data), 1);
-        const n = card(data); n.setAttribute('role', 'listitem'); markFill(n, data); g.append(n);
-      }
+      if (!short) { asked = 0; return; }
+      // With batches loaded ahead the next round may be a while off: ask now. Strict rules can empty a whole round, so
+      // up to three times, not on every look.
+      if (asked < 3 && !askT && !loading && !paused && !document.hidden) askT = setTimeout(() => { askT = 0; asked++; round(true, true); }, 0);
     }
 
-    async function round(force = false) {
+    /** `forRow`: asked for by a short row, not by the reader coming to the end. */
+    async function round(force = false, forRow = false) {
       clearTimeout(timer);
-      if (loading || paused || isLite() || document.hidden || !box?.isConnected || !host.enabled() || host.hidden() || (!force && !(source ? isNear() : wantMore()))) return;
+      if (loading || paused || isLite() || document.hidden || !box?.isConnected || !host.enabled() || host.hidden()) return;
+      if (!force && !(source ? isNear() : wantMore())) {
+        // The reader went elsewhere between two short answers: nothing is under way any more, and nothing says so.
+        if (foot.dataset.kind === 'loading') { status('idle'); side?.classList.remove('loading'); skeleton(false); }
+        return;
+      }
       const mounted = box;
       const current = () => box === mounted && box.isConnected && host.enabled();
       loading = true;
-      try { await loadRound(current); }
+      try { await loadRound(current, forRow); }
       catch (error) {
         if (current()) { paused = true; status(source ? 'source-error' : 'stalled', error); }
       }
@@ -514,7 +541,7 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       }
     }
 
-    async function loadRound(current) {
+    async function loadRound(current, forRow) {
       await loadState();
       if (!current()) return;
       if (source) return sourceRound(current);
@@ -548,19 +575,19 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       let usable = 0;
       for (const c of got) { if (hidden(c)) blockedSince++; else { buffer.push(c); usable++; } }
       buffer = buffer.filter(c => !hidden(c)); // Rules may have changed while this round was out.
-      fillNative();
+      fillRows();
       let added = 0;
       const want = target(host.settings().homeInfiniteSize); // The window may have been resized meanwhile.
-      while (buffer.length >= want) { append(buffer.splice(0, want)); added++; }
+      while (buffer.length >= want) { deliver(buffer.splice(0, want)); added++; }
       if (ctl.state() === 'open') { lastError = risk || error; cooling(ctl.remaining(), risk ? 'risk' : 'error'); return; }
-      fails = usable ? 0 : fails + 1;
+      fails = usable ? 0 : forRow ? fails : fails + 1;
       if (fails >= 3) {
-        if (buffer.length) append(buffer.splice(0));
-        paused = true; status('stalled', error); return;
+        if (buffer.length) deliver(buffer.splice(0));
+        paused = true; status('stalled', error); fillRows(); return;
       }
-      // A full batch can take several short responses. Keep its placeholder throughout.
-      if (added) status('idle');
-      timer = setTimeout(round, added || !usable ? ctl.plan().gap || 700 : 120);
+      // A full batch can take several short responses: its placeholder stays throughout, while one is wanted.
+      if (added || !wantMore()) status('idle');
+      timer = setTimeout(() => { fillRows(); round(); }, added || !usable ? ctl.plan().gap || 700 : 120);
     }
 
     async function sourceCards(cards) {
@@ -970,14 +997,20 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       await Promise.all(jobs);
       for (const c of open) if ((f.needsTags && !Array.isArray(c.tags)) || (f.needsZones && !c.zones)) host.retryFacts?.(c.bvid);
     }
-    let openMenu = null;
+    let openMenu = null, held = false;
     function closeMenu(focusBack) {
       if (!openMenu) return;
       const {node, v, more} = openMenu; openMenu = null;
+      if (held) { held = false; setTimeout(sweep, 0); }
       v.classList.remove('btr-menu-open'); more.setAttribute('aria-expanded', 'false');
       node.inert = true;
       if (ui) ui.fadeOut(node, 120, [{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'scale(.96)'}]); else node.remove();
       if (focusBack) more.focus({preventScroll: true});
+    }
+    /** The tail of a fling moves the page a little: the menu goes along. Scrolled away, it closes. */
+    function menuAlong() {
+      if (!openMenu) return;
+      if (Math.abs(openMenu.more.getBoundingClientRect().top - openMenu.top) > 160) closeMenu(); else positionMenu(openMenu.node, openMenu.more);
     }
     const menuAway = e => { if (openMenu && !openMenu.node.contains(e.target) && !openMenu.more.contains(e.target)) closeMenu(); };
     // Native and saved cards do not share the synthetic feed's DOM or card model.
@@ -985,6 +1018,7 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
     function attachMore(card, target, c) {
       if (!target || !c.bvid) return;
       let more = target.querySelector(':scope > .btr-card-more');
+      if (more && !more.cardInfo) { more.remove(); more = null; } // copied along with its card: a button that does nothing
       if (!more) {
         more = el('button', 'btr-card-more');
         more.type = 'button'; more.title = '更多操作';
@@ -1082,23 +1116,30 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       (box.hidden ? document.body : box).append(node);
       if (node.showPopover) { node.setAttribute('popover','manual'); node.showPopover(); }
       v.classList.add('btr-menu-open'); more.setAttribute('aria-expanded', 'true');
-      openMenu = {node, v, more}; main();
+      openMenu = {node, v, more, top: more.getBoundingClientRect().top}; main();
       if (ui) ui.animate(node, [{opacity: 0, transform: 'scale(.97) translateY(-3px)'}, {opacity: 1, transform: 'none'}], {duration: 130});
     }
 
     /** Every feed card on the page (our batches and the spares in the native grid), with its data. */
     const rendered = () => [...document.querySelectorAll('#btr-flow-feed .btr-grid > .feed-card, [data-btr-grid] > .feed-card[data-btr-fill]')].filter(n => n.__btrCard);
     const undone = new WeakSet(); // Card data the user brought back with 撤销: it stays, whatever the lists say.
-    /** Rules changed: fade out the cards that now match and let the rest close the gap. */
-    async function refilter() {
+    /** Cards a rule matches by now fade out; under an open ⋮ menu nothing moves until it closes. */
+    function sweep() {
+      const out = rendered().filter(n => !undone.has(n.__btrCard) && hidden(n.__btrCard));
+      if (out.length) { if (openMenu) held = true; else refill(out, true); }
+    }
+    async function refilter(changed) {
       // A new tag / portrait rule needs those facts for what is already rendered (looked up a few at a time,
       // then cached). Parked batches are checked with what is known and looked up when they are rendered again.
+      asked = 0;
+      // Out of videos under the old rules: the new ones may let some through.
+      if (changed && paused && !source && foot?.dataset.kind === 'stalled') { paused = false; fails = 0; status('idle'); }
       if (needsFacts()) await enrich([...rendered().map(n => n.__btrCard), ...warmCards.map(n => n.__btrCard), ...buffer]);
       buffer = buffer.filter(c => !hidden(c));
       if (!box) return;
       for (const r of records) if (r.parked) r.cards = r.cards.filter(c => undone.has(c) || !hidden(c));
-      const gone = rendered().filter(n => !undone.has(n.__btrCard) && hidden(n.__btrCard));
-      if (gone.length) refill(gone, true);
+      sweep();
+      if (changed) round();
     }
 
     // The card steps out and a plain placeholder (one short line + 撤销) takes its cell; after a few
@@ -1143,7 +1184,7 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       const change = applyChoice(c, kind, trusted);
       const h = Math.round(outer.getBoundingClientRect().height);
       const ph = el('div', 'btr-gone-card'); ph.setAttribute('role', 'listitem');
-      if (h) ph.style.height = `${h}px`;
+      if (h && !outer.hasAttribute('data-btr-hero')) ph.style.height = `${h}px`; // a 2×2 lead leaves one ordinary cell
       const cov = el('div', 'btr-gone-cover');
       const ratio = getComputedStyle(v).getPropertyValue('--cover-radio').trim();
       if (/^[\d.]+%$/.test(ratio)) cov.style.aspectRatio = String(100 / parseFloat(ratio));
@@ -1272,6 +1313,9 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
             g.append(next); added.push(next);
           }
         }
+        // The lead first: a row counted while it is being replaced comes out three cells wrong.
+        for (const g of groups.keys()) globalThis.__BTR_SLATE_HOME__?.lead?.(g);
+        fillRows(); // Nothing left to put in their place, or a row more or less: see to the last row.
         if (!motion) return;
         // Let the grid pick its new lead first. Measure all final positions before starting any animation.
         queueMicrotask(() => {
@@ -1295,13 +1339,11 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
     }
 
     /* ---------- hover preview ----------
-       Like B 站's own card: after a short dwell a muted low-quality copy of the video plays in the cover, with a
-       thin progress bar and a mute toggle ('video'), or the pointer scrubs B 站's storyboard frames ('frames').
-       Our cards are not Vue components, so the same public APIs are used (playurl html5 mp4 360P / videoshot).
-       There is one preview at a time, driven by a few listeners on the document. Nothing is requested until the
-       pointer has rested on a cover for DWELL_MS, so sweeping across a row costs no request at all. Requests go
-       through the feed's adaptive controller (its lanes, nothing during a cooldown, a risk-control answer backs
-       everything off) and time out; only real answers are cached, failures are asked again on the next hover. */
+       Like B 站's own card: after a short dwell a muted low-quality copy plays in the cover, with a progress bar and a
+       mute toggle ('video'), or the pointer scrubs B 站's storyboard frames ('frames'), from the same public APIs
+       (playurl html5 mp4 360P / videoshot). One preview at a time, driven by a few listeners on the document. Nothing is
+       requested until the pointer has rested on a cover for DWELL_MS. Requests go through the feed's adaptive
+       controller and time out; only real answers are cached. */
     const PLAY = 'https://api.bilibili.com/x/player/wbi/playurl', PAGELIST = 'https://api.bilibili.com/x/player/pagelist';
     const LINK = '.bili-video-card__image--link';
     const shots = new Map(), clips = new Map(), BUSY = new Set([-500, -502, -503, -504]);
@@ -1518,6 +1560,13 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       document.dispatchEvent(new CustomEvent('btr-flow-batch', {detail: {grid}}));
       return nodes;
     }
+    /** A new batch, or the first of the emptied ones at the end: nothing stands below it to be pushed. */
+    function deliver(cards) {
+      const rec = records[records.findLastIndex(r => !isVoid(r)) + 1];
+      if (!rec) { append(cards); return; }
+      cards = cards.filter(c => !hidden(c)); if (!cards.length) return;
+      rec.size = cards.length; fillBatch(rec, cards, true); rec.sec.classList.remove('btr-void');
+    }
     /** `drawn`: this batch's section, already on screen from the stage of a Back (stageSections): it is the one that goes in. */
     function append(cards, drawn, saved) {
       cards = cards.filter(c => !hidden(c)); // Last check against the rules as they are right now.
@@ -1587,16 +1636,18 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       for (const r of pending) if (r.sec.getBoundingClientRect().bottom <= 0) ref = r.sec.nextElementSibling || sentinel;
       const y = ref?.getBoundingClientRect().top;
       for (const r of pending) unpark(r);
+      fillRows(); // the columns may be others than when they were put aside
       if (ref) { const d = ref.getBoundingClientRect().top - y; if (Math.abs(d) >= 1) scrollBy({top: d, behavior: 'instant'}); }
     }
     function unpark(rec) {
       const cards = rec.cards.filter(c => undone.has(c) || !hidden(c));
       // Cards hidden since then leave gaps; spare ones complete the batch, like a live batch is topped up.
       while (cards.length < rec.size) { const i = buffer.findIndex(c => !hidden(c)); if (i < 0) break; cards.push(buffer.splice(i, 1)[0]); }
-      fillBatch(rec, cards, true);
+      // A live batch again before it is drawn: its lead and its last row are looked at as it goes in.
       rec.sec.style.height = ''; rec.sec.classList.remove('btr-parked'); rec.parked = false; rec.cards = null;
+      fillBatch(rec, cards, true);
       // Facts a rule needs (tags, portrait) that were never looked up for these cards: look them up now.
-      if (needsFacts()) enrich(cards).then(() => { const out = rendered().filter(n => !undone.has(n.__btrCard) && hidden(n.__btrCard)); if (out.length) refill(out, true); }).catch(() => {});
+      if (needsFacts()) enrich(cards).then(sweep).catch(() => {});
     }
     /** Past KEEP_BATCHES the oldest batches are forgotten, data and all; one line says how many. Only batches
      * that are already empty boxes well above the viewport go, and the scroll position is corrected for them. */
@@ -1621,12 +1672,10 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
     }
 
     /* ---------- Back, when the browser could not keep the page ----------
-       Chrome keeps the homepage in its back/forward cache when it can, and Back then shows exactly what was there. When
-       it cannot, the page loads again: B 站's first screen is new, but the batches around the reader come back from this
-       tab's sessionStorage (written on pagehide, read once, within half an hour), with their numbers, the reader lands on
-       the same card, and loading carries on after them. The first screen itself (batch 1) comes back the same way, by
-       home-enhancer.js (btrFlowBatchBack, restoreCards), before this feed mounts. The page can write that storage too, so only plain fields of a
-       valid BV card are read back and every address is rebuilt from the id. */
+       The page loads again: the batches around the reader come back from this tab's sessionStorage (written on pagehide,
+       read once, within half an hour), the reader lands on the same card, and loading carries on after them. The first
+       screen (batch 1) comes back by home-enhancer.js (btrFlowBatchBack, restoreCards), before this feed mounts. The page
+       can write that storage too: only plain fields of a valid BV card are read back, every address is rebuilt. */
     const BACK_KEY = 'btrFlowBack', BACK_TTL = 30 * 60000, BACK_BATCHES = 8;
     function keptBatches() {
       const at = Math.max(0, records.findIndex(r => r.n === shown)), end = Math.min(records.length, at + 2);
@@ -1840,7 +1889,7 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
     }
     let lastY = 0;
     function scrolled() {
-      closeMenu();
+      menuAlong();
       if (!records.length) return;
       const delta = Math.abs(scrollY - lastY);
       lastY = scrollY;
@@ -1936,7 +1985,9 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
         listen(document, 'pointerout', onOut, {passive: true});
         listen(document, 'pointermove', onMove, {passive: true});
         listen(document, 'click', onLinkClick, true);
-        listen(document, 'visibilitychange', () => { if (document.hidden) leave(true); else round(); });
+        listen(document, 'visibilitychange', () => { if (document.hidden) leave(true); else { fillRows(); round(); } });
+        listen(document, 'btr-slate-change', () => setTimeout(fillRows, 0)); // the other look counts its cells differently
+        listen(document, 'btr-slate-row', fillRows); // cards, a lead or the columns changed what a last row needs
         listen(document, 'load', onImage, true);
         listen(document, 'error', onImage, true);
         listen(window, 'pageswap', prepareBack, true);
@@ -1952,14 +2003,12 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
     }
 
     /* ---------- 换一批 mode: keep B 站's grid at its size ----------
-       stock(n) is asked when the user presses 换一批 (never ahead of that): it fills the spare buffer with up to n fresh
-       cards through the same adaptive controller as the feed, in requests of B 站's own size. B 站's 换一换 asks the same
-       API at the same moment and often brings some of the same videos, which then are no use to us: when the first round
-       leaves fewer than n, one more round asks again. topUp(g, need, renew, hold) then makes the cards we added to B 站's
-       grid number `need`: with `renew` the previous batch's go (they are old news now; the last of them stay only where no
-       fresh card is left, so the grid keeps its rows). Any time it runs, a card of ours that B 站 itself shows now goes
-       at once, B 站's cards are noted as shown, and no card this page has shown before is ever added. With `hold` it only
-       does that: B 站's batch is still coming in. */
+       stock(n), asked for by a press on 换一批, fills the spare buffer with up to n fresh cards through the feed's
+       adaptive controller. B 站's 换一换 asks the same API at the same moment and often brings the same videos: when the
+       first round leaves fewer than n, one more asks again. topUp(g, need, renew, hold) makes the cards we added to B 站's
+       grid number `need`; with `renew` the previous batch's go (the last stay where no fresh card is left). It always
+       drops a card of ours that B 站 now shows itself and never adds one this page has shown. `hold` does only that:
+       B 站's batch is still coming in. */
     let stockJob = null;
     function stock(n) {
       if (stockJob) return stockJob;
@@ -2150,7 +2199,7 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       if (box.style.colorScheme !== scheme) box.style.colorScheme = scheme;
       if (skel) skeleton(true);
       const w = box.clientWidth;
-      if ((w !== lastWidth || count !== lastCols) && w) { const first = !lastWidth; lastWidth = w; lastCols = count; if (!first && !reflowFrame) reflowFrame = requestAnimationFrame(reflow); }
+      if ((w !== lastWidth || count !== lastCols) && w) { const first = !lastWidth, regrid = count !== lastCols; lastWidth = w; lastCols = count; if (!first && regrid) fillRows(); if (!first && !reflowFrame) reflowFrame = requestAnimationFrame(reflow); }
     }
 
     function sync() {
@@ -2178,11 +2227,11 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       records = []; dropped = 0; shown = total = 1; fastUntil = 0; visible.clear(); seen.clear(); buffer = []; batches = 0; paused = false; fails = 0; loading = false; stockJob = null;
       warmCards = []; warmAt = 0; themed = themedGrid = null; told = '';
       if (idleT) { (typeof cancelIdleCallback === 'function' ? cancelIdleCallback : clearTimeout)(idleT); idleT = 0; }
-      clearTimeout(cooldownT); clearInterval(tickT); hideToast();
+      clearTimeout(cooldownT); clearInterval(tickT); clearTimeout(askT); asked = askT = 0; hideToast();
       restored();
     }
 
-    return {sync, stop, attachMore, closeMenu, disliked: bv => dislikes.has(bv), stageSections, dropDeep, theme, prepareSource, setSource, kick, stock, topUp, warm, warmReady, warming: () => !!warmJob, abortWarm, dropWarm, swapIn, ownOut, restoreCards, built, nativeReady, lightCss: () => LIGHT_CSS, jump, note: g => { if (box && isLite() && g?.isConnected) natives(g); }, get source() { return source; }, refilter: () => { refilter().catch(() => {}); }, fill: () => { try { fillNative(); } catch (_) {} }, get batches() { return batches; },
+    return {sync, stop, attachMore, closeMenu, disliked: bv => dislikes.has(bv), stageSections, dropDeep, theme, prepareSource, setSource, kick, stock, topUp, warm, warmReady, warming: () => !!warmJob, abortWarm, dropWarm, swapIn, ownOut, restoreCards, built, nativeReady, lightCss: () => LIGHT_CSS, jump, note: g => { if (box && isLite() && g?.isConnected) natives(g); }, get source() { return source; }, refilter: () => { refilter().catch(() => {}); }, fill: () => { try { fillRows(); } catch (_) {} }, get batches() { return batches; },
       get state() { return box ? {source: source?.label || '', loaded: batches + base(), current: shown, paused, loading, rendered: records.filter(r => !r.parked).length, parked: records.filter(r => r.parked).length, dropped, adaptive: {...ctl.snapshot(), state: ctl.state()}} : null; },
       get adaptive() { return ctl; }};
   }

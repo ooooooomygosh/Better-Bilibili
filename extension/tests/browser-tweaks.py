@@ -26,7 +26,7 @@ PLAYER = '''<!doctype html><html><body style="margin:0">
   <div class="bpx-player-cmd-dm-wrap"><div class="bpx-player-cmd-dm-inside"><div class="bili-danmaku-x-guide">三连</div></div></div>
   <div class="bpx-player-ending-wrap"><div class="bpx-player-ending-content"><div class="bpx-player-ending-functions"><div class="bpx-player-ending-functions-electric">充电</div><div class="bpx-player-ending-functions-btn">重播</div></div>
    <div class="bpx-player-ending-related"><a class="bpx-player-ending-related-item"><div class="bpx-player-ending-related-item-cover"><div class="bpx-player-ending-related-item-cancel" style="display: none;">取消连播</div></div></a></div></div></div>
-  <div class="bpx-player-control-wrap"><div class="bpx-player-ctrl-btn bpx-player-ctrl-wide">宽</div><div class="bpx-player-ctrl-btn bpx-player-ctrl-web">网</div>
+  <div class="bpx-player-control-wrap"><div class="bpx-player-control-bottom-right"></div><div class="bpx-player-ctrl-btn bpx-player-ctrl-wide">宽</div><div class="bpx-player-ctrl-btn bpx-player-ctrl-web">网</div>
    <div class="bpx-player-ctrl-btn bpx-player-ctrl-playbackrate"><div class="bpx-player-ctrl-playbackrate-result">倍速</div><ul class="bpx-player-ctrl-playbackrate-menu">__RATES__</ul></div>
    <div class="bpx-player-ctrl-setting-handoff-content"><label><input type="radio" class="bui-radio-input" value="0" name="handoff" checked>自动切集</label><label><input type="radio" class="bui-radio-input" value="2" name="handoff">播完暂停</label></div></div>
  </div></div></div>
@@ -179,6 +179,8 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
     cfg(speedRemember=True); sw.evaluate("chrome.storage.local.set({speedLast:1})"); page.wait_for_timeout(300)
     page.keyboard.down('ArrowRight'); until(lambda: hud(page), ('speed', '3.0', True)); assert rate() == 3 and not native(), (rate(), native())
     page.wait_for_timeout(1600); assert hud(page) == ('speed', '3.0', True), 'stays while the key is held'
+    page.evaluate("for (const t of ['waiting', 'canplay', 'playing']) document.querySelector('video').dispatchEvent(new Event(t))"); page.wait_for_timeout(200)
+    assert rate() == 3, f'a stall under the held key keeps the held speed: {rate()}'
     page.keyboard.press('ArrowUp'); until(lambda: hud(page), ('speed', '4.0', True)); page.keyboard.press('ArrowUp'); page.wait_for_timeout(150); assert rate() == 4
     for want in ('3.0', '2.5'): page.keyboard.press('ArrowDown'); until(lambda: hud(page), ('speed', want, True))
     assert rate() == 2.5 and page.evaluate('arrows') == 0
@@ -224,6 +226,19 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
     cfg(cleanVideoRelated=False, cleanVideoPopups=False, cleanVideoCharge=False, cleanSearchTrending=False, cleanHeaderBadges=False, cleanHeaderEntries=False, cleanDownloadEntry=False)
     page.wait_for_function("getComputedStyle(document.querySelector('.recommend-list-v1')).display!=='none'"); assert shown('#download') and shown('#mall')
     ok('新净化规则逐项生效、逐项恢复；顶栏入口只按自己的链接匹配，首页频道浮层里的同名链接不受牵连')
+
+    # ---------- 观影工具 ----------
+    tool = lambda js: page.evaluate(f"(() => {{ const m = document.querySelector('btr-cinema-menu')?.shadowRoot; return {js}; }})()")
+    page.wait_for_function("!!document.querySelector('btr-cinema-tools')", timeout=15000)
+    page.locator('.bpx-player-video-area').hover(); page.evaluate("document.querySelector('btr-cinema-tools').shadowRoot.querySelector('button').click()")
+    page.wait_for_function("!!document.querySelector('btr-cinema-menu')?.shadowRoot.querySelector('.menu .row')")
+    page.evaluate("window.rowAt = document.querySelector('btr-cinema-menu').shadowRoot.querySelector('.menu .row')"); page.wait_for_timeout(2300)
+    assert tool("m.querySelector('.menu .row') === rowAt"), 'the rows are left alone while they say the same'
+    tool("[...m.querySelectorAll('.row')].find(r => r.textContent.includes('记下此刻')).click()"); page.wait_for_timeout(100)
+    page.keyboard.type('退潮'); page.wait_for_timeout(2300); page.keyboard.type('以后')
+    assert tool("m.querySelector('.note input').value") == '退潮以后' and tool("m.activeElement === m.querySelector('.note input')"), tool("m.querySelector('.note input')?.value")
+    page.keyboard.press('Enter'); page.wait_for_function("document.querySelector('btr-cinema-menu').shadowRoot.querySelector('.list .m i')?.textContent === '退潮以后'"); page.keyboard.press('Escape')
+    ok('观影工具：菜单开着时每秒只走时钟，写备注时文字和光标都在')
 
     # ---------- comment regions ----------
     assert page.evaluate(ACTIVE) == ['div#commentapp', 'html', 'shadow'], page.evaluate(ACTIVE)

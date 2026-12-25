@@ -1336,11 +1336,15 @@ ${FLIP}
    * would never come back).
    */
   const UP_SLOT = 238;
+  let panelOf = '', panelW = 0;
   function cardMin(up) {
     const team = up.querySelector('.members-info-container');
     if (team) return Math.ceil(team.scrollWidth || team.getBoundingClientRect().width);
-    const panel = html.hasAttribute('data-btr-sl-byline') ? up.querySelector('.upinfo-btn-panel')?.getBoundingClientRect().width || 0 : 0;
-    const buttons = Math.max(UP_SLOT, panel);
+    const who = up.querySelector('a.up-name')?.href || '';
+    if (who !== panelOf) { panelOf = who; panelW = 0; }
+    // Kept for this UP主: back in the rail the wide buttons would be forgotten, and the card would go to and fro.
+    if (html.hasAttribute('data-btr-sl-byline')) panelW = Math.max(panelW, up.querySelector('.upinfo-btn-panel')?.getBoundingClientRect().width || 0);
+    const buttons = Math.max(UP_SLOT, panelW);
     // A name cut to a few characters is still a name; below that the card goes back to the rail.
     return Math.ceil(40 + 12 + 64 + 16 + buttons);
   }
@@ -1705,9 +1709,14 @@ ${FLIP}
     if (left >= view.scrollLeft - 0.5 && right <= view.scrollLeft + room + 0.5) return null;
     const items = [...view.querySelectorAll('.slide-inner > .slide-item')];
     const first = items.find(i => right - at(i) <= room) || on;
-    return {view, to: Math.round(Math.min(at(first), left))};
+    return {view, name: `${items.indexOf(on)} ${on.textContent.trim()} ${room}`, to: Math.round(Math.min(at(first), left))};
   }
-  function placeSlide(plan) { if (plan) plan.view.scrollLeft = plan.to; }
+  // Once for each section that becomes the current one: after that the strip stays where the reader scrolled it.
+  let slideFor = null, slideAt = '';
+  function placeSlide(plan) {
+    if (!plan || (plan.view === slideFor && plan.name === slideAt)) return;
+    slideFor = plan.view; slideAt = plan.name; plan.view.scrollLeft = plan.to;
+  }
 
   /**
    * Row numbers: a 合集 in sections shows one section at a time, and B 站 counts the current video in the whole 合集;
@@ -2612,7 +2621,8 @@ ${FLIP}
     tbWatch?.disconnect(); tbWatch = null; tbNode = null; clearTimeout(tbTimer); tbTimer = 0;
     upWatch.disconnect(); upNode = null;
     clearTimeout(readyTimer); readyTimer = 0; readyAt = 0; coversDue = []; coversMissing = 0; coversAt = 0; coversStale = false; placeKnown = false;
-    for (const a of ATTRS) html.removeAttribute(a);
+    // Cut off from the extension (it was updated), nothing will ever answer for the rail again: it stays shown.
+    for (const a of ATTRS) if (alive() || !/railready|podready|tbdone/.test(a)) html.removeAttribute(a);
     for (const v of VARS) html.style.removeProperty(v);
     for (const [key, node] of sizeNodes) node.style.removeProperty(key);
     sizeNodes.clear();

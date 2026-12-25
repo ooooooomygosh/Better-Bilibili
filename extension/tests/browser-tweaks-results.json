@@ -62,6 +62,10 @@
       "passed": true
     },
     {
+      "test": "观影工具：菜单开着时每秒只走时钟，写备注时文字和光标都在",
+      "passed": true
+    },
+    {
       "test": "评论属地：找到评论区后不再观察整个页面，只看评论容器和组件自身；现行操作栏结构（#pubdate 直接在 shadow root 下）能显示属地",
       "passed": true
     },

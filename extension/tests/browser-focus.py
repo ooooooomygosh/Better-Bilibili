@@ -95,8 +95,8 @@ try:
   assert live.locator('#btr-flow-focus button',has_text='稍后再看').count()==0,'a live room has no 稍后再看'
   frame.evaluate("document.querySelector('#v').play().catch(()=>{})");live.wait_for_timeout(600);assert frame.evaluate("document.querySelector('#v').paused"),'pressing play while blocked is undone'
   card=live.evaluate("getComputedStyle(document.querySelector('#btr-flow-focus').shadowRoot.querySelector('.card')).backgroundColor")
-  assert sum(int(x) for x in card[card.index('(')+1:card.index(')')].split(',')[:3])>600,card
-  shot(live,'focus-live-light.png')
+  assert sum(int(x) for x in card[card.index('(')+1:card.index(')')].split(',')[:3])<200,card # The room wears 场记's dark look under a dark system, and the card goes with it.
+  shot(live,'focus-live-dark.png')
   ok('live iframe: at the limit the frame pauses its player, the overlay appears once, in the top page; play in the frame is undone')
   live.locator('#btr-flow-focus button',has_text='再看 5 分钟').click()
   live.wait_for_function('()=>!('+overlay+')',timeout=5000);live.wait_for_timeout(800)
@@ -144,13 +144,16 @@ try:
   # 5. The extension reloads under a page that is being metered: one notice, no storm.
   # Notices are ui-kit's one toast now: a host per toast, the text and the button in its shadow root.
   toasts="[...document.querySelectorAll('[data-btr-toast=focus]')].map(h=>h.shadowRoot.querySelector('.root').textContent)"
+  for _ in range(12):ask({'type':'focus-tick','seconds':30,'id':'BV1aa411c7mD'})
+  b.wait_for_function(overlay,timeout=25000) # blocked again when the update comes
   try:keeper.evaluate("chrome.runtime.reload()")
   except Exception:pass # The extension page goes away with the reload.
   b.wait_for_function(f"()=>{toasts}.some(t=>t.includes('扩展已更新，请刷新页面'))",timeout=20000)
+  b.wait_for_function('()=>!('+overlay+')',timeout=3000) # nothing behind its buttons any more: the page is given back
   b.wait_for_timeout(20000);seen=b.evaluate(toasts)
   assert len([t for t in seen if '扩展已更新' in t])==1 and b.evaluate("document.querySelector('[data-btr-toast=focus]').shadowRoot.querySelector('button.primary').textContent")=='刷新',seen
   mine=[e for e in errors if 'focus-guard' in e or 'context invalidated' in e.lower()];assert not mine,mine
-  ok('extension reloaded while a video page was open: one 扩展已更新，请刷新页面 notice with a 刷新 button, still one 20 s later, no uncaught error from the guard')
+  ok('extension reloaded while a video page was open: the block leaves with it, one 扩展已更新，请刷新页面 notice with a 刷新 button, still one 20 s later, no uncaught error from the guard')
   ctx.close()
 finally:shutil.rmtree(profile,ignore_errors=True)
 (ROOT/'tests/browser-focus-results.json').write_text(json.dumps({'environment':'unpacked extension in Playwright Chromium (headless), B 站 pages served as local fixtures','results':results},ensure_ascii=False,indent=1))

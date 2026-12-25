@@ -3,7 +3,7 @@
  "results": [
   {
    "pass": true,
-   "detail": "update check without any host permission: GitHub refused (HTTP 403, rate limit of this address); update-state says failed:true, nothing is offered, the next try waits an hour; the request carries no cookie, referrer or authorization (headers sent: accept, origin, user-agent)"
+   "detail": "update check without any host permission: GitHub answered (HTTP 200), this build is 4.1.1, notice not needed; the request carries no cookie, referrer or authorization (headers sent: accept, origin, user-agent)"
   },
   {
    "pass": true,
@@ -39,7 +39,7 @@
   },
   {
    "pass": true,
-   "detail": "extension reloaded while a video page was open: one 扩展已更新，请刷新页面 notice with a 刷新 button, still one 20 s later, no uncaught error from the guard"
+   "detail": "extension reloaded while a video page was open: the block leaves with it, one 扩展已更新，请刷新页面 notice with a 刷新 button, still one 20 s later, no uncaught error from the guard"
   }
  ]
 }

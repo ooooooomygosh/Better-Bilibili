@@ -251,6 +251,7 @@
     background:radial-gradient(ellipse 150px 62px at var(--btr-ray,-500px -200px),rgb(255 255 255 / .19),transparent),var(--btr-page-glass);
     backdrop-filter:var(--btr-optics,var(--btr-page-lens));
   }
+  #prehold-nav-vm{position:fixed!important} /* from the start: B 站's own rule comes seconds later, and the room would sit 56px lower until then */
   #prehold-nav-vm .prehold-nav-ctnr{height:56px}
   #prehold-nav-vm .prehold-nav-ctnr .jump-link,#prehold-nav-vm .prehold-nav-ctnr .nav-item {color:var(--btr-page-ink)!important}
   .link-navbar .nav-titles .nav-title,.link-navbar .nav-titles .nav-title__label,.link-navbar .nav-titles .nav-title__icon,.link-navbar .nav-titles .nav-titles__home-icon,.link-navbar-more #left-part :is(.nav-logo,.nav-item,.nav-item .label,.more-label-text),.link-navbar .platform-service-trigger,.link-navbar .item-content,.link-navbar .text-label,.link-navbar .nav-link {
@@ -309,7 +310,7 @@
   :scope[data-btr-surface-motion] .v2-main-scroll a.group {
     transition:translate .32s var(--btr-page-spring),scale var(--btr-page-dur-snappy,240ms) var(--btr-page-snappy,var(--btr-page-spring)),background-color .2s ease,box-shadow .2s ease;
   }
-  :scope[data-btr-surface-motion] .v2-main-scroll a.group:is(:hover,:focus-visible){translate:0 -3px}
+  :scope[data-btr-surface-motion] .v2-main-scroll a.group:is(:hover,:focus-visible) .bg-tv-bg{translate:0 -3px}
   :scope[data-btr-surface-motion] .v2-main-scroll a.group:active{scale:.978;transition-duration:var(--btr-page-dur-press,90ms)}
 
   /* Keep the site's player/chat split, room skins and gift hit targets.
@@ -647,7 +648,6 @@
   :scope[data-btr-surface-motion] :is(.sl-ep-list li,.btn-follow,.pay-btn,.media-tab-nav>ul>li,.season-slider-list li,.share-btn) {
     transition:color .18s ease,background-color .18s ease,box-shadow .18s ease,translate .28s var(--btr-page-spring),scale var(--btr-page-dur-snappy,240ms) var(--btr-page-snappy,var(--btr-page-spring));
   }
-  :scope[data-btr-surface-motion] :is(.sl-ep-list li,.btn-follow,.pay-btn):hover {translate:0 -2px}
   :scope[data-btr-surface-motion] :is(.sl-ep-list li,.btn-follow,.pay-btn,.season-slider-list li,.share-btn):active {scale:.974;transition-duration:var(--btr-page-dur-press,90ms)}
   @media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active) {
     .media-info-wrp .bangumi-info-blurbg-wrapper {visibility:hidden}
@@ -858,8 +858,6 @@
       transition:background-color .2s var(--btr-th-ease),color .2s var(--btr-th-ease),box-shadow .24s var(--btr-th-ease),
         translate .34s var(--btr-th-spring),scale var(--btr-page-dur-snappy,240ms) var(--btr-page-snappy,var(--btr-th-spring));
     }
-    & [class*="EpisodeVirtualList_numberItem"]:hover{translate:0 -1.5px}
-    & [class*="follow_btnFollow"]:hover{translate:0 -1px}
     & [class*="EpisodeVirtualList_numberItem"]:active,& [class*="SectionTabs_tab"]:active,& [class*="follow_btnFollow"]:active {scale:.95;transition-duration:var(--btr-page-dur-press,90ms)}
   }
   @media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active) {
@@ -912,11 +910,10 @@
       transition:translate .34s var(--btr-th-spring),scale var(--btr-page-dur-snappy,240ms) var(--btr-page-snappy,var(--btr-th-spring)),box-shadow .24s var(--btr-th-ease),
         background-color .2s var(--btr-th-ease),color .2s var(--btr-th-ease);
     }
-    & :is(.media-info-btns .pay-btn,.media-info-btns .btn-follow):hover{translate:0 -1px}
     & :is(.media-info-btns .pay-btn,.media-info-btns .btn-follow):active{scale:.97;transition-duration:var(--btr-page-dur-press,90ms)}
-    & .sl-ep-list .misl-ep-item:has(>.misl-ep-text,>.section-text):hover,& .sl-ep-list .section-item:has(>.misl-ep-text,>.section-text):hover {translate:0 -2px;box-shadow:var(--btr-th-lift)}
+    & .sl-ep-list .misl-ep-item:has(>.misl-ep-text,>.section-text):hover,& .sl-ep-list .section-item:has(>.misl-ep-text,>.section-text):hover {box-shadow:var(--btr-th-lift)}
     & .mtlr-list-wrp :is(.slide-item-wrp:hover .slide-item-img,.spread-module:hover .pic){translate:0 var(--sl-move-lift,-6px);box-shadow:var(--btr-th-lift)}
-    & .bangumi-review-item:hover{translate:0 -2px;box-shadow:var(--btr-th-lift)}
+    & .bangumi-review-item:hover{box-shadow:var(--btr-th-lift)}
   }
 }
 
@@ -952,10 +949,9 @@
   }
   :scope[data-btr-surface-motion] {
     & .v2-main-scroll a.group{transition:translate .36s var(--btr-th-spring),scale var(--btr-page-dur-snappy,240ms) var(--btr-page-snappy,var(--btr-th-spring))}
-    & .v2-main-scroll a.group .bg-tv-bg{transition:box-shadow .24s var(--btr-th-ease)}
+    & .v2-main-scroll a.group .bg-tv-bg{transition:box-shadow .24s var(--btr-th-ease),translate .36s var(--btr-th-spring)}
     & .v2-main-scroll a.group .bg-tv-bg img{transition:scale .5s var(--btr-th-ease)}
-    & .v2-main-scroll a.group:is(:hover,:focus-visible){translate:0 var(--sl-move-lift,-6px)}
-    & .v2-main-scroll a.group:is(:hover,:focus-visible) .bg-tv-bg{box-shadow:var(--btr-th-lift)}
+    & .v2-main-scroll a.group:is(:hover,:focus-visible) .bg-tv-bg{translate:0 var(--sl-move-lift,-6px);box-shadow:var(--btr-th-lift)}
     & .v2-main-scroll a.group:is(:hover,:focus-visible) .bg-tv-bg img{scale:var(--sl-scale-zoom,1.04)}
     & #app nav a.bg-area-list-bg{transition:translate .3s var(--btr-th-spring),background-color .2s var(--btr-th-ease),color .2s var(--btr-th-ease),box-shadow .2s var(--btr-th-ease)}
     & #app nav .group:hover>a.bg-area-list-bg{translate:0 -1px}
