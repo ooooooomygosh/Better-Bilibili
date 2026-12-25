@@ -1,5 +1,11 @@
 # 哔哩节流阀 BiliThrottle 更新日志
 
+## 4.1.1 · 开卷 — 2026-12-25
+
+[下载手动安装包](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.1.1/BiliThrottle-4.1.1.zip) · [安装与升级](https://github.com/ooooooomygosh/Better-Bilibili/blob/v4.1.1/README.md#install)
+
+- **扩展页显示的版本对了。** 4.1.0 装好后，浏览器的扩展页仍写着「4.0.1 · 存片」。功能和 4.1.0 相同。
+
 ## 4.1.0 · 开卷 — 2026-12-25
 
 [下载手动安装包](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.1.0/BiliThrottle-4.1.0.zip) · [安装与升级](https://github.com/ooooooomygosh/Better-Bilibili/blob/v4.1.0/README.md#install)

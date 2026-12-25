@@ -33,6 +33,12 @@ test('all runtime version identifiers use the fork release version', () => {
     assert(!source.includes('__BTR_VERSION__'), file);
   }
 });
+test('the name the browser shows matches the newest changelog entry', () => {
+  // Chrome and Edge show version_name, not version, on the extensions page.
+  const [, version, name] = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8').match(/^## (\S+) · (\S+) — /m);
+  assert.equal(version, manifest.version);
+  assert.equal(manifest.version_name, `${version} · ${name}`);
+});
 test('MV3 bundles one copy of every runtime dependency, has no remotely hosted executable code',()=>{const m=manifest;assert.equal(m.manifest_version,3);assert(!m.update_url);for(const entry of m.content_scripts){assert.equal(new Set(entry.js).size,entry.js.length);if(entry.js.includes('src/settings-panel.js'))assert(entry.js.indexOf('src/diagnostics-core.js')<entry.js.indexOf('src/settings-panel.js'));if(entry.js.includes('src/home-enhancer.js'))assert.equal(entry.run_at,'document_start');}{const h=fs.readFileSync(path.join(root,'src/home-enhancer.js'),'utf8');assert.equal(h.split('location.reload(').length-1,h.split("fn: () => location.reload()").length-1,'reload only from a user-pressed button');}});
 test('localized playback paths and legacy AV links resolve to the same video', () => {
   const {withoutLanguage, avToBv} = require('../src/bilibili-site.js');

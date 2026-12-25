@@ -1,17 +1,17 @@
-# 哔哩节流阀 BiliThrottle 4.1.0
+# 哔哩节流阀 BiliThrottle 4.1.1
 
 让 B 站更好看、更好用，也管得住：新的首页和播放页、更快的起播、屏蔽与净化、空降助手、保存视频和 GIF、观看记录和额度、AI 助手。小说、知乎和文章可以用阅读模式打开，推特和其他网站可以逐个启用。
 
 ## 安装和更新
 
-1. 解压 `BiliThrottle-4.1.0.zip`，找到直接包含 `manifest.json`、`src`、`ui` 的文件夹。
+1. 解压 `BiliThrottle-4.1.1.zip`，找到直接包含 `manifest.json`、`src`、`ui` 的文件夹。
 2. 首次安装：打开 `chrome://extensions/` 或 `edge://extensions/`，开启开发者模式，选择「加载已解压的扩展程序」。
 3. 已安装：把新包内的文件覆盖到**原来加载的目录**，在扩展管理页点「重新加载」。保留目录、不要卸载，扩展 ID、设置和本机记录才会留下。
 4. 刷新已经打开的 B 站页面。
 
 不要同时启用线程撕裂者或同类的播放器接管脚本。不支持 Firefox 和 Safari。
 
-`BiliThrottle-4.1.0-store.zip` 内容相同，只是 `manifest.json` 在压缩包根目录。
+`BiliThrottle-4.1.1-store.zip` 内容相同，只是 `manifest.json` 在压缩包根目录。
 
 ## 从哪里开始
 

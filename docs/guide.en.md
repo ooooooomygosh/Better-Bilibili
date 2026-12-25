@@ -2,7 +2,7 @@
 
 # Feature guide
 
-The README shows what each part looks like. This page has every setting and mode in detail. Version 4.1.0.
+The README shows what each part looks like. This page has every setting and mode in detail. Version 4.1.1.
 
 [Cinema](#design)　·　[Home](#journey)　·　[Filters](#clean)　·　[Segment skipping](#sponsor)　·　[AI](#ai)　·　[Player](#play)　·　[Saving and GIFs](#save)　·　[Watch records](#records)　·　[Watch limits](#brake)　·　[Other sites](#other)　·　[Tab memory saver](#tabs)
 
