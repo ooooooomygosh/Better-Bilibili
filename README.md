@@ -6,9 +6,9 @@
 
 <p><b>把 B 站重新做得好看、好用，也管得住。</b></p>
 
-<p>新的首页和播放页，更快的起播，能存视频和 GIF，也记得你一年看了多少。<br>推特和别的视频网站，同样用得上。</p>
+<p>新的首页和播放页，更快的起播，能存视频和 GIF，也记得你一年看了多少。<br>小说、知乎和文章，也能翻开就读。</p>
 
-<p><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.0.1/BiliThrottle-4.0.1.zip"><b>下载 4.0.1</b></a>　·　<a href="#install">安装</a>　·　<a href="docs/guide.zh-CN.md">完整说明</a>　·　<a href="extension/CHANGELOG.md">更新日志</a>　·　<a href="README.en.md">English</a></p>
+<p><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.1.0/BiliThrottle-4.1.0.zip"><b>下载 4.1.0</b></a>　·　<a href="#install">安装</a>　·　<a href="docs/guide.zh-CN.md">完整说明</a>　·　<a href="extension/CHANGELOG.md">更新日志</a>　·　<a href="README.en.md">English</a></p>
 
 <sub>Chrome / Edge 114+　·　免费开源　·　没有账号，没有统计，没有服务器</sub>
 
@@ -25,48 +25,55 @@
 
 <a id="new"></a>
 
-## 4.0 · 存片
+## 4.1 · 开卷
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/read-dark.webp">
+  <img src="docs/media/read-light.webp" width="100%" alt="阅读模式里的一章小说，右上角打开着字号、字体、行距、版宽和纸色">
+</picture>
+
+在小说、知乎或任何一篇文章里按 <kbd>Alt</kbd> + <kbd>R</kbd>，正文就排到一张干净的纸上。读到哪里替你记着，天黑了跟着系统变暗。
 
 <table>
 <tr>
 <td width="50%" valign="top">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/motion-save-dark.webp">
-  <img src="docs/media/motion-save-light.webp" width="100%" alt="在一条带动图的推文下面点保存，选 GIF，文件存进下载文件夹">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/motion-read-dark.webp">
+  <img src="docs/media/motion-read-light.webp" width="100%" alt="一张纸盖过杂乱的网页，接着翻到下一章">
 </picture>
-<h3>推特上的 GIF，点一下就存</h3>
-<p>每条推文下面多一个保存按钮。GIF 存成真正的 <code>.gif</code>，视频挑清晰度，图片存原图，一条里有几张就一次存完。</p>
+<h3>小说翻章，不离开这张纸</h3>
+<p>起点小说一章接一章，<kbd>←</kbd> <kbd>→</kbd> 换章，空格一路读下去。下次打开，回到上次那一行。其他小说站也能用。</p>
 </td>
 <td width="50%" valign="top">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/motion-clip-dark.webp">
-  <img src="docs/media/motion-clip-light.webp" width="100%" alt="保存面板里拖动两个手柄，只截取视频中间的一段">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/motion-answers-dark.webp">
+  <img src="docs/media/motion-answers-light.webp" width="100%" alt="一个知乎问题下的回答排成一列往下滚">
 </picture>
-<h3>整个视频，或者只要那一段</h3>
-<p>B 站视频存成 MP4，音频存成带封面的 M4A。拖两个手柄就能只存一段，画面和声音原样合并，不重新编码。</p>
+<h3>知乎的回答，排成一列</h3>
+<p>一个问题从头读到尾，快到底时自己接上后面的回答。公式、表格和代码都在，也能从目录里挑着看。</p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/motion-heat-dark.webp">
-  <img src="docs/media/motion-heat-light.webp" width="100%" alt="一整年的观看记录一格一格亮起来">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/motion-md-dark.webp">
+  <img src="docs/media/motion-md-light.webp" width="100%" alt="一篇文章逐行写成 Markdown，然后提示已保存">
 </picture>
-<h3>一年看了什么，一格一天</h3>
-<p>和 GitHub 的提交图一样的格子图。点一格看那一天，按周、月、年往回翻，最多留 5 年。</p>
+<h3>文章和长帖，存成自己的</h3>
+<p>正文、图片、作者和日期一起存成 Markdown，推特长帖和 B 站专栏也行。要交给 AI 时，一键复制干净的正文。</p>
 </td>
 <td width="50%" valign="top">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/motion-dark-dark.webp">
-  <img src="docs/media/motion-dark-light.webp" width="100%" alt="一篇浅色的网页文章从左到右变成深色">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/motion-note-dark.webp">
+  <img src="docs/media/motion-note-light.webp" width="100%" alt="视频笔记里的时间点一个个亮起，视频跟着跳过去">
 </picture>
-<h3>给任何网站一个深色模式</h3>
-<p>每个网站单独开。网站自己有深色就用它自己的，没有的由节流阀来做，图片和封面保持原样。</p>
+<h3>一个视频，一份笔记</h3>
+<p>B 站视频的章节和字幕存成 Markdown。每个时间点都是链接，点一下回到视频的那一秒。</p>
 </td>
 </tr>
 </table>
 
-界面也从头做了一遍：弹窗、设置、快捷面板、播放器菜单和所有扩展页面用同一套组件、同一套动效。[4.0.0 的全部改动 →](extension/CHANGELOG.md)
+[4.1.0 的全部改动 →](extension/CHANGELOG.md)
 
 <br>
 
@@ -133,6 +140,33 @@
 
 <br>
 
+<a id="save"></a>
+
+## 保存
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/motion-save-dark.webp">
+  <img src="docs/media/motion-save-light.webp" width="100%" alt="在一条带动图的推文下面点保存，选 GIF，文件存进下载文件夹">
+</picture>
+<h3>推特上的 GIF，点一下就存</h3>
+<p>每条推文下面多一个保存按钮。GIF 存成真正的 <code>.gif</code>，视频挑清晰度，图片存原图，一条里有几张就一次存完。</p>
+</td>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/motion-clip-dark.webp">
+  <img src="docs/media/motion-clip-light.webp" width="100%" alt="保存面板里拖动两个手柄，只截取视频中间的一段">
+</picture>
+<h3>整个视频，或者只要那一段</h3>
+<p>B 站视频存成 MP4，音频存成带封面的 M4A。拖两个手柄就能只存一段，画面和声音原样合并，不重新编码。</p>
+</td>
+</tr>
+</table>
+
+<br>
+
 <a id="records"></a>
 
 ## 观看记录
@@ -186,6 +220,7 @@
 - **提前缓冲**　后面约 90 秒先取回本机，播放器来要时直接从内存给。
 - **超分、AI 字幕、多画面、取帧**　在本机显卡上放大锐化；没有字幕的视频边播边写；一页里几个视频同屏看；一段视频抽成一张拼图。
 - **保存**　直链、HLS 和 DASH 视频都能存，右键图片可以存成 PNG 或 JPG。
+- **阅读模式和存文章**　不用启用就能打开。常去的网站可以设成自动进入。
 - **深色模式**　关、开、跟随系统，每个网站单独设。
 - **网页小工具**　恢复被禁的选中和复制，跳过「即将离开」的中转页，去掉链接里的跟踪参数。
 
@@ -216,7 +251,7 @@
 <h3>先看值不值得看</h3>
 <p>视频旁边多一个面板。<b>速览</b>说清讲了什么、标题是否属实，时间轴标出值得看的几段。</p>
 <p><b>大纲、导图、自测</b>　按章节列要点，整理成思维导图，再出几道题。</p>
-<p><b>评论和追问</b>　读热门评论，说清大家在争什么；也可以接着问，回答里的时间都能点。</p>
+<p><b>评论和追问</b>　读热门评论，说清大家在争什么；也可以接着问，回答里的时间都能点。打开联网核查，追问会去查网页，并标出引用。</p>
 <p><b>没有字幕也行</b>　配一个语音识别服务，音轨会听写成字幕。</p>
 <p>默认关闭。用你自己的 API Key，支持 DeepSeek、OpenAI、Claude、Gemini、通义千问、Kimi、智谱等服务商，也支持本机的 Ollama。Key 只存在你的浏览器里。</p>
 </td>
@@ -250,7 +285,7 @@
 
 ## 安装
 
-1. [下载 BiliThrottle-4.0.1.zip](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.0.1/BiliThrottle-4.0.1.zip) 并解压。
+1. [下载 BiliThrottle-4.1.0.zip](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.1.0/BiliThrottle-4.1.0.zip) 并解压。
 2. 打开 `chrome://extensions/` 或 `edge://extensions/`，开启「开发者模式」。
 3. 点「加载已解压的扩展程序」，选中直接包含 `manifest.json` 的文件夹。
 
@@ -262,7 +297,8 @@
 
 - 默认只在 bilibili.com 上运行。推特和其他网站由你逐个启用，随时可以在设置里撤销。
 - 观看记录、进度、标注的片段和 AI 缓存只存在本机。开关和屏蔽列表存在浏览器自带的同步存储里。
-- 会联系 B 站以外地址的只有这几处，都可以关：空降助手的社区服务器、你自己配置的 AI 和语音识别接口、新版本检查（GitHub）。
+- 会联系 B 站以外地址的只有这几处，都可以关：空降助手的社区服务器、你自己配置的 AI 和语音识别接口、追问时的网页搜索（Keenable，默认关闭）、新版本检查（GitHub）。
+- 阅读模式在本机识别和排版，正文不发给任何服务器。
 - 保存视频时直接向视频所在的网站取数据，文件在你的浏览器里合成。
 
 每一项权限做什么，见[隐私与权限](extension/docs/PRIVACY.zh-CN.md)。
@@ -273,6 +309,12 @@
 <br>
 
 有版权保护（DRM）的内容和 YouTube 不支持。番剧和影视只能录 GIF。B 站视频能存的清晰度，和你的账号平时能看的一样。请只保存你有权使用的内容。
+</details>
+
+<details><summary><b>付费章节和需要登录的文章能读吗？</b></summary>
+<br>
+
+你的账号能看的就能读。没订阅的章节停在网站给出的试读那里，阅读模式会告诉你去原网页解锁。有些章节网站用自己的字体保护，能读，不能复制和保存。
 </details>
 
 <details><summary><b>推特上没有保存按钮</b></summary>
@@ -337,6 +379,7 @@ npm run verify                               # 单元测试、打包，再用 Pl
 - [MrTangLuyao/Bilibili-thread-ripper](https://github.com/MrTangLuyao/Bilibili-thread-ripper)（线程撕裂者）：加载加速的内核，本扩展是它的非官方 MV3 衍生版。
 - [hanydd/BilibiliSponsorBlock](https://github.com/hanydd/BilibiliSponsorBlock) 和 [ajayyy/SponsorBlock](https://github.com/ajayyy/SponsorBlock)：空降助手的跳过逻辑和分类。感谢每一位标注过片段的人。
 - [darkreader/darkreader](https://github.com/darkreader/darkreader)：网页深色模式的引擎。
+- [taehnkim/webxtract](https://github.com/taehnkim/webxtract)：在本机从任意网页里认出正文。
 
 2.5.0 起以 [GPL-3.0-or-later](LICENSE) 发布，2.4.0 及以前为 MIT。第三方版权见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 

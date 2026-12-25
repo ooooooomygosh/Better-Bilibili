@@ -38,6 +38,16 @@ $('quick').onclick=async()=>{try{await chrome.tabs.sendMessage(tab.id,{type:'flo
   if(r?.ok)window.close();else say(bili?'这个页面还没准备好，刷新后再试。':'这个页面不让扩展进入。','error');
  });
 })().catch(()=>{});
+// 阅读模式, 存文章: any web page with a text on it, and B 站's own articles.
+(async()=>{
+ const [t]=await chrome.tabs.query({active:true,currentWindow:true}),u=t?.url||'',other=!!globalThis.__BTR_UNIVERSAL_CORE__?.siteOrigin(u),article=/^https:\/\/www\.bilibili\.com\/(?:read\/(?:mobile\/)?(?:cv)?\d|opus\/\d)/i.test(u);
+ if(!other&&!article)return;
+ const pair=$('readPair');pair.hidden=false;if(article){$('readOpen').classList.remove('primary');$('quick').parentElement.after(pair);}
+ for(const[id,what]of[['readOpen','toggle'],['readSave','save']])$(id).addEventListener('click',async()=>{
+  const r=await chrome.runtime.sendMessage({type:'reader-page',tab:t.id,what}).catch(()=>null);
+  if(r?.ok)window.close();else say('这个页面不让扩展进入。','error');
+ });
+})().catch(()=>{});
 let reachable=false,pinged=null;
 for(const n of document.querySelectorAll('[data-version]'))n.textContent=chrome.runtime.getManifest().version;
 // "更多" stays the way it was left.

@@ -29,5 +29,7 @@ export default [
       "no-unsafe-negation": "error",
       "valid-typeof": "error"
     }
-  }
+  },
+  // Its base64 reader falls back to Node's Buffer where there is no atob; a browser never gets there.
+  {files: ["extension/src/vendor-webxtract.js"], languageOptions: {globals: {Buffer: "readonly"}}}
 ];

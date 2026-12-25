@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "哔哩节流阀 · BiliThrottle",
   "short_name": "BiliThrottle",
-  "version": "4.0.1",
-  "description": "B 站刷得清爽、看得顺畅，喜欢的视频、音频和 GIF 存得下来，推特也行。还有空降助手、AI 总结、观看额度，以及给任何网站的播放器和暗色模式。",
+  "version": "4.1.0",
+  "description": "B 站刷得清爽、看得顺畅，喜欢的视频、音频和 GIF 存得下来，推特也行。小说、知乎和文章有阅读模式。还有空降助手、AI 总结、观看额度，以及给任何网站的播放器和暗色模式。",
   "minimum_chrome_version": "114",
   "permissions": [
     "storage",
@@ -40,6 +40,12 @@
         "default": "Alt+T"
       },
       "description": "打开或关闭快捷面板"
+    },
+    "open-reader": {
+      "suggested_key": {
+        "default": "Alt+R"
+      },
+      "description": "用阅读模式看这一页，再按一次回到原网页"
     }
   },
   "action": {

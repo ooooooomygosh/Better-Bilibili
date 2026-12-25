@@ -44,6 +44,7 @@ SUITES = [
     'browser-save.py',
     'browser-save-x.py',
     'browser-web.py',
+    'browser-reader.py',
 ]
 failed = []
 for name in SUITES:

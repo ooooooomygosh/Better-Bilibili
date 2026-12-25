@@ -5,6 +5,7 @@
  *   __BTR_SAVE__.start(job, {frames?}) → Promise<{ok, id?, error?}>
  *   __BTR_SAVE__.menu(anchor, items, {title}) — item {icon, label, note?, job?, run?}
  *   __BTR_SAVE__.image(url, 'png' | 'jpg')
+ *   __BTR_SAVE__.failed(name, text, again?) · saved(name, note, download?)   a card for something done elsewhere
  *   __BTR_SAVE__.look — {css, icon, dark, host} for the other panels of this feature
  * A job may say `here: true`: its files answer only to this page, so the work is done here (save-work.js, on demand). */
 (function (root) {
@@ -38,6 +39,8 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;strok
 
   /** Light or dark as the page is now: B 站's answer where ui-kit has one, else what is painted behind the text. */
   function dark() {
+    const sheet = root.__BTR_READER__?.dark();
+    if (sheet != null) return sheet;
     const kit = root.__BTR_UI__?.isDark;
     if (kit) return !!kit();
     for (const el of [document.body, document.documentElement]) {
@@ -51,6 +54,8 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;strok
   function host(tag, css) {
     const h = document.createElement(tag), sr = h.attachShadow({mode: 'open'}), r = el('div', `r${dark() ? ' dark' : ''}`);
     h.popover = 'manual'; h.dataset.btrFlowOwned = '';
+    // It has a dark look of its own: 网页深色 (web-dark.js) finds shadow roots by this property and would recolour it again.
+    Object.defineProperty(h, 'shadowRoot', {value: null});
     h.style.cssText = 'all:initial;position:fixed;inset:0;width:auto;height:auto;margin:0;padding:0;border:0;background:none;overflow:visible;pointer-events:none;z-index:2147483647';
     const st = el('style', null, CSS + css); sr.append(st, r);
     const top = () => { try { if (h.matches(':popover-open')) h.hidePopover(); h.showPopover(); } catch (_) { /* no popover: the z-index has to do */ } };
@@ -142,8 +147,8 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;strok
         bar.classList.toggle('wait', phase === 'fetch' && !done && !total); c.style.setProperty('--v', p.toFixed(3));
         note.textContent = phase === 'convert' ? `正在做成 GIF ${Math.round(done * 100)}%` : phase === 'write' ? '正在写入文件' : done || total ? `正在下载 ${Math.round(done * 100)}%${total > 1e6 ? ` · ${size(bytes)} / ${size(total)}` : ''}` : bytes ? `正在下载 ${size(bytes)}` : '正在下载';
       },
-      done({size: n, download} = {}) {
-        set('done', 'check'); note.textContent = `已保存${n ? ` · ${size(n)}` : ''}`;
+      done({size: n, download, note: more} = {}) {
+        set('done', 'check'); note.textContent = ['已保存', n ? size(n) : '', more].filter(Boolean).join(' · ');
         if (download != null) button('打开文件夹', '', () => { chrome.runtime.sendMessage({type: 'save-show', download}).catch(() => {}); leave(); });
         button('', '关闭', leave); later(6000);
       },
@@ -228,6 +233,8 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;strok
 
   /** Something that could not even start says so where a finished save would. */
   const failed = (name, text, again) => { card({kind: 'file', name}).fail(text, again); };
+  /** Files that did not go through `start`. */
+  const saved = (name, note, download) => { card({kind: 'file', name}).done({note, download}); };
 
-  root.__BTR_SAVE__ = Object.freeze({start, failed, menu, image, look: Object.freeze({css: CSS, icon, dark, host, el})});
+  root.__BTR_SAVE__ = Object.freeze({start, failed, saved, menu, image, look: Object.freeze({css: CSS, icon, dark, host, el})});
 })(globalThis);

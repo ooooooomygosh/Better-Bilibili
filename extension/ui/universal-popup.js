@@ -11,6 +11,7 @@
     {flag: 'accel', id: 'uniAccel', label: '视频加速', def: true},
     {flag: 'player', id: 'uniPlayer', label: '播放器增强', def: true},
     {flag: 'save', id: 'uniSave', label: '推文下面的保存按钮', def: true, only: core.isX},
+    {flag: 'reader', id: 'uniReader', label: '自动进入阅读模式', def: false, live: true},
     {flag: 'dark', id: 'uniDark', label: '深色模式', def: false, live: true, on: 'on', off: 'off'},
     {flag: 'copy', id: 'uniCopy', label: '允许选中和复制', def: false, live: true},
     {flag: 'links', id: 'uniLinks', label: '跳过中转、去掉跟踪参数', def: false, live: true}

@@ -161,7 +161,7 @@ test('no answer is read without a limit on silence', () => {
 });
 
 /* ---------- B 站: what could not be had is said, not saved empty ---------- */
-async function bili(answer) {
+async function bili(answer, jobs = []) {
   const said = [], started = [];
   let source;
   const page = n => ({cid: n, page: n, part: `第${n}集`, duration: 60}), list = n => ({baseUrl: `https://cdn/${n}.m4s`, codecs: 'avc1.64001f', bandwidth: 1e6, width: 1280, height: 720, frameRate: '30', id: 64, segment_base: {initialization: '0-9', index_range: '10-99'}});
@@ -178,17 +178,35 @@ async function bili(answer) {
     }};
   ctx.globalThis = ctx; vm.createContext(ctx);
   for (const f of ['bilibili-site.js', 'feed-core.js', 'ai-core.js', 'save-core.js']) vm.runInContext(src(f), ctx, {filename: f});
-  ctx.__BTR_SAVE_PANEL__ = {open: s => { source = s; }}; ctx.__BTR_SAVE__ = {start: async j => { started.push(j.name); return {ok: true}; }, failed: (name, text) => said.push([name, text])};
+  ctx.__BTR_SAVE_PANEL__ = {open: s => { source = s; }}; ctx.__BTR_SAVE__ = {start: async j => { started.push(j.name); jobs.push(j); return {ok: true}; }, failed: (name, text) => said.push([name, text])};
   vm.runInContext(src('save-bili.js'), ctx, {filename: 'save-bili.js'});
   await ctx.__BTR_SAVE_BILI__.open();
   return {got: await source.load(), said, started};
 }
-const extra = (got, icon) => got.extras.find(x => x.icon === icon && x.run).run();
+const extra = (got, icon) => got.extras.find(x => x.icon === icon && x.run && !/^视频笔记/.test(x.label)).run();
 
 test('subtitles and danmaku that do not arrive say so, and no empty file is saved', async () => {
   const b = await bili(url => /aisubtitle|comment\.bilibili/.test(url) ? new Response('no', {status: 403}) : null);
   await extra(b.got, 'text'); await extra(b.got, 'danmaku');
   assert.deepEqual(b.started, []); assert.equal(b.said.length, 2); assert.match(b.said[0][1], /^没拿到字幕/); assert.match(b.said[1][1], /弹幕/);
+});
+test('视频笔记: facts, chapters, and the subtitles as paragraphs whose times are links', async () => {
+  const lines = [[0, 2, '大家好'], [2, 4, '今天讲潮汐'], [9, 11, '先看月亮。'], [30, 32, '再看太阳'], [32, 34, '它远得多']].map(([from, to, content]) => ({from, to, content})), jobs = [];
+  const b = await bili(url => {
+    if (url.includes('player/wbi/v2')) return Response.json({code: 0, data: {view_points: [{from: 9, content: '月亮'}, {from: 30, content: '太阳'}], subtitle: {subtitles: [{id: 1, id_str: '1', lan: 'zh-CN', lan_doc: '中文', subtitle_url: '//aisubtitle.hdslb.com/bfs/subtitle/1.json'}]}}});
+    if (url.includes('aisubtitle')) return Response.json({body: lines});
+    return null;
+  }, jobs);
+  const row = b.got.extras.find(x => /^视频笔记/.test(x.label)); assert.equal(row.label, '视频笔记 · 带章节和字幕'); await row.run();
+  assert.equal(jobs[0].ext, 'md'); assert.equal(jobs[0].src.mime, 'text/markdown');
+  const md = jobs[0].src.text, at = (t, s) => `[${t}](https://www.bilibili.com/video/BV17nytzBEL9/?t=${s})`;
+  assert.match(md, /^---\ntitle: "标题 - P01 第1集"\nauthor: "UP"\nsource: "https:\/\/www\.bilibili\.com\/video\/BV17nytzBEL9\/"\nsite: "哔哩哔哩"\nduration: "1:00"\nsaved: \d{4}-\d\d-\d\d\n---\n/);
+  assert.ok(md.endsWith(`${at('0:00', 0)} 大家好 今天讲潮汐\n\n## ${at('0:09', 9)} 月亮\n\n${at('0:09', 9)} 先看月亮。\n\n## ${at('0:30', 30)} 太阳\n\n${at('0:30', 30)} 再看太阳 它远得多\n`), md);
+});
+test('视频笔记 leaves out a description that only repeats the title', () => {
+  const note = desc => require('../src/save-core.js').videoNote({title: '拉面', url: 'https://www.bilibili.com/video/BV1/', desc}, new Date(2026, 11, 25));
+  for (const d of ['', '-', ' 拉面\n']) assert.ok(note(d).endsWith('\n\n# 拉面\n'), JSON.stringify(d));
+  assert.ok(note('十六家店\n都在广州').endsWith('# 拉面\n\n> 十六家店  \n> 都在广州\n'), note('十六家店\n都在广州'));
 });
 test('保存全部 names the parts it missed, and stops asking once B 站 turns it away', async () => {
   let asked = 0;

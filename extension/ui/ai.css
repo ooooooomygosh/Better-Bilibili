@@ -51,7 +51,8 @@ body.ai{--bar-h:56px;--ai-page:var(--btr-bg2);--ai-paper:var(--btr-bg);--ai-bord
 .ai-inline{display:flex;gap:6px;align-items:center}
 .ai-inline input{flex:1;min-width:0}
 .ai-inline button{flex:none;min-height:36px;white-space:nowrap}
-#apiKey,#modelName,#baseUrl,#asrKey,#asrModel,#asrBase{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:13px}
+#searchRow .ai-inline{width:min(340px,55%)}
+#apiKey,#searchKey,#modelName,#baseUrl,#asrKey,#asrModel,#asrBase{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:13px}
 .ai-link{font-size:12px;text-align:right}
 .ai-link:empty{display:none}
 .field .row{gap:7px;flex-wrap:wrap}
@@ -101,6 +102,7 @@ body.ai{--bar-h:56px;--ai-page:var(--btr-bg2);--ai-paper:var(--btr-bg);--ai-bord
   .ai .set{gap:8px 12px;flex-wrap:wrap;padding:10px 13px}
   .ai .set-text{flex-basis:145px}
   .ai .set-ctl{max-width:100%}
+  #searchRow .ai-inline{width:100%}
 }
 @media(pointer:coarse){
   .ai-presets button,.ai-actions button,.ai-inline button,.ai-nav a,.master{min-height:44px}

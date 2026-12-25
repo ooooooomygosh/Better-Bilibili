@@ -87,7 +87,7 @@ test('one listener family, no timers: the resolver never polls, and slate-boot s
   assert.doesNotMatch(sec, /document\.cookie\s*=/, 'the cookie is read, never written');
   const boot = fs.readFileSync(path.join(__dirname, '../src/slate-boot.js'), 'utf8');
   assert.match(boot, /ui\.onTheme\(dark => put\(\{'data-btr-slate-dark'/);
-  for (const f of fs.readdirSync(path.join(__dirname, '../src')).filter(f => f.endsWith('.js') && !['ui-kit.js', 'ai-core.js', 'save-x.js', 'save-client.js', 'web-dark.js', 'vendor-darkreader.js'].includes(f))) {
+  for (const f of fs.readdirSync(path.join(__dirname, '../src')).filter(f => f.endsWith('.js') && !['ui-kit.js', 'ai-core.js', 'save-x.js', 'save-client.js', 'reader.js', 'web-dark.js', 'vendor-darkreader.js'].includes(f))) {
     const s = fs.readFileSync(path.join(__dirname, '../src', f), 'utf8');
     assert.doesNotMatch(s, /matchMedia\(['"]\(prefers-color-scheme/, `${f} keeps a theme listener of its own`);
   }

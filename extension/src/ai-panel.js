@@ -1267,7 +1267,7 @@ em[hidden]{display:none}
     const p = els.params;
     p.hidden = !paramsOpen; els.tune.setAttribute('aria-expanded', String(paramsOpen));
     if (!paramsOpen) return;
-    const key = JSON.stringify([status?.provider, status?.model, status?.webSupported, s.aiThinking, s.aiDetail, s.aiBudget, s.aiWeb, s.aiAsrAuto, asrSt?.model]);
+    const key = JSON.stringify([status?.provider, status?.model, status?.web, s.aiThinking, s.aiDetail, s.aiBudget, s.aiWeb, s.aiAsrAuto, asrSt?.model]);
     if (p.dataset.key === key) return;
     p.dataset.key = key;
     p.replaceChildren();
@@ -1284,7 +1284,7 @@ em[hidden]{display:none}
     p.append(h('span', null, '上下文'), ctx);
     const web = h('label'), online = h('input'); online.type = 'checkbox'; online.dataset.key = 'aiWeb'; online.checked = s.aiWeb;
     online.disabled = !status?.webSupported && !s.aiWeb;
-    web.append(online, status?.webSupported ? '速览和追问可联网' : '当前模型不支持联网'); p.append(h('span', null, '联网'), web);
+    web.append(online, status?.web === 'model' ? '速览和追问可联网' : status?.web ? '追问可联网' : '先到 AI 设置里打开'); p.append(h('span', null, '联网'), web);
     if (asrSt?.configured) {
       const l = h('label'), c = h('input'); c.type = 'checkbox'; c.dataset.key = 'aiAsrAuto'; c.checked = s.aiAsrAuto;
       l.append(c, `没有字幕时自动用 ${asrSt.providerName} 听写`); p.append(h('span', null, '听写'), l);
@@ -1432,7 +1432,7 @@ em[hidden]{display:none}
     if (!sources.length && !result.webStatus) return;
     const region = h('aside', 'sources');
     if (!sources.length) {
-      region.textContent = result.webStatus === 'unsupported' ? '当前模型没有联网能力，此次使用了视频资料。' : '这次回答没有引用网页。';
+      region.textContent = core.WEB_NOTE[result.webStatus] || core.WEB_NOTE['no-sources'];
     } else {
       const list = h('ol');
       for (const source of sources) {

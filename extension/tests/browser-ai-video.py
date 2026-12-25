@@ -248,7 +248,7 @@ def run():
           chromeMock.runtime.sendMessage = async m => {
             if (m.type === 'flow-shortcut') return {shortcut: 'Alt+T'};
             if (m.type === 'ai-status') return {ok: true, enabled: true, configured: true, granted: true,
-              provider: 'deepseek', providerName: 'DeepSeek', model: 'deepseek-flash', webSupported: true};
+              provider: 'deepseek', providerName: 'DeepSeek', model: 'deepseek-flash', web: 'model', webSupported: true};
             if (m.type === 'ai-asr-status') return {ok: true, configured: true, granted: true,
               providerName: 'DeepSeek', model: 'DeepSeek', format: 'deepseek', chunk: 7};
             return {ok: m.type === 'ai-asr-put'};

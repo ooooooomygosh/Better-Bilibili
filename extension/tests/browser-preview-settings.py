@@ -127,8 +127,8 @@ with sync_playwright() as p:
  pg.goto(f'chrome-extension://{eid}/ui/welcome.html#guide');expect(pg.locator('#guide')).to_be_visible();body=pg.inner_text('body')
  assert pg.locator('.w-tabs li b').all_inner_texts()==['额度','首页','净化','播放','加速'] and '悬停预览' in body and 'bsbsb' not in body
  assert pg.evaluate("[...document.images].filter(i=>i.checkVisibility()).every(i=>i.complete&&i.naturalWidth>0)") and pg.evaluate(look)['min']>=12 and pg.evaluate(look)['over']<=0
- pg.goto(f'chrome-extension://{eid}/ui/whatsnew.html');pg.wait_for_timeout(500);assert pg.locator('.n-item').count()>=4 and pg.locator('#saveX').inner_text()=='在推特启用' and pg.evaluate("document.documentElement.scrollWidth<=innerWidth")
- ok('使用指南 names the quick panel\'s five tabs; 新东西 offers X in one click; nothing under 12px')
+ pg.goto(f'chrome-extension://{eid}/ui/whatsnew.html');pg.wait_for_timeout(500);assert pg.locator('.n-item').count()>=4 and pg.locator('.sc-read .paper b').count()==1 and pg.evaluate("document.documentElement.scrollWidth<=innerWidth")
+ ok('使用指南 names the quick panel\'s five tabs; 新东西 plays its pictures; nothing under 12px')
  assert not errors,errors
  ctx.close()
 json.dump(results,open(ROOT/'tests/browser-preview-settings-results.json','w'),ensure_ascii=False,indent=1)

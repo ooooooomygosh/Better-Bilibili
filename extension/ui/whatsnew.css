@@ -26,6 +26,8 @@
 .n-x{display:flex;align-items:center;gap:14px;margin-top:22px}
 .n-x button{flex:none;min-height:38px;padding-inline:18px;border-radius:99px;corner-shape:round}
 .n-x span{font-size:13px;line-height:1.5;color:var(--btr-text2)}
+.n-x .keys{flex:none;display:flex;gap:5px}
+.n-x kbd{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;border:1px solid var(--btr-line);border-bottom-width:2px;border-radius:9px;background:var(--btr-bg);font:500 14px/1 var(--btr-font);color:var(--btr-text1)}
 @supports (corner-shape:squircle){.n-item{corner-shape:squircle;border-radius:44px}}
 
 .n-sep{margin:64px 0 16px;font-size:22px}

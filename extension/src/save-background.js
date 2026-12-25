@@ -151,7 +151,9 @@
     {id: `${MENU}png`, title: '图片存为 PNG', contexts: ['image']},
     {id: `${MENU}jpg`, title: '图片存为 JPG', contexts: ['image']},
     {id: `${MENU}video`, title: '保存视频…', contexts: ['video']},
-    {id: `${MENU}gif`, title: '录一段 GIF…', contexts: ['video']}
+    {id: `${MENU}gif`, title: '录一段 GIF…', contexts: ['video']},
+    // Answered in reader-background.js. The only item on a plain page, so it stands in the menu itself.
+    {id: 'btr-reader', title: '阅读模式', contexts: ['page']}
   ];
   function menus() {
     chrome.contextMenus?.removeAll(() => { for (const i of ITEMS) chrome.contextMenus.create({...i, documentUrlPatterns: WEB}, () => void chrome.runtime.lastError); });

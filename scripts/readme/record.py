@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Moving pictures for the README: record.py OUT [flight save clip dark heat …]
+"""Moving pictures for the README: record.py OUT [flight save read answers md note web]
 
 Frames come from Chrome's own screencast, stamped with their real times, and are written as animated WebP (img2webp).
-`flight` is the real B 站 home page opening a video; the others are the scenes of 新手引导 and 新东西.
+`flight` is the real B 站 home page opening a video; the others are the scenes of 新手引导 and 新东西
+(motion-clip, motion-dark and motion-heat are scenes of 4.0: record them from that tag).
 Everything on screen is replaced by the drawings, as in shoot.py. Headless and muted.
 """
 import base64, io, json, re, shutil, subprocess, sys, tempfile
@@ -12,7 +13,7 @@ sys.argv, ARGS = [sys.argv[0], sys.argv[1], 'none'], sys.argv
 from shoot import CARDS, EXT, VIDEO, WORDS, order, picture, pictures  # noqa: E402  (shoot.py does nothing for 'none')
 from playwright.sync_api import sync_playwright
 
-OUT = Path(ARGS[1]).resolve(); WANT = ARGS[2:] or ['flight', 'save', 'clip', 'dark', 'heat']
+OUT = Path(ARGS[1]).resolve(); WANT = ARGS[2:] or ['flight', 'save', 'read', 'answers', 'md', 'note', 'web']
 
 
 def corners(size, radius):
@@ -63,9 +64,9 @@ def context(p, theme, size, scale):
 def scenes(p, theme, names):
     ctx, home = context(p, theme, {'width': 1280, 'height': 900}, 2)
     for name in names:
-        pg = ctx.new_page(); pg.goto(f'{home}/ui/whatsnew.html'); pg.wait_for_timeout(500)
+        pg = ctx.new_page(); pg.goto(f"{home}/ui/{'welcome' if name == 'save' else 'whatsnew'}.html"); pg.wait_for_timeout(500)
         box = pg.locator(f'.sc-{name}').first; well = box.evaluate_handle("n => { let w = n; while (w.parentElement && !w.classList.contains('n-art')) w = w.parentElement; return w; }").as_element()
-        well.evaluate("n => { const item = n.closest('.n-item'); item.parentElement.replaceChildren(item); item.style.cssText = 'display:block;width:520px;border:0;border-radius:0;opacity:1;translate:0'; n.style.cssText = 'width:520px;height:360px'; if (n.querySelector('.sc-save')) n.firstElementChild.style.zoom = .8; n.scrollIntoView({block: 'center', behavior: 'instant'}); }"); pg.wait_for_timeout(400); r = well.bounding_box()
+        well.evaluate("n => { const item = n.closest('.n-item'); item.parentElement.replaceChildren(item); item.style.cssText = 'display:block;width:520px;border:0;border-radius:0;opacity:1;translate:0'; n.style.cssText = 'width:520px;height:360px'; if (n.querySelector('.sc-save,.sc-read')) n.firstElementChild.style.zoom = .8; n.scrollIntoView({block: 'center', behavior: 'instant'}); }"); pg.wait_for_timeout(400); r = well.bounding_box()
         film = Film(pg, 2560, 1800); pg.wait_for_timeout(9000)
         film.save(OUT / f'motion-{name}-{theme}.webp', 30, crop=tuple(round(v * 2) for v in (r['x'], r['y'], r['x'] + r['width'], r['y'] + r['height'])), length=8, radius=40, exact=name != 'save')
         pg.close()

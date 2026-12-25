@@ -2,7 +2,7 @@
 
 # Feature guide
 
-The README shows what each part looks like. This page has every setting and mode in detail. Version 4.0.1.
+The README shows what each part looks like. This page has every setting and mode in detail. Version 4.1.0.
 
 [Cinema](#design)　·　[Home](#journey)　·　[Filters](#clean)　·　[Segment skipping](#sponsor)　·　[AI](#ai)　·　[Player](#play)　·　[Saving and GIFs](#save)　·　[Watch records](#records)　·　[Watch limits](#brake)　·　[Other sites](#other)　·　[Tab memory saver](#tabs)
 
@@ -182,7 +182,7 @@ At the top right of the panel you can change the model, the thinking depth, the 
 
 **A different taste.** Say what you want in the field on the home page, for example "来点悬疑破案" or "10 分钟内的城市探店". Open "筛选" to set duration, date, order and title exclusions. "搜索详情" lists the search terms actually used, so you can check them on Bilibili. The current recommendations stay until the new topic is ready, and recent topics and filters are kept locally to reuse or clear. A topic card's "找相似视频" drafts the next search for you. "回到推荐" restores Bilibili's own recommendations.
 
-**Web check.** Turn on "允许模型联网搜索" in the AI settings to use DeepSeek's official `deepseek-flash` or Claude's official endpoint for briefs and follow-ups. Answers show the web sources the provider returned.
+**Web check.** Turn on "允许对话模型搜索网页" in the AI settings. DeepSeek's official `deepseek-flash` and Claude's official endpoint search by themselves, for briefs and follow-ups. With any other model, follow-ups use [Keenable](https://keenable.ai): the model writes the search words, the extension fetches the pages, and the answer cites them by number. Only the search words go to Keenable. A key is optional; without one the public allowance is used.
 
 Presets are included for DeepSeek, OpenAI, Claude, Gemini, Tongyi Qianwen, Zhipu GLM, Kimi, Volcano Ark, SiliconFlow, OpenRouter and local Ollama, and any OpenAI-compatible address works. The key stays in your browser, requests go straight to the endpoint you entered, and the extension has no relay server.
 
@@ -261,7 +261,7 @@ All in the "场记界面" group under "外观与快捷键" in settings:
 | One stretch | Drag two handles, or type the start and end |
 | Audio | M4A with its cover |
 | Several parts | This part, or all of them |
-| Other | Original cover, subtitles as SRT, danmaku as ASS or XML |
+| Other | [Video note](#read), original cover, subtitles as SRT, danmaku as ASS or XML |
 
 **Record a GIF.** Choose the start and end, the width (320 / 480 / 640) and the smoothness, and add a line of text over the bottom of the picture. The player loops the stretch while you decide, and the button shows roughly how big the file will be. Bangumi and films work too.
 
@@ -270,6 +270,44 @@ All in the "场记界面" group under "外观与快捷键" in settings:
 **Other sites.** Open the extension icon on the site and choose 保存视频 or 录 GIF. Direct, HLS and DASH videos are supported. Right-click a picture to save it as PNG or JPG.
 
 DRM-protected content and YouTube are not supported. Files go to your downloads folder; settings can put them in a 哔哩节流阀 folder or ask every time.
+
+<a id="read"></a>
+
+## Reader and saved articles
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="media/read-dark.webp">
+  <img src="media/read-light.webp" width="100%" alt="A chapter of a novel in the reader, with size, typeface, spacing, width and paper open at the top right">
+</picture>
+
+Press <kbd>Alt</kbd> + <kbd>R</kbd> on the page, or choose 阅读模式 (Reader) from the toolbar icon or the context menu. The site does not have to be switched on first, and <kbd>Esc</kbd> goes back to the page. The key can be changed in the browser's extension shortcuts.
+
+| Where | How it reads |
+|---|---|
+| Qidian and other novel sites | Chapter after chapter on the same sheet, with the contents at the top and the next chapter's name at the end |
+| Zhihu questions | Answers as one list that goes on loading near the end; the marks at the right jump to any answer |
+| Zhihu and Bilibili articles | Text, pictures, formulas, tables and code |
+| X threads | One author's run of posts joined into one text |
+| Any other page | The main text is found on your computer. When there is none, it says so and leaves the page alone |
+
+| Key | What it does |
+|---|---|
+| <kbd>←</kbd> <kbd>→</kbd> | Previous or next chapter, or answer |
+| <kbd>Space</kbd> | Down. At the end of a chapter, once more opens the next |
+| <kbd>+</kbd> <kbd>-</kbd> | Type size |
+| <kbd>Esc</kbd> | Back to the page |
+
+**Setting.** AA at the top right has size, three typefaces, spacing, width and five papers. With "follow the system" on, day and night each keep their own paper.
+
+**Your place.** Kept on this computer for the last 400 texts. Nothing is kept in incognito windows.
+
+**Open by itself.** Switch it on under AA, or in the toolbar popup. The browser asks once for access to that site. Only pages with a text open; front pages and lists stay as they are.
+
+**Paid and protected chapters.** A chapter you have not bought ends at the preview, with a link to unlock it on the site. Text protected by the site's own font can be read, not copied or saved.
+
+**Save an article.** 存文章 in the toolbar popup, or ··· in the reader. Title, author, date, address and text become one Markdown file; with pictures it is a folder that holds them. 复制正文 puts the same text on the clipboard, ready for an AI.
+
+**Video notes.** First under 其他 in the save panel of a Bilibili video. Description, chapters and subtitles, with every time linked to that second of the video.
 
 <a id="records"></a>
 

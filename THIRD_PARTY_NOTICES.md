@@ -67,3 +67,25 @@ SOFTWARE.
 - Copyright (c) 2026 Dark Reader Ltd.
 - 许可证：MIT，条款与上面「Bilibili-thread-ripper」一节的 MIT 全文相同
 - `extension/src/vendor-darkreader.js` 收录 npm 包 `darkreader` 4.9.135 的发布文件。除换行符由 CRLF 改为 LF、外层加了一个包装函数外，内容未改动；来源和校验值写在文件开头。
+
+## webxtract（阅读模式和存文章的正文识别）
+
+- 项目：https://github.com/taehnkim/webxtract
+- Copyright (c) 2026 Tae Kim
+- 许可证：MIT，条款与上面「Bilibili-thread-ripper」一节的 MIT 全文相同
+- `extension/src/vendor-webxtract.js` 收录 0.0.7（提交 4f15e21）的浏览器版 `site/webxtract.browser.mjs`。除了把结尾的 `export` 改成返回值（`scripts/vendor-webxtract.py`），内容未改动。它在本机运行，起点、知乎、B 站专栏和推特长帖用节流阀自己的规则，其他网页才用它。
+- 它打包了 htmlparser2 10.1.0（Copyright 2010, 2011, Chris Winberry，MIT，条款同上）和 entities 7.0.1（BSD-2-Clause）：
+
+```
+Copyright (c) Felix Böhm
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+THIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS,
+EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
