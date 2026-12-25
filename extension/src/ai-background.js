@@ -33,6 +33,7 @@
     if (!origin) return false;
     try { return await chrome.permissions.contains({origins: [origin]}); } catch (_) { return false; }
   }
+  async function searchGranted() { try { return await chrome.permissions.contains({origins: [core.SEARCH.origin]}); } catch (_) { return false; } }
   /** Config that may be used right now, or an AiError saying what is missing. */
   async function ready(override) {
     const cfg = override ? core.normalizeConfig(override) : await loadConfig();
@@ -46,9 +47,10 @@
   async function status() {
     const [cfg, s] = await Promise.all([loadConfig(), loadSettings()]);
     const problem = core.configError(cfg);
+    const web = core.webSearchTool(cfg) ? 'model' : await searchGranted() ? 'keenable' : '';
     return {ok: true, enabled: s.aiEnabled, configured: !problem, problem, granted: problem ? false : await granted(cfg),
       provider: cfg.provider, providerName: core.PROVIDER_BY_ID[cfg.provider]?.name || '自定义', model: cfg.model, host: core.hostOf(cfg.baseUrl),
-      webSupported: !!core.webSearchTool(cfg), settings: s};
+      web, webSupported: !!web, settings: s};
   }
 
   /* ---------- keep the worker alive while a request is in flight ---------- */
@@ -218,6 +220,35 @@
     return joined;
   }
 
+  /* ---------- 追问联网: pages from Keenable for a model without a web search of its own ---------- */
+  async function searchWeb(words, key, signal) {
+    const ctl = new AbortController(), stop = () => ctl.abort(), timer = setTimeout(stop, 15000);
+    signal?.addEventListener('abort', stop, {once: true});
+    try {
+      const res = await send(core.buildSearch(words, key), ctl.signal, {baseUrl: `https://${core.SEARCH.host}`});
+      if (!res.ok) { res.body?.cancel().catch(() => {}); return {status: res.status}; }
+      return {pages: core.parseSearch(await res.json())};
+    } catch (_) { return {status: 0}; }
+    finally { clearTimeout(timer); signal?.removeEventListener('abort', stop); }
+  }
+  /** {pages, status}: status is '' when there are pages or the question needs none, else a key of core.WEB_NOTE. */
+  async function lookUp(cfg, {meta, lines, question, history}, usage, signal) {
+    const excerpt = lines.length ? core.renderBlocks(core.selectRelevant(core.toBlocks(lines, 30), question, 1500)) : '';
+    const before = history.filter(m => m.role === 'user').at(-1)?.content || '';
+    const plan = await callModel(cfg, core.searchPlanPrompt({meta, excerpt, question, before, date: today()}), {signal, thinking: 'off', maxTokens: cfg.format === 'anthropic' ? 4096 : 0});
+    usage.add(plan.usage);
+    const words = core.parseSearchPlan(plan.text);
+    if (!words) return {pages: [], status: 'failed'};
+    if (!words.length) return {pages: [], status: ''};
+    const {aiSearchKey} = await chrome.storage.local.get('aiSearchKey');
+    const got = await Promise.all(words.map(w => searchWeb(w, aiSearchKey, signal)));
+    if (signal?.aborted) throw new AiError('aborted', '已取消');
+    const pages = core.mergePages(got.map(r => r.pages || []));
+    if (pages.length) return {pages, status: ''};
+    const code = got.find(r => !r.pages)?.status;
+    return {pages, status: code === undefined ? 'no-results' : {401: 'key', 402: 'quota', 403: 'key', 429: 'busy'}[code] || 'failed'};
+  }
+
   /** 值不值得看 / 总结 / 大纲 / 追问 for one video. `emit` receives the port protocol messages (without the id). */
   async function runJob(raw, emit, signal) {
     const kind = raw?.kind;
@@ -236,7 +267,9 @@
     // Results differ per subtitle language and per detail level, so both are part of the cache key.
     const wantWeb = s.aiWeb && raw.web !== false && ['brief', 'summary', 'verdict', 'ask'].includes(kind);
     const web = wantWeb && !!core.webSearchTool(cfg);
-    const webStatus = wantWeb && !web ? 'unsupported' : '';
+    // Without a search of its own the model still gets web pages for a question, once the user has let Keenable in.
+    const outside = wantWeb && !web && await searchGranted();
+    let webStatus = wantWeb && !web && !outside ? 'unsupported' : '';
     const detail = ['brief', 'mindmap', 'summary'].includes(kind) && s.aiDetail !== 'normal' ? `:${s.aiDetail}` : '';
     const key = core.cacheKey({bvid: job.bvid, cid: job.cid, kind, model: cfg.model, basis: `${lan && basis !== 'comments' ? `${basis}:${lan}` : basis}${detail}`});
     if (kind !== 'ask' && !job.force && !web) {
@@ -256,8 +289,14 @@
       else { ctx.notes = await longNotes(cfg, job, blocks, s.aiBudget, usage, emit, signal); emit({type: 'stage', text: '正在汇总…'}); }
     }
     const history = (Array.isArray(raw.history) ? raw.history : []).slice(-8).map(m => ({role: m?.role === 'assistant' ? 'assistant' : 'user', content: text(m?.content, 6000)}));
+    let pages = [];
+    if (outside && kind === 'ask') {
+      emit({type: 'stage', text: '正在联网核查…'});
+      ({pages, status: webStatus} = await lookUp(cfg, {meta: job.meta, lines, question, history}, usage, signal));
+      emit({type: 'stage', text: pages.length ? `找到 ${pages.length} 个网页，正在回答…` : '正在回答…'});
+    }
     let thinking = false;
-    const r = await callModel(cfg, core.buildPrompt(kind, {...ctx, question, history, web}), {signal, thinking: s.aiThinking, web,
+    const r = await callModel(cfg, core.buildPrompt(kind, {...ctx, question, history, web, pages}), {signal, thinking: s.aiThinking, web,
       onText: t => emit({type: 'delta', text: t}),
       onSearch: () => emit({type: 'stage', text: '正在联网核查…'}),
       onThinking: () => { if (!thinking) { thinking = true; emit({type: 'stage', text: '模型正在思考…'}); } }});
@@ -265,9 +304,11 @@
     addUsage(usage.t);
     const out = r.text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
     if (!out) throw new AiError('empty', r.reason === 'length' ? '模型把输出额度都用在思考上了，没有给出回答。换一个模型，或再试一次。' : '模型没有返回内容。');
-    const done = {text: out, usage: usage.t, model: cfg.model, basis, truncated: r.reason === 'length'};
+    const cited = pages.length ? core.cite(out, pages) : {text: out, sources: r.sources};
+    if (web || pages.length) webStatus = cited.sources.length ? 'cited' : 'no-sources';
+    const done = {text: cited.text, usage: usage.t, model: cfg.model, basis, truncated: r.reason === 'length'};
     if (kind !== 'ask' && !web && !done.truncated) cachePut(key, done);
-    emit({type: 'done', ...done, sources: r.sources, webStatus: web ? (r.sources.length ? 'cited' : 'no-sources') : webStatus, cached: false, at: Date.now()});
+    emit({type: 'done', ...done, sources: cited.sources, webStatus, cached: false, at: Date.now()});
   }
 
   /** 找广告: [{start, end, category, reason, confidence}] in seconds, from the subtitles of one video. */

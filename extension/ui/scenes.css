@@ -71,39 +71,61 @@
 .sc-save .done small{font-size:12px;font-weight:400;color:var(--btr-text2)}
 
 
-/* 保存面板: the video slides by, the two handles close in on the part to keep */
-.sc-clip{--w:320px;padding:16px;border-radius:18px}
-.sc-clip .who{display:flex;gap:12px;align-items:center;font-size:13px;line-height:1.45}
-.sc-clip .who .cv{width:64px;border-radius:7px}
-.sc-clip .who small{display:block;font-size:12px;color:var(--btr-text2)}
-.sc-clip .tabs{position:relative;display:grid;grid-template-columns:repeat(3,1fr);margin-top:14px;padding:2px;border-radius:9px;background:var(--ui-control);font-size:13px;font-weight:500;line-height:28px;text-align:center;color:var(--btr-text2)}
-.sc-clip .tabs::before{content:"";position:absolute;left:2px;top:2px;bottom:2px;width:calc((100% - 4px)/3);border-radius:7px;background:var(--ui-seg-on,light-dark(#fff,#48484c));box-shadow:var(--ui-thumb);transform:translateX(calc(var(--tab,0)*100%));transition:transform var(--btr-d-soft) var(--btr-spring-soft)}
-.sc-clip .tabs span{position:relative;transition:color var(--btr-d-fade) var(--btr-ease-fade)}
-.sc-clip[data-tab="0"] span:nth-child(1),.sc-clip[data-tab="1"] span:nth-child(2),.sc-clip[data-tab="2"] span:nth-child(3){color:var(--btr-text1)}
-.sc-clip .strip{position:relative;display:flex;margin-top:14px;height:44px;border-radius:8px;overflow:hidden}
-.sc-clip .strip .cv{flex:1;min-width:0;height:100%;aspect-ratio:auto}
-.sc-clip .strip i{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--btr-bg) 72%,transparent);width:100%}
-.sc-clip .strip i:nth-of-type(1){right:calc(100% - var(--a,0)*100%)}
-.sc-clip .strip i:nth-of-type(2){left:calc(var(--b,1)*100%)}
-.sc-clip .strip em{position:absolute;top:0;bottom:0;left:calc(var(--a,0)*100%);right:calc(100% - var(--b,1)*100%);border:2.5px solid var(--btr-text1);border-radius:8px}
-.sc-clip .out{display:flex;justify-content:space-between;margin-top:9px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--btr-text2)}
-.sc-clip .go{margin-top:12px;border-radius:10px;background:var(--btr-brand-fill);color:var(--btr-on-brand);text-align:center;font-size:14px;font-weight:500;line-height:38px}
+/* 阅读模式: a sheet of paper comes up over a busy page; the next chapter is written on the same sheet */
+.sc-read,.sc-answers{--paper:light-dark(#f7f1e3,#222225);--ink:light-dark(#3a3226,#c9c7c2);--ink2:light-dark(#776a56,#98979b)}
+.sc-read{--w:460px;height:372px;overflow:hidden}
+.sc-read :is(s,u){display:block;height:7px;border-radius:9px;background:var(--ui-control)}
+.sc-read .pg{padding:16px 18px}
+.sc-read .bar{display:flex;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid var(--btr-line2)}
+.sc-read .bar b{width:58px;height:18px;border-radius:5px;background:var(--btr-text3);opacity:.55}
+.sc-read .bar s{width:34px}
+.sc-read .bar u{width:104px;height:20px;margin-left:auto}
+.sc-read .cols{display:grid;grid-template-columns:1fr 128px;gap:22px;margin-top:20px}
+.sc-read .cols s{margin-bottom:17px}
+.sc-read .cols s:nth-child(3n){width:62%}.sc-read .cols s:first-child{width:46%;height:13px;margin-bottom:22px}
+.sc-read .cols .cv{border-radius:8px;margin-bottom:12px}
+.sc-read .paper{position:absolute;inset:0;padding:34px 44px;background:var(--paper);color:var(--ink);font-family:"Songti SC","Noto Serif SC","Source Han Serif SC",serif}
+.sc-read .paper small{display:block;font:12px/1.5 var(--btr-font);color:var(--ink2)}
+.sc-read .paper b{display:block;margin:8px 0 20px;font-size:24px;letter-spacing:.01em}
+.sc-read .paper p{margin-bottom:9px;font-size:16px;line-height:1.85;text-indent:2em}
+.sc-read .paper em{position:absolute;left:50%;bottom:18px;translate:-50%;padding:6px 16px;border-radius:99px;background:color-mix(in srgb,var(--ink) 9%,transparent);font:500 13px/1.5 var(--btr-font)}
 
-/* 观看记录: half a year of days */
-.sc-heat{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,1fr);gap:4px}
-.sc-heat i{width:13px;height:13px;border-radius:3.5px;background:color-mix(in srgb,var(--ui-accent) calc(var(--v)*1%),color-mix(in srgb,var(--btr-text1) 7%,var(--btr-bg)))}
+/* 知乎: answers as one list */
+.sc-answers{--w:380px;height:272px;align-self:end;overflow:hidden;border-radius:16px 16px 0 0;background:var(--paper);color:var(--ink)}
+.sc-answers .roll{padding:26px 30px;font-family:"Songti SC","Noto Serif SC","Source Han Serif SC",serif}
+.sc-answers .q{font-size:21px}
+.sc-answers section{margin-top:18px;padding-top:16px;border-top:1px solid color-mix(in srgb,var(--ink) 13%,transparent)}
+.sc-answers section i{display:block;font:12px/1.5 var(--btr-font);color:var(--ink2)}
+.sc-answers section strong{margin-right:8px;font-size:13px;color:var(--ink)}
+.sc-answers section p{margin-top:7px;font-size:15px;line-height:1.8}
+.sc-answers>em{position:absolute;left:0;right:0;bottom:0;padding:26px 0 10px;background:linear-gradient(transparent,var(--paper) 46%);font:12px/1.5 var(--btr-font);color:var(--ink2);text-align:center}
 
-/* 深色模式: one page, and its dark side drawn over it from the right */
-.sc-dark{overflow:hidden;height:250px;align-self:end;border-radius:16px 16px 0 0;background:#fff}
-.sc-dark .pg{position:absolute;inset:0;padding:22px 24px;background:#fff;color:#222}
-.sc-dark .pg.d{background:#181a1b;color:#e8e6e3;clip-path:inset(0 0 0 calc(var(--cut,.5)*100%))}
-.sc-dark .pg b{display:block;font-size:19px;letter-spacing:-.01em}
-.sc-dark .pg p{margin-top:8px;font-size:13px;line-height:1.75;opacity:.78}
-.sc-dark .pg .cv{float:right;width:132px;margin:4px 0 8px 18px;border-radius:8px}
-.sc-dark .pg.d .cv{filter:brightness(.86)}
-.sc-dark>u{position:absolute;top:0;bottom:0;left:calc(var(--cut,.5)*100%);width:2px;margin-left:-1px;background:var(--ui-accent)}
+/* 存文章: the file writes itself */
+.sc-md{--w:356px;padding:22px 24px 26px;font:13px/1.95 ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+.sc-md u{color:var(--btr-text3);text-decoration:none}
+.sc-md .gap{margin-top:8px}.sc-md strong{font-weight:600}
+.sc-md .done{position:absolute;right:-20px;bottom:-24px;display:flex;align-items:center;gap:11px;padding:11px 16px 11px 13px;border-radius:12px;background:var(--btr-bg);box-shadow:var(--ui-float);font:500 13px/1.4 var(--btr-font)}
+.sc-md .done i{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:color-mix(in srgb,var(--btr-ok) 14%,transparent);color:var(--btr-ok)}
+.sc-md .done .tick{width:13px;height:13px;stroke-dashoffset:0}
+.sc-md .done small{display:block;font-size:12px;font-weight:400;color:var(--btr-text2)}
 
-/* 恢复复制 */
-.sc-copy{--w:360px;padding:24px 26px;font-size:15px;line-height:2}
-.sc-copy mark{color:inherit;background:linear-gradient(color-mix(in srgb,var(--ui-accent) 30%,transparent),color-mix(in srgb,var(--ui-accent) 30%,transparent)) no-repeat 0 50%/calc(var(--sel,0)*100%) 100%}
-.sc-copy .ok{position:absolute;left:50%;bottom:-18px;translate:-50%;padding:7px 14px;border-radius:99px;background:#19191b;color:#fff;font-size:13px;line-height:1.5;box-shadow:var(--ui-float);opacity:0}
+/* 视频笔记: a time in the note takes the video there */
+.sc-note{--w:316px;padding:14px 14px 16px}
+.sc-note .v{position:relative;border-radius:10px;overflow:hidden}
+.sc-note .v .cv{aspect-ratio:16/5}
+.sc-note .v i{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgb(255 255 255/.34)}
+.sc-note .v i::after{content:"";position:absolute;inset:0;background:var(--ui-accent);transform-origin:0 50%;transform:scaleX(var(--at,.28));transition:transform 520ms var(--btr-spring-soft)}
+.sc-note b{display:block;margin:12px 6px 5px;font-size:15px}
+.sc-note p{padding:3px 6px;border-radius:7px;font-size:13px;line-height:1.7;color:var(--btr-text2);transition:background-color var(--btr-d-fade) var(--btr-ease-fade),color var(--btr-d-fade) var(--btr-ease-fade)}
+.sc-note p u{display:inline-block;width:52px;font-variant-numeric:tabular-nums;color:var(--btr-brand-text);text-decoration:none}
+.sc-note p.on{background:var(--sl-state-selected);color:var(--btr-text1)}
+
+/* 联网核查 */
+.sc-web{--w:350px;padding:18px 20px;font-size:14px;line-height:1.75}
+.sc-web .q{width:fit-content;margin:0 0 14px auto;padding:7px 13px;border-radius:14px 14px 4px 14px;background:var(--ui-control)}
+.sc-web .a p+p{margin-top:4px}
+.sc-web u{margin-left:3px;color:var(--btr-brand-text);text-decoration:none}
+.sc-web sup{margin-left:3px;padding:1px 5px;border-radius:5px;background:var(--ui-control);font-size:12px;line-height:1;vertical-align:1px}
+.sc-web ol{margin:14px 0 0;padding:11px 0 0 18px;border-top:1px solid var(--btr-line);font-size:13px;line-height:1.5}
+.sc-web li+li{margin-top:6px}
+.sc-web small{display:block;font-size:12px;color:var(--btr-text3)}

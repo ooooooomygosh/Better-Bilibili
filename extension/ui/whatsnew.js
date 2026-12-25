@@ -2,9 +2,9 @@
 // in-page reminder does not come back.
 (function () {
   'use strict';
-  const v = chrome.runtime.getManifest(), $ = id => document.getElementById(id);
+  const v = chrome.runtime.getManifest();
   for (const el of document.querySelectorAll('[data-version]')) el.textContent = v.version;
-  globalThis.__BTR_SITE__.xButton($('saveX'), text => { $('xNote').textContent = text; });
+  if (/Mac/.test(navigator.platform)) document.querySelector('[data-alt]').textContent = '⌥';
   globalThis.__BTR_SCENES__.watch();
   if (!globalThis.__BTR_UI__.reduced.matches) {
     const io = new IntersectionObserver(list => { for (const e of list) if (e.isIntersecting) { e.target.classList.remove('wait'); io.unobserve(e.target); } }, {rootMargin: '0px 0px -8% 0px'});

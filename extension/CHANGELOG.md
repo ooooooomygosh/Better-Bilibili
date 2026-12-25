@@ -1,5 +1,20 @@
 # 哔哩节流阀 BiliThrottle 更新日志
 
+## 4.1.0 · 开卷 — 2026-12-25
+
+[下载手动安装包](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.1.0/BiliThrottle-4.1.0.zip) · [安装与升级](https://github.com/ooooooomygosh/Better-Bilibili/blob/v4.1.0/README.md#install)
+
+- **阅读模式。** 在小说、文章或回答的页面按 Alt + R，或点扩展图标里的「阅读模式」，正文就排到一张干净的纸上。
+  - 起点小说：翻章不离开这张纸，← → 换章，空格一路读下去。读到哪里替你记着，下次打开回到那一行。
+  - 知乎：一个问题下的回答排成一列，快到底时自己接上后面的。← → 在回答之间跳，公式、表格和代码都在。
+  - B 站专栏、推特长帖、其他小说站、新闻和博客也能用。
+  - 五种纸色，黑体、宋体、楷体，字号、行距和版宽都能调，也可以跟随系统的深浅。
+  - 常去的网站可以设成一进正文页就自动打开。
+- **存文章。** 正文、图片、作者和日期存成 Markdown。有图片时存成一个文件夹，图片放在里面。
+- **复制正文。** 一键复制干净的 Markdown，贴给 AI 或笔记软件。
+- **视频笔记。** B 站视频页的保存面板多了一项，把简介、章节和字幕存成 Markdown，每个时间点都能点回视频。
+- **追问可以查网页。** 模型没有自带搜索时，由它写出搜索词，用 Keenable 找网页，回答里标出引用。默认关闭，在 AI 设置「联网核查」里打开，密钥选填。
+
 ## 4.0.1 · 倍速 — 2026-12-24
 
 [下载手动安装包](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.0.1/BiliThrottle-4.0.1.zip) · [安装与升级](https://github.com/ooooooomygosh/Better-Bilibili/blob/v4.0.1/README.md#install)

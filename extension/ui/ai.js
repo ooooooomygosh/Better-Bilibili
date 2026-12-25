@@ -11,6 +11,7 @@
   let settings = core.settings(), busy = false;
   let saved = null, profiles = {}, provider = 'deepseek', fetched = null, modelAccess = false;
   let asrSaved = null, asrProfiles = {}, asrProvider = 'groq', asrAccess = false;
+  let searchKey = '', searchAccess = false;
   const drafts = {}, audioDrafts = {};
 
   const same = (a, b) => !!a && !!b && ['provider', 'format', 'baseUrl', 'model', 'apiKey'].every(k => a[k] === b[k]);
@@ -79,6 +80,7 @@
   }
   const reveal = show => keyVisibility('apiKey', 'reveal', show, '对话');
   const asrReveal = show => keyVisibility('asrKey', 'asrReveal', show, '听写');
+  const searchReveal = show => keyVisibility('searchKey', 'searchReveal', show, 'Keenable');
 
   const paintModels = () => modelChoices($('models'), fetched || preset().models, $('modelName').value.trim());
   const paintAsrModels = () => modelChoices($('asrModels'), asrPreset().models, $('asrModel').value.trim());
@@ -165,18 +167,24 @@
     const mainReady = !!(saved && core.configured(saved)), audioReady = !!(asrSaved && !core.asrConfigError(asrSaved, saved));
     const modelChanged = !same(main, saved), audioChanged = !same(audio, asrSaved);
     const sameKey = !audio.apiKey && !!core.asrKey(audio, saved);
-    const webSupported = !!(mainReady && core.webSearchTool(saved));
+    const ownSearch = !!(mainReady && core.webSearchTool(saved)), viaSearch = mainReady && !ownSearch;
     $('overviewState').textContent = settings.aiEnabled
       ? mainReady && modelAccess ? '在视频页打开助手，或在首页按主题找视频。' : 'AI 开关已开启。对话模型可在保存并授权后使用。'
       : '先配置服务，再开启视频助手和首页 AI 推荐。';
     capability('overviewModel', mainReady ? modelAccess ? modelLabel(saved) : '待授权' : '待配置', mainReady && modelAccess);
     capability('overviewAsr', audioReady ? asrAccess ? asrLabel(asrSaved) : '待授权' : asrSaved ? '请检查配置' : '可选', audioReady && asrAccess);
-    capability('overviewWeb', webSupported ? settings.aiWeb ? '已允许' : '可启用' : '需要兼容模型',
-      webSupported && settings.aiWeb);
-    $('webSupport').textContent = webSupported
-      ? `当前模型 ${saved.model} 支持网页搜索。`
-      : '支持 DeepSeek 官方 deepseek-flash 和支持网页搜索的 Claude 官方模型。';
-    $('aiWeb').disabled = !webSupported && !settings.aiWeb;
+    const webReady = settings.aiWeb && (ownSearch || viaSearch && searchAccess);
+    capability('overviewWeb', !mainReady ? '待配置' : !settings.aiWeb ? '可启用' : webReady ? '已允许' : '待授权', webReady);
+    $('webSupport').textContent = ownSearch ? `${saved.model} 自带网页搜索，速览和追问都能用。`
+      : viaSearch ? `${saved.model} 没有自带搜索，追问时改用 Keenable 搜网页。` : '先配置对话模型。';
+    $('webFoot').textContent = viaSearch ? '搜索词由你的模型写好再发给 Keenable，字幕和视频地址不会发过去。Keenable 会记录搜索词。'
+      : '开启后，服务商可能用视频信息或你的问题生成搜索词。你可以打开回答中的来源检查原文。';
+    $('aiWeb').disabled = !mainReady && !settings.aiWeb;
+    $('searchRow').hidden = !viaSearch || !settings.aiWeb;
+    $('webNotice').hidden = !viaSearch || !settings.aiWeb || searchAccess;
+    const typed = $('searchKey').value.trim();
+    $('searchSave').textContent = typed === searchKey ? searchKey ? '已保存' : '保存' : typed ? '保存' : '清除';
+    $('searchSave').disabled = typed === searchKey;
     $('modelDraft').textContent = saved
       ? modelChanged ? `当前仍使用 ${modelLabel(saved)}，修改保存后生效。` : `生效配置 · ${modelLabel(saved)}`
       : '保存前，可先测试这份配置。';
@@ -217,10 +225,12 @@
     const run = ++grantRun;
     const main = saved && core.configured(saved) ? saved : null;
     const audio = asrSaved && !core.asrConfigError(asrSaved, saved) ? asrSaved : null;
-    const [canChat, canHear] = await Promise.all([main ? has(main) : false, audio ? has(audio) : false]);
+    const [canChat, canHear, canSearch] = await Promise.all([main ? has(main) : false, audio ? has(audio) : false,
+      chrome.permissions.contains({origins: [core.SEARCH.origin]}).catch(() => false)]);
     if (run !== grantRun) return;
     modelAccess = canChat;
     asrAccess = canHear;
+    searchAccess = canSearch;
     paintGrant('grant', 'grantNotice', 'grantText', main, modelAccess);
     paintGrant('asrGrant', 'asrGrantNotice', 'asrGrantText', audio, asrAccess);
     paintState();
@@ -427,6 +437,28 @@
     $(key).removeAttribute('aria-invalid');
   }
 
+  /* 联网: a model with its own search needs nothing more; any other searches through Keenable, which is asked for in the click. */
+  async function setWeb(on) {
+    ui.flash($('webResult'), '');
+    if (on && saved && !core.webSearchTool(saved) && !(await allowSearch())) { paintSettings(settings); return; }
+    await setSetting('aiWeb', on);
+    if (!on) { await chrome.permissions.remove({origins: [core.SEARCH.origin]}).catch(() => {}); await paintGrants(); }
+  }
+  async function allowSearch() {
+    const ok = await chrome.permissions.request({origins: [core.SEARCH.origin]}).catch(() => false);
+    await paintGrants();
+    if (!ok) ui.flash($('webResult'), '浏览器没有给访问权限，可以再点一次。', 'error');
+    return ok;
+  }
+  async function saveSearchKey() {
+    const typed = $('searchKey').value.trim();
+    if (typed && !core.searchKey(typed)) { ui.flash($('webResult'), '这不像一个密钥，检查有没有多余的字。', 'error'); $('searchKey').focus(); return; }
+    try { await (typed ? chrome.storage.local.set({aiSearchKey: typed}) : chrome.storage.local.remove('aiSearchKey')); }
+    catch (_) { ui.flash($('webResult'), '未能保存，请重试。', 'error'); return; }
+    searchKey = typed; $('searchKey').value = typed; searchReveal(false); paintState();
+    ui.flash($('webResult'), typed ? '已保存在这个浏览器里。' : '已清除，之后用公共额度。', 'ok');
+  }
+
   async function paintData() {
     const {aiUsage, aiCache, aiAsrCache} = await chrome.storage.local.get(['aiUsage', 'aiCache', 'aiAsrCache']);
     const u = aiUsage && typeof aiUsage === 'object' ? aiUsage : null;
@@ -491,8 +523,8 @@
     options('aiThinking', core.THINKING, core.THINKING_LABEL);
     options('aiDetail', core.DETAILS, core.DETAIL_LABEL);
     options('budgets', core.BUDGETS);
-    const [{aiConfig, aiProfiles, aiAsrConfig, aiAsrProfiles}, sync] = await Promise.all([
-      chrome.storage.local.get(['aiConfig', 'aiProfiles', 'aiAsrConfig', 'aiAsrProfiles']), chrome.storage.sync.get(core.defaults)
+    const [{aiConfig, aiProfiles, aiAsrConfig, aiAsrProfiles, aiSearchKey}, sync] = await Promise.all([
+      chrome.storage.local.get(['aiConfig', 'aiProfiles', 'aiAsrConfig', 'aiAsrProfiles', 'aiSearchKey']), chrome.storage.sync.get(core.defaults)
     ]);
     profiles = aiProfiles && typeof aiProfiles === 'object' ? {...aiProfiles} : {};
     asrProfiles = aiAsrProfiles && typeof aiAsrProfiles === 'object' ? {...aiAsrProfiles} : {};
@@ -500,6 +532,7 @@
     asrSaved = aiAsrConfig ? core.normalizeAsrConfig(aiAsrConfig) : null;
     provider = saved?.provider || provider;
     asrProvider = asrSaved?.provider || asrProvider;
+    searchKey = core.searchKey(aiSearchKey); $('searchKey').value = searchKey; $('searchKeyLink').href = core.SEARCH.keyUrl;
     const main = preset(), audio = asrPreset();
     fill(saved || core.normalizeConfig({provider, format: main.format, baseUrl: main.baseUrl, model: main.model, ...profiles[provider]}));
     asrFill(asrSaved || core.normalizeAsrConfig({provider: asrProvider, baseUrl: audio.baseUrl, model: audio.model, ...asrProfiles[asrProvider]}));
@@ -526,17 +559,19 @@
       if (id === 'asrModel') paintAsrModels();
       paintState();
     });
+    $('searchKey').addEventListener('input', () => { ui.flash($('webResult'), ''); paintState(); });
     $('format').addEventListener('change', () => { fetched = null; formError(''); say(''); paintProvider(); });
     const actions = {save, test, forget, fetchModels, asrSave, asrTest, asrForget,
       reveal: () => reveal($('apiKey').type === 'password'),
       asrReveal: () => asrReveal($('asrKey').type === 'password'),
+      searchReveal: () => searchReveal($('searchKey').type === 'password'), searchSave: saveSearchKey, webGrantBtn: allowSearch,
       grantBtn: () => reauthorize(saved, 'grantBtn', say),
       asrGrantBtn: () => reauthorize(asrSaved, 'asrGrantBtn', asrSay),
       resetUsage: () => clearData('resetUsage', 'ai-usage-reset', '本机用量已清零。'),
       clearCache: () => clearData('clearCache', 'ai-cache-clear', '本机结果和听写缓存已清空。')
     };
     for (const [id, action] of Object.entries(actions)) $(id).addEventListener('click', action);
-    for (const key of SWITCHES) $(key).addEventListener('change', () => setSetting(key, $(key).checked));
+    for (const key of SWITCHES) $(key).addEventListener('change', () => (key === 'aiWeb' ? setWeb : on => setSetting(key, on))($(key).checked));
     for (const key of SELECTS) $(key).addEventListener('change', () => setSetting(key, $(key).value));
     $('aiBudget').addEventListener('change', () => {
       const value = Number($('aiBudget').value);

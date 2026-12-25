@@ -6,9 +6,9 @@
 
 <p><b>Bilibili, redrawn: nicer to look at, quicker to use, easier to put down.</b></p>
 
-<p>A new home page and player, faster start-up, one-click saving of videos and GIFs, and a year of what you watched.<br>Much of it works on X and other video sites too.</p>
+<p>A new home page and player, faster start-up, one-click saving of videos and GIFs, and a year of what you watched.<br>Novels, Zhihu and articles open as a clean page to read.</p>
 
-<p><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.0.1/BiliThrottle-4.0.1.zip"><b>Download 4.0.1</b></a>　·　<a href="#install">Install</a>　·　<a href="docs/guide.en.md">Feature guide</a>　·　<a href="extension/CHANGELOG.md">Changelog</a>　·　<a href="README.md">简体中文</a></p>
+<p><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.1.0/BiliThrottle-4.1.0.zip"><b>Download 4.1.0</b></a>　·　<a href="#install">Install</a>　·　<a href="docs/guide.en.md">Feature guide</a>　·　<a href="extension/CHANGELOG.md">Changelog</a>　·　<a href="README.md">简体中文</a></p>
 
 <sub>Chrome / Edge 114+　·　Free and open source　·　No account, no analytics, no server</sub>
 
@@ -27,48 +27,55 @@ The interface is in Chinese, as Bilibili is. Chinese names below are the labels 
 
 <a id="new"></a>
 
-## 4.0 · Keepsakes
+## 4.1 · Open the book
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/read-dark.webp">
+  <img src="docs/media/read-light.webp" width="100%" alt="A chapter of a novel in the reader, with size, typeface, spacing, width and paper open at the top right">
+</picture>
+
+Press <kbd>Alt</kbd> + <kbd>R</kbd> on a novel, a Zhihu question or any article, and the text is set on a clean sheet of paper. It keeps your place, and follows the system into the dark.
 
 <table>
 <tr>
 <td width="50%" valign="top">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/motion-save-dark.webp">
-  <img src="docs/media/motion-save-light.webp" width="100%" alt="Pressing save under a post with an animation, choosing GIF, and the file landing in Downloads">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/motion-read-dark.webp">
+  <img src="docs/media/motion-read-light.webp" width="100%" alt="A sheet of paper covers a busy page, then turns to the next chapter">
 </picture>
-<h3>GIFs from X, in one click</h3>
-<p>Every post gets a save button. GIFs are saved as real <code>.gif</code> files, videos in the quality you pick, pictures at original size, and a post with several is saved in one go.</p>
+<h3>Chapter after chapter, on one sheet</h3>
+<p>Qidian novels turn with <kbd>←</kbd> <kbd>→</kbd>, or just keep pressing space. Next time you are back on the same line. Other novel sites work too.</p>
 </td>
 <td width="50%" valign="top">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/motion-clip-dark.webp">
-  <img src="docs/media/motion-clip-light.webp" width="100%" alt="Dragging two handles in the save panel to keep only the middle of a video">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/motion-answers-dark.webp">
+  <img src="docs/media/motion-answers-light.webp" width="100%" alt="The answers to a Zhihu question scroll by as one list">
 </picture>
-<h3>The whole video, or just that part</h3>
-<p>Bilibili videos become MP4, audio becomes M4A with its cover. Drag two handles to keep one stretch. Picture and sound are joined as they are, with no re-encoding.</p>
+<h3>Zhihu answers as one long read</h3>
+<p>A question reads from top to bottom, and more answers join before you reach the end. Formulas, tables and code are all there.</p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/motion-heat-dark.webp">
-  <img src="docs/media/motion-heat-light.webp" width="100%" alt="A year of watch records lighting up square by square">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/motion-md-dark.webp">
+  <img src="docs/media/motion-md-light.webp" width="100%" alt="An article writes itself out as Markdown and is saved">
 </picture>
-<h3>A year of watching, one square a day</h3>
-<p>The same kind of grid as GitHub contributions. Click a square for that day, or page back by week, month and year. Five years are kept.</p>
+<h3>Keep articles and threads</h3>
+<p>Text, pictures, author and date saved as Markdown, X threads and Bilibili articles included. One click copies clean text for an AI.</p>
 </td>
 <td width="50%" valign="top">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/motion-dark-dark.webp">
-  <img src="docs/media/motion-dark-light.webp" width="100%" alt="A light article turning dark from left to right">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/motion-note-dark.webp">
+  <img src="docs/media/motion-note-light.webp" width="100%" alt="Times in a video note light up and the video follows">
 </picture>
-<h3>Dark mode for any site</h3>
-<p>Set per site. A site with its own dark theme uses that one; the rest are darkened by BiliThrottle, with photos and covers left alone.</p>
+<h3>A video, as a note</h3>
+<p>Chapters and subtitles saved as Markdown. Every time is a link back to that second of the video.</p>
 </td>
 </tr>
 </table>
 
-The interface was rebuilt as well: the pop-up, settings, quick panel, player menus and every extension page share one set of components and one set of motion curves. [Everything in 4.0.0 →](extension/CHANGELOG.md)
+[Everything in 4.1.0 →](extension/CHANGELOG.md)
 
 <br>
 
@@ -135,6 +142,33 @@ Sponsor reads, intros, outros and like-and-subscribe reminders, 12 kinds in all,
 
 <br>
 
+<a id="save"></a>
+
+## Saving
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/motion-save-dark.webp">
+  <img src="docs/media/motion-save-light.webp" width="100%" alt="Saving the GIF of a post on X with the button under it">
+</picture>
+<h3>GIFs from X, in one click</h3>
+<p>Every post gets a save button. GIFs are saved as real <code>.gif</code> files, videos in the quality you pick, pictures at original size, and a post with several is saved in one go.</p>
+</td>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/motion-clip-dark.webp">
+  <img src="docs/media/motion-clip-light.webp" width="100%" alt="Two handles in the save panel keep only the middle of a video">
+</picture>
+<h3>The whole video, or just that part</h3>
+<p>Bilibili videos become MP4, audio becomes M4A with its cover. Drag two handles to keep one stretch. Picture and sound are joined as they are, with no re-encoding.</p>
+</td>
+</tr>
+</table>
+
+<br>
+
 <a id="records"></a>
 
 ## Watch records
@@ -188,6 +222,7 @@ On any site, open the extension icon, turn on 在这个网站启用, and pick wh
 - **Read-ahead**　About 90 seconds are fetched to your machine in advance and served from memory.
 - **Super-resolution, AI subtitles, multi-view, frame strip**　Upscale on your own GPU, transcribe videos that have no subtitles, watch several videos of a page on one screen, or turn a clip into a contact sheet.
 - **Saving**　Direct, HLS and DASH videos. Right-click a picture to save it as PNG or JPG.
+- **Reader and saved articles**　Work without switching the site on. Sites you read often can open in the reader by themselves.
 - **Dark mode**　Off, on or following the system, per site.
 - **Page tools**　Bring back text selection and copying, skip "you are leaving" pages, and strip tracking parameters from links.
 
@@ -218,7 +253,7 @@ Press <kbd>/</kbd>, <kbd>⌘ K</kbd> or <kbd>Ctrl K</kbd> to search videos and u
 <h3>Know before you watch</h3>
 <p>A panel beside the video. The <b>brief</b> says what it covers and whether the title is honest, and marks the parts worth seeing on a timeline.</p>
 <p><b>Outline, mind map, quiz</b>　Points by chapter, a map you can fold, and a few questions.</p>
-<p><b>Comments and follow-ups</b>　What people are arguing about, and answers whose timestamps you can click.</p>
+<p><b>Comments and follow-ups</b>　What people are arguing about, and answers whose timestamps you can click. With web checks on, a follow-up looks things up and cites the pages.</p>
 <p><b>No subtitles needed</b>　With a speech-recognition service set up, the audio is transcribed.</p>
 <p>Off by default. It uses your own API key with DeepSeek, OpenAI, Claude, Gemini, Qwen, Kimi, GLM and others, or Ollama on your machine. The key stays in your browser.</p>
 </td>
@@ -252,7 +287,7 @@ The loading kernel comes from [Bilibili-thread-ripper](https://github.com/MrTang
 
 ## Install
 
-1. [Download BiliThrottle-4.0.1.zip](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.0.1/BiliThrottle-4.0.1.zip) and unzip it.
+1. [Download BiliThrottle-4.1.0.zip](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.1.0/BiliThrottle-4.1.0.zip) and unzip it.
 2. Open `chrome://extensions/` or `edge://extensions/` and turn on developer mode.
 3. Choose "Load unpacked" and select the folder that directly contains `manifest.json`.
 
@@ -275,6 +310,12 @@ What each permission is for is listed in [privacy and permissions](extension/doc
 <br>
 
 DRM-protected content and YouTube are not supported. Bangumi and films can only be recorded as GIFs. Bilibili videos are saved in the qualities your account can normally play. Save only what you have the right to use.
+</details>
+
+<details><summary><b>Can I read paid chapters and articles behind a login?</b></summary>
+<br>
+
+Whatever your account can read. A chapter you have not bought ends at the site's own preview, and the reader sends you to the page to unlock it. Some chapters are protected with a font of the site's own: those can be read, not copied or saved.
 </details>
 
 <details><summary><b>There is no save button on X</b></summary>
@@ -339,6 +380,7 @@ When the version in `extension/manifest.json` changes on main, GitHub Actions pa
 - [MrTangLuyao/Bilibili-thread-ripper](https://github.com/MrTangLuyao/Bilibili-thread-ripper): the loading kernel. This extension is its unofficial MV3 derivative.
 - [hanydd/BilibiliSponsorBlock](https://github.com/hanydd/BilibiliSponsorBlock) and [ajayyy/SponsorBlock](https://github.com/ajayyy/SponsorBlock): the skip logic and categories. Thanks to everyone who has marked a segment.
 - [darkreader/darkreader](https://github.com/darkreader/darkreader): the dark mode engine.
+- [taehnkim/webxtract](https://github.com/taehnkim/webxtract): finds the main text of any page, on your own computer.
 
 GPL-3.0-or-later since 2.5.0; 2.4.0 and earlier are MIT. The licence is in [LICENSE](LICENSE); third-party copyrights are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

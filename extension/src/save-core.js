@@ -140,7 +140,40 @@
       events.map(([a, b, s]) => `Dialogue: 0,${t(a)},${t(b)},D,,0,0,0,,${s}`).join('\n') + '\n';
   }
 
-  const api = Object.freeze({KINDS, defaults, settings, fileName, extOf, pathOf, cleanJob, sizeText, clock, parseClock, gifSize, evenBox, QUALITY, streams, codecKind, bytesOf, toSRT, parseDanmaku, toASS});
+  /* ---------- 视频笔记 ---------- */
+  /** Subtitle lines → paragraphs: a pause, a stop after a few lines, or a new chapter begins the next one. Lines without
+   * punctuation (speech recognition) are kept apart by a space. */
+  function paragraphs(lines, marks = []) {
+    const out = [], cuts = [...marks].sort((a, b) => a - b);
+    let p = null, end = 0;
+    for (const l of lines) {
+      const long = p ? p.text.length : 0, cut = p && cuts.some(c => c > p.from + .5 && c <= l.from + .5);
+      if (!p || cut || l.from - end >= 3 || long >= 160 || l.from - p.from >= 60 || (long >= 70 && /[。！？.!?…]$/.test(p.text))) out.push(p = {from: l.from, text: l.text});
+      else p.text += `${/[\p{P}]$/u.test(p.text) && !/[\w.,!?;:]$/.test(p.text) ? '' : ' '}${l.text}`;
+      end = l.to;
+    }
+    return out;
+  }
+  /** A video as Markdown: what it is, its chapters and what is said, every time a link into the video. The front matter is
+   * the one 存文章 writes (reader-doc.js). `lines`: {from, to, text}; `chapters`: {t, title}. */
+  function videoNote({title, owner = '', site = '哔哩哔哩', url, date = '', seconds = 0, cover = '', desc = '', chapters = [], lines = []}, now = new Date()) {
+    const p2 = n => String(n).padStart(2, '0'), day = `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())}`, safe = s => String(s).replace(/[\\`*[\]<]/g, '\\$&');
+    const at = t => `[${clock(t)}](${url}${url.includes('?') ? '&' : '?'}t=${Math.floor(t)})`;
+    const yaml = [['title', title], ['author', owner], ['published', date], ['source', url], ['site', site], ['duration', seconds > 0 ? clock(seconds) : ''], ['saved', day]].filter(([, v]) => v).map(([k, v]) => `${k}: ${/^\d{4}-\d\d-\d\d$/.test(v) ? v : JSON.stringify(v)}`);
+    const list = [...chapters].filter(c => c.title && c.t >= 0).sort((a, b) => a.t - b.t), said = paragraphs(lines, list.map(c => c.t)), para = p => `${at(p.from)} ${safe(p.text)}`;
+    const out = [`---\n${yaml.join('\n')}\n---`, `# ${safe(title)}`];
+    if (cover) out.push(`![封面](${cover})`);
+    // Many uploaders leave '-' there, or write the title again.
+    if (!['', '-', title.trim()].includes(desc.trim())) out.push(desc.trim().split(/\r?\n/).map(l => l.trim() ? `> ${safe(l.trim())}  ` : '>').join('\n').replace(/ +$/, ''));
+    if (!list.length) { if (said.length) out.push('## 字幕', ...said.map(para)); }
+    else {
+      out.push(...said.filter(p => p.from < list[0].t - .5).map(para));
+      list.forEach((c, i) => out.push(`## ${at(c.t)} ${safe(c.title)}`, ...said.filter(p => p.from >= c.t - .5 && p.from < (list[i + 1]?.t ?? Infinity) - .5).map(para)));
+    }
+    return `${out.join('\n\n')}\n`;
+  }
+
+  const api = Object.freeze({KINDS, defaults, settings, fileName, extOf, pathOf, cleanJob, sizeText, clock, parseClock, gifSize, evenBox, QUALITY, streams, codecKind, bytesOf, toSRT, parseDanmaku, toASS, paragraphs, videoNote});
   root.__BTR_SAVE_CORE__ = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(globalThis);

@@ -78,45 +78,60 @@
         await wait(500);
       }
     },
-    async clip(box, {wait, tween}) {
-      const out = box.querySelectorAll('.out span'), go = box.querySelector('.go'), T = 484, clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-      const range = (a, b) => { box.style.setProperty('--a', a); box.style.setProperty('--b', b); out[0].textContent = clock(a * T); out[1].textContent = clock(b * T); };
-      const tab = i => { box.dataset.tab = i; box.style.setProperty('--tab', i); go.textContent = ['保存视频', '保存音频', '保存 GIF'][i]; };
-      tab(0); range(.24, .62);
+    async read(box, {wait}) {
+      const paper = box.querySelector('.paper'), tx = paper.querySelector('.tx'), next = paper.querySelector('em');
+      const CHAPTERS = [
+        ['第一章 退潮', '退潮以后，灯塔脚下露出一条石头路，路面上全是青黑色的海藻，踩上去像踩着一头睡熟的牲口。', '林渡提着马灯走在前面，每走十步就停下来听一听。', '“你听什么？”身后的孩子问。'],
+        ['第二章 借火', '灯是后半夜灭的。海上没有风，火苗自己矮了下去，像一个人慢慢坐到地上。', '林渡摸黑下了九十七级台阶，去敲渔船的舱门。', '“借个火。”他说。']];
+      const write = n => [...tx.querySelectorAll('b,p')].forEach((x, i) => { x.textContent = CHAPTERS[n][i]; });
+      const sheet = up => paper.animate([{transform: up ? 'translateY(100%)' : 'none'}, {transform: up ? 'none' : 'translateY(100%)'}], {duration: up ? motion.SPRINGS.soft.ms : 260, easing: up ? motion.CURVE.soft : 'ease-in', fill: 'both'});
+      write(0);
       if (still()) return;
-      const ease = k => k < .5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2;
       for (;;) {
-        tab(0); range(0, 1); await wait(900);
-        await tween(900, k => range(.24 * ease(k), 1)); await wait(150);
-        await tween(900, k => range(.24, 1 - .38 * ease(k))); await wait(1200);
-        tab(1); await wait(1300);
-        tab(2); await tween(700, k => range(.24 + .1 * ease(k), .62 - .16 * ease(k))); await wait(1800);
+        write(0); sheet(true).pause(); await wait(1200);
+        await settle(sheet(true)); await wait(2600);
+        next.animate([{transform: 'none'}, {transform: 'scale(.94)'}, {transform: 'none'}], {duration: 260, easing: 'ease-out'});
+        await settle(tx.animate([{opacity: 1}, {opacity: 0}], {duration: 120, fill: 'forwards'}));
+        write(1); for (const a of tx.getAnimations()) a.cancel();
+        tx.animate([{opacity: 0, transform: 'translateY(10px)'}, {opacity: 1, transform: 'none'}], {duration: motion.SPRINGS.soft.ms, easing: motion.CURVE.soft});
+        await wait(3000); await settle(sheet(false)); await wait(300);
       }
     },
-    async heat(box) {
-      if (!box.children.length) {
-        // A made-up half year: quiet weeks, a busy month, more on weekends.
-        let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-        for (let w = 0; w < 24; w++) for (let d = 0; d < 7; d++) { const i = document.createElement('i'), v = (.35 + .65 * Math.max(0, Math.sin(w / 3.4))) * (d > 4 ? 1 : .55) * rnd() * 1.35; i.style.setProperty('--v', v < .12 ? 0 : [22, 45, 70, 100][Math.min(3, Math.floor(v * 4))]); box.append(i); }
+    async answers(box, {wait}) {
+      const roll = box.querySelector('.roll'), at = box.querySelector('em'), stops = [0, ...[...roll.querySelectorAll('section')].slice(1, 3).map(x => x.offsetTop + 2)];
+      const go = i => { at.textContent = `第 ${i + 1} / 32 个回答`; };
+      go(0);
+      if (still()) return;
+      for (let y = 0;;) for (let i = 1; i <= stops.length; i++) {
+        await wait(2400);
+        const from = y; y = stops[i % stops.length]; go(i % stops.length);
+        await settle(roll.animate([{transform: `translateY(${-from}px)`}, {transform: `translateY(${-y}px)`}], {duration: 700, easing: motion.CURVE.soft, fill: 'both'}));
       }
-      if (still()) return;
-      [...box.children].forEach((n, i) => n.animate([{opacity: 0, transform: 'scale(.4)'}, {opacity: 1, transform: 'none'}], {duration: motion.SPRINGS.soft.ms, delay: Math.floor(i / 7) * 28 + (i % 7) * 14, easing: motion.CURVE.soft, fill: 'backwards'}));
     },
-    async dark(box, {wait, tween}) {
-      const cut = x => box.style.setProperty('--cut', x), ease = k => (1 - Math.cos(Math.PI * k)) / 2;
-      cut(.5);
+    async md(box, {wait}) {
+      const lines = [...box.querySelectorAll('p')], done = box.querySelector('.done');
+      done.style.opacity = 1;
       if (still()) return;
-      for (;;) { cut(1); await wait(700); await tween(1500, k => cut(1 - ease(k))); await wait(1500); await tween(1200, k => cut(ease(k))); }
-    },
-    async copy(box, {wait, tween}) {
-      const ok = box.querySelector('.ok'), sel = x => box.style.setProperty('--sel', x);
-      sel(1); ok.style.opacity = 1;
-      if (still()) return;
-      ok.style.opacity = 0;
       for (;;) {
-        sel(0); await wait(900); await tween(900, sel); await wait(350);
-        ok.style.opacity = 1; motion.present(ok, true, {y: 8});
-        await wait(1900); ok.style.opacity = 0; motion.present(ok, false, {y: 8}); await wait(300);
+        done.style.opacity = 0;
+        lines.forEach((x, i) => x.animate([{opacity: 0, transform: 'translateY(6px)'}, {opacity: 1, transform: 'none'}], {duration: motion.SPRINGS.soft.ms, delay: 200 + i * 150, easing: motion.CURVE.soft, fill: 'backwards'}));
+        await wait(1900); done.style.opacity = 1; motion.present(done, true, {origin: '50% 100%'});
+        await wait(3200); done.style.opacity = 0; motion.present(done, false, {origin: '50% 100%'}); await wait(500);
+      }
+    },
+    async note(box, {wait}) {
+      const rows = [...box.querySelectorAll('p')], AT = [0, .28, .58, .85];
+      const on = i => { rows.forEach((r, n) => r.classList.toggle('on', n === i)); box.style.setProperty('--at', Math.max(.02, AT[i])); };
+      on(1);
+      if (still()) return;
+      for (;;) for (const i of [1, 3, 0, 2]) { on(i); await wait(1700); }
+    },
+    async web(box, {wait}) {
+      const steps = [box.querySelector('.q'), ...box.querySelectorAll('.a p'), box.querySelector('ol')];
+      if (still()) return;
+      for (;;) {
+        steps.forEach((x, i) => x.animate([{opacity: 0, transform: 'translateY(8px)'}, {opacity: 1, transform: 'none'}], {duration: motion.SPRINGS.soft.ms, delay: [150, 900, 1600, 2300][i], easing: motion.CURVE.soft, fill: 'backwards'}));
+        await wait(7000);
       }
     }
   };

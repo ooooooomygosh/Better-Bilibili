@@ -108,6 +108,17 @@
     return {sites};
   }
 
+  /** For the features that are switched on from inside a page (reader-background.js). */
+  globalThis.BTR_SITES = Object.freeze({
+    origin: core.siteOrigin, pattern: core.sitePattern,
+    /** Sets one feature of a site. A site that comes in for it gets that feature alone. */
+    async flag(origin, name, on) {
+      const s = await chrome.storage.sync.get({universalSites: [], universalSiteFlags: {}}), known = core.normalizeSites(s.universalSites).includes(origin);
+      if (!known && !on) return;
+      await setSite(origin, true, {...(known ? {} : {accel: false, player: false}), [name]: on});
+    }
+  });
+
   chrome.runtime.onInstalled.addListener(() => reconcile(true));
   chrome.runtime.onStartup.addListener(() => reconcile(false));
   chrome.storage.onChanged.addListener((changes, area) => {

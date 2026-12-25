@@ -60,7 +60,7 @@
   // After an update to a new minor version: one note on the first B 站 page opened, pointing at 这一版的新东西.
   // The service worker leaves {v, at} in storage.local; the note is marked shown as it appears, read on the page.
   // NEWS is written with ui/whatsnew.html for each minor version (manifest.test.cjs keeps it in step).
-  const NEWS = {v: '4.0', text: '视频、音频和 GIF 都能存下来了，推特的也行。观看记录能翻看一整年。'};
+  const NEWS = {v: '4.1', text: '小说、知乎和文章可以翻开就读了，读完还能连图片一起存下来。'};
   const news = () => {
     if (document.hidden || document.prerendering) return;
     chrome.storage.local.get({btrNews: null}).then(({btrNews: n}) => {

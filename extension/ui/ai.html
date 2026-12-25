@@ -125,14 +125,20 @@
 
     <section class="sec" id="web" aria-labelledby="webTitle">
       <div class="sec-head"><h2 id="webTitle">联网核查</h2></div>
-      <p class="sec-desc">适用于新闻、政策、价格等会变化的信息。速览和追问可显示服务商提供的网页来源。</p>
+      <p class="sec-desc">适用于新闻、政策、价格等会变化的信息。回答下方会列出引用的网页。</p>
       <div class="group">
         <div class="set">
           <div class="set-text"><label class="lbl" for="aiWeb">允许对话模型搜索网页</label><span class="hint" id="webSupport"></span></div>
           <div class="set-ctl"><span class="switch"><input type="checkbox" role="switch" id="aiWeb" aria-describedby="webSupport"><span></span></span></div>
         </div>
+        <div class="set" id="searchRow" hidden>
+          <div class="set-text"><label class="lbl" for="searchKey">Keenable 密钥</label><span class="hint" id="searchKeyHint">可以不填，用公共额度。<a id="searchKeyLink" target="_blank" rel="noopener noreferrer">获取密钥 ↗</a></span></div>
+          <div class="set-ctl ai-inline"><input type="password" id="searchKey" autocomplete="off" spellcheck="false" placeholder="选填" aria-describedby="searchKeyHint"><button type="button" class="small" id="searchReveal" aria-label="显示 Keenable API Key" aria-pressed="false">显示</button><button type="button" class="small" id="searchSave" disabled>保存</button></div>
+        </div>
       </div>
-      <p class="sec-foot">开启后，服务商可能用视频信息或你的问题生成搜索词。你可以打开回答中的来源检查原文。</p>
+      <div class="notice" id="webNotice" hidden><span>允许扩展访问 api.keenable.ai 后，追问才能搜网页。</span><button type="button" class="small" id="webGrantBtn">授权</button></div>
+      <p class="status" id="webResult" role="status"></p>
+      <p class="sec-foot" id="webFoot"></p>
     </section>
 
     <section class="sec" id="use" aria-labelledby="useTitle">
@@ -171,6 +177,7 @@
             <dl>
               <dt>视频助手</dt><dd>当前视频的标题、简介、标签、分 P 标题、UP 主名字及字幕。总结评论时会包含热门评论的文字及点赞数。追问时会发送你的问题。</dd>
               <dt>首页主题推荐</dt><dd>你输入的主题，以及候选视频的标题、UP 主、时长和播放量。</dd>
+              <dt>追问联网</dt><dd>开启后，由你的模型写出搜索词，再交给它自带的搜索或 Keenable。Keenable 只收到搜索词。</dd>
               <dt>没有字幕时的听写</dt><dd>扩展从 B 站取音轨，发给你配置的听写服务。识别出的字幕缓存于本机。</dd>
             </dl>
             <p>API Key 仅保存在当前浏览器，请求直接发给你配置的接口。B 站账号、Cookie 和观看历史不会随请求发送。</p>

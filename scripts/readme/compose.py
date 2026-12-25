@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]; RAW, FILM, OUT = Path(sys.argv[1]), 
 CUTS = {
     'home': ('home', None, 2000), 'watch': ('watch', None, 2000), 'site': ('site', None, 2000), 'palette': ('palette', None, 2000),
     'report': ('report', (200, 0, 1240, 1130), 1800), 'tools': ('tools', (552, 96, 1030, 646), 956), 'skip': ('skip', (552, 400, 1030, 646), 956), 'limit': ('limit', (420, 110, 1020, 800), 956),
+    'read': ('read', None, 2000),  # browser-reader.py with BTR_SHOTS
     'ai': ('ai', (1026, 366, 1380, 773), 956),  # browser-ai-video.py with BTR_AI_PREVIEW, at 2x
     **{f'set-{b}': (f'set-{a}', (70, 0, 1170, 820), 1680) for a, b in (('filter', 'block'), ('clean', 'clean'), ('sponsor', 'sponsor'), ('ai', 'ai'), ('lock', 'lock'), ('save', 'save'))},
 }

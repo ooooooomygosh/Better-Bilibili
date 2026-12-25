@@ -9,6 +9,7 @@ importScripts('universal-background.js');
 importScripts('vp-background.js');
 importScripts('web-core.js', 'web-background.js');
 importScripts('save-core.js', 'save-background.js');
+importScripts('reader-core.js', 'reader-background.js');
 
 const BADGE_COLOR = "#fb7299";
 

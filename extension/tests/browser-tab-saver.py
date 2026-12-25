@@ -40,7 +40,7 @@ def rss_mb(profile, settle=3.0):
     return sorted(xs)[1]
 
 def _rss(profile):
-    out = subprocess.run(['ps', '-axo', 'rss=,command='], capture_output=True, text=True).stdout
+    out = subprocess.run(['ps', '-axo', 'rss=,command='], capture_output=True, text=True, errors='replace').stdout
     return round(sum(int(l.split(None, 1)[0]) for l in out.splitlines() if profile in l) / 1024)
 
 def patched_copy(dst):

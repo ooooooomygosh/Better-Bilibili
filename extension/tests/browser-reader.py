@@ -1,0 +1,191 @@
+"""阅读模式 and 存文章 in a real (headless, muted) Chromium with the unpacked extension.
+
+A local TLS server answers for every host (host-resolver-rules, a throwaway certificate) with the pages of
+reader_pages.py. The extension is a temp copy whose manifest holds access to those sites: the popup, the menu and the
+shortcut give it by the click itself, which a headless test cannot make.
+BTR_SHOTS=folder also writes pictures of the states worth looking at.
+"""
+import http.server, json, os, pathlib, re, shutil, ssl, subprocess, sys, tempfile, threading, time
+from urllib.parse import urlsplit
+from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import reader_pages as R
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+if not shutil.which('openssl'):
+    print('SKIP browser-reader: openssl is not installed', flush=True)
+    raise SystemExit(0)
+SHOTS = os.environ.get('BTR_SHOTS')
+def ok(name, **extra): print('PASS', name, json.dumps(extra, ensure_ascii=False) if extra else '', flush=True)
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+    def log_message(self, *a): pass
+    def do_GET(self):
+        host = (self.headers.get('Host') or '').split(':')[0]; path, query = urlsplit(self.path)[2:4]; SEEN.append((host, path, self.headers.get('Sec-Purpose') or ''))
+        page = R.PAGES.get((host, path)); got = page and ('text/html; charset=utf-8', page.encode()) or R.image(host, path, query)
+        self.send_response(200 if got else 404)
+        body = got[1] if got else b''
+        for k, v in {'Content-Type': got[0] if got else 'text/plain', 'Content-Length': str(len(body)), 'Cache-Control': 'max-age=60'}.items(): self.send_header(k, v)
+        if host == 'www.zhihu.com': self.send_header('Content-Security-Policy', "default-src * blob:; img-src * data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'")
+        self.end_headers()
+        try: self.wfile.write(body)
+        except OSError: pass
+class Server(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+    def handle_error(self, *a): pass
+SEEN = []
+
+tmp = pathlib.Path(tempfile.mkdtemp(prefix='btr-reader-'))
+subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=reader', '-keyout', tmp / 'key.pem', '-out', tmp / 'cert.pem'], check=True, capture_output=True)
+tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); tls.load_cert_chain(tmp / 'cert.pem', tmp / 'key.pem')
+server = Server(('127.0.0.1', 0), Handler); server.socket = tls.wrap_socket(server.socket, server_side=True)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+ext = tmp / 'ext'
+shutil.copytree(ROOT, ext, ignore=shutil.ignore_patterns('tests', 'docs', '*.md'))
+manifest = json.loads((ext / 'manifest.json').read_text()); manifest['host_permissions'] += ['https://*/*']; (ext / 'manifest.json').write_text(json.dumps(manifest))
+
+STATE = """() => { const h = document.querySelector('btr-reader'); if (!h) return null; const r = h.shadowRoot, q = s => r.querySelector(s), t = q('.t');
+  return {title: q('h1')?.textContent ?? '', src: q('.src')?.textContent, by: q('.by')?.textContent || '', n: t?.children.length || 0, text: t?.innerText || '', next: q('.go b')?.textContent || '', no: q('.no')?.textContent || '', lock: q('.lock span')?.textContent || '', cover: !!q('.cv'),
+    top: Math.round(q('.s')?.scrollTop || 0), height: q('.s')?.scrollHeight || 0, slot: !!q('slot'), sections: r.querySelectorAll('.sec').length, dark: q('.r').classList.contains('dark'), paper: getComputedStyle(q('.r')).backgroundColor, tip: q('.tip')?.textContent || '', size: q('.a') && getComputedStyle(q('.a')).fontSize, face: q('.a') && getComputedStyle(q('.a')).fontFamily}; }"""
+IN = "(s) => document.querySelector('btr-reader').shadowRoot.querySelector(s)"
+exe = os.environ.get('CHROMIUM_PATH') or None
+core = json.loads(subprocess.run(['node', '-p', "JSON.stringify(require('./src/reader-core.js').PAPERS)"], cwd=ROOT, check=True, capture_output=True, text=True).stdout)
+rgb = lambda k: 'rgb({}, {}, {})'.format(*(int(core[k]['paper'][i:i + 2], 16) for i in (1, 3, 5)))
+CREAM, DUSK = rgb('cream'), rgb('dusk')
+try:
+    with sync_playwright() as p:
+        ctx = p.chromium.launch_persistent_context(str(tmp / 'profile'), channel=None if exe else 'chromium', executable_path=exe, headless=False, color_scheme='light', viewport={'width': 1280, 'height': 860}, device_scale_factor=2 if SHOTS else 1, locale='zh-CN', accept_downloads=True, downloads_path=str(tmp / 'dl'),
+            args=['--headless=new', '--no-sandbox', '--mute-audio', '--ignore-certificate-errors', f'--disable-extensions-except={ext}', f'--load-extension={ext}', f'--host-resolver-rules=MAP *:443 127.0.0.1:{server.server_address[1]}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'])
+        sw = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')
+        errors = []; ctx.on('weberror', lambda e: errors.append(str(e.error)[:300]))
+        ui = ctx.new_page(); ui.goto(f'chrome-extension://{sw.url.split("/")[2]}/ui/popup.html')
+
+        def visit(host, path):
+            pg = ctx.new_page(); pg.on('console', lambda m: m.type in ('error', 'warning') and 'BiliThrottle' in m.text and errors.append(m.text[:300])); pg.goto(f'https://{host}{path}', wait_until='domcontentloaded'); return pg
+        def ask(pg, what='toggle'):
+            pg.bring_to_front(); r = ui.evaluate("async w => { const [t] = await chrome.tabs.query({active: true}); return chrome.runtime.sendMessage({type: 'reader-page', tab: t.id, what: w}); }", what); assert r and r['ok'], r
+        def until(pg, test, why, ms=6000):
+            end = time.time() + ms / 1000; s = None
+            while time.time() < end:
+                try: s = pg.evaluate(STATE)
+                except Exception: s = None      # between two pages
+                if test(s): return s
+                time.sleep(.05)
+            raise AssertionError(f'{why}: {json.dumps(s, ensure_ascii=False)[:900]}')
+        def read(host, path):
+            pg = visit(host, path); ask(pg); return pg, until(pg, lambda s: s and s['n'], f'{host}{path} did not open')
+        def click(pg, sel): pg.evaluate(f'(s) => ({IN})(s).click()', sel)
+        def card(pg, words):
+            for _ in range(60):
+                t = pg.evaluate("() => document.querySelector('btr-save-cards')?.shadowRoot.textContent || ''")
+                if words in t: return
+                time.sleep(.1)
+            raise AssertionError(f'{words}: {t}')
+        def shot(pg, name):
+            if SHOTS: time.sleep(.45); pg.screenshot(path=f'{SHOTS}/{name}.png')
+        # Playwright keeps downloads under names of its own: the name asked for is noted on the way.
+        sw.evaluate("() => { const real = chrome.downloads.download.bind(chrome.downloads); self.asked = {}; chrome.downloads.download = async o => { const id = await real(o); asked[id] = o.filename; return id; }; }")
+        def saved(name):
+            for _ in range(120):
+                all_ = sw.evaluate("async () => (await chrome.downloads.search({})).map(d => ({state: d.state, file: d.filename, name: asked[d.id] || ''}))")
+                for d in all_:
+                    if d['state'] == 'complete' and d['name'].endswith(name): return pathlib.Path(d['file']), d['name']
+                time.sleep(.1)
+            raise AssertionError(f'no {name}: {all_}')
+
+        # ---- 起点
+        pg, s = read(*R.QD(0))
+        assert (s['title'], s['src'], s['next']) == ('第一章 退潮', '起点中文网 · 灯塔以西', '第二章 旧信号'), s
+        assert s['n'] == len(R.ONE) and s['text'].startswith('退潮以后，') and not re.search(r'\d', s['text']), 'the comment counts are out, and so are the indents'
+        assert s['by'].startswith('沈北陆 · 2026-12-20 · ') and '潮汐表是真的' in pg.evaluate("() => document.querySelector('btr-reader').shadowRoot.querySelector('.say').textContent")
+        assert pg.evaluate("() => getComputedStyle(document.documentElement).overflow") == 'hidden'
+        shot(pg, 'novel')
+        ok('起点 chapter', paragraphs=s['n'], by=s['by'])
+
+        click(pg, '.aa'); shot(pg, 'settings'); click(pg, '.pap button:nth-child(2)'); click(pg, '.seg button:nth-of-type(2)'); click(pg, '.siz button:last-child')
+        s = until(pg, lambda s: s['paper'] == CREAM, 'the paper turns cream'); assert s['size'] == '20px' and 'Songti' in s['face'], s
+        shot(pg, 'cream')
+        pg.emulate_media(color_scheme='dark'); until(pg, lambda s: s['dark'] and s['paper'] == DUSK, 'the system went dark'); assert pg.evaluate(f"() => ({IN})('.pap [aria-checked=true]').dataset.v") == 'dusk'; shot(pg, 'dusk'); pg.emulate_media(color_scheme='light')
+        until(pg, lambda s: s['paper'] == CREAM, 'and light again'); pg.keyboard.press('Escape'); assert pg.evaluate(f'() => !({IN})(".set:not(.out)")') and pg.evaluate(STATE), 'Escape closes the settings first'
+        assert sw.evaluate("async () => (await chrome.storage.sync.get('reader')).reader") == {'size': 20, 'face': 'serif', 'leading': 'm', 'width': 'm', 'day': 'cream', 'night': 'dusk', 'mode': 'auto'}
+        ok('type settings are kept, and follow the system')
+
+        pg.evaluate(f"() => {{ ({IN})('.s').scrollTop = 420; }}"); s = until(pg, lambda s: '%' in s['no'], 'progress'); time.sleep(1.1)
+        before = pg.evaluate("() => performance.timeOrigin"); at = s['top']
+        pg.keyboard.press('ArrowRight'); pg.wait_for_url('**/800000002/')
+        s = until(pg, lambda s: s and s['n'], 'the next chapter opens as text'); t = pg.evaluate("() => [performance.timeOrigin, performance.now()]")
+        assert t[0] != before and s['title'] == '第二章 旧信号' and s['paper'] == CREAM and s['top'] == 0, s
+        pg.keyboard.press('ArrowLeft'); pg.wait_for_url('**/800000001/'); s = until(pg, lambda s: s and s['n'] and s['top'], 'back at the place')
+        assert abs(s['top'] - at) < 30 and '接着上次' in s['tip'], (s['top'], at, s['tip'])
+        ok('chapters turn by a real navigation, and the place is kept', at=at)
+
+        pg.keyboard.press('End'); time.sleep(.3); pg.keyboard.press('Space'); assert pg.evaluate(f'() => ({IN})(".go").classList.contains("ready")'); shot(pg, 'end'); pg.keyboard.press('Space'); pg.wait_for_url('**/800000002/'); until(pg, lambda s: s and s['n'], 'space turned the page')
+        assert any(h == 'www.qidian.com' and '800000002' in path and 'prefetch' in why for h, path, why in SEEN), 'the next chapter was asked for ahead'
+        pg.keyboard.press('Escape'); until(pg, lambda s: s is None, 'Escape leaves'); assert pg.evaluate("() => getComputedStyle(document.documentElement).overflow") == 'visible'
+        ok('space goes on into the next chapter, Escape goes back to the page')
+
+        pg, s = read(*R.QD(2)); assert s['lock'].startswith('这一章要订阅') and s['n'] == 3; shot(pg, 'locked')
+        pg, s = read(*R.QD(3)); assert s['slot'] and pg.evaluate("() => { const m = document.querySelector('main.content'); return m.parentElement.localName === 'btr-reader' && m.getBoundingClientRect().height > 200; }"), s
+        shot(pg, 'guarded'); click(pg, '.bar .dots'); time.sleep(.3); assert '防复制' in pg.evaluate("() => document.querySelector('btr-save-menu').shadowRoot.textContent"); pg.keyboard.press('Escape'); time.sleep(.2)
+        click(pg, '.bar button'); until(pg, lambda s: s is None, 'left'); assert pg.evaluate("() => { const m = document.querySelector('main.content'); return m.parentElement.className === 'print' && !m.style.cssText && !m.slot; }"), 'the page has its text back'
+        ok('a locked chapter says so; a guarded one is shown by the page itself')
+
+        # ---- 知乎
+        pg, s = read('www.zhihu.com', '/question/500000001')
+        assert s['title'] == '为什么一天会涨两次潮？' and s['sections'] == 2 and '5 个回答' in s['by'] and '1.2万 赞同 · 2026-11-02' in s['text'] and '老周算潮' in s['text'], s
+        got = pg.evaluate("""() => { const r = document.querySelector('btr-reader').shadowRoot, q = s => r.querySelector(s); return {img: q('figure img').src, full: q('figure img').dataset.full, cap: q('figcaption').textContent, tex: [...r.querySelectorAll('.tex')].map(t => t.dataset.tex), eq: !!q('.eq'), link: [...r.querySelectorAll('.t a')].find(a => a.textContent.includes('讲义')).href, table: q('table').rows.length, code: q('pre code').textContent.split('\\n').length, lang: q('pre code').dataset.lang, bad: r.querySelectorAll('.t button,.t script,.t noscript,.t [onclick],.t [style]').length}; }""")
+        assert got == {'img': 'https://pic1.zhimg.com/sea_1440w.jpg', 'full': 'https://pic1.zhimg.com/sea_r.jpg', 'cap': '退潮后的滩涂，石头路只露出来四个小时', 'tex': ['M', 'd', R.TEX], 'eq': True, 'link': 'https://example.com/tide', 'table': 3, 'code': 6, 'lang': 'python', 'bad': 0}, got
+        shot(pg, 'answers')
+        for _ in range(14): pg.keyboard.press('End'); time.sleep(.25)
+        s = until(pg, lambda s: s['sections'] == 5, 'the rest of the answers came', 9000)
+        assert '石头缝里的气泡' in s['text'] and '开通知乎会员' in s['lock'] and pg.evaluate('() => asked') == 3, s
+        pg.evaluate(f"() => {{ ({IN})('.s').scrollTop = 0; }}"); time.sleep(.3); pg.keyboard.press('ArrowRight'); time.sleep(.1); pg.keyboard.press('ArrowRight'); time.sleep(.9); s = pg.evaluate(STATE); assert s['no'].startswith('第 ') and s['no'].endswith('/ 5 个回答') and s['top'] > 200, s
+        pg.evaluate(f"() => ({IN})('.toc').dispatchEvent(new PointerEvent('pointerenter'))"); shot(pg, 'who'); assert pg.evaluate("() => document.querySelector('btr-reader').shadowRoot.querySelectorAll('.tl button').length") == 5
+        ok('知乎: formulas, tables, code, and answers that go on loading', answers=5)
+
+        ctx.grant_permissions(['clipboard-read', 'clipboard-write'], origin='https://www.zhihu.com')
+        click(pg, '.bar .dots'); time.sleep(.3); shot(pg, 'menu'); pg.evaluate("() => document.querySelector('btr-save-menu').shadowRoot.querySelector('.i').click()"); time.sleep(.4)
+        md = pg.evaluate('() => navigator.clipboard.readText()')
+        for want in ['# 为什么一天会涨两次潮？', '## [沙洲](https://www.zhihu.com/question/500000001/answer/11)', '**关键在于引力的差**。离', f'$$\n{R.TEX}\n$$', '| 半日潮 | 两次 | 青岛、厦门 |', '![](https://pic1.zhimg.com/sea_r.jpg)\n\n*退潮后的滩涂', '[这篇讲义](https://example.com/tide)', '```python\nfrom math import cos, pi\n\ndef tide', '<strong>「理想潮位」</strong>', '- 海湾越窄，潮差越大\n  - 钱塘江就是例子', '> 海边的人不看月亮，看石头。']: assert want in md, (want, md)
+        ok('复制正文 as Markdown', chars=len(md))
+
+        pg = visit('zhuanlan.zhihu.com', '/p/600000001'); ask(pg, 'md'); f, _ = saved('给海图上色.md')
+        text = f.read_text(); assert text.startswith('---\ntitle: "给海图上色"\nauthor: "沙洲"\npublished: 2026-12-01\nsource: "https://zhuanlan.zhihu.com/p/600000001"\nsite: "知乎"\nsaved: 20') and '\n# 给海图上色\n' in text and '```python' in text, text
+        assert pg.evaluate(STATE) is None; ok('存为 Markdown without opening the reader')
+
+        # ---- any other page
+        pg, s = read('blog.example.com', '/kitchen-light')
+        assert s['title'] == '给厨房换一盏灯' and s['by'].startswith('阿禾 · 2026-10-03') and s['src'] == '木屋笔记' and '热门文章' not in s['text'] and '先断电' in s['text'], s
+        assert pg.evaluate("() => { const m = document.querySelector('btr-reader').shadowRoot.querySelector('.tex math'); return m && m.namespaceURI.endsWith('MathML') && !!m.querySelector('mfrac'); }"), 'the formula is drawn'
+        shot(pg, 'article'); assert pg.evaluate("() => document.querySelector('btr-reader').shadowRoot.querySelectorAll('.toc s').length") == 3
+        pg.evaluate(f"() => ({IN})('figure img').click()"); shot(pg, 'zoom'); pg.keyboard.press('Escape'); assert pg.evaluate(STATE), 'Escape closes the picture, not the reader'
+        click(pg, '.bar .dots'); time.sleep(.3); pg.evaluate("() => [...document.querySelector('btr-save-menu').shadowRoot.querySelectorAll('.i')].at(-1).click()")
+        pic, at = saved('给厨房换一盏灯/图片/01.png'); f, _ = saved(at.replace('图片/01.png', '给厨房换一盏灯.md')); text = f.read_text()
+        assert '![台面上的灯](图片/01.png)' in text and r'$E=\frac{\Phi}{A}$' in text and pic.read_bytes() == R.LAMP, text
+        assert '![没修好的一角](https://blog.example.com/gone$&1.png)' in text, 'a picture that cannot be had keeps its address: ' + text
+        card(pg, '1 张图片'); shot(pg, 'saved')
+        ok('an article anywhere: text, contents, formula, and a folder with its pictures')
+
+        pg, s = read('novel.example.org', '/book/1.html'); assert s['title'] == '第一章 退潮' and s['n'] == len(R.ONE + R.TWO) and s['next'] == '继续读' and not s['text'].startswith('\u00a0'), s
+        pg.keyboard.press('ArrowRight'); pg.wait_for_url('**/book/2.html'); s = until(pg, lambda s: s and s['n'], 'a novel site nobody has heard of turns pages too'); assert s['title'] == '第二章 旧信号'
+        pg, s = read('novel.example.org', '/private.html'); assert s['slot'], s
+        pg = visit('novel.example.org', '/'); ask(pg); card(pg, '点进一篇'); assert pg.evaluate(STATE) is None; shot(pg, 'front')
+        ok('small novel sites, a private font, a front page')
+
+        pg, s = read('www.bilibili.com', '/opus/1000000000000000001'); assert s['title'] == '海边的四种石头' and s['by'].startswith('石头记 · 2026-12-08') and '第四种' in s['text'], s
+        pg, s = read('x.com', '/shazhou/status/9001'); s = until(pg, lambda s: s['sections'] == 4, 'the thread goes on')
+        assert '讲讲潮汐，一共四条。🌊' in s['text'] and '不客气' not in s['text'] and '某人' not in s['text'] and '沙洲 @shazhou · 2026-12-24' in s['by'], s
+        shot(pg, 'thread'); ok('B 站专栏 and an X thread')
+
+        # ---- 自动进入
+        ui.evaluate("() => chrome.runtime.sendMessage({type: 'universal-set', origin: 'https://www.qidian.com', on: true, patch: {accel: false, player: false, reader: true}})"); time.sleep(.6)
+        pg = visit(*R.QD(0)); s = until(pg, lambda s: s and s['n'], 'opens by itself'); painted = pg.evaluate("() => performance.getEntriesByName('first-contentful-paint')[0]?.startTime || 0")
+        pg.keyboard.press('ArrowRight'); pg.wait_for_url('**/800000002/'); s = until(pg, lambda s: s and s['n'], 'and so does the next'); assert s['title'] == '第二章 旧信号'
+        pg.keyboard.press('Escape'); until(pg, lambda s: s is None, 'left'); pg.reload(); time.sleep(.8); assert pg.evaluate(STATE) is None, 'left on purpose: a reload does not bring it back'
+        ok('自动进入 on a site switched on for it')
+        assert not errors, errors
+        ctx.close()
+finally:
+    server.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
+print('browser-reader: all passed', flush=True)

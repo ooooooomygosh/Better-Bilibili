@@ -343,7 +343,7 @@ label.p-row{cursor:pointer}
 /* The one action of the popup. */
 .p-main{margin-top:10px}
 .p-main button{width:100%;min-height:36px}
-.p-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.p-pair button{min-height:36px}.uni .p-pair{margin:8px 0 0}
+.p-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.p-pair button{min-height:36px}.uni .p-pair{margin:8px 0 0}.uni #readPair{margin:0 0 8px}#readOpen{font-weight:500}
 .p-acts{display:flex;gap:8px;padding:0 14px 12px 44px;margin-top:-2px;border-top:0!important}
 .p-acts button{min-height:28px;padding:2px 10px;font-size:13px}
 .p-more{margin-top:8px}
@@ -389,7 +389,7 @@ label.p-row{cursor:pointer}
 .uni-note{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 4px 0;font-size:13px}
 .uni-note:empty{display:none}
 .uni-origin{font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis}
-body[data-site=other] #profile{display:none}
+body[data-site=other] :is(#profile,.p-main){display:none}
 
 /* The heatmap's five steps: an empty day is the well, then the accent at four strengths (report.js, popup.js). */
 :root{--heat-0:light-dark(#efeeea,#2a2a2d);--heat-1:color-mix(in oklab,var(--ui-accent) 28%,var(--heat-0));--heat-2:color-mix(in oklab,var(--ui-accent) 52%,var(--heat-0));--heat-3:color-mix(in oklab,var(--ui-accent) 78%,var(--heat-0));--heat-4:color-mix(in oklab,var(--ui-accent) 88%,light-dark(#5a0a28,#fff))}

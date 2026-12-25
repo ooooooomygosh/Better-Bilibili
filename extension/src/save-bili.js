@@ -52,7 +52,7 @@
     const r = await api(`${API}web-interface/view?${v.bvid ? `bvid=${v.bvid}` : `aid=${v.aid}`}`), d = r?.data;
     if (r?.code !== 0 || !d?.bvid) throw problem(r?.message ? `没拿到视频信息：${r.message}` : '没拿到视频信息。');
     const pages = Array.isArray(d.pages) && d.pages.length ? d.pages : [{cid: d.cid, page: 1, part: '', duration: d.duration}];
-    return {bvid: d.bvid, aid: d.aid, title: String(d.title || ''), owner: String(d.owner?.name || ''), cover: https(d.pic), pages, page: pages[v.p - 1] || pages[0], exclusive: d.is_upower_exclusive === true && d.is_upower_play !== true};
+    return {bvid: d.bvid, aid: d.aid, title: String(d.title || ''), owner: String(d.owner?.name || ''), desc: String(d.desc || ''), date: Number(d.pubdate) > 0 ? new Date(d.pubdate * 1000) : null, cover: https(d.pic), pages, page: pages[v.p - 1] || pages[0], exclusive: d.is_upower_exclusive === true && d.is_upower_play !== true};
   }
   const nameOf = (d, page) => d.pages.length > 1 ? `${d.title} - P${String(page.page).padStart(2, '0')}${page.part && page.part !== d.title ? ` ${page.part}` : ''}` : d.title;
   const metaOf = (d, page) => ({title: nameOf(d, page), artist: d.owner, comment: `https://www.bilibili.com/video/${d.bvid}/${page.page > 1 ? `?p=${page.page}` : ''}`, cover: d.cover});
@@ -87,13 +87,23 @@
         const words = (ext, mime, text, label) => save.start({kind: 'file', src: {type: 'text', text, mime}, name: label ? `${name}.${label}` : name, ext, site: 'bili'});
         const made = async (what, why, run) => { try { await run(); } catch (e) { save.failed(what, /[一-龥]/.test(e?.message) ? e.message : why, () => made(what, why, run)); } };
         const danmaku = async () => { const r = await fetch(`https://comment.bilibili.com/${page.cid}.xml`, {signal: AbortSignal.timeout(20000)}); if (!r.ok) throw problem('没拿到弹幕。'); return r.text(); };
+        const chapters = (Array.isArray(p2?.data?.view_points) ? p2.data.view_points : []).map(c => ({t: Number(c?.from) || 0, title: String(c?.content || '').trim()}));
+        const linesOf = async x => { const r = await fetch(x.url, {credentials: 'omit', signal: AbortSignal.timeout(20000)}); if (!r.ok) throw problem('没拿到字幕，刷新页面再试。'); return r.json(); };
+        /** 视频笔记: what it is, its chapters and what is said, in the format 存文章 writes. */
+        const note = async () => {
+          const sub = ai.pickSubtitle(subs), lines = sub ? ai.subtitleLines(await linesOf(sub)) : [], pad = n => String(n).padStart(2, '0');
+          const text = core.videoNote({title: meta.title, owner: d.owner, url: meta.comment, date: d.date ? `${d.date.getFullYear()}-${pad(d.date.getMonth() + 1)}-${pad(d.date.getDate())}` : '', seconds, cover: d.cover, desc: d.desc, chapters, lines});
+          await save.start({kind: 'file', src: {type: 'text', text, mime: 'text/markdown'}, name, ext: 'md', site: 'bili'});
+        };
+        const has = [chapters.length ? '章节' : '', subs.length ? '字幕' : ''].filter(Boolean).join('和');
         const got = {
           videos: s.videos.map(q => ({id: q.id, label: q.label, note: [q.codec, q.id < 116 && q.fps > 45 ? `${Math.round(q.fps)} 帧` : ''].filter(Boolean).join(' · '), bytes: core.bytesOf(seconds, q, sound), job: r => job('mp4', {type: 'dash', video: plain(q), audio: plain(sound)}, r)})),
           audios: s.audios.map(a => ({id: a.id, label: a.label, note: a.id === 30251 ? 'FLAC' : a.id === 30250 ? 'E-AC-3' : 'AAC', bytes: core.bytesOf(seconds, a), job: r => job('m4a', {type: 'dash', audio: plain(a)}, r)})),
           gif: forGif ? (r, g) => ({...job('gif', {type: 'dash', video: plain(forGif)}, r), gif: {...g}, meta: undefined}) : null,
           extras: [
+            {icon: 'text', label: `视频笔记${has ? ` · 带${has}` : ''}`, note: 'Markdown', run: () => made(`${name}.md`, '没整理成，刷新页面再试。', note)},
             {icon: 'image', label: '封面', note: '原图', job: file((/\.(png|webp|gif)$/i.exec(d.cover) || [])[1] || 'jpg', d.cover, '封面')},
-            ...subs.map((x, i) => ({icon: 'text', fold: i && x.ai && !/zh/.test(x.lan) && '字幕 · 自动翻译的其他语言', label: `字幕 · ${x.label || x.lan}`, note: 'SRT', run: () => made(`${name}.${x.lan}.srt`, '没拿到字幕，刷新页面再试。', async () => { const r = await fetch(x.url, {credentials: 'omit', signal: AbortSignal.timeout(20000)}); if (!r.ok) throw new Error('http'); const lines = (await r.json()).body; if (!lines?.length) throw problem('这份字幕是空的。'); return words('srt', 'text/srt', core.toSRT(lines), x.lan); })})),
+            ...subs.map((x, i) => ({icon: 'text', fold: i && x.ai && !/zh/.test(x.lan) && '字幕 · 自动翻译的其他语言', label: `字幕 · ${x.label || x.lan}`, note: 'SRT', run: () => made(`${name}.${x.lan}.srt`, '没拿到字幕，刷新页面再试。', async () => { const lines = (await linesOf(x)).body; if (!lines?.length) throw problem('这份字幕是空的。'); return words('srt', 'text/srt', core.toSRT(lines), x.lan); })})),
             {icon: 'danmaku', label: '弹幕字幕', note: 'ASS', run: () => made(`${name}.弹幕.ass`, '没拿到弹幕，过一会儿再试。', async () => { const list = core.parseDanmaku(await danmaku()); if (!list.length) throw problem('这个视频还没有弹幕。'); return words('ass', 'text/x-ssa', core.toASS(list, {title: name}), '弹幕'); })},
             {icon: 'danmaku', label: '弹幕原文件', note: 'XML', job: file('xml', `https://comment.bilibili.com/${page.cid}.xml`)}
           ],
