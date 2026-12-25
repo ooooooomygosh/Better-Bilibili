@@ -49,6 +49,7 @@
   function retire() {
     if (dead) return;
     dead = true; clearInterval(timer); timer = 0;
+    hide(); // Its buttons and its countdown would lead nowhere: the page is given back.
     if (!TOP || !currentId) return;
     try { toast('扩展已更新，请刷新页面', {label: '刷新', fn: () => location.reload()}); } catch (_) {}
   }

@@ -33,6 +33,7 @@ SUITES = [
     'browser-ai-settings.py',
     'browser-studio.py',
     'browser-slate-home.py',
+    'browser-home-steady.py',
     'browser-slate-watch.py',
     'browser-slate-experience.py',
     'browser-nav.py',

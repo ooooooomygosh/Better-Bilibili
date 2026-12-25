@@ -19,7 +19,7 @@
 
   const prefs = {slateSeen: true};
   const ATTR = 'data-btr-seen', VIA = 'data-btr-seen-via', LINK = 'a[href*="/video/BV"]';
-  const cards = new WeakMap();           // link element -> {href, host}
+  let cards = new WeakMap();             // link element -> {href, host}
     const observers = new Set();
   let watched = new WeakSet();           // list parents that already have an observer
   let map = {}, haveData = false, on = false, loaded = false, raf = 0, inflight = false, sheet = null, style = null;
@@ -65,6 +65,7 @@
     const i = core.pickHost(boxes);
     if (i < 0) return null;
     const el = boxes[i].el;
+    if (el.hasAttribute(ATTR)) return {el, via: el.getAttribute(VIA) || ''}; // our own line is on it: that side is ours
     // The line is the host's ::after, or its ::before when that is taken (the 场记 watch rail draws a glow on ::after).
     const via = getComputedStyle(el, '::after').content === 'none' ? '' : getComputedStyle(el, '::before').content === 'none' ? 'before' : null;
     return via === null ? null : {el, via};
@@ -212,7 +213,7 @@
     clearMarks();
     dropSheet();
     haveData = false;
-    watched = new WeakSet();            // the observers are gone: a later start observes the list parents again
+    watched = new WeakSet(); cards = new WeakMap(); // the observers are gone: a later start observes the list parents again
   }
   const want = () => loaded && prefs.slateSeen !== false && (!ui?.isSlate || ui.isSlate());
   const sync = () => (want() ? start() : stop());

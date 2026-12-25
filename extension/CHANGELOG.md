@@ -1,5 +1,18 @@
 # 哔哩节流阀 BiliThrottle 更新日志
 
+## 4.1.2 · 开卷 — 2026-12-26
+
+[下载手动安装包](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.1.2/BiliThrottle-4.1.2.zip) · [安装与升级](https://github.com/ooooooomygosh/Better-Bilibili/blob/v4.1.2/README.md#install)
+
+- **首页不再闪。** 第一屏剩 6、7 张卡时，补位的卡一会儿加上一会儿撤掉。现在算准缺几张，补一次就停。
+- **屏蔽规则再多，页面也稳。**
+  - 几张卡同时被屏蔽时，页面不再自己往上滚。以前最多会窜两行。
+  - 一整批都被屏蔽时，不留空行和空档，后面的卡会补上来。放宽规则后接着往下加载。
+  - 改变窗口宽度、切换外观、撤销屏蔽之后，每一行照样排满。
+  - ⋮ 菜单开着时，底下的卡片不动。轻轻滚一下，菜单跟着走。
+- **打开页面时少挪动。** 热门的封面、搜索页的顶栏、直播间的画面，一出来就在最后的位置。
+- **别处的来回跳。** 视频页的 UP 主卡片、观影工具菜单、长按倍速、网页深色和阅读模式，逐个查过并修好。
+
 ## 4.1.1 · 开卷 — 2026-12-25
 
 [下载手动安装包](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.1.1/BiliThrottle-4.1.1.zip) · [安装与升级](https://github.com/ooooooomygosh/Better-Bilibili/blob/v4.1.1/README.md#install)

@@ -23,7 +23,7 @@
   const PLAYER = '.bpx-player-container', STORE = 'btrMoments', SEEN = 'btrToolsSeen', TOOLS_VERSION = 3;
   const isEpisode = () => /\/bangumi\/play\//.test(location.pathname);
   const prefs = {slateTools: true, slateLight: true, slateLiveLight: false};
-  let on = false, video = null, key = '', moments = [], ab = core.abIdle(), abFrame = 0;
+  let on = false, video = null, key = '', moments = [], ab = core.abIdle(), abWait = null;
   let button = null, menu = null, menuOpen = false, marks = null, cover = null, pip = null, zoom = null, cinema = false;
   let tick = 0, toolsSeen = TOOLS_VERSION;
   // A dot on the button until the menu has been opened once since it last gained a tool (台词拼图: version 2).
@@ -261,7 +261,17 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
     else r.addEventListener('click', fn);
     return r;
   }
-  let noting = false;
+  let noting = false, drawnMenu = '';
+  // What the rows say. The clock at the top is not part of it: check() moves that by itself.
+  const menuState = () => JSON.stringify([key, moments, ab, !!pip, zoom?.v.z || 1, video?.videoWidth, video?.videoHeight, stitch.frames.length,
+    prefs.slateLight, prefs.slateLiveLight, isEpisode(), cinema, !!coverUrl(), !!ui?.effects?.save]);
+  /** Each second while the menu is open: rows are only drawn again when they would say something else, and never under
+   * a note being typed. */
+  function refreshMenu() {
+    const clock = menu?.sr.querySelector('.menu .h')?.lastChild, now = core.formatTime(video?.currentTime || 0);
+    if (clock && clock.textContent !== now) clock.textContent = now;
+    if (!noting && menuState() !== drawnMenu) renderMenu();
+  }
   function renderMenu() {
     const panel = menu?.sr.querySelector('.menu');
     if (!panel || panel.hidden) return;
@@ -278,11 +288,16 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
     }
     parts.push(row('stitch', '台词拼图', stitch.frames.length ? `${stitch.frames.length} 张 · 再加一帧` : '从这一帧开始', () => { toggleMenu(false); addStitch(); }, {on: stitch.frames.length > 0, disabled: !v}));
     parts.push(row('mark', '记下此刻', moments.length ? `${moments.length} 个` : '', () => { noting = true; renderMenu(); menu.sr.querySelector('.note input')?.focus(); }, {disabled: !v || !key}));
+    let writing = null;
     if (noting) {
-      const n = doc.createElement('div');
-      n.className = 'note';
-      n.innerHTML = '<input maxlength="60" placeholder="写一句备注（可留空）" aria-label="备注"><button type="button">记下</button>';
-      n.querySelector('button').addEventListener('click', () => addMark(n.querySelector('input').value));
+      // The field already there is kept, with what is in it.
+      const old = panel.querySelector('.note'), n = old || doc.createElement('div');
+      if (old && old.contains(menu.sr.activeElement)) writing = menu.sr.activeElement;
+      if (!old) {
+        n.className = 'note';
+        n.innerHTML = '<input maxlength="60" placeholder="写一句备注（可留空）" aria-label="备注"><button type="button">记下</button>';
+        n.querySelector('button').addEventListener('click', () => addMark(n.querySelector('input').value));
+      }
       parts.push(n);
     }
     if (moments.length) {
@@ -330,7 +345,9 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
     const focused = menu.sr.activeElement;
     const focusIndex = focused ? [...panel.querySelectorAll('button,input')].indexOf(focused) : -1;
     panel.replaceChildren(...parts);
-    if (focusIndex >= 0 && !noting) [...panel.querySelectorAll('button,input')][focusIndex]?.focus({preventScroll: true});
+    drawnMenu = menuState();
+    if (writing) writing.focus({preventScroll: true});
+    else if (focusIndex >= 0 && !noting) [...panel.querySelectorAll('button,input')][focusIndex]?.focus({preventScroll: true});
   }
 
   /* ---------- 截一帧 ---------- */
@@ -532,7 +549,7 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
   /* ---------- A-B 循环 ---------- */
   function setAb(next) {
     ab = next;
-    cancelAnimationFrame(abFrame); abFrame = 0;
+    abWait?.(); abWait = null;
     if (ab.status === 'active') loopStep();
     if (ab.status === 'hasA') say(`A 点 ${core.formatTime(ab.a)}，再按一次设 B 点`);
     if (ab.status === 'active') say(`循环 ${core.formatTime(ab.a)} – ${core.formatTime(ab.b)}`);
@@ -544,7 +561,12 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
     const to = core.abJump(ab, v.currentTime);
     if (to >= 0 && !v.seeking) silentSeek(v, to);
     // Per frame while playing (B is met within a frame); paused, the next play or seek picks it up.
-    if (!v.paused && 'requestVideoFrameCallback' in v) v.requestVideoFrameCallback(loopStep);
+    // One call at a time: a jump back also comes here from its own 'seeked'.
+    abWait?.(); abWait = null;
+    if (!v.paused && 'requestVideoFrameCallback' in v) {
+      const id = v.requestVideoFrameCallback(() => { abWait = null; loopStep(); });
+      abWait = () => v.cancelVideoFrameCallback(id);
+    }
   }
 
   /* ---------- 画面放大 ---------- */
@@ -608,6 +630,7 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
   }
   let drag = null, swallowClick = false;
   function onPointerDown(e) {
+    swallowClick = false;
     if (!zoom || e.button !== 0 || !overPicture(e)) return;
     drag = {x: e.clientX, y: e.clientY, moved: false, id: e.pointerId};
   }
@@ -622,7 +645,10 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
     e.preventDefault();
   }
   function onPointerUp(e) {
-    if (drag && e.pointerId === drag.id) { swallowClick = drag.moved; drag = null; }
+    if (!drag || e.pointerId !== drag.id) return;
+    // The click of this release comes at once, or (let go outside the window, taken over by the system) not at all.
+    swallowClick = drag.moved && e.type === 'pointerup'; drag = null;
+    if (swallowClick) setTimeout(() => { swallowClick = false; }, 60);
   }
   // While zoomed, a click on the picture belongs to the zoom (the end of a drag, or half of the double click that
   // resets it): B 站 would pause on it.
@@ -977,7 +1003,7 @@ button.dm[aria-pressed=false]{opacity:.5}
     bindVideo(v);
     if (!pip) mountButton();
     if (marks && !marks.h.isConnected) drawMarks();
-    if (menuOpen) renderMenu();
+    if (menuOpen) refreshMenu();
   }
   function start() {
     if (on) return;

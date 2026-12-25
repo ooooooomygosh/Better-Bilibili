@@ -1,7 +1,7 @@
 {
   "the player is registered only for the opted-in site": {
     "registrations": [
-      "btr-u:player:http://127.0.0.1:60790"
+      "btr-u:player:http://127.0.0.1:56254"
     ]
   },
   "overlay attaches on a plain <video> and replaces the browser controls": true,
@@ -30,9 +30,9 @@
     "plain": 5.66,
     "anime": 7.43,
     "out": "1920x1080",
-    "fps": 17.4,
-    "gpuMs": 1.6,
-    "stat": "17.4 fps · GPU 1.6 ms960×540 → 1920×1080"
+    "fps": 17.7,
+    "gpuMs": 1.1,
+    "stat": "17.7 fps · GPU 1.1 ms960×540 → 1920×1080"
   },
   "取帧: 16 and 8 evenly spaced frames, a contact sheet PNG, clicking a frame seeks there": {
     "sheet": "1600x1043",
@@ -58,13 +58,13 @@
   "trace: menus and scrubbing": {
     "longestFrameMs": 16.8,
     "frames": 400,
-    "longestMainTaskMs": 2.4,
+    "longestMainTaskMs": 2.1,
     "top5TasksMs": [
-      2.4,
-      2.2,
+      2.1,
       2.0,
-      2.0,
-      1.5
+      1.5,
+      1.5,
+      1.3
     ]
   },
   "small players keep the bar on one line and move the rest into ⋯": {
@@ -100,9 +100,9 @@
   },
   "字幕: the page <track> shows in our style and the browser rendering is hidden": true,
   "AI 听写: WAV clips from captureStream go to the speech service, lines land at the right media time at 2×, translation shows under them": {
-    "firstCueSeconds": 11.4,
+    "firstCueSeconds": 11.3,
     "requests": 1,
-    "lastRoundTripMs": 324,
+    "lastRoundTripMs": 313,
     "cues": "2",
     "shown": "第1段第一句",
     "translated": "译：第1段第一句",
@@ -117,5 +117,9 @@
   "overlay attaches inside an iframe of the site": true,
   "多画面: every video on one screen, and the page, parents, styles and mute states are exactly as before after Esc": {
     "cells": 4
+  },
+  "two overlays in one player box stay where they are; pushed aside by the site, one comes back at full size": true,
+  "the speed a page sets is kept until the viewer picks one; a page that insists every second is left alone after four answers": {
+    "rounds": 5
   }
 }

@@ -244,21 +244,18 @@
   }
 
   /**
-   * How long slate-boot.js still waits for the UP主's chapters before it decides 「脉络」 without them, in ms (0: decide
-   * now). The rail is not drawn while it waits, so waiting costs a later first sight of the rail; deciding too early
-   * costs the chapters themselves, because once the rail is on screen a late answer never grows the block (they stay on
-   * the player's progress bar for this view, and the next view decides at once from the chapter index). On cold loads
-   * B 站's player asks for them 1.5 to 4 seconds in, usually before Vue has hydrated, now and then up to 1.5 seconds
-   * after it (measured 2026-12: +0.6s logged in, +1.4s logged out).
-   *   known       the chapters of the part on screen are known ([] counts: it has none)
+   * How long slate-boot.js still waits for the UP主's chapters before it decides 「脉络」 without them, in ms (0: now).
+   * The rail is not drawn while it waits; deciding too early costs the chapters, because a rail on screen never grows a
+   * block (they stay on the player's progress bar, and the next view has them from the index). On cold loads B 站's player
+   * asks for them 1.5 to 4 seconds in, now and then up to 1.5 seconds after hydration (measured 2026-12).
+   *   known       the chapters of the part on screen are known ([] counts)
    *   waited      ms since the document's response (its own first video) or since the move to this one
-   *   pending     a player API request is on its way (slate-early.js, <html data-btr-sl-vp-pending>): its answer is waited for
-   *   ended       first video only: a request was seen and has ended without an answer for this page (an error, a
-   *               failed request): no answer is coming
-   *   first       the document's own first video; else a move inside the page (B 站 asks ahead there: VP_WAIT)
+   *   pending     a player API request is on its way (slate-early.js, <html data-btr-sl-vp-pending>)
+   *   ended       first video only: a request has ended without an answer for this page: none is coming
+   *   first       the document's own first video; else a move inside the page (VP_WAIT)
    *   hydratedFor ms since <html data-btr-hydrated> was seen, -1 before: on the first video the wait then ends at
-   *               hydration + VP_GRACE, or the first request + VP_ASK when that is later (pending or not)
-   * Never past VP_LAST from the response on the first video (a hard cap: the rail must be seen), VP_CAP from a move.
+   *               hydration + VP_GRACE, or the first request + VP_ASK when that is later
+   * Never past VP_LAST from the response on the first video, VP_CAP from a move.
    */
   /* Once Vue has hydrated on the first video, the rail has waited long enough: VP_GRACE after hydration, or VP_ASK after
    * the player's request went out when that is later (its answer usually comes 0.3–1.5s after it is sent); before
@@ -318,15 +315,13 @@
   }
 
   /**
-   * Once 「脉络」 is on screen for a page, which decision stands when a new one comes (the chapters arrived late, the
-   * index or the AI flag changed): nothing on the rail may move that the reader did not ask for.
+   * Once 「脉络」 is on screen for a page, which decision stands when a new one comes: nothing on the rail may move that
+   * the reader did not ask for.
    *   prev   the decision shown ({kind, height}) or null; next: the new one
    *   shown  whether the rail has been drawn with prev for this very page (a move to another page decides afresh)
    * → 'next' (take it) or 'prev' (keep what is shown). Taken: anything before the rail is drawn; the same kind and
-   * height (the player's answer confirming chapters drawn from the index, now with its own titles); an AI outline where
-   * the UP主 has none (the reader just made one from the AI panel). Kept: everything else, chapters that came too late
-   * above all, and chapters the UP主 changed since the index kept them (a different count would no longer fit the
-   * block drawn for the old one: those show from the next view on).
+   * height (the player confirming chapters from the index); an AI outline where the UP主 has none (the reader made it).
+   * Kept: everything else, chapters that came too late or changed since the index above all (they show next view).
    */
   function outlineKeep(prev, next, shown) {
     if (!prev || !next || !shown) return 'next';

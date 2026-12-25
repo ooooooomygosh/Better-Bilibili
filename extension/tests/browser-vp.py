@@ -174,6 +174,10 @@ ms.addEventListener('sourceopen', async () => {
     'stack.html': '''<div id="p" style="position:relative;width:960px;height:540px;margin:40px">
 <video id="film" src="/clip.mp4" muted playsinline style="position:absolute;inset:0;width:100%;height:100%"></video>
 <video id="ad" src="/clip.mp4?ad" muted playsinline loop style="position:absolute;left:48px;top:27px;width:864px;height:486px"></video></div>''',
+    'duo.html': '''<div id="p" style="position:relative;width:960px;height:540px;margin:40px">
+<video id="film" src="/clip.mp4" muted playsinline style="position:absolute;inset:0;width:100%;height:100%"></video>
+<video id="ad" src="/clip.mp4?ad" muted playsinline loop style="position:absolute;left:48px;top:27px;width:864px;height:486px"></video>
+<div style="position:absolute;left:0;right:0;bottom:0;height:48px;z-index:6;background:rgba(0,0,0,.5)"><button>播放</button></div></div>''',
     'shadow.html': '''<div id="h"></div><script>document.getElementById('h').attachShadow({mode: 'open'}).innerHTML =
   '<video id="v" src="/clip.mp4" muted playsinline style="width:960px;height:540px;display:block;margin:40px"></video>';</script>''',
     'iframe.html': '<p>外层页面</p><iframe src="/plain.html" width="1060" height="640" allow="fullscreen; autoplay" style="border:0"></iframe>',
@@ -779,6 +783,37 @@ def run(ctx, origin, other_origin, ai_base):
     assert after == before, (before, after)
     assert page.evaluate("[...document.querySelectorAll('video')].every(v => !v.paused)")
     ok('多画面: every video on one screen, and the page, parents, styles and mute states are exactly as before after Esc', cells=cells)
+
+    # Two overlays in one player box (lite) stand side by side at its end instead of pushing each other out each second;
+    # one the site pushes aside comes back at its full size.
+    sw.evaluate("([o]) => chrome.storage.local.set({vpSites: {[o]: {mode: 'lite'}}})", [origin])
+    page.goto(f'{origin}/duo.html')
+    page.wait_for_function("document.querySelectorAll('btr-vp').length === 2", timeout=10000)
+    page.wait_for_function("[...document.querySelectorAll('btr-vp')].every(h => h.dataset.mode === 'lite')", timeout=7000)
+    time.sleep(1.2)
+    page.evaluate("window.moves = 0; new MutationObserver(r => { moves += r.length; }).observe(document.getElementById('p'), {childList: true})")
+    time.sleep(3.3)
+    assert page.evaluate('moves') == 0, page.evaluate('moves')
+    page.evaluate("document.getElementById('p').append(document.createElement('div'))")
+    time.sleep(1.6)
+    sizes = page.evaluate("[...document.querySelectorAll('btr-vp')].filter(h => h.style.display !== 'none').map(h => Math.round(h.getBoundingClientRect().width))")
+    assert sizes in ([960], [864]) and page.evaluate("document.getElementById('p').lastElementChild.tagName") == 'BTR-VP', sizes
+    ok('two overlays in one player box stay where they are; pushed aside by the site, one comes back at full size')
+
+    # The speed is the page's until the viewer picks one; a page that insists on its own wins after four answers.
+    sw.evaluate("chrome.storage.local.remove('vpSites')")
+    page.goto(f'{origin}/plain.html')
+    expect(page.locator('btr-vp')).to_have_count(1, timeout=10000)
+    page.wait_for_function("document.getElementById('v').readyState >= 2")
+    page.evaluate("document.getElementById('v').playbackRate = 1.25"); time.sleep(.8)
+    label = lambda: page.evaluate(f"{SR}.querySelector('[data-menu=speed] .lbl').textContent")
+    assert rate() == 1.25 and label() == '1.25×', (rate(), label())
+    page.mouse.move(500, 300); page.keyboard.press(']'); chosen = rate(); assert chosen > 1.25, chosen
+    page.evaluate("window.wins = 0; setTimeout(() => setInterval(() => { const v = document.getElementById('v'); if (v.playbackRate !== 1) { v.playbackRate = 1; wins++; } }, 1000), 600)")
+    time.sleep(7.5); a = page.evaluate('wins'); time.sleep(3)
+    assert page.evaluate('wins') == a <= 6 and rate() == 1 and label() == '1×', (a, page.evaluate('wins'), rate(), label())
+    ok('the speed a page sets is kept until the viewer picks one; a page that insists every second is left alone after four answers', rounds=a)
+
     page.close()
 
 

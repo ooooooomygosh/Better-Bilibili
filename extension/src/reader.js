@@ -142,6 +142,12 @@ h1{font-size:1.66em;line-height:1.36;font-weight:600;letter-spacing:.005em;text-
     const c = el('div', 'cv');
     if (note) c.append(Object.assign(el('b'), {textContent: note}));
     st.r.append(c);
+    // The paper is there before the text: Esc gives the page back.
+    addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !st || st.doc) return;
+      e.preventDefault(); e.stopPropagation(); quit = true; close(true);
+      try { sessionStorage.setItem('btr-reader-left', core.route(location.href).key); } catch (_) { /* a page without storage */ }
+    }, {capture: true, signal: st.stop.signal});
   }
 
   /* ---------- text the page alone can draw ---------- */
@@ -428,7 +434,7 @@ h1{font-size:1.66em;line-height:1.36;font-weight:600;letter-spacing:.005em;text-
         const n = st.doc.sections.length;
         st.doc.sections.push(...more);
         st.t.append(...more.map((s, i) => section(s, n + i)));
-        st.asked = 0; clearTimeout(st.giveUp); st.wait.textContent = ''; rail(); moved();
+        st.asked = 0; st.over = false; clearTimeout(st.giveUp); st.wait.textContent = ''; rail(); moved();
       }, 120);
     });
     w.observe(document.body, {childList: true, subtree: true});
@@ -465,7 +471,7 @@ h1{font-size:1.66em;line-height:1.36;font-weight:600;letter-spacing:.005em;text-
     if (!plain || st.zoom) return;
     const typing = st.set?.contains(st.sr.activeElement);
     if ((k === 'ArrowRight' || k === 'ArrowLeft') && !typing) { const d = k === 'ArrowRight' ? 1 : -1; if (st.doc.turns) { e.preventDefault(); go(d > 0 ? 'next' : 'prev'); } else if (st.doc.sections && st.heads.length) { e.preventDefault(); jump(Math.max(0, (st.at ?? -1) + d)); } return; }
-    if (k === '+' || k === '=' || k === '-') { e.preventDefault(); const at = place(), size = Math.max(core.SIZE.min, Math.min(core.SIZE.max, set.size + (k === '-' ? -1 : 1))); set = {...set, size}; dress(); keepSettings(); seat(at); if (st.set) { settings(false); settings(true); } return; }
+    if (k === '+' || k === '=' || k === '-') { e.preventDefault(); const at = place(), size = Math.max(core.SIZE.min, Math.min(core.SIZE.max, set.size + (k === '-' ? -1 : 1))); set = {...set, size}; dress(); keepSettings(); seat(at); st.set?.paint(); return; }
     // Space goes on through the end: once to show the next chapter, once more to open it.
     if ((k === ' ' && !e.shiftKey || k === 'PageDown') && st.sr.activeElement?.tagName !== 'BUTTON' && st.doc.next && st.go && done()) {
       e.preventDefault();
@@ -500,24 +506,26 @@ h1{font-size:1.66em;line-height:1.36;font-weight:600;letter-spacing:.005em;text-
   /* ---------- open and close ---------- */
   /** The text once the page has it: some pages write it in after they have loaded. */
   async function wait(r, ms) {
-    const end = Date.now() + ms, own = !!r.site;
+    const end = Date.now() + ms, lift = Date.now() + 5000, own = !!r.site;
     for (;;) {
+      if (quit || core.route(location.href).key !== r.key) return null; // given up, or another page by now
+      if (st && !st.doc && Date.now() > lift) close(true); // nothing yet: the page may have something to say (a login, a deleted post)
       if (own || document.readyState !== 'loading') { const doc = await docs.read(r).catch(e => { console.warn('BiliThrottle: reader', e); return null; }); if (doc || Date.now() > end) return doc; }
       if (Date.now() > end) return null;
       await new Promise(ok => setTimeout(ok, own ? 120 : 600));
     }
   }
-  let opening = false;
+  let opening = false, quit = false;
   /** `auto`: nobody asked for it on this very page, so a page without a text is left alone. */
   async function open({auto = false, turned = false, title = ''} = {}) {
     if (opening || st?.doc) return !!st?.doc;
-    opening = true;
+    opening = true; quit = false;
     try {
       await load();
       const r = core.route(location.href);
       if (turned || (r.site && auto)) cover(title);
       const at = scrollY, doc = await wait(r, r.site ? auto ? 12000 : 2500 : turned ? 5000 : auto ? 0 : 1200);
-      if (!doc || (auto && !r.site && !turned && !doc.sure)) { if (st) close(true); if (!auto) save.failed(document.title || location.hostname, r.kind === 'front' ? '这一页是目录，点进一篇再开阅读模式。' : '这一页没有找到能读的正文。'); return false; }
+      if (!doc || (auto && !r.site && !turned && !doc.sure)) { if (st) close(true); if (!auto && !quit && core.route(location.href).key === r.key) save.failed(document.title || location.hostname, r.kind === 'front' ? '这一页是目录，点进一篇再开阅读模式。' : '这一页没有找到能读的正文。'); return false; }
       if (!st) sheet();
       st.from = at; render(doc);
       return true;
@@ -547,6 +555,10 @@ h1{font-size:1.66em;line-height:1.36;font-weight:600;letter-spacing:.005em;text-
     return true;
   }
   addEventListener('pagehide', () => { if (st?.doc) mark(true); });
+  // The page underneath became another one (Back, or a link of the site's own): its text is not this one.
+  let moves = '';
+  root.navigation?.addEventListener('navigate', e => { moves = e.navigationType; });
+  root.navigation?.addEventListener('navigatesuccess', () => { if (st?.doc && !st.leaving && /push|traverse/.test(moves) && core.route(location.href).key !== st.doc.route?.key) close(true); });
   // Back from the browser's cache after a chapter was turned.
   addEventListener('pageshow', e => { if (e.persisted && st) { st.leaving = false; if (st.s) st.s.style.opacity = ''; } });
 

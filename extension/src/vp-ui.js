@@ -178,7 +178,9 @@
     const on = (t, ev, fn, opt) => { t.addEventListener(ev, fn, opt); cleanups.push(() => t.removeEventListener(ev, fn, opt)); };
 
     let mode = 'full';              // full | lite
-    let desired = site.speed, echoAt = 0, fights = 0, fightStart = 0, lastInput = 0;
+    // `chosen`: the viewer picked this speed, here or on an earlier visit. Otherwise the speed is the page's affair and
+    // ours only follows it. `yielded`: the page has insisted on its own for this video.
+    let desired = site.speed, chosen = site.speed !== 1, yielded = false, echoAt = 0, fights = 0, fightStart = 0, lastInput = 0;
     let holding = false, bright = 1, abA = null, abB = null;
     let hovering = false, hoverAt = 0, overBar = false, menuName = '', dragging = false;
     let fsOurs = false, fsSaved = null, sr = null, srState = null, hidden = [];
@@ -195,12 +197,18 @@
       return anchor;
     }
     function placed() {
-      if (mode === 'lite') { const b = liteBox(); return host.parentNode === b && !host.nextElementSibling && b.contains(video); }
+      if (mode === 'lite') {
+        // Two videos in one player box (an ad over the talk): our hosts stand together at its end, in any order.
+        const b = liteBox(); let after = host.nextElementSibling;
+        while (after?.localName === 'btr-vp') after = after.nextElementSibling;
+        return host.parentNode === b && !after && b.contains(video);
+      }
       return host.parentNode === video.parentNode && host.previousSibling === video;
     }
     function insert() {
       const b = mode === 'lite' ? liteBox() : null;
       if (b) b.append(host); else video.after(host);
+      last = ''; // it has no size again until place() has measured
       host.style.cssText = 'position:absolute!important;display:block!important;margin:0!important;padding:0!important;border:0!important;z-index:2147483000!important;left:0;top:0;width:0;height:0;pointer-events:none!important;transform:none!important;';
     }
     let last = '';
@@ -407,11 +415,12 @@
     }
     function applyRate() {
       if (holding) return;
-      if (Math.abs(video.playbackRate - desired) > 0.009) { echoAt = performance.now(); try { video.playbackRate = desired; } catch (_) { /* out of range for this media */ } }
+      if (!chosen) desired = core.clampSpeed(video.playbackRate);
+      else if (!yielded && Math.abs(video.playbackRate - desired) > 0.009) { echoAt = performance.now(); try { video.playbackRate = desired; } catch (_) { /* out of range for this media */ } }
       try { video.preservesPitch = true; } catch (_) {}
     }
     function setRate(r, save = true) {
-      desired = core.clampSpeed(r);
+      desired = core.clampSpeed(r); chosen = true; yielded = false; fights = 0;
       applyRate();
       if (save) saveSite({speed: desired});
       syncButtons();
@@ -423,10 +432,11 @@
       const now = performance.now(), r = video.playbackRate;
       if (Math.abs(r - desired) < 0.011) return;
       if (now - echoAt < 400 && now - lastInput > 1000) return;
-      if (now - lastInput < 1000 || now - pageInput < 1200) { desired = core.clampSpeed(r); syncButtons(); if (menuName === 'speed') renderMenu(); return; } // the viewer used the site's own speed control
-      // The site put its own rate back: answer at most four times in three seconds, then let it be.
-      if (now - fightStart > 3000) { fightStart = now; fights = 0; }
-      if (++fights <= 4) applyRate();
+      const follow = () => { desired = core.clampSpeed(r); syncButtons(); if (menuName === 'speed') renderMenu(); };
+      if (!chosen || yielded || now - lastInput < 1000 || now - pageInput < 1200) { follow(); return; } // the viewer used the site's own speed control
+      // The site put its own rate back: answer four times, then let it be until the viewer picks a speed or the video changes.
+      if (now - fightStart > 30000) { fightStart = now; fights = 0; }
+      if (++fights <= 4) applyRate(); else { yielded = true; follow(); }
     }
     function setVolume(v, show = true) {
       v = Math.max(0, Math.min(1, v));
@@ -677,7 +687,7 @@ ${n === 'more' ? '<div class="sep"></div><button class="item" data-do="lite">用
     }
     function onMenuInput(e) {
       if (e.target.matches('[data-fine]')) {
-        desired = core.clampSpeed(+e.target.value);
+        desired = core.clampSpeed(+e.target.value); chosen = true; yielded = false; fights = 0;
         applyRate();
         e.target.nextElementSibling.textContent = core.speedLabel(desired);
         syncButtons();
@@ -937,7 +947,7 @@ ${n === 'more' ? '<div class="sep"></div><button class="item" data-do="lite">用
     const media = {
       play: () => { syncButtons(); applyRate(); showChrome(); }, pause: () => { syncButtons(); showChrome(); },
       volumechange: syncButtons, ratechange: onRate, progress: buffered, durationchange: () => { tickOnce(); buffered(); abMarks(); },
-      loadedmetadata: () => { applyRate(); tickOnce(); place(); }, emptied: () => { abA = abB = null; abMarks(); },
+      loadedmetadata: () => { applyRate(); tickOnce(); place(); }, emptied: () => { abA = abB = null; abMarks(); yielded = false; fights = 0; },
       timeupdate: () => { checkLoop(); if (!rafId) tickOnce(); }, seeked: tickOnce,
       enterpictureinpicture: syncButtons, leavepictureinpicture: syncButtons
     };

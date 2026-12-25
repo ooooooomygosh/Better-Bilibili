@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "哔哩节流阀 · BiliThrottle",
   "short_name": "BiliThrottle",
-  "version": "4.1.1",
+  "version": "4.1.2",
   "description": "B 站刷得清爽、看得顺畅，喜欢的视频、音频和 GIF 存得下来，推特也行。小说、知乎和文章有阅读模式。还有空降助手、AI 总结、观看额度，以及给任何网站的播放器和暗色模式。",
   "minimum_chrome_version": "114",
   "permissions": [
@@ -950,6 +950,6 @@
       "use_dynamic_url": true
     }
   ],
-  "version_name": "4.1.1 · 开卷",
+  "version_name": "4.1.2 · 开卷",
   "options_page": "ui/options.html"
 }

@@ -107,6 +107,15 @@ test('home-enhancer and home-infinite keep to the shared conventions', () => {
   assert.match(inf, /requestIdleCallback\(run, \{timeout: 1000\}\)/); assert.match(inf, /const AHEAD = 1;/);
   assert.match(inf, /#btr-flow-feed \.btr-batch\[data-btr-cv\]\{content-visibility:auto\}/);
 });
+test('the last row: how many cards are missing, a 2×2 lead always standing on two full rows',()=>{
+ const {rest}=require('../src/slate-home.js');
+ // 6 and 7 cards at five columns, with a lead: 9 and 10 cells. Counted without the lead they asked for 4 and 3 spares, and got them back at once.
+ assert.deepEqual([5,6,7,8,12].map(n=>rest(n,true,5)),[2,1,0,4,0]);
+ assert.deepEqual([1,5,6,10].map(n=>rest(n,false,5)),[4,0,4,0]);
+ assert.deepEqual([rest(1,true,4),rest(2,true,2),rest(0,true,5),rest(3,false,0)],[4,1,0,0]);
+ // Filled up, nothing is missing any more, whatever the width.
+ for(let c=2;c<=5;c++)for(let n=1;n<40;n++)for(const lead of [true,false])assert.equal(rest(n+rest(n,lead,c),lead,c),0,`${n} ${lead} ${c}`);
+});
 test('场记 lead: the card with the most danmaku leads, plays break a tie, plays alone when no card has danmaku',()=>{
  const {pickLead}=require('../src/slate-home.js');
  const c=(views,danmaku,x={})=>({views,danmaku,seconds:300,...x});
@@ -149,9 +158,13 @@ test('换一批 keeps the grid at its size: fresh cards top B 站\'s grid up aft
  // The feed runs lite in 换一批 mode: no batches of its own, no round() of loading.
  assert.match(en,/lite:\(\)=>!settings\.homeInfinite/);
  assert.match(inf,/if \(loading \|\| paused \|\| isLite\(\)/);
- // stock() is called from begin() only (a user's press); the warm screen (场记) only on an intent to press: the pointer
+ // stock() is called from begin() (a user's press), and from thicken() when the user's rules left less than two full
+ // rows of B 站's batch: at most twice for the same cards under the same rules. The warm screen (场记) only on an intent to press: the pointer
  // resting 80 ms on 换一批 or keyboard focus on it, a press earlier in this tab, or pressing on 30% of the last visits.
- assert.equal((en.match(/infinite\.stock\(/g)||[]).length,1);
+ assert.equal((en.match(/infinite\.stock\(/g)||[]).length,2);
+ const thicken=en.slice(en.indexOf('function thicken()'),en.indexOf('function thicken()')+1400);
+ assert.match(thicken,/if\(!missing\)return;/); assert.match(thicken,/if\(thinTries>=2\)return;\s+thinTries\+\+;\s+infinite\.stock\(/);
+ assert.match(en,/if\(!settings\.homeInfinite&&!hold&&filtered\.length\)thinTimer=setTimeout\(thicken,500\)/);
  assert.match(en,/if\(!force&&!pressedHere&&!habit\(\)\)return null;/); assert.match(en,/const PRESS_LOG='flowPressLog', HOVER_MS=80, PRESS_WAIT_MS=2500;/);
  assert.match(en,/pressLog\.length>=5&&pressLog\.reduce\(\(a,b\)=>a\+b,0\)\/pressLog\.length>=\.3/);
  const begin=en.slice(en.indexOf('function begin()'),en.indexOf('function painted()'));
@@ -163,7 +176,7 @@ test('换一批 keeps the grid at its size: fresh cards top B 站\'s grid up aft
  // At most two rounds, the second only when the first left the buffer short, and never straight after a failed one.
  assert.match(stock,/for \(let round = 0; round < 2 && current\(\); round\+\+\)/); assert.match(stock,/if \(!results\.some\(r => r\.ok\)\) return;/);
  // Repeats stay up until both B 站's cards and ours are in; then repeats go, ours come and the lead is settled together.
- assert.match(en,/mark\(holder,'data-btr-dup',dup\)/); assert.match(en,/const hold=!!t&&!t\.released/);
+ assert.match(en,/mark\(holder,'data-btr-dup',dup&&!only\)/); assert.match(en,/const hold=!!t&&!t\.released/);
  assert.match(en,/if\(moved\)slateLead\(\)/);
  // A card B 站 shows itself is never added, and one of ours that B 站 shows later goes at once; our cards are trimmed
  // before B 站's when a row overhangs.

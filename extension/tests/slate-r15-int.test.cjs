@@ -50,7 +50,7 @@ test('keyframe names are unique across every stylesheet that can meet on one pag
 
 test('one hover: shared and section cards lift and grow by the feed\'s own tokens', () => {
   const surface = strip(read('src/slate-surface.css'));
-  assert.match(surface, /\.cover-picture:hover\) \{translate:0 var\(--sl-move-lift,-6px\);scale:var\(--sl-scale-grow,1\.025\)/);
+  assert.match(surface, /:hover>\.cover-picture\) \{translate:0 var\(--sl-move-lift,-6px\);scale:var\(--sl-scale-grow,1\.025\)/);
   assert.match(strip(read('src/slate-browse.css')), /--btr-b-lift:var\(--sl-move-lift,-6px\)/);
   assert.match(strip(read('src/slate-library.css')), /--lib-lift:var\(--sl-move-lift,-6px\)/);
   for (const f of ['src/slate-browse.css', 'src/slate-reader.css']) assert.doesNotMatch(strip(read(f)), /cubic-bezier\(\.(?:22|18),/, f + ': the shell\'s curve');

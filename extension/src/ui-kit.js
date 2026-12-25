@@ -401,7 +401,7 @@
   const listeners = new Set();
   // bili: B 站's choice as we know it; biliFrom: where that came from ('page' its markers, 'cookie', 'cache' this
   // origin's last record of them, 'paint' its tokens, 'default'). Only the first three are ever written into the page.
-  let started = false, last = null, pref = 'system', bili = false, biliFrom = '', seenKey = null, seenCookie = null, cookieKnown = false;
+  let started = false, last = null, pref = 'system', trying = null, bili = false, biliFrom = '', seenKey = null, seenCookie = null, cookieKnown = false;
   // A page script that keeps putting its own theme back would make us chase it: past a few writes a second, stop.
   let writes = 0, writesAt = 0;
   // plain: this page has no dark look (see lightOnly).
@@ -461,7 +461,7 @@
       if (cookieKnown || biliFrom !== 'page') { bili = !!c; biliFrom = 'cookie'; }
       cookieKnown = true; seenCookie = c;
     }
-    const want = pref === 'light' ? false : pref === 'dark' ? true : darkOS.matches;
+    const mode = trying || pref, want = mode === 'system' ? darkOS.matches : mode === 'dark';
     // B 站's page is brought in line with our answer every time (it moved its own markers, or it just loaded): its
     // setting is never the answer. A page with no dark look is not darkened.
     if (!(want && plain)) align(want);
@@ -483,6 +483,8 @@
     if (m === pref) return;
     pref = m; resolve('pref'); noteMenu();
   }
+  /** A look tried on, not chosen (the command palette's rows): the whole page wears it until previewTheme(null). */
+  function previewTheme(mode) { trying = MODES.includes(mode) ? mode : null; resolve('pref'); }
   // The setting as this origin last mirrored it (another tab may have changed it meanwhile).
   const prefMirror = () => { const m = lsGet(PREF_KEY); if (MODES.includes(m)) pref = m; };
   // The setting as stored now: change events queued while cached arrive in a burst on restore, and the page moves
@@ -1214,7 +1216,7 @@ ${FLIP}
   }
 
   const api = Object.freeze({LIGHT, DARK, TYPE, RADIUS, MOTION, EASE, EASE_IN, FONT, SLATE, scoped, inkScoped, page, reduced, animate, fadeOut, flash, whenActive, motion,
-    effects: {switchTheme, finishOnHide}, icon, isDark, onTheme, themeMode, setThemeMode, isSlate, onSlate, slateKind, skin, toast, claimToast, capsuleSlot, slotSnapshot, saveSlotSnapshot});
+    effects: {switchTheme, finishOnHide}, icon, isDark, onTheme, themeMode, setThemeMode, previewTheme, isSlate, onSlate, slateKind, skin, toast, claimToast, capsuleSlot, slotSnapshot, saveSlotSnapshot});
   root.__BTR_UI__ = api;
   // A top B 站 page answers from the start: an explicit 深浅色 must reach B 站's page before its theme sheet loads.
   if (inPage && TOP) { try { start(); } catch (_) {} }
