@@ -8,7 +8,7 @@
 
 <p>新的首页和播放页，更快的起播，能存视频和 GIF，也记得你一年看了多少。<br>小说、知乎和文章，也能翻开就读。</p>
 
-<p><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.1.0/BiliThrottle-4.1.0.zip"><b>下载 4.1.0</b></a>　·　<a href="#install">安装</a>　·　<a href="docs/guide.zh-CN.md">完整说明</a>　·　<a href="extension/CHANGELOG.md">更新日志</a>　·　<a href="README.en.md">English</a></p>
+<p><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.1.1/BiliThrottle-4.1.1.zip"><b>下载 4.1.1</b></a>　·　<a href="#install">安装</a>　·　<a href="docs/guide.zh-CN.md">完整说明</a>　·　<a href="extension/CHANGELOG.md">更新日志</a>　·　<a href="README.en.md">English</a></p>
 
 <sub>Chrome / Edge 114+　·　免费开源　·　没有账号，没有统计，没有服务器</sub>
 
@@ -73,7 +73,7 @@
 </tr>
 </table>
 
-[4.1.0 的全部改动 →](extension/CHANGELOG.md)
+[4.1.1 的全部改动 →](extension/CHANGELOG.md)
 
 <br>
 
@@ -285,7 +285,7 @@
 
 ## 安装
 
-1. [下载 BiliThrottle-4.1.0.zip](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.1.0/BiliThrottle-4.1.0.zip) 并解压。
+1. [下载 BiliThrottle-4.1.1.zip](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.1.1/BiliThrottle-4.1.1.zip) 并解压。
 2. 打开 `chrome://extensions/` 或 `edge://extensions/`，开启「开发者模式」。
 3. 点「加载已解压的扩展程序」，选中直接包含 `manifest.json` 的文件夹。
 
