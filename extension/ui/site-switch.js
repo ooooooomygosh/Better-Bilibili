@@ -28,6 +28,31 @@
     return r.sites;
   }
   const update = (origin, patch) => set(origin, true, patch, true);
+  // A storage change from a different control can arrive while a click is still
+  // on its way to the worker. Only overlay the keys that are still being edited.
+  function editor(origin) {
+    const pending = new Map();
+    function view(saved) {
+      const flags = state(origin, saved);
+      for (const [key, patch] of pending) flags[key] = patch[key];
+      return flags;
+    }
+    async function save(patch, requestMedia = false) {
+      const keys = Object.keys(patch);
+      for (const key of keys) pending.set(key, patch);
+      try {
+        if (requestMedia) {
+          const granted = await chrome.permissions.request({origins: core.sitePatterns(origin)});
+          if (pending.get('save') !== patch) return; // Switched off during the prompt.
+          if (!granted) throw new Error('没有获得推特图片和视频的访问权限。');
+        }
+        await update(origin, patch);
+      } finally {
+        for (const key of keys) if (pending.get(key) === patch) pending.delete(key);
+      }
+    }
+    return {view, save};
+  }
   /** Call it straight from a click: the browser only asks then. False when the viewer says no. */
   async function enable(origin) {
     if (!(await chrome.permissions.request({origins: core.sitePatterns(origin)}))) return false;
@@ -75,5 +100,5 @@
     chrome.storage.onChanged.addListener((c, area) => { if (area === 'sync' && (c.universalSites || c.universalSiteFlags)) { isOnNow = xOn(); paint(); } });
     paint();
   }
-  root.__BTR_SITE__ = Object.freeze({X, read, isOn, allowed, enable, disable, release, update, xButton, state, FEATURES, flagOn});
+  root.__BTR_SITE__ = Object.freeze({X, read, isOn, allowed, enable, disable, release, update, editor, xButton, state, FEATURES, flagOn});
 })(globalThis);

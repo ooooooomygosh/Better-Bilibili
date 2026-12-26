@@ -5,7 +5,7 @@
   const core = globalThis.__BTR_UNIVERSAL_CORE__, site = globalThis.__BTR_SITE__;
   const $ = id => document.getElementById(id);
   if (!core || !$('uni')) return;
-  let tab = null, origin = '';
+  let tab = null, origin = '', editor;
   const {FEATURES, flagOn} = site;
   const note = (text, bad) => { $('uniNote').textContent = text || ''; $('uniNote').classList.toggle('field-error', !!bad); };
   let acts = null;
@@ -19,9 +19,8 @@
     box.addEventListener('change', async () => {
       try {
         // X: 3.6.0 asked only for the page itself. The browser asks for the rest here, and only if it is missing.
-        if (f.only && box.checked && !(await chrome.permissions.request({origins: core.sitePatterns(origin)}))) { box.checked = false; note('没有获得推特图片和视频的访问权限。', true); return; }
-        await site.update(origin, {[f.flag]: box.checked ? f.on ?? true : f.off ?? false});
-        if (f.flag === 'accel') stats();
+        await editor.save({[f.flag]: box.checked ? f.on ?? true : f.off ?? false}, f.only && box.checked);
+        await paint();
         if (!f.live) needsReload();
       } catch (e) { await paint(); note(e.message, true); }
     });
@@ -39,9 +38,10 @@
   let render = 0;
   async function paint() {
     const version = ++render;
-    const s = await site.read(), on = s.sites.includes(origin), flags = site.state(origin, s.flags[origin]);
+    const s = await site.read(), on = s.sites.includes(origin);
     const all = !on || await site.allowed(origin);
     if (version !== render) return;
+    const flags = editor.view(s.flags[origin]);
     $('uniOn').checked = on; $('uniSubs').hidden = !on;
     for (const f of FEATURES) { $(f.id).checked = flagOn(f, flags) && (all || !f.only); $(f.id).closest('.p-sub').hidden = !!f.only && !f.only(origin); }
     stats();
@@ -81,6 +81,7 @@
     [tab] = await chrome.tabs.query({active: true, currentWindow: true});
     origin = core.siteOrigin(tab?.url || '');
     if (!origin) return;                       // not a web page, or Bilibili: the rest of the popup is for it
+    editor = site.editor(origin);
     $('uni').hidden = false;
     // On another site this card is what the popup is for: it goes first, and B 站's status line steps aside.
     document.body.dataset.site = 'other';

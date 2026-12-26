@@ -24,11 +24,15 @@
     const host = new URL(origin).host, node = el('div', 'set uni-item'), header = el('div', 'uni-head'), text = el('div', 'set-text'), hint = el('p', 'hint');
     const panel = el('div', 'uni-controls'), controls = el('div', 'uni-tools');
     const features = site.FEATURES.filter(f => !f.only || f.only(origin));
-    const edit = patch => apply(() => site.update(origin, patch));
+    const editor = site.editor(origin);
+    function edit(patch, requestMedia) {
+      apply(() => editor.save(patch, requestMedia));
+      paintInputs();
+    }
     const inputs = new Map();
     let have = false, full = false, flags;
     const grant = button('授权', '授权 ' + host, () => apply(async () => {
-      const origins = core.isX(origin) && flags.save !== false ? core.sitePatterns(origin) : [core.sitePattern(origin)];
+      const origins = core.isX(origin) && editor.view(flags).save !== false ? core.sitePatterns(origin) : [core.sitePattern(origin)];
       if (!(await chrome.permissions.request({origins}))) throw new Error('没有获得访问权限。');
     }));
     const remove = button('移除', '移除 ' + host, () => apply(() => site.disable(origin)));
@@ -53,21 +57,19 @@
         }
         input.addEventListener('change', () => {
           const value = dark ? input.value : input.checked;
-          apply(async () => {
-            if (f.only && value && !full && !(await chrome.permissions.request({origins: core.sitePatterns(origin)}))) throw new Error('没有获得推特图片和视频的访问权限。');
-            await site.update(origin, {[f.flag]: value});
-          });
+          edit({[f.flag]: value}, f.only && value && !full);
         });
         inputs.set(f.flag, input); grid.append(label);
       }
       panel.append(presets, grid);
     }
     function paintInputs() {
+      const current = editor.view(flags);
       for (const f of features) {
         const input = inputs.get(f.flag);
         if (!input) continue;
-        if (f.flag === 'dark') input.value = DARK.some(d => d[0] === flags.dark) ? flags.dark : 'off';
-        else input.checked = site.flagOn(f, flags) && (!f.only || full);
+        if (f.flag === 'dark') input.value = DARK.some(d => d[0] === current.dark) ? current.dark : 'off';
+        else input.checked = site.flagOn(f, current) && (!f.only || full);
         input.disabled = !have;
       }
       for (const b of panel.querySelectorAll('button')) b.disabled = !have;
@@ -84,9 +86,10 @@
     text.append(title, hint); controls.append(grant, manage, remove); header.append(text, controls); node.append(header, panel);
     node.dataset.kw = '其他网站 ' + host + ' ' + features.map(f => f.label).join(' ');
     return {node, render(saved, access, all) {
-      flags = site.state(origin, saved); have = access; full = all;
-      grant.hidden = have && (!core.isX(origin) || !flags.save || full);
-      const active = features.filter(f => site.flagOn(f, flags) && (!f.only || full)).map(f => SHORT[f.flag]);
+      flags = saved; have = access; full = all;
+      const current = editor.view(flags);
+      grant.hidden = have && (!core.isX(origin) || !current.save || full);
+      const active = features.filter(f => site.flagOn(f, current) && (!f.only || full)).map(f => SHORT[f.flag]);
       hint.textContent = !have ? '当前浏览器尚未授权' : !grant.hidden ? '保存按钮还需要媒体访问权限' : active.join(' · ') || '所有功能已关闭';
       if (!panel.hidden) paintInputs();
     }};
