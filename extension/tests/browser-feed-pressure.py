@@ -66,6 +66,8 @@ def install_routes(ctx):
             return r.abort()
         if u.hostname == 'www.bilibili.com' and u.path == '/':
             return r.fulfill(content_type='text/html; charset=utf-8', body=page)
+        if u.hostname == 'www.bilibili.com' and u.path.startswith('/video/BV') and r.request.resource_type == 'document':
+            return r.fulfill(content_type='text/html; charset=utf-8', body='<!doctype html><title>播放器</title>')
         if u.hostname == 'i0.hdslb.com':
             hue = sum(map(ord, u.path)) * 47 % 360
             svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="672" height="378"><rect width="672" height="378" fill="hsl({hue},28%,52%)"/></svg>'
@@ -231,6 +233,37 @@ STATE = """() => {
 }"""
 
 
+def back_to_rows(pg, calls):
+    # A filtered response may add just one row. Back should keep every
+    # visible row and the already loaded recommendations below them.
+    link = pg.locator('#btr-flow-feed .btr-batch .bili-video-card__image--link').first
+    link.evaluate("a => a.scrollIntoView({block:'center', behavior:'instant'})")
+    pg.wait_for_function("document.querySelector('.btr-sentinel').getBoundingClientRect().top > 2.5*innerHeight + 2", timeout=9000)
+    pg.wait_for_timeout(600)
+    rows = """() => [...document.querySelectorAll('#btr-flow-feed .btr-batch')].flatMap(section=>{
+      const rect=section.getBoundingClientRect();
+      if(rect.bottom<=0||rect.top>innerHeight*2.35)return [];
+      return [...section.querySelectorAll('.bili-video-card__image--link')].map(a=>a.pathname);
+    })"""
+    before = pg.evaluate(rows)
+    assert len(before) >= 20, before
+    start = calls['feed']
+    first = link.evaluate("a => [a.pathname, a.getBoundingClientRect().top]")
+    link.click(timeout=5000)
+    pg.wait_for_url('**/video/BV**', timeout=6500)
+    pg.go_back(wait_until='domcontentloaded')
+    pg.wait_for_selector('#btr-flow-feed:not([data-btr-stage]) .btr-batch .feed-card', timeout=9000)
+    pg.wait_for_timeout(900)
+    restored = pg.evaluate(rows)
+    assert restored == before, (len(before), len(restored), calls['feed']-start)
+    assert calls['feed'] == start, (start, calls)
+    last = link.evaluate("a => [a.pathname, a.getBoundingClientRect().top]")
+    assert first[0] == last[0] and abs(first[1]-last[1]) <= 2, (first, last)
+    passed('Back restores short rows, scroll position and lookahead without refetching', cards=len(before))
+    pg.evaluate('scrollTo({top:0, behavior:"instant"})')
+    pg.wait_for_timeout(350)
+
+
 def run(ctx):
     sw = (ctx.service_workers or [ctx.wait_for_event('serviceworker')])[0]
     base = sw.url.split('/src/')[0]
@@ -257,6 +290,12 @@ def run(ctx):
     assert all(any(marker in t for t in state['titles']) for marker in ('白名单样本','特许')), state
     passed('combined title, UP, view, duration, allow-list and duplicate rules', cards=state['mounted'])
     shot(pg,'home')
+    if not BASE:
+        assert calls['shape'] == 0, calls
+        back_to_rows(pg, calls)
+    # The clicked video's chapter lookup also uses /pagelist. Keep that
+    # navigation separate from the shape lookups triggered by filter edits.
+    after_visit = calls.copy()
     cdp = ctx.new_cdp_session(pg)
 
     def heap():
@@ -332,7 +371,8 @@ def run(ctx):
           const t=[...document.querySelectorAll('#btr-flow-feed .btr-batch .feed-card .bili-video-card__info--tit')];
           return t.length>0 && !t.some(n=>n.textContent.endsWith('/ 6'));
         }""", timeout=15000)
-        assert calls['view'] and calls['tags'] and calls['shape'] == 0, calls
+        assert calls['view'] > after_visit['view'] and calls['tags'] > after_visit['tags'], (after_visit, calls)
+        assert calls['shape'] == after_visit['shape'], (after_visit, calls)
         passed('rule changes fetch missing tag and shape facts and update the live feed', **calls)
         # A valid response in which every card is blocked must stop after a
         # bounded number of requests. Changing the rules should resume, unaided.

@@ -29,7 +29,7 @@ The interface is in Chinese, as Bilibili is. Chinese names below are the labels 
 
 ## 4.2 · Continuous browsing
 
-**Home**　Press <kbd>Alt</kbd> + <kbd>T</kbd> and select 首页 → 往下刷. Recommendations fill the next row as they arrive. No batch numbers or dividers. Small, standard and large covers fit six, five and four columns on a 1680 px window.
+**Home**　Press <kbd>Alt</kbd> + <kbd>T</kbd> and select 首页 → 往下刷. Recommendations fill the next row as they arrive. No batch numbers or dividers. Going back from a video restores the cards you were viewing and the rows already loaded below them. Small, standard and large covers fit six, five and four columns on a 1680 px window.
 
 **Reader**　Click the book button to open an article. Same-site chapters load as you approach the end, with the latest five available for scrolling back. Use AA for a width between 20% and 100%. Click 译 for local translation, inline Microsoft translation or a Google Translate tab.
 

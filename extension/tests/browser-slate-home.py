@@ -1420,7 +1420,7 @@ with sync_playwright() as p:
     page.wait_for_function("document.querySelectorAll('#btr-flow-feed .btr-batch').length >= 2", timeout=8000)
     page.wait_for_timeout(300)
     again = page.evaluate(BATCHES)
-    # What was stored: up to the batch after the reader's (a batch loaded ahead below that is not kept).
+    # Keep the visible rows and those already fetched just below the viewport.
     kept = len(json.loads(saved)['batches'])
     assert kept >= 2 and again[:kept] == batches[:kept], (again, batches)
     y = page.evaluate("bv => Math.round(document.querySelector(`#btr-flow-feed a[href*='${bv}']`).closest('.feed-card').getBoundingClientRect().top)", mark['bv'])

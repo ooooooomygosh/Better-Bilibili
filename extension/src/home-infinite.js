@@ -448,7 +448,8 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
     // the boundary itself. If our predicate rejects that very entry, there is
     // no second notification on the way to the bottom (e.g. 2327.97 at 931px).
     const bottomMargin = height => Math.ceil(height * 1.5);
-    const isNear = () => !!sentinel?.isConnected && (skel || sentinel).getBoundingClientRect().top <= innerHeight + bottomMargin(innerHeight) + 1;
+    const loadBoundary = () => innerHeight + bottomMargin(innerHeight) + 1;
+    const isNear = () => !!sentinel?.isConnected && (skel || sentinel).getBoundingClientRect().top <= loadBoundary();
     /* One batch ready below the reader: a round also runs when no batch starts below the viewport, so the next one is
        in place (built, content-visibility-skipped) before the reader reaches the end, without fetching further ahead
        than that: a visit that never scrolls asks for the one batch it always did (plan: one infinite batch ahead). */
@@ -1775,10 +1776,15 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
        read once, within half an hour), the reader lands on the same card, and loading carries on after them. The first
        screen (batch 1) comes back by home-enhancer.js (btrFlowBatchBack, restoreCards), before this feed mounts. The page
        can write that storage too: only plain fields of a valid BV card are read back, every address is rebuilt. */
-    const BACK_KEY = 'btrFlowBack', BACK_TTL = 30 * 60000, BACK_BATCHES = 8;
+    const BACK_KEY = 'btrFlowBack', BACK_TTL = 30 * 60000, BACK_BATCHES = 16;
     function keptBatches() {
-      const at = Math.max(0, records.findIndex(r => r.n === shown)), end = Math.min(records.length, at + 2);
-      return records.slice(Math.max(0, end - BACK_BATCHES), end);
+      // A section can now be a single row. Saving just the next one used to
+      // throw away visible cards and trigger another fetch on every Back.
+      // Cover the loader's window plus one section for rounding. Use the
+      // remaining space for up to six sections above the first visible one.
+      const first = Math.max(0, sectionAt(0));
+      const end = Math.min(records.length, first + BACK_BATCHES, Math.max(first, sectionAt(loadBoundary())) + 2);
+      return records.slice(Math.max(0, first - 6, end - BACK_BATCHES), end);
     }
     // Measure before the outgoing cover is lifted out of the grid. Reading
     // the same rows after pagehide has unmounted it forces a second layout.
@@ -1798,12 +1804,11 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       departure = null;
       try {
         if (!box || isLite() || source || !records.length) { sessionStorage.removeItem(BACK_KEY); return; }
-        const keep = keptBatches();
-        const out = keep.map(r => ({n: r.n, note: r.note, tip: r.tip, theme: r.theme, cards: (r.parked ? r.cards || [] : [...(r.grid?.children || [])].map(n => n.__btrCard)).filter(Boolean).map(backCard).filter(Boolean)}));
-        const slate = globalThis.__BTR_SLATE__, pos = slate?.feedPosition;
+        const pos = globalThis.__BTR_SLATE__?.feedPosition;
         const same = saved && performance.now() - saved.at < 800 && saved.y === pos?.y &&
-          saved.keep.length === keep.length && keep.every((r, i) => saved.keep[i] === r);
-        const {top, geo, y} = same ? saved : measureBack(keep);
+          saved.keep.every(r => records.includes(r));
+        const {keep, top, geo, y} = same ? saved : measureBack(keptBatches());
+        const out = keep.map(r => ({n: r.n, note: r.note, tip: r.tip, theme: r.theme, cards: (r.parked ? r.cards || [] : [...(r.grid?.children || [])].map(n => n.__btrCard)).filter(Boolean).map(backCard).filter(Boolean)}));
         sessionStorage.setItem(BACK_KEY, JSON.stringify({at: Date.now(), path: location.pathname, y, off: Math.round(-top), ...geo, pin: pos?.pin, batches: out}));
       } catch (_) {}
     }
@@ -1826,7 +1831,7 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       let snap = null;
       try { snap = JSON.parse(sessionStorage.getItem(BACK_KEY) || 'null'); if (remove) sessionStorage.removeItem(BACK_KEY); } catch (_) { return null; }
       const nav = performance.getEntriesByType?.('navigation')?.[0];
-      return snap && nav?.type === 'back_forward' && Date.now() - snap.at < BACK_TTL && snap.path === location.pathname && Array.isArray(snap.batches) ? snap : null;
+      return snap && nav?.type === 'back_forward' && Date.now() - snap.at < BACK_TTL && snap.path === location.pathname && Array.isArray(snap.batches) && snap.batches.length <= BACK_BATCHES ? snap : null;
     }
     // The mark goes once pagereveal has been dispatched: slate-boot.js reads it there (returnTo), and a Back can bring the
     // feed back before the first frame (home-enhancer.js afterReveal says why).
