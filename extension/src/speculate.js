@@ -18,7 +18,7 @@
   const LIMITS = Object.freeze({gap: 3000, perMinute: 10, misses: 3, minStarted: 10, minHit: 0.3, minMemory: 4,
     hovers: 20, minHovers: 5, minConversion: 0.3, battery: 0.2, scoreTtl: 24 * 3600 * 1000,
     dwellTtl: 10000, pressTtl: 60000, creditWindow: 60000, maxDrift: 8, dwell: 200, longDwell: 1000,
-    hoverAt: 60, intentUrls: 2, viewUrls: 4, viewPerPage: 16, settle: 600, inFlight: 3000, refetchGap: 50});
+    hoverAt: 60, intentUrls: 2, viewUrls: 2, viewPerPage: 8, settle: 900, inFlight: 3000, refetchGap: 50});
 
   /** The prefetch rule set; new-tab links are left out unless this page opens them in the same tab. */
   function prefetchRules({blankSameTab = false, eagerness = 'moderate'} = {}) {
@@ -258,16 +258,17 @@
     inView = inView.filter(x => x.url === url || now - x.at > LIMITS.inFlight);
     syncPrefetch();
   }
-  // Four cards in view once the page is still, the lead first: a short hover then finds the HTML here. Only with
-  // speculatePrerender on, never hidden, held or Save-Data, 16 per page; cards out of view leave the list.
+  // Two cards in view once the page is still, the lead first: a short hover then finds the HTML here. Only with
+  // speculatePrerender on, never hidden, held or Save-Data, 8 per page; cards out of view leave the list.
   let viewTimer = 0, viewCount = 0, heroWatch = null;
+  const constrained = () => nav.deviceMemory <= 4 || env.batterySaver || /^(slow-2g|2g|3g)$/.test(nav.connection?.effectiveType);
   function scheduleView() {
-    if (kind !== 'home' || !env.flag || !env.supported) return;
+    if (kind !== 'home' || !env.flag || !env.supported || doc.readyState !== 'complete' || constrained() || viewCount >= LIMITS.viewPerPage) return;
     clearTimeout(viewTimer);
     viewTimer = setTimeout(scanView, LIMITS.settle);
   }
   function scanView() {
-    if (held || doc.hidden || saveData() || !env.flag || viewCount >= LIMITS.viewPerPage) return;
+    if (held || doc.hidden || saveData() || !env.flag || constrained() || viewCount >= LIMITS.viewPerPage) return;
     const h = root.innerHeight, w = root.innerWidth, out = [];
     const inside = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= h && r.right <= w; };
     const cards = [...doc.querySelectorAll('[data-btr-hero] .bili-video-card, .bili-video-card[data-btr-hero]'), ...doc.querySelectorAll('.bili-video-card')];
@@ -281,6 +282,7 @@
     const now = Date.now(), had = new Map(inView.map(x => [x.url, x.at]));
     const fresh = out.filter(u => !had.has(u)).slice(0, LIMITS.viewPerPage - viewCount);
     viewCount += fresh.length;
+    if (viewCount >= LIMITS.viewPerPage) heroWatch?.disconnect();
     inView = out.filter(u => had.has(u) || fresh.includes(u)).map(url => ({url, at: had.get(url) || now}));
     syncPrefetch();
   }
@@ -353,6 +355,7 @@
     const s = load();
     env.saveData = saveData();
     if (prerenderBlocked(env, s, now, how)) return;
+    if (how !== 'press' && (doc.readyState !== 'complete' || constrained())) return;
     let targetHint = '';
     if (!opensHere(a, url)) {
       if (chromeMajor(nav) < 138) return; // the prefetch is all such a link gets, and that only when it opens here
@@ -528,6 +531,9 @@
     doc.addEventListener('visibilitychange', () => {
       if (!doc.hidden) return syncPrefetch();
       clearTimeout(dwellTimer);
+      clearTimeout(viewTimer);
+      stopPrerender();
+      syncPrefetch();
       hoverLink = dwellLink = null;
       markControl(null);
     });

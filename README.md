@@ -8,7 +8,7 @@
 
 <p>新的首页和播放页，更快的起播，能存视频和 GIF，也记得你一年看了多少。<br>小说、知乎和文章，也能翻开就读。</p>
 
-<p><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.1.2/BiliThrottle-4.1.2.zip"><b>下载 4.1.2</b></a>　·　<a href="#install">安装</a>　·　<a href="docs/guide.zh-CN.md">完整说明</a>　·　<a href="extension/CHANGELOG.md">更新日志</a>　·　<a href="README.en.md">English</a></p>
+<p><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.2.0/BiliThrottle-4.2.0.zip"><b>下载 4.2.0</b></a>　·　<a href="#install">安装</a>　·　<a href="docs/guide.zh-CN.md">完整说明</a>　·　<a href="extension/CHANGELOG.md">更新日志</a>　·　<a href="README.en.md">English</a></p>
 
 <sub>Chrome / Edge 114+　·　免费开源　·　没有账号，没有统计，没有服务器</sub>
 
@@ -25,14 +25,22 @@
 
 <a id="new"></a>
 
-## 4.1 · 开卷
+## 4.2 · 连映
+
+**首页**　按 <kbd>Alt</kbd> + <kbd>T</kbd>，在「首页」选「往下刷」。推荐凑齐一行就接上，去掉了分批编号和分隔条。从视频页返回时，会保留刚才看到的卡片和下方已加载的几行。封面可选小、标准、大，1680 像素宽的窗口分别显示 6、5、4 列。
+
+**阅读**　右下角的书本可以直接打开正文。读到章末时自动续上同站的下一章，最近五章可以回滚。右上角点「AA」把版宽从 20% 调到 100%，点「译」选择本地翻译、微软中外文对照或 Google 网页翻译。
+
+**网站管理**　在设置的「其他网站」里搜索已启用的网站。常看视频的站点选「看视频」，常读长文的选「读文章」。播放器、加速、阅读入口和网页工具也可以分别开关。
+
+**屏蔽与保存**　每组最多 5,000 条规则，支持搜索、分页和 JSON 迁移。下载视频、转 GIF 和关闭取帧面板时，分块处理数据，及时释放画面。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/read-dark.webp">
   <img src="docs/media/read-light.webp" width="100%" alt="阅读模式里的一章小说，右上角打开着字号、字体、行距、版宽和纸色">
 </picture>
 
-在小说、知乎或任何一篇文章里按 <kbd>Alt</kbd> + <kbd>R</kbd>，正文就排到一张干净的纸上。读到哪里替你记着，天黑了跟着系统变暗。
+在小说、知乎或文章页按 <kbd>Alt</kbd> + <kbd>R</kbd> 也能进入阅读模式，按 <kbd>Esc</kbd> 退出。首次在其他网站使用时，在 AA 里打开「在此站显示阅读按钮」并授权。
 
 <table>
 <tr>
@@ -73,7 +81,7 @@
 </tr>
 </table>
 
-[4.1.2 的全部改动 →](extension/CHANGELOG.md)
+[4.2.0 的全部改动 →](extension/CHANGELOG.md)
 
 <br>
 
@@ -83,8 +91,8 @@
 
 点开视频，封面就地展开成播放器；返回时回到原来的位置。
 
-- **每批放大一个**　播放最多或弹幕最热的视频占 2×2，放在第一格。
-- **不再刷到重复的**　前面出现过的视频不会再出现。可以一批一批翻，也可以一直往下滑，刷到第 30 批页面也不会变重。
+- **封面大小**　窗口宽度达到 1180 像素时，直接在场记首页「往下刷」旁切换。也可以按 Alt+T，在「首页」里选小、标准或大。宽屏最多显示 8 列。首屏热门视频可以单独放大。
+- **连续往下刷**　新推荐去重后逐行接上，远处的卡片会回收。喜欢一屏一屏挑也可以用「换一批」。
 - **接着看**　看过的封面底部有一条细线，标出你停在哪里。最近一个没看完的，在标题右边点一下就接着放。
 - **不想看的不出现**　按关键词、UP 主、标签、分区、时长、播放量屏蔽，空出来的格子会补齐。广告、热搜、红点和各种弹窗在页面画出来之前就藏掉了。
 
@@ -214,17 +222,22 @@
   <img src="docs/media/site-light.webp" width="100%" alt="一个普通的视频网站换上节流阀的播放器，倍速面板从 0.25× 到 16×；深色模式下整个网页也变成深色">
 </picture>
 
-在任何一个网站点开扩展图标，打开「在这个网站启用」，再挑你要的：
+在网站上点扩展图标，打开「在这个网站启用」。之后可以在设置 → 其他网站集中管理。
 
 - **播放器**　左右拖动快进，上下拖调亮度和音量，按住画面临时 3 倍速。倍速 0.25–16×，每个网站各记各的。
 - **提前缓冲**　后面约 90 秒先取回本机，播放器来要时直接从内存给。
 - **超分、AI 字幕、多画面、取帧**　在本机显卡上放大锐化；没有字幕的视频边播边写；一页里几个视频同屏看；一段视频抽成一张拼图。
 - **保存**　直链、HLS 和 DASH 视频都能存，右键图片可以存成 PNG 或 JPG。
-- **阅读模式和存文章**　不用启用就能打开。常去的网站可以设成自动进入。
+- **阅读模式和存文章**　按 Alt+R 或点阅读悬浮按钮，支持版宽微调、原文与中文对照和小说自动续章。
 - **深色模式**　关、开、跟随系统，每个网站单独设。
 - **网页小工具**　恢复被禁的选中和复制，跳过「即将离开」的中转页，去掉链接里的跟踪参数。
 
-没启用的网站，一行代码都不注入。
+在**设置 → 其他网站**里搜域名，选「看视频」或「读文章」，再按需调整各个开关。停用后，下次打开该站就不再注入这些功能。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/site-manager-dark.png">
+  <img src="docs/media/site-manager-light.png" width="100%" alt="Edge 里的站点管理页，已展开文章网站的独立开关">
+</picture>
 
 <br>
 
@@ -269,15 +282,17 @@
 <tr>
 <td align="center" width="25%"><h3>1.1 秒</h3><sub>点开到画面动起来<br>B 站原版 1.8 秒</sub></td>
 <td align="center" width="25%"><h3>4.3 秒</h3><sub>存下 48 秒的一段<br>不重新编码</sub></td>
-<td align="center" width="25%"><h3>20 → 0 次</h3><sub>弱网下 4 倍速连放<br>三分钟的卡顿</sub></td>
+<td align="center" width="25%"><h3>1,232 → 26 毫秒</h3><sub>另一路响应延迟时<br>先到的推荐显示用时</sub></td>
 <td align="center" width="25%"><h3>0 次</h3><sub>统计上报<br>没有自己的服务器</sub></td>
 </tr>
 </table>
 </div>
 
-加载内核来自[线程撕裂者](https://github.com/MrTangLuyao/Bilibili-thread-ripper)：几个 CDN 节点分段并发，换清晰度时声音和进度不断，20 秒内拿不到数据就交还 B 站自己的播放器。首页眼前的几张卡片会先预取，鼠标停上去时再把那一页准备好。
+加载内核来自[线程撕裂者](https://github.com/MrTangLuyao/Bilibili-thread-ripper)：几个 CDN 节点分段并发，换清晰度时声音和进度不断，请求播放后约 10 秒仍无可播放画面，就交还 B 站播放器。首页加载完成后再预取少量视频页，点击封面直接打开。
 
-<sub>起播：同一台机器，未登录，360P，各 10 次取中位数。保存：同一网络上的一次实测。</sub>
+<sub>起播和保存沿用以往实测。起播为同一台机器未登录、360P、各 10 次的中位数。保存为同一网络的一次测量。</sub>
+
+**4.2 的对照测试**　在本机 Edge 159 上用模拟首页同时发两路请求，刻意让其中一路晚 1.2 秒返回。从较快的一路返回到第一行推荐渲染，4.1.2 中位数为 1,232 毫秒，4.2.0 为 26 毫秒。每版各测 16 次，交替运行。这个数字只衡量等候慢响应的时间，不代表整个首页的加载时间。[复现本机测试](scripts/speed/README.md#offline-feed-acceptance)
 
 <br>
 
@@ -285,7 +300,7 @@
 
 ## 安装
 
-1. [下载 BiliThrottle-4.1.2.zip](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.1.2/BiliThrottle-4.1.2.zip) 并解压。
+1. [下载 BiliThrottle-4.2.0.zip](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.2.0/BiliThrottle-4.2.0.zip) 并解压。
 2. 打开 `chrome://extensions/` 或 `edge://extensions/`，开启「开发者模式」。
 3. 点「加载已解压的扩展程序」，选中直接包含 `manifest.json` 的文件夹。
 
@@ -296,9 +311,9 @@
 ## 隐私
 
 - 默认只在 bilibili.com 上运行。推特和其他网站由你逐个启用，随时可以在设置里撤销。
-- 观看记录、进度、标注的片段和 AI 缓存只存在本机。开关和屏蔽列表存在浏览器自带的同步存储里。
-- 会联系 B 站以外地址的只有这几处，都可以关：空降助手的社区服务器、你自己配置的 AI 和语音识别接口、追问时的网页搜索（Keenable，默认关闭）、新版本检查（GitHub）。
-- 阅读模式在本机识别和排版，正文不发给任何服务器。
+- 观看记录、进度、标注的片段和 AI 缓存只存在本机。开关和屏蔽列表优先使用浏览器同步存储。超出同步空间的规则只存本机，导出会包含完整列表。
+- 可选的外部服务包括空降助手的社区服务器、你自己配置的 AI 和语音识别接口、追问时的网页搜索（Keenable，默认关闭）、新版本检查（GitHub）。
+- 阅读模式在本机排版，续章只请求原站。浏览器支持时可本地翻译。主动选择微软翻译会发送待译段落，使用你配置的 Azure 服务。选择 Google 网页翻译会发送文章网址。
 - 保存视频时直接向视频所在的网站取数据，文件在你的浏览器里合成。
 
 每一项权限做什么，见[隐私与权限](extension/docs/PRIVACY.zh-CN.md)。
@@ -368,11 +383,14 @@
 ```bash
 npm ci --ignore-scripts && npm run lint      # 检查未定义的名字
 node --test extension/tests/*.test.cjs       # 单元测试
-npm run verify                               # 单元测试、打包，再用 Playwright 测打包后的扩展
+python3 -m pip install -r requirements-dev.txt
+python3 -m playwright install chromium
+npm run verify                               # 打包并验收，另需 ffmpeg 和 ffprobe
+python3 scripts/speed/feed-bench.py --runs 16 # 交替测试推荐响应，需要本地有 4.1.2 提交
 ./scripts/build.sh                           # 打包到 dist/
 ```
 
-`extension/manifest.json` 的版本号变化并推送到 main 后，GitHub Actions 会打包并发布 Release。这一页的截图和动图由 [`scripts/readme`](scripts/readme) 生成。
+`extension/manifest.json` 的版本号变化并推送到 main 后，GitHub Actions 会打包并发布 Release。站点管理截图来自 Edge 中的示例网站，其他图片和动图由 [`scripts/readme`](scripts/readme) 生成。
 
 ## 致谢与许可
 

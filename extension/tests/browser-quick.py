@@ -13,7 +13,7 @@ with sync_playwright() as p:
  page.goto('https://www.bilibili.com/video/BV1xx411c7mD/')
  page.add_script_tag(content=(ROOT/'tests/browser-shim.js').read_text())
  page.evaluate("window.chrome=window.chromeMock;0")  # as in the isolated world: ui-kit sees chrome.storage
- for f in ['src/ui-kit.js','src/home-core.js','src/focus-core.js','src/filter-core.js','src/clean-core.js','src/sb-core.js','src/scene-core.js']:page.add_script_tag(content=(ROOT/f).read_text())
+ for f in ['src/bilibili-site.js','src/ui-kit.js','src/home-core.js','src/focus-core.js','src/filter-core.js','src/clean-core.js','src/sb-core.js','src/scene-core.js']:page.add_script_tag(content=(ROOT/f).read_text())
  page.evaluate("chromeMock.runtime.getManifest=()=>({version:'test'});window.sent=[];chromeMock.runtime.sendMessage=async m=>{sent.push(m.type);if(m.type==='focus-check')return {enabled:true,window:{seconds:2700,limit:5400,percent:50,resetAt:Date.now()+3600000,remaining:2700},week:{seconds:7200,limit:36000,percent:20,resetAt:Date.now()+86400000,remaining:28800},videos:3,videoLimit:0,snoozes:0};if(m.type==='lock-state')return window.lockView;if(m.type==='focus-set'){if(window.lockView.locked){const d={};for(const k of Object.keys(m.changes))d[k]=Date.now()+86400000;window.lockView.pending=Object.fromEntries(Object.entries(m.changes).map(([k,v])=>[k,{value:v,requestedAt:Date.now(),effectiveAt:d[k]}]));return {applied:{},deferred:d,lock:window.lockView};}await chromeMock.storage.sync.set(m.changes);return {applied:m.changes,deferred:{}};}if(m.type==='lock-cancel'){delete window.lockView.pending[m.key];return {ok:true};}};window.lockView={locked:false};0")
  page.evaluate("chromeMock.storage.sync.set({focusEnabled:true})")
  # Messages from the service worker (toolbar popup, the browser's keyboard command) and the key it reports as bound.
@@ -168,7 +168,7 @@ with sync_playwright() as p:
  page.evaluate(f"[...{q}.querySelectorAll('.tabs button')].find(b=>b.textContent==='首页').click()");page.wait_for_timeout(200)
  page.evaluate(f"[...{q}.querySelectorAll('.modes button')].find(b=>b.textContent.includes('往下刷')).click()");page.wait_for_timeout(250)
  assert page.evaluate("fixtureStorage.all.sync.homeInfinite")==True and page.evaluate("fixtureStorage.all.sync.homeModeChosen")==True
- assert page.evaluate(f"[...{q}.querySelectorAll('.seg button')].map(b=>b.textContent).join(',')").startswith('12,24,36,稳,标准,快')
+ assert page.evaluate(f"[...{q}.querySelectorAll('.seg button')].map(b=>b.textContent).join(',')").startswith('小,标准,大,12,24,36,稳,标准,快')
  page.evaluate(f"[...{q}.querySelectorAll('.seg button')].find(b=>b.textContent==='36').click()");page.wait_for_timeout(200)
  assert page.evaluate("fixtureStorage.all.sync.homeInfiniteSize")==36
  ok('首页 tab: turning on 无限下滑 reveals batch size and speed controls')
@@ -309,17 +309,20 @@ with sync_playwright() as p:
  ex,ey=page.evaluate(f"(()=>{{const r={S}.querySelector('.entry').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}})()")
  page.mouse.click(ex,ey);page.wait_for_function(P,timeout=3000);page.wait_for_timeout(400)
  pg=page.evaluate(f"(()=>{{const p={P}.getBoundingClientRect(),e={S}.querySelector('.entry').getBoundingClientRect(),b={BAR}.getBoundingClientRect();return [Math.round(p.top-b.bottom),Math.round(p.right-e.right),{S}.querySelector('.entry').getAttribute('aria-expanded'),getComputedStyle({P}).backdropFilter,{q}.querySelector('.root').classList.contains('slate')]}})()")
- assert pg[0]==8 and abs(pg[1])<=1 and pg[2]=='true' and 'blur(36px)' in pg[3] and pg[4],pg
+ assert pg[0]==8 and abs(pg[1])<=1 and pg[2]=='true' and 'blur(28px)' in pg[3] and pg[4],pg
  page.mouse.click(ex,ey);page.wait_for_timeout(500)
  assert not page.evaluate(f"!!{P}") and page.evaluate(f"{S}.querySelector('.entry').getAttribute('aria-expanded')")=='false'
  ok('the panel hangs 8px under the capsule, right edges aligned, as a T3 sheet (blur 28); the entry shows it is open, and a second press closes it')
  page.evaluate("document.dispatchEvent(new CustomEvent('btr-feed-batch',{detail:{mode:'infinite',n:3,total:5}}))");page.wait_for_timeout(200)
  chip=page.evaluate(f"(()=>{{const c={S}.querySelector('.batch'),e={S}.querySelector('.entry').getBoundingClientRect(),b={BAR}.getBoundingClientRect();return [c.hidden,c.textContent,document.documentElement.getAttribute('data-btr-quick-slot'),getComputedStyle({BAR}).paddingRight,Math.round(b.right-e.right)]}})()")
- assert not chip[0] and chip[1]=='第 3 批' and 'batch' in chip[2] and chip[3]=='250px' and chip[4]==6,chip
+ assert not chip[0] and chip[1]=='顶部' and 'batch' in chip[2] and chip[3]=='250px' and chip[4]==6,chip
+ page.evaluate(f"{S}.querySelector('.batch').click()");assert page.evaluate("window.jumpedTo")==1
+ page.evaluate("document.dispatchEvent(new CustomEvent('btr-feed-batch',{detail:{mode:'infinite',theme:'旅行',n:3,total:5}}))");page.wait_for_timeout(350)
+ assert page.evaluate(f"{S}.querySelector('.batch').getAttribute('aria-label')")=='回到第 3 批开头'
  page.evaluate(f"{S}.querySelector('.batch').click()");assert page.evaluate("window.jumpedTo")==3
  page.evaluate("document.dispatchEvent(new CustomEvent('btr-feed-batch',{detail:{mode:'infinite',n:1,total:5}}))");page.wait_for_timeout(200)
  assert page.evaluate(f"{S}.querySelector('.batch').hidden") and page.evaluate("document.documentElement.getAttribute('data-btr-quick-slot')")=='ring'
- ok('无限下滑 past the first batch: 「第 3 批」 joins the slot (the capsule keeps room for it, the entry stays 6px from the end), a press jumps to that batch; back on batch 1 it goes')
+ ok('the regular stream offers a return to top, only an AI topic shows its page number')
  # R2-6: a jump to the very top drops the chip in the frame the page arrives (home-infinite's batch event comes a
  # frame later), and every painted frame has the slot at the bar's width (read after paint, not in rAF, where the
  # bar's new width is already laid out and the slot's observer has not run yet).
@@ -330,7 +333,7 @@ with sync_playwright() as p:
     requestAnimationFrame(()=>{{const hid={S}.querySelector('.batch').hidden,attr=document.documentElement.getAttribute('data-btr-quick-slot');setTimeout(()=>{{look('top');t.remove();res({{hid,attr,out}})}})}})}}))}}))}})""")
  assert top['hid'] and top['attr']=='ring',top
  assert all(abs(b-s)<=1 for _,b,s,_h in top['out']) and top['out'][0][3] is False and top['out'][1][3] is True,top
- ok(f"a jump to the top takes 「第 N 批」 and its room away in the frame the page arrives; painted frames have the slot at the bar's width {top['out']}")
+ ok(f"a jump to the top takes the shortcut and its room away in the frame the page arrives; painted frames have the slot at the bar's width {top['out']}")
  # The homepage capsule settles to .96 over the first 96px of scroll (slate.css, a scroll timeline on `scale`); the slot
  # runs the same animation about the same centre, so the entry stays on the capsule's end at every point of it.
  page.evaluate("document.documentElement.setAttribute('data-btr-slate','home motion');const t=document.createElement('div');t.id='tall';t.style.height='3000px';document.body.append(t)")
@@ -385,7 +388,7 @@ with sync_playwright() as p:
  page.evaluate("document.documentElement.removeAttribute('data-btr-slate')");page.wait_for_timeout(300)
  classic=page.evaluate(f"(()=>{{const f={q}.querySelector('.fab'),c=getComputedStyle(f);return [f.offsetWidth,c.backgroundImage,c.backdropFilter,c.backgroundColor,{q}.querySelector('.root').classList.contains('slate'),f.querySelector('svg.icon').getAttribute('stroke-width')]}})()")
  # 场记 off: the same disc from the fallbacks (no slate.css), the kit's icon; the panel itself keeps the classic look.
- assert classic[0]==44 and classic[1]=='none' and 'blur(20px)' in classic[2] and classic[3]=='rgba(250, 248, 244, 0.78)' and not classic[4] and classic[5]=='1.8',classic
+ assert classic[0]==44 and classic[1]=='none' and 'blur(20px)' in classic[2] and classic[3]=='rgba(255, 255, 255, 0.74)' and not classic[4] and classic[5]=='1.8',classic
  ok('the floating button is one 44px ink disc of T1 glass on every page: other 场记 pages and 场记 off alike')
  # One toast on screen across scripts: a toast another script draws itself (SponsorBlock) claims the slot.
  one=page.evaluate("""(()=>{const ui=__BTR_UI__,log=[];ui.toast('第一条',{key:'a',timeout:0});

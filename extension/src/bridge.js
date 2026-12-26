@@ -281,13 +281,15 @@
     }
   }
 
-  chrome.storage.sync.get(null, (stored) => {
+  // At document_start only the player settings and the migration keys matter.
+  // A large synced filter dictionary must not block a video navigation.
+  chrome.storage.sync.get([...Object.keys(DEFAULTS), ...RETIRED_KEYS], (stored = {}) => {
     // bufferAheadAuto has no plain default: where it was never stored, the stored length decides.
     latestSettings = normalizeStoredSettings({ ...DEFAULTS, bufferAheadAuto: undefined, ...stored });
     const retired = RETIRED_KEYS.filter((key) => Object.prototype.hasOwnProperty.call(stored, key));
-    if (retired.length) chrome.storage.sync.remove(retired);
+    if (retired.length) chrome.storage.sync.remove(retired)?.catch?.(() => {});
     const changed = Object.keys(DEFAULTS).filter((key) => JSON.stringify(stored[key]) !== JSON.stringify(latestSettings[key]));
-    if (changed.length) chrome.storage.sync.set(Object.fromEntries(changed.map((key) => [key, latestSettings[key]])));
+    if (changed.length && !chrome.runtime.lastError) chrome.storage.sync.set(Object.fromEntries(changed.map((key) => [key, latestSettings[key]])))?.catch?.(() => {});
     loaded = true;
     notices("configure", latestSettings);
     syncTakeoverErrorNotice();

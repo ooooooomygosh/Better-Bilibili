@@ -7,9 +7,9 @@ const vm = require('node:vm');
 const read = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
 
 // The service worker's two files for other sites, in the order service-worker.js loads them.
-async function register({chromeKnows, site = 'https://video.example.com', flags = {accel: true, player: true}, messages, allowed = () => true}) {
+async function register({chromeKnows, initial, site = 'https://video.example.com', flags = {accel: true, player: true}, messages, allowed = () => true}) {
   const registered = [], installed = [], heard = [], ran = [];
-  const ev = () => ({addListener() {}}), store = {sites: [site], flags: {[site]: flags}};
+  const ev = () => ({addListener() {}}), store = initial || {sites: [site], flags: {[site]: flags}};
   const get = async defaults => ({...defaults, universalSites: store.sites, universalSiteFlags: store.flags});
   const chrome = {
     runtime: {id: 'x', onInstalled: {addListener: f => installed.push(f)}, onStartup: ev(), onMessage: {addListener: f => heard.push(f)}, getURL: p => `chrome-extension://x/${p}`},
@@ -67,4 +67,25 @@ test('dark pages and page tools are registered only where they were asked for', 
 test('switching a page tool on reaches the pages already open; the player waits for a reload', async () => {
   const site = 'https://news.example.com', list = await register({chromeKnows: true, site: 'https://a.example.com', messages: [{type: 'universal-set', origin: site, on: true, patch: {dark: 'on'}}]});
   assert.ok(list.ran.length > 0 && list.ran.every(r => r.target.tabId === 5 && r.files.includes('src/web-dark.js')));
+});
+
+test('a large collection of sites drops redundant defaults and preserves individual feature choices', async () => {
+  const sites = Array.from({length: 199}, (_, i) => 'https://video' + i + '.example.com');
+  const flags = Object.fromEntries(sites.slice(0, 130).map(site => [site, {accel:true, player:true}]));
+  flags[sites[1]].player = false;
+  flags[sites[2]].dark = 'auto';
+  flags[sites[3]].readerButton = false;
+  flags[sites[4]].reader = true;
+  flags[sites[5]].copy = true;
+  assert.ok(JSON.stringify(flags).length > 7200 && JSON.stringify(flags).length < 8192);
+  const list = await register({chromeKnows: true, initial:{sites, flags}, allowed: () => false,
+    messages: [{type:'universal-set', origin:'https://x.com', on:true, patch:{save:false, player:true}}]});
+  assert.equal(list.store.sites.length, 200);
+  assert.ok(JSON.stringify(list.store.flags).length < 500);
+  assert.equal(list.store.flags[sites[1]].player, false);
+  assert.equal(list.store.flags[sites[2]].dark, 'auto');
+  assert.equal(list.store.flags[sites[3]].readerButton, false);
+  assert.equal(list.store.flags[sites[4]].reader, true);
+  assert.equal(list.store.flags[sites[5]].copy, true);
+  assert.deepEqual({...list.store.flags['https://x.com']}, {save:false, player:true, accel:false});
 });

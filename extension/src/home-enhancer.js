@@ -23,7 +23,7 @@
   const OWN = '[data-btr-flow-owned]';
   const QUIET_MS = 600, REFRESH_TIMEOUT = 10000, EARLY_CAP_MS = 600;
   let settings = {...core.defaults}, ready = false, snapshots = [], index = -1, liveReady = false;
-  let filterRaw = {...filt.defaults}, filters = filt.compile(filterRaw), filtered = [], repeats = 0, tagCache = new Map(), shapeCache = new Map(), filterLoads = 0;
+  let filters = filt.compile(), filtered = [], repeats = 0, tagCache = new Map(), shapeCache = new Map(), filterLoads = 0;
   let grid = null, bar = null, shadow = null, view = null, refs = {}, nativeRefresh = null, nativeTarget = null;
   let gridObserver = null, mountObserver = null, resizeObserver = null;
   let settleTimer, deadlineTimer, saveTimer, mountTimer, paintTimer;
@@ -80,6 +80,7 @@
     const f = JSON.parse(lastFlags || '{}');
     if (isHome() && f && f.clean) {
       for (const [k, a] of Object.entries(FLAG_ATTRS)) if (f[k] === true) root()?.setAttribute(a, '');
+      if (['compact','large'].includes(f.density)) root()?.setAttribute('data-btr-density',f.density);
       mirroredOled = f.oled === true;
       if (mirroredOled && ui?.isDark?.()) root()?.setAttribute('data-btr-oled', '');
     }
@@ -90,6 +91,7 @@
     const r = root(); if (!r || !isHome()) return;
     const f = {}; for (const [k, a] of Object.entries(FLAG_ATTRS)) f[k] = rootHas(a);
     f.oled = oledWanted();
+    if (root().hasAttribute('data-btr-density')) f.density = root().getAttribute('data-btr-density');
     const v = JSON.stringify(f);
     if (v !== lastFlags) { lastFlags = v; try { localStorage.setItem(FLAGS_KEY, v); } catch (_) {} }
   }
@@ -213,6 +215,14 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
 .chan a:hover{color:var(--sl-ink);background:var(--sl-state-hover)}
 :host([data-motion]) .chan a:active{scale:.95;transition-duration:.06s}
 .mast h1{font-optical-sizing:auto}
+.mast .density{display:none;position:relative;align-items:center;color:var(--sl-ink-2);border-radius:999px;white-space:nowrap}
+.mast .density:hover{background:var(--sl-state-hover);color:var(--sl-ink)}
+.mast .density svg{width:16px;height:16px;position:absolute;left:9px;pointer-events:none}
+.mast .density svg:last-child{width:12px;height:12px;left:auto;right:7px}
+.mast .density select{font:500 13px var(--sl-sans);height:34px;border:0;border-radius:inherit;background:transparent;color:inherit;cursor:pointer;appearance:none;padding:0 23px 0 31px}
+.mast .density option{color:CanvasText;background:Canvas}
+.mast .density select:focus-visible{outline:var(--sl-focus-ring,2px solid var(--sl-ink));outline-offset:2px}
+@media(min-width:1180px){.mast .density{display:inline-flex}}
 .mast .modes{border-radius:999px;position:relative}
 .mast .modes button{border-radius:999px;padding-inline:14px}
 .mast .ask{border-radius:22px}
@@ -309,7 +319,7 @@ button{transition:background-color .16s ease,color .16s ease,border-color .16s e
 /* The native grid is display:none while reading a saved batch. Its resize
    observer cannot track a split-window resize. Match the live grid directly
    so the cards reflow without remounting or disturbing keyboard focus. */
-:host([data-slate]) .grid{--btr-columns:5;column-gap:24px;row-gap:40px;padding-bottom:0}
+:host([data-slate]) .grid{--btr-columns:5;grid-template-columns:repeat(var(--btr-density-cols,var(--btr-columns)),minmax(0,1fr));column-gap:24px;row-gap:40px;padding-bottom:0}
 @media(max-width:1599px){:host([data-slate]) .grid{column-gap:20px;row-gap:32px}}
 @media(max-width:1399px){:host([data-slate]) .grid{--btr-columns:4}}
 @media(max-width:1099px){:host([data-slate]) .grid{--btr-columns:3}}
@@ -452,7 +462,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     },
     kick:more=>{infinite?.kick(more);},
     source:()=>infinite?.source||null,
-    // The capsule's 「第 N 批 ↑」 (ui-kit.js, from the 'btr-feed-batch' events home-infinite.js sends) scrolls here.
+    // The capsule can return to the top or jump to a section of the active AI topic.
     jump:n=>{if(active())infinite?.jump?.(Math.max(1,Math.trunc(Number(n))||1));}
   });
   // The toolbar's classic colours, written only when they change. Under 场记 none: the masthead and the saved-batch
@@ -483,6 +493,8 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     toggle('data-btr-hide-carousel',active()&&settings.homeHideCarousel);
     toggle('data-btr-hide-banner',active()&&settings.homeHideBanner);
     toggle('data-btr-hide-ads',active()&&settings.homeHideAds);
+    if(!active()||settings.homeDensity==='normal')root().removeAttribute('data-btr-density');
+    else if(root().getAttribute('data-btr-density')!==settings.homeDensity)root().setAttribute('data-btr-density',settings.homeDensity);
     toggle('data-btr-infinite',active()&&settings.homeInfinite); theme(); mirrorFlags();
   }
   function isAd(node) {
@@ -507,13 +519,15 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     adFrame = 0;
     const items = [...adQueue]; adQueue.clear();
     if (!active() || !settings.homeHideAds) return;
+    let changed = false;
     for (const item of items) {
       if (!item.isConnected || owns(item)) continue;
       const n = item.matches(CARD) ? item : item.querySelector(CARD);
       if (!n || n.closest('.recommended-swipe')) continue;
       const holder = gridItem(n), ad = isAd(n);
-      if (ad !== holder.hasAttribute('data-btr-ad')) holder.toggleAttribute('data-btr-ad', ad);
+      if (ad !== holder.hasAttribute('data-btr-ad')) { holder.toggleAttribute('data-btr-ad', ad); changed = true; }
     }
+    if (changed && settings.homeInfinite) infinite?.fill();
   }
   function cardFrom(node) {
     const a=node.querySelector('.bili-video-card__info--tit a,a[href*="/video/"]');
@@ -552,7 +566,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
   let pageBatches=[], readyCount=0, nativeKey='', acceptedKey=''; // readyCount: real cards in the grid, including the ones we hide.
   let firstAt=0; // When the batch on screen arrived: the masthead's 更新 time when there is no saved history to read it from.
   function dedupeSet() {
-    if(infiniteMode()||endless()||filterRaw.filterDedupe===false)return null;
+    if(infiniteMode()||endless()||filters.dedupe===false)return null;
     const prior=transaction?pageBatches:pageBatches.slice(0,-1); // While 换一批 runs, the live batch is the old one.
     if(!prior.length)return null;
     const set=new Set();for(const b of prior)for(const u of b)set.add(u);return set;
@@ -572,7 +586,9 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
   // A failed lookup stays unknown. Retry once after the source's cooldown;
   // infinite scrolling must not leave a permanently failed placeholder in the map.
   const factStores = {tags: tagCache, zones: new Map(), vertical: shapeCache};
-  const retryIds = new Set(), attempted = new Set();
+  const retryIds = new Set(), attempted = new Set(), FACT_LIMIT = 1200;
+  // Count unfinished and failed lookups too. An offline tab can accumulate them without a success.
+  const limitFacts = store => { if (store.size > FACT_LIMIT) store.delete(store.keys().next().value); };
   let retryTimer = 0, tagFrame = 0;
   function factsArrived() {
     if(!tagFrame) tagFrame=requestAnimationFrame(()=>{
@@ -582,13 +598,13 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
   }
   function retryFacts(bvid) {
     if(!bvid || attempted.has(bvid)) return;
-    retryIds.add(bvid);
+    retryIds.add(bvid); limitFacts(retryIds);
     if(retryTimer) return;
     retryTimer=setTimeout(()=>{
       retryTimer=0;
       if(!active()||!grid?.isConnected){retryIds.clear();return;}
       for(const bv of retryIds){
-        attempted.add(bv);
+        attempted.add(bv); limitFacts(attempted);
         for(const store of Object.values(factStores)) if(store.get(bv)===null)store.delete(bv);
       }
       retryIds.clear();
@@ -598,7 +614,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
   function remember(bv,field,value) {
     const store=factStores[field];
     store.set(bv,value);
-    if(store.size>1200)store.delete(store.keys().next().value);
+    limitFacts(store);
     // A tag answer must not cancel the retry for a failed zone lookup (or vice versa).
     if(!Object.values(factStores).some(cache=>cache.get(bv)===null)){
       attempted.delete(bv);retryIds.delete(bv);
@@ -618,7 +634,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     const store=factStores[field],src=globalThis.__BTR_TAGS__;
     const get=field==='tags'?src?.get:src?.[field];
     if(!get||store.has(bv))return;
-    store.set(bv,null);outstanding++;
+    store.set(bv,null);limitFacts(store);outstanding++;
     get(bv).then(v=>{
       if(store.get(bv)!==null)return;
       if(v==null){retryFacts(bv);return;}
@@ -929,7 +945,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     back.setAttribute('aria-label','上一批');next.setAttribute('aria-label','下一批');hist.append(back,cnt,next);
     const modes=el('span','modes');modes.setAttribute('role','group');modes.setAttribute('aria-label','首页模式');
     // One switch for the two ways to browse. In 换一批 mode its own segment is also the button that swaps the batch.
-    const mb=button('',e=>{if(infiniteMode())choose('batch');else refresh(e);}),mi=button('',()=>{if(!infiniteMode())choose('infinite');},'一路往下刷，一批接一批');
+    const mb=button('',e=>{if(infiniteMode())choose('batch');else refresh(e);}),mi=button('',()=>{if(!infiniteMode())choose('infinite');},'快到底时自动补充推荐');
     intent(mb);
     mb.append(glyph('M20 12a8 8 0 1 1-2.34-5.66M20 4v4.5h-4.5'),document.createTextNode('换一批'));mi.append(glyph('M12 5v14m-6-6 6 6 6-6'),document.createTextNode('往下刷'));modes.append(mb,mi);
     const ask=el('form','ask'),ai=el('input'),send=el('button',null,'找一批');
@@ -944,9 +960,20 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     // ai-feed.js hands focus back here when the control it was on goes (回到推荐, 取消搜索, Esc).
     document.addEventListener('btr-ai-ask-focus',e=>{if(!ask.isConnected||ask.hidden)return;const t=e.detail?.text;if(t){ai.value=t;ai.scrollIntoView({block:'center'});}ai.focus({preventScroll:true});if(t)ai.setSelectionRange(t.length,t.length);});
     const resume=el('a','resume');resume.hidden=true;
-    right.append(resume,hist,note,modes,ask);
+    const density=el('label','density'), size=el('select');
+    size.setAttribute('aria-label','封面大小');
+    size.title='封面大小';
+    for(const [value,text] of [['compact','小封面'],['normal','标准'],['large','大封面']]){
+      const o=el('option',null,text);o.value=value;size.append(o);
+    }
+    size.addEventListener('change',async()=>{
+      try{await chrome.storage.sync.set({homeDensity:size.value});}
+      catch(_){size.value=settings.homeDensity;notify('封面大小未保存，请重试',true);}
+    });
+    density.append(glyph('M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',1.6),size,glyph('M5 9l7 7 7-7'));
+    right.append(resume,hist,note,density,modes,ask);
     m.append(h1,chan,right);
-    Object.assign(refs,{mResume:resume,mast:m,mChan:chan,mNote:note,mLive:live,mNoteSig:'',mHist:hist,mCnt:cnt,mBack:back,mNext:next,mModeB:mb,mModeI:mi,mAsk:ask});
+    Object.assign(refs,{mDensity:size,mResume:resume,mast:m,mChan:chan,mNote:note,mLive:live,mNoteSig:'',mHist:hist,mCnt:cnt,mBack:back,mNext:next,mModeB:mb,mModeI:mi,mAsk:ask});
     shadow.append(m);
     resumeStart();
   }
@@ -1011,6 +1038,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     if(!refs.mast)buildMast();
     if(!refs.mChan.childElementCount)for(const [t,h] of channels()){const a=el('a',null,t);a.href=h;refs.mChan.append(a);}
     const inf=infiniteMode(),plain=endless();
+    if(refs.mDensity.value!==settings.homeDensity)refs.mDensity.value=settings.homeDensity;
     refs.mModeB.setAttribute('aria-pressed',String(!inf));refs.mModeI.setAttribute('aria-pressed',String(inf));
     refs.mModeB.parentElement.hidden=plain;
     refs.mModeB.setAttribute('aria-busy',String(!inf&&(busy||waiting)));
@@ -1160,7 +1188,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
       bars.forEach((y,i)=>{const r=el('i');r.style.top=`${y}px`;if(mode==='batch'&&i===bars.length-1)r.style.background='rgba(0,174,236,.55)';pic.append(r);});
       const t=el('span');t.append(el('b',null,title),el('span',null,text));b.append(pic,t);return b;};
     opts.append(opt('batch','换一批','一屏一屏地挑。点「换一批」看新推荐，手滑了用「上一批」翻回去，前几批出现过的视频不再重复。',[8,20,32]),
-      opt('infinite','往下刷','一路往下刷。快到底就自动加载下一批，按「第 N 批」接在下面，往上翻之前的都还在。',[6,16,26,36]));
+      opt('infinite','往下刷','接近底部时自动补充新视频，往回滚也能看。',[6,16,26,36]));
     const later=button('先用默认的「换一批」',()=>choose('batch'));later.className='later';
     box.append(opts,later);refs.chooser=box;refs.nav.before(box);
     ui?.animate(box,[{opacity:0,transform:'translateY(-4px)'},{opacity:1,transform:'none'}],{duration:ui.MOTION.mid});
@@ -1362,7 +1390,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     if(!liveReady)accept(items);else if(settings.homeHistory&&items.length>=2&&core.grows(lastCards(),items))accept(items,true);
     index=snapshots.length-1;closeHistory();notify('');candidateKey='';render();
     const id=transaction.id;
-    if(batchFill()&&filterRaw.filterDedupe!==false) { // without dedupe B 站's tail stays and nothing needs filling
+    if(batchFill()&&filters.dedupe!==false) { // without dedupe B 站's tail stays and nothing needs filling
       // As many cards as were on screen before the press (at most what one snapshot holds).
       topTarget=Math.min(core.MAX_CARDS,Math.max(topTarget,onScreen(false)+onScreen(true)));
       // Every B 站 card in the grid counts as before the press, the repeats already hidden too: only a card that was not
@@ -1448,7 +1476,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     topTarget=n;
     // B 站's cards stay mounted under ours. Should its own 换一换 come back over them later (a cold press), the ones on
     // screen before this swap are repeats: marked now, they stay hidden while its new cards land (collect holds marks).
-    const under=filterRaw.filterDedupe!==false?[...grid.querySelectorAll(CARD)].filter(x=>!owns(x)&&!x.closest('.recommended-swipe')).map(gridItem):[];
+    const under=filters.dedupe!==false?[...grid.querySelectorAll(CARD)].filter(x=>!owns(x)&&!x.closest('.recommended-swipe')).map(gridItem):[];
     const nodes=infinite.swapIn(grid,n);
     if(!nodes.length)return false;
     for(const h of under)mark(h,'data-btr-dup',true);
@@ -1557,7 +1585,7 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
       const records=all.filter(r=>!fromPreview(r));
       if(!records.length)return;
       // Ads are looked for in the cards that arrived (or got another video), not in the whole grid.
-      if(settings.homeHideAds){for(const r of records){if(r.type==='attributes')adQueue.add(gridItem(r.target));else for(const n of r.addedNodes)if(n.nodeType===1&&!owns(n))adQueue.add(n.parentElement===grid?n:gridItem(n));}
+      if(settings.homeHideAds){for(const r of records){if(r.type==='attributes'||r.removedNodes.length&&r.target.closest('[data-btr-ad]'))adQueue.add(gridItem(r.target));else for(const n of r.addedNodes)if(n.nodeType===1&&!owns(n))adQueue.add(n.parentElement===grid?n:gridItem(n));}
         if(adQueue.size&&!adFrame)adFrame=requestAnimationFrame(markAds);}
       const landed=cardsLanded(records);
       // The reader's press went to B 站 and its batch is in: its cards are the batch again.
@@ -1759,11 +1787,12 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
         if(d){cards.push(d);continue;}
         const c=n.matches(CARD)||n.querySelector(CARD)?cardFrom(n):null, bv=c&&(c.url.match(/BV[0-9A-Za-z]{10}/)||[])[0];
         if(!bv)continue;
-        const nums=snapshotNums(c);
-        // seconds: the lead is chosen again from these fields (slate-home.js skips shorts), so it must be the same card.
-        cards.push({bvid:bv,title:c.title,coverBase:(c.image||'').split('@')[0],author:c.author,duration:c.duration,seconds:feed?feed.parseDuration(c.duration):0,
-          views:nums.views,danmaku:nums.danmaku,pubdate:nums.pubdate,
-          mid:Number((n.querySelector('a[href*="space.bilibili.com"]')?.getAttribute('href')||'').match(/(\d+)\/?$/)?.[1])||0});
+        // Keep the same filter inputs as the live card. A displayed count
+        // such as 12.3万 must not become zero when the first screen returns.
+        const nums=snapshotNums(c), meta=metaFrom(n,c);
+        cards.push({bvid:bv,title:c.title,coverBase:(c.image||'').split('@')[0],author:c.author,duration:c.duration,
+          seconds:meta.seconds,viewCount:meta.viewCount,views:nums.views,danmaku:nums.danmaku,pubdate:meta.pubdate||nums.pubdate,
+          mid:Number(meta.mid)||0,aid:meta.aid,followed:n.querySelector('.bili-video-card__info--icon-text')?.textContent?.trim()==='已关注'});
       }
       if(cards.length<2){sessionStorage.removeItem(BATCH_BACK);return;}
       // The 2×2 lead by its video: the restored screen is laid out as the reader left it, not picked again.
@@ -1859,14 +1888,14 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
   });
   // A long list spans several storage items, so the rules are read again as a whole (the latest read wins).
   async function reloadFilters() {
-    const token=++filterLoads, raw=await filt.load(chrome.storage.sync);
+    const token=++filterLoads, raw=await filt.read(chrome.storage.sync,chrome.storage.local);
     if(token!==filterLoads)return;
-    filterRaw=raw;filters=filt.compile(raw);rulesAt++;infinite?.refilter?.(true);
+    filters=filt.compile(raw);rulesAt++;infinite?.refilter?.(true);
     if(active()&&grid?.isConnected){collect();slateLead();render();filterHistory();}
   }
   chrome.storage.onChanged.addListener((changes,area)=>{
     if(!booted)return; // Not on the homepage: nothing was loaded, nothing to keep current.
-    if(area==='sync'&&filt.touches(changes))reloadFilters().catch(()=>{});
+    if(area==='sync'&&filt.touches(changes)||area==='local'&&filt.localChange(changes))reloadFilters().catch(()=>{});
     if(area==='sync'&&Object.keys(core.defaults).some(k=>changes[k])) {
       const priorHistory=settings.homeHistory;
       settings=core.settings({...settings,...Object.fromEntries(Object.keys(core.defaults).filter(k=>changes[k]).map(k=>[k,changes[k].newValue]))});
@@ -1889,9 +1918,9 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
     try {
       // Settings and this tab's small history index at once; the snapshots themselves are read at idle (loadHistory).
       const [s,d]=await Promise.all([chrome.storage.sync.get([...Object.keys(core.defaults),...filt.SYNC_KEYS]),
-        chrome.storage.local.get([storageKey,'flowHistoryClearedAt',INDEX,SWEPT,PRESS_LOG])]);
+        chrome.storage.local.get([storageKey,'flowHistoryClearedAt',INDEX,SWEPT,PRESS_LOG,...filt.LOCAL_KEYS])]);
       data=d;settings=core.settings(s);
-      filterRaw=filt.settings(s);filters=filt.compile(filterRaw);
+      filters=filt.compile({...s,...d});
       clearEpoch=Number(data.flowHistoryClearedAt)||0;
       const rec=data[storageKey];
       if((Number(rec?.epoch)||0)===clearEpoch) {

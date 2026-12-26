@@ -240,11 +240,9 @@
       try {
         if (Object.keys(other).length) await chrome.storage.sync.set(other);
         if (Object.keys(rules).length) {
-          const r = await filt.save(chrome.storage.sync, rules);
+          const r = await filt.edit(chrome, {action: 'set', changes: rules});
           if (!r.ok) throw new Error(r.error);
-          const gone = Object.values(r.dropped || {}).reduce((n, a) => n + a.length, 0);
           Object.assign(Q.s, r.values);
-          if (gone) { toast(`列表放满了，最早的 ${gone} 条没保存`); rebuildOrPatch(); }
         }
         if (Object.keys(f).length) {
           const r = await chrome.runtime.sendMessage({type: 'focus-set', changes: f, password});
@@ -496,7 +494,7 @@
     }
     let chipKind = 'keywords';
     const CHIP = {keywords: ['filterKeywords', '关键词', '标题里出现就屏蔽；/正则/ 也行'], ups: ['filterUps', 'UP 主', '名字（完全一致）或 UID'], tags: ['filterTags', '标签', 'B 站视频标签，完全一致'], zones: ['filterZones', '分区', '视频分区的完整名称']};
-    /** Inline editor for the three block lists: pick a list, type + Enter to add, × to remove. */
+    /** Inline editor for the block lists: pick a list, type + Enter to add, × to remove. */
     function chips() {
       const w = el('div', 'chips');
       const kinds = el('div', 'seg'), thumb = el('i', 'thumb'); kinds.append(thumb); kinds.setAttribute('role', 'group'); kinds.setAttribute('aria-label', '屏蔽列表'); kinds.style.setProperty('--parts', Object.keys(CHIP).length);
@@ -512,24 +510,36 @@
         const v = input.value.trim(); if (!v) { input.focus(); return; }
         const entry = chipKind === 'ups' && /^\d{3,20}$/.test(v) ? filt.upEntry(v) : v;
         const bad = chipKind === 'keywords' && filt.regexProblem?.(entry); if (bad) { toast(bad); input.select(); return; }
-        const next = filt.add(Q.s[key], entry, chipKind);
-        if (!next) { toast('已经在列表里了'); input.select(); return; }
-        Q.s[key] = next; save({[key]: next}); input.value = ''; draw(); input.focus();
+        edit('add', entry);
       });
+      async function edit(action, entry) {
+        try {
+          const r = await filt.edit(chrome, {action, key, entry, quick: true});
+          if (!r?.ok) throw Error(r?.error || '没有写入规则');
+          if (action === 'add') {
+            if (!r.changed) { toast('已经在列表里了'); input.select(); return; }
+            if (r.localCount) toast('同步列表已满，新规则已保存在本机');
+            input.value = ''; input.focus();
+          }
+          Object.assign(Q.preview, r.preview); patch();
+        } catch (e) { toast(e.message || '没有写入规则'); }
+      }
       const ul = el('ul'); ul.setAttribute('aria-label', `已屏蔽的${CHIP[chipKind][1]}`);
       const empty = el('div', 'empty');
       let lastItems = null;
       function draw() {
-        const items = Q.s[key] || [];
-        if (lastItems && lastItems.length === items.length && items.every((v, i) => lastItems[i] === v)) return;
-        lastItems = items.slice();
-        ul.replaceChildren(...items.slice().reverse().map(e => {
+        const items = Q.preview[key];
+        if (lastItems === items) return;
+        lastItems = items;
+        const count = items?.count || 0;
+        ul.replaceChildren(...(items?.tail || []).slice().reverse().map(e => {
           const li = el('li'), label = chipKind === 'ups' ? filt.upLabel(e) : chipKind === 'tags' ? `#${e}` : e;
-          const x = btn('×', null, () => { const next = filt.remove(Q.s[key], e); Q.s[key] = next; save({[key]: next}); draw(); });
+          const x = btn('×', null, () => edit('remove', e));
           x.setAttribute('aria-label', `移除 ${label}`); li.title = e; li.append(el('span', null, label), x); return li;
         }));
-        empty.textContent = items.length ? '' : (chipKind === 'zones' ? '还没有屏蔽分区。首页卡片的 ⋮ 菜单里可以选择分区。' : chipKind === 'tags' ? '还没有屏蔽标签。首页卡片的 ⋮ 菜单里也能按标签屏蔽。' : chipKind === 'ups' ? '还没有屏蔽 UP 主。卡片的 ⋮ 菜单里也能一键屏蔽。' : '还没有屏蔽词。');
-        empty.hidden = !!items.length;
+        empty.textContent = !items ? '读取列表中…' : count ? '' : (chipKind === 'zones' ? '还没有屏蔽分区。首页卡片的 ⋮ 菜单里可以选择分区。' : chipKind === 'tags' ? '还没有屏蔽标签。首页卡片的 ⋮ 菜单里也能按标签屏蔽。' : chipKind === 'ups' ? '还没有屏蔽 UP 主。卡片的 ⋮ 菜单里也能一键屏蔽。' : '还没有屏蔽词。');
+        if (count > 24) empty.textContent = '显示最近 24 条，共 ' + count + ' 条。';
+        empty.hidden = !!count && count <= 24;
       }
       draw(); controls.push(draw);
       for (const b of kb) b.setAttribute('aria-pressed', String(b.dataset.v === chipKind));
@@ -548,7 +558,7 @@
         const upd = () => b.setAttribute('aria-checked', String(!dead && Q.s.homeInfinite === inf)); upd(); controls.push(upd);
         return b;
       };
-      g.append(opt(false, '换一批', '一屏一屏挑，可回看上一批，自动去掉重复'), opt(true, '往下刷', '一路往下刷，自动按批加载，不用点'));
+      g.append(opt(false, '换一批', '一屏一屏挑，可回看上一批，自动去掉重复'), opt(true, '往下刷', '快到底时自动补充新视频'));
       return g;
     }
     function homepage() {
@@ -561,11 +571,11 @@
         p.append(note);
       }
       const overseas = isOverseasHome();
-      p.append(modeCards(overseas));
+      p.append(modeCards(overseas), seg('homeDensity', '封面大小', '场记首页按窗口宽度调整列数', [['compact', '小'], ['normal', '标准'], ['large', '大']]));
       if (overseas) p.append(el('div', 'note', '海外版首页没有「换一换」，B 站自己会一直往下加载，所以「换一批」在这里用不了。屏蔽规则照常生效。'));
       if (!overseas || Q.s.homeInfinite) p.append(Q.s.homeInfinite
         ? group('', () => Q.s.homeEnabled, '开启「首页净化与操作栏」后生效',
-          seg('homeInfiniteSize', '每批视频数', '每次请求 12 个，与 B 站相同', [[12, '12'], [24, '24'], [36, '36']]),
+          seg('homeInfiniteSize', '预加载目标', '每次请求 12 个，够一行就显示', [[12, '12'], [24, '24'], [36, '36']]),
           seg('homeInfiniteThreads', '加载速度', '同时请求数；越快越容易被限流', [[1, '稳'], [2, '标准'], [3, '快']]),
           seg('homePreview', '悬停预览', '把指针移到封面上播放或逐帧查看', [['video', '视频播放'], ['frames', '逐帧预览'], ['off', '关闭']], true),
           sw('homePreviewMuted', '悬停播放静音', '也可以直接点视频右下角的喇叭切换，会记住'))
@@ -574,7 +584,7 @@
           sw('filterDedupe', '去掉重复推荐', '前几批出现过的视频，换一批后不再显示')));
       p.append(el('div', 'sub', '屏蔽'));
       const CONDITIONS = ['filterDurationMin', 'filterDurationMax', 'filterViewsMin', 'filterMaxAgeDays', 'filterHideVertical'];
-      p.append(sw('filterEnabled', '启用屏蔽规则', () => `${(Q.s.filterKeywords?.length || 0) + (Q.s.filterUps?.length || 0) + (Q.s.filterTags?.length || 0) + (Q.s.filterZones?.length || 0) + CONDITIONS.filter(k => Q.s[k]).length} 条规则 · 每次刷新都会过滤`));
+      p.append(sw('filterEnabled', '启用屏蔽规则', () => `${Object.values(Q.preview).reduce((n, a) => n + a.count, 0) + CONDITIONS.filter(k => Q.s[k]).length} 条规则 · 每次刷新都会过滤`));
       // 最短 / 最长时长 are one range and go into the same save; an upper end below the lower one counts as off.
       const duration = key => v => {
         const next = {filterDurationMin: Q.s.filterDurationMin, filterDurationMax: Q.s.filterDurationMax, [key]: v};
@@ -761,6 +771,7 @@
     let heightAnim = null;
     function render(enter = false, slot = false) {
       if (!Q.panel) return;
+      if (Q.tab === 'home') Q.requestPreview();
       if (reverse && structure === sig()) {
         patch();
         reveal(Q.panel, slot);

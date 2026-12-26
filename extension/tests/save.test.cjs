@@ -70,14 +70,14 @@ test('danmaku as ASS: rolling ones never run into each other, text cannot carry 
 });
 
 /* ---------- the worker ---------- */
-function worker({settings = {}} = {}) {
+function worker({settings = {}, delay} = {}) {
   const listeners = {}, on = k => ({addListener: f => { (listeners[k] ||= []).push(f); }}), session = {}, calls = {downloads: [], offscreen: 0, closed: 0, shop: [], tab: [], injected: [], rules: []};
-  let next = 1; const items = new Map();
+  let next = 1; const items = new Map(), cancelled = [], stored = [];
   const chrome = {
     runtime: {id: 'me', getURL: p => `chrome-extension://me/${p}`, onMessage: on('message'), onInstalled: on('installed'), onStartup: on('startup'),
       sendMessage: async m => { calls.shop.push(m); return m.type === 'workshop-ping' ? {ok: true, left: 0} : {ok: true}; }, getContexts: async () => Array(calls.offscreen - calls.closed).fill({})},
-    storage: {session: {get: async () => ({btrSaves: structuredClone(session.btrSaves)}), set: async o => { Object.assign(session, structuredClone(o)); }}, sync: {get: async d => ({...d, ...settings})}},
-    downloads: {download: async o => { calls.downloads.push(o); const id = next++; items.set(id, {id, state: 'complete', filename: `/d/${o.filename}`, fileSize: 9, bytesReceived: 9, totalBytes: 9}); return id; }, search: async ({id}) => [items.get(id)].filter(Boolean), cancel: async () => {}, show() {}, onChanged: on('changed')},
+    storage: {session: {get: async () => ({btrSaves: structuredClone(session.btrSaves)}), set: async o => { Object.assign(session, structuredClone(o)); stored.push(structuredClone(o)); }}, sync: {get: async d => ({...d, ...settings})}},
+    downloads: {download: async o => { calls.downloads.push(o); if (delay) await delay; const id = next++; items.set(id, {id, state: 'complete', filename: `/d/${o.filename}`, fileSize: 9, bytesReceived: 9, totalBytes: 9}); return id; }, search: async ({id}) => [items.get(id)].filter(Boolean), cancel: async id => { cancelled.push(id); }, show() {}, onChanged: on('changed')},
     offscreen: {createDocument: async () => { calls.offscreen++; }, closeDocument: async () => { calls.closed++; }},
     declarativeNetRequest: {updateSessionRules: async r => { calls.rules.push(r); }}, contextMenus: {removeAll: f => f(), create() {}, onClicked: on('menu')},
     tabs: {sendMessage: async (id, m) => { calls.tab.push(m); }}, scripting: {executeScript: async o => { calls.injected.push(o); return [{frameId: 0, result: 0}, {frameId: 7, result: 5000}]; }}
@@ -85,7 +85,7 @@ function worker({settings = {}} = {}) {
   const ctx = {chrome, console: {...console, warn() {}}, URL, crypto, setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 5)), structuredClone, __BTR_SAVE_CORE__: core};
   ctx.self = ctx; vm.createContext(ctx); vm.runInContext(src('save-background.js'), ctx);
   const ask = (m, sender) => new Promise(r => { for (const f of listeners.message) if (f(m, {id: 'me', ...sender}, r) === true) return; r(undefined); });
-  return {ask, calls, settle: () => new Promise(r => setTimeout(r, 40))};
+  return {ask, calls, cancelled, session, stored, settle: () => new Promise(r => setTimeout(r, 40))};
 }
 const page = {tab: {id: 3}, frameId: 0, url: 'https://x.com/a'};
 
@@ -155,6 +155,35 @@ test('the size of a file is counted once, however often it is asked for', async 
   await served((_, o) => first ? (first = false, new Response(new ReadableStream({start(c) { c.enqueue(FILE.slice(0, 1000)); }}), {status: 206, headers: shown(0, 4194303)})) : part(o, shown), () => download(['https://a/v'], {m}));
   assert.deepEqual([total, bytes], [FILE.length, FILE.length]);
 });
+test('a response ignoring Range is stopped after the requested bytes, including a slice across chunks', async () => {
+  let pulls = 0, cancelled = false;
+  const full = () => new Response(new ReadableStream({
+    pull(c) { c.enqueue(FILE.slice(1000 * pulls, 1000 * ++pulls)); },
+    cancel() { cancelled = true; }
+  }));
+  const [got] = await served(full, () => download(['https://a/v'], {from: 1378, to: 5612}));
+  assert.deepEqual(got, FILE.slice(1378, 5613));
+  assert.ok(cancelled && pulls <= 7);
+  pulls = 0; cancelled = false;
+  const [head] = await served(full, async () => new Blob([await require('../src/save-work.js').bytes(['https://a/v'], 0, 465)]));
+  assert.deepEqual(head, FILE.slice(0, 466));
+  assert.ok(cancelled && pulls <= 2);
+});
+test('a mislabelled or truncated range is retried on another source, never silently spliced into a file', async () => {
+  let wrong = 0;
+  const [got] = await served((url, o) => {
+    if (!url.includes('broken')) return part(o, shown);
+    wrong++;
+    return o.headers.Range.startsWith('bytes=0-') ? new Response(FILE.slice(0, 15), {status: 206, headers: shown(0, 4194303)})
+      : new Response(FILE.slice(4, 100), {status: 206, headers: shown(4, 99)});
+  }, () => download(['https://broken/v', 'https://b/v'], {}));
+  assert.equal(wrong, 3);
+  assert.deepEqual(got, FILE);
+});
+test('a tall GIF is bounded even for an extremely narrow video', () => {
+  assert.deepEqual(core.evenBox(720, 1280, 480), {width: 480, height: 853});
+  assert.ok(core.evenBox(200, 16000, 640).height <= 1920);
+});
 test('no answer is read without a limit on silence', () => {
   const work = src('save-work.js');
   assert.ok(!/\bask\([^\n]*\b(?:r|res)\.(?:arrayBuffer|blob|text|json)\(\)/.test(work));
@@ -216,4 +245,32 @@ test('保存全部 names the parts it missed, and stops asking once B 站 turns 
   const stop = await bili(url => url.includes('playurl') && !/[?&]cid=1(?:&|$)/.test(url) ? (asked++, new Response('', {status: 412})) : null);
   await stop.got.all(64);
   assert.equal(asked, 1, 'part 3 is not asked for'); assert.equal(stop.started.length, 1); assert.match(stop.said[0][1], /^P2、P3没存下来。B 站暂时拒绝了请求/);
+});
+
+
+test('a worker restart needs no subtitle payload or media URL in session storage', async () => {
+  const w = worker();
+  const r = await w.ask({type: 'save-start', job: {kind: 'file', src: {type: 'text', text: '大'.repeat(1000000)}, name: '字幕', ext: 'ass'}}, page);
+  assert.equal(r.ok, true);
+  assert.ok(JSON.stringify(w.stored).length < 1024);
+  assert.equal(w.session.btrSaves[r.id].shop, true);
+  assert.deepEqual(w.session.btrSaves[r.id].job, {kind: 'file', name: '字幕', ext: 'ass'});
+  assert.equal(w.calls.shop.find(m => m.type === 'workshop-run').job.src.text.length, 1000000);
+  await w.ask({type: 'save-cancel', id: r.id}, page);
+  assert.deepEqual(w.session.btrSaves, {});
+});
+
+test('cancel while a file picker is open wins once, even after duplicate completion events', async () => {
+  const d = Promise.withResolvers(), w = worker({delay: d.promise});
+  const {id} = await w.ask({type: 'save-start', job: {kind: 'gif', src: {type: 'url', url: 'https://a/b.mp4'}, name: 'x'}}, page);
+  const report = () => w.ask({type: 'workshop-done', id, url: 'blob:x'}, {url: 'chrome-extension://me/ui/workshop.html'});
+  await Promise.all([report(), report()]);
+  await w.settle();
+  assert.equal(w.calls.downloads.length, 1);
+  await w.ask({type: 'save-cancel', id}, page);
+  d.resolve();
+  await w.settle();
+  assert.deepEqual(w.cancelled, [1]);
+  assert.deepEqual(w.calls.tab.map(m => m.state), ['cancelled']);
+  assert.deepEqual(w.session.btrSaves, {});
 });

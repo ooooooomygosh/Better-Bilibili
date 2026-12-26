@@ -166,7 +166,11 @@
     if (c?.state() === 'open') { for (const job of waiting.splice(0)) complete(job, {}); return; }
     const lanes = c ? c.plan(LANES).lanes : LANES;
     while (running < lanes && waiting.length) {
-      const job = waiting.shift(); running++;
+      const job = waiting.shift();
+      // Queued work can outlive a rule change or an entire feed. One remaining
+      // caller (including a menu click) still gets its shared request.
+      if (!job.needed.some(fn => !fn || fn())) { complete(job, {}); continue; }
+      running++;
       run(job).then(data => {
         // An answer already in flight must not cancel a cooldown from a sibling request.
         if (c && c.state() !== 'open') c.success();
@@ -180,19 +184,34 @@
   async function lookup(type, bvid, options = {}) {
     if (typeof bvid !== 'string' || !BV.test(bvid)) return null;
     await load();
+    if (options.needed && !options.needed()) return null;
     const key = bvid + suffix[type], slot = group(type), shared = bvid + suffix[slot];
     if (!options.refresh && mem.has(key)) { const value = mem.get(key); cache(key, value); return value; }
+    // The category response usually includes dimensions. Give a zone
+    // lookup issued in the same turn first refusal, even if shape came first.
+    if (type === 'vertical' && !options.refresh) {
+      await Promise.resolve();
+      const view = pending.get(bvid + suffix.zones);
+      if (view) {
+        const value = (await view.promise).vertical;
+        if (value != null) return value;
+      }
+      if (mem.has(key)) return mem.get(key);
+    }
     let job = pending.get(shared);
     if (!job) {
-      job = {bvid, type: slot};
+      job = {bvid, type: slot, needed: [], priority: 0};
       job.promise = new Promise(resolve => { job.resolve = resolve; });
       pending.set(shared, job);
       if (!waiting.length) Promise.resolve().then(pump);
       waiting.push(job);
     }
-    if (options.interactive) {
-      const i = waiting.indexOf(job);
-      if (i > 0) waiting.unshift(...waiting.splice(i, 1));
+    if (!job.needed.includes(options.needed)) job.needed.push(options.needed);
+    const priority = options.interactive ? 2 : options.visible ? 1 : 0;
+    if (priority > job.priority) {
+      job.priority = priority;
+      const i = waiting.indexOf(job), at = waiting.findIndex(other => other.priority < priority);
+      if (at >= 0 && i > at) waiting.splice(at, 0, ...waiting.splice(i, 1));
     }
     return (await job.promise)[type] ?? null;
   }

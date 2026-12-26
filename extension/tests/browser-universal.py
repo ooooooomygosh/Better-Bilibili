@@ -17,7 +17,7 @@ the popup's switch -> permission -> service worker -> registered content scripts
 same server but a site that was never switched on: the control.
 """
 import hashlib, http.server, json, os, pathlib, random, re, shutil, socketserver, statistics, subprocess, tempfile, threading, time
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 if not shutil.which('ffmpeg'):
@@ -383,6 +383,36 @@ for s in (server, server_b): threading.Thread(target=s.serve_forever, daemon=Tru
 ENABLED = f'http://127.0.0.1:{PORT}'; CONTROL = f'http://localhost:{PORT}'; CROSS = f'http://127.0.0.1:{PORT_B}'
 J = {'rate': 1, 'p': 0, 'pause': 0}
 
+def wait_scripts(pg, *names):
+    # On a Promise, wait_for_function can stop at the first poll even if that
+    # Promise resolves to false. Evaluate awaits the API before we check the set.
+    expected = {f'btr-u:{name}:{ENABLED}' for name in names}
+    end = time.monotonic() + 8
+    while True:
+        actual = {s['id'] for s in pg.evaluate("chrome.scripting.getRegisteredContentScripts()") if s['id'].startswith('btr-u:')}
+        if actual == expected: return
+        if time.monotonic() >= end:
+            raise AssertionError(f'missing scripts {expected - actual}, unexpected scripts {actual - expected}')
+        pg.wait_for_timeout(25)
+
+def hold_edit(pg):
+    # Hold a single message in this test page while the other page saves a
+    # different flag. All other messages and the eventual write use the real worker.
+    pg.evaluate("""() => {
+        const send = chrome.runtime.sendMessage;
+        const gate = new Promise(r => window.releaseEdit = r);
+        chrome.runtime.sendMessage = (m, ...args) => {
+            if (m.type !== 'universal-set') return send(m, ...args);
+            chrome.runtime.sendMessage = send;
+            window.savedEdit = gate.then(() => send(m, ...args));
+            return window.savedEdit;
+        };
+    }""")
+
+def release_edit(pg):
+    result = pg.evaluate("() => { releaseEdit(); return window.savedEdit; }")
+    assert result and result['ok'], result
+
 def reset():
     with LOCK: LOG.clear(); MAXC.clear()
 def mc(path, port=None): return MAXC.get(f'{port or PORT}{path}', 0)
@@ -420,8 +450,8 @@ try:
         except Exception: raise AssertionError('popup note: ' + popup.locator('#uniNote').text_content() + str(errors))
         stored = popup.evaluate("chrome.storage.sync.get(['universalSites','universalSiteFlags'])")
         assert stored['universalSites'] == [ENABLED] and stored['universalSiteFlags'][ENABLED] == {'accel': True, 'player': True}, stored
-        ids = sorted(s['id'] for s in popup.evaluate('chrome.scripting.getRegisteredContentScripts()'))
-        assert [i for i in ids if i.startswith('btr-u:accel')] == [f'btr-u:accel-bridge:{ENABLED}', f'btr-u:accel:{ENABLED}'], ids
+        video = ('accel', 'accel-bridge', 'player')
+        wait_scripts(popup, *video, 'reader-button')
         ok('popup switch enables the site and registers the MAIN + bridge scripts')
 
         def page_for(origin, name, device_memory=None):
@@ -651,13 +681,13 @@ try:
 
         # The accel switch and thread count reach the page.
         popup.evaluate("chrome.storage.sync.set({universalSiteFlags: {[%s]: {accel: false, player: true}}})" % json.dumps(ENABLED))
-        popup.wait_for_function("chrome.scripting.getRegisteredContentScripts().then(s => s.filter(x => x.id.startsWith('btr-u:accel')).length === 0)")
+        wait_scripts(popup, 'player', 'reader-button')
         reset(); pg = page_for(ENABLED, 'fetch'); off = pg.evaluate('p => run(p)', '/media.mp4')
         assert off['sha'] == SHA and mc('/media.mp4') == 1 and pg.evaluate("typeof window.__BTR_UNIVERSAL_CORE__") == 'undefined'
         ok('acceleration off for the site: scripts unregistered, zero interception')
         pg.close()
         popup.evaluate("chrome.storage.sync.set({universalSiteFlags: {[%s]: {accel: true, player: true}}, universalAccelThreads: 16})" % json.dumps(ENABLED))
-        popup.wait_for_function("chrome.scripting.getRegisteredContentScripts().then(s => s.filter(x => x.id.startsWith('btr-u:accel')).length === 2)")
+        wait_scripts(popup, *video, 'reader-button')
         reset(); pg = page_for(ENABLED, 'fetch'); pg.wait_for_timeout(300)
         r = pg.evaluate('p => run(p)', '/media.mp4'); assert r['sha'] == SHA and mc('/media.mp4') >= 4, MAXC
         ok('thread count from the options reaches the page', max_concurrent=mc('/media.mp4'))
@@ -678,13 +708,16 @@ try:
         pg = page_for(ENABLED, 'stream')
         pg.evaluate('([m, o]) => runHls(m, o)', [f'{ENABLED}/t/v/master.m3u8', {'level': 0, 'goal': 30, 'playFor': 6000}])
         session = popup.evaluate("chrome.storage.session.get(null)")
-        tab_key = next(k for k, v in session.items() if k.startswith('uaStats:') and any((f or {}).get('aheadSeconds', 0) > 0 for f in v.values()))
+        assert not any(k.startswith('uaStats:') for k in session), 'closed popup still writes per-tab statistics'
+        tab_id = popup.evaluate("url => chrome.tabs.query({}).then(ts => ts.find(t => t.url === url)?.id)", pg.url)
+        assert tab_id
         row = ctx.new_page()
         row.add_init_script(f"""(() => {{ const q = chrome.tabs.query.bind(chrome.tabs);
-          chrome.tabs.query = async o => (o && o.active) ? [{{id: {tab_key.split(':')[1]}, url: '{ENABLED}/page/stream'}}] : q(o); }})();""")
+          chrome.tabs.query = async o => (o && o.active) ? [{{id: {tab_id}, url: '{ENABLED}/page/stream'}}] : q(o); }})();""")
         row.goto(f'chrome-extension://{eid}/ui/popup.html')
-        row.wait_for_function("document.getElementById('uniStats').textContent.includes('提前缓冲了')")
+        expect(row.locator('#uniStats')).to_contain_text('提前缓冲了', timeout=15000)
         ok('popup row shows the seconds buffered ahead', text=row.locator('#uniStats').text_content())
+        assert not any(k.startswith('uaStats:') for k in popup.evaluate("chrome.storage.session.get(null)"))
         row.close(); pg.close()
 
         # options: site listed, switches saved, remove unregisters
@@ -698,9 +731,70 @@ try:
         opt.locator('#uniMoreBuffer').evaluate('e => e.click()'); opt.wait_for_timeout(200)
         assert opt.evaluate("chrome.storage.sync.get('universalMoreBuffer')")['universalMoreBuffer'] is False
         opt.locator('#uniMoreBuffer').evaluate('e => e.click()'); opt.wait_for_timeout(200)
-        opt.locator('#uniSites button').click(); opt.wait_for_selector('#uniEmpty')
+        opt.fill('#uniQuery', 'no-such-site')
+        assert opt.locator('#uniSites .uni-item').is_hidden()
+        opt.fill('#uniQuery', '127.0.0')
+        opt.locator('#uniSites [data-action="manage"]').click()
+        def switch(flag):
+            return opt.locator(f'#uniSites [data-flag="{flag}"]')
+        assert switch('player').is_checked() and switch('accel').is_checked() and switch('readerButton').is_checked()
+        assert not switch('reader').is_checked()
+        opt.locator('#uniSites .uni-preset button').last.click()
+        wait_scripts(opt, 'reader', 'reader-button')
+        expect(switch('reader')).to_be_checked()
+        assert not switch('player').is_checked()
+        ok('per-site search and reading preset swap the scripts, retaining the reading button')
+        # Simultaneous patches must not overwrite one another.
+        opt.evaluate("""o => Promise.all([{copy:true}, {dark:'auto'}, {links:true}].map(p => __BTR_SITE__.update(o, p)))""", ENABLED)
+        expect(switch('links')).to_be_checked()
+        expect(switch('copy')).to_be_checked()
+        expect(switch('dark')).to_have_value('auto')
+        opt.locator('#uniSites .uni-preset button').first.click()
+        tools = ('web-dark', 'web-tools', 'web-links')
+        wait_scripts(opt, *video, *tools, 'reader-button')
+        expect(switch('readerButton')).to_be_checked()
+        switch('readerButton').evaluate('e => e.click()')
+        wait_scripts(opt, *video, *tools)
+        saved = opt.evaluate("chrome.storage.sync.get('universalSiteFlags')")['universalSiteFlags'][ENABLED]
+        assert saved['links'] and saved['copy'] and saved['dark'] == 'auto' and not saved['readerButton'], saved
+        assert opt.locator('#uniSites .uni-controls').is_visible()
+        ok('concurrent patches survive switching to video mode, with dark, copy, and links preserved')
+        hold_edit(opt)
+        switch('readerButton').evaluate('e => e.click()')
+        popup.evaluate("o => __BTR_SITE__.update(o, {copy:false})", ENABLED)
+        expect(switch('copy')).not_to_be_checked()
+        assert switch('readerButton').is_checked(), 'a remote repaint undid a pending local edit'
+        release_edit(opt)
+        wait_scripts(opt, *video, *tools, 'reader-button')
+        expect(popup.locator('#uniReaderButton')).to_be_checked()
+        expect(popup.locator('#uniCopy')).not_to_be_checked()
+        hold_edit(popup)
+        popup.locator('#uniReaderButton').evaluate('e => e.click()')
+        opt.evaluate("o => __BTR_SITE__.update(o, {copy:true})", ENABLED)
+        expect(popup.locator('#uniCopy')).to_be_checked()
+        assert not popup.locator('#uniReaderButton').is_checked(), 'popup lost an edit while the worker was busy'
+        release_edit(popup)
+        wait_scripts(opt, *video, *tools)
+        expect(switch('readerButton')).not_to_be_checked()
+        ok('popup and settings keep pending edits visible while the other page saves a different switch')
+        opt.evaluate("""() => {
+          const send = chrome.runtime.sendMessage;
+          chrome.runtime.sendMessage = (...args) => {
+            if (args[0].type !== 'universal-set') return send(...args);
+            chrome.runtime.sendMessage = send;
+            return Promise.resolve({ok:false, error:'save rejected'});
+          };
+        }""")
+        switch('readerButton').evaluate('e => e.click()')
+        expect(opt.locator('#uniStatus')).to_have_text('save rejected')
+        expect(switch('readerButton')).not_to_be_checked()
+        assert switch('copy').is_checked() and switch('links').is_checked()
+        ok('a rejected edit restores the saved switch and leaves unrelated changes intact')
+        opt.locator('#uniSites [data-action="remove"]').click(); opt.wait_for_selector('#uniEmpty')
         assert opt.evaluate("chrome.storage.sync.get('universalSites')")['universalSites'] == []
-        opt.wait_for_function("chrome.scripting.getRegisteredContentScripts().then(s => s.filter(x => x.id.startsWith('btr-u:')).length === 0)")
+        wait_scripts(opt)
+        stale = opt.evaluate("o => chrome.runtime.sendMessage({type:'universal-set', origin:o, on:true, edit:true, patch:{links:true}})", ENABLED)
+        assert not stale['ok'] and opt.evaluate("chrome.storage.sync.get('universalSites')")['universalSites'] == []
         ok('options: site listed, buffer switch and thread choice saved, remove unregisters')
         assert opt.locator('#universal').is_visible()
         reset()

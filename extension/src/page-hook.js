@@ -144,10 +144,8 @@
   let autoRetakeRoute = "";
   let autoRetakeCount = 0;
   let autoRetakeAt = 0;
-  // Slow-link guard: a takeover that has not delivered a single media segment this long after
-  // it started (while the viewer wants to play) goes back to Bilibili's own player for this
-  // video, without automatic retakes, instead of leaving the picture black on a slow link.
-  const STARTUP_WATCH_MS = Math.max(1000, Number(root.__BTR_TEST_STARTUP_WATCH_MS__) || 20000);
+  // Bound time waiting for playable media while playback is requested.
+  const STARTUP_WATCH_MS = Math.max(1000, Number(root.__BTR_TEST_STARTUP_WATCH_MS__) || 10000);
   let startupWatchTimer = null;
   let startupSegments = 0;
   const slowRoutes = new Set();
@@ -195,7 +193,7 @@
 
   const FULL_ARCHITECTURE = "bilibili-native-ui-progressive-mse-0.8-core";
   const stats = {
-    version: "4.1.2",
+    version: "4.2.0",
     architecture: FULL_ARCHITECTURE,
     mode: settings.mode,
     playerState: "waiting",
@@ -336,16 +334,27 @@
 
   function armStartupWatch(route, lifecycle, watched) {
     clearTimeout(startupWatchTimer);
-    startupSegments = 0;
+    let requestedAt = performance.now();
     const check = () => {
       startupWatchTimer = null;
-      if (lifecycle !== playerLifecycle || player !== watched || playerRoute !== route || startupSegments > 0) return;
+      if (lifecycle !== playerLifecycle || player !== watched || playerRoute !== route) return;
+      // Audio can finish while video hangs (and vice versa). A completed range is not a playable frame.
+      const media = watched.video;
+      if (media && (media.readyState >= 3 || media.ended || (media.readyState >= 2 && !media.paused))) return;
       let wants = true;
       try { wants = watched.wantsToPlay ? Boolean(watched.wantsToPlay()) : nativeAutoplay(); } catch (_error) {}
       // Nothing asked to play yet (autoplay off): keep watching, cheaply, until it is.
-      if (!wants) { startupWatchTimer = setTimeout(check, 5000); return; }
-      remember("slow start", `no media segment ${Math.round(STARTUP_WATCH_MS / 1000)} s after the takeover`);
-      notices?.log("网络太慢，已交还 B 站自己的播放器", `接管后 ${Math.round(STARTUP_WATCH_MS / 1000)} 秒还没下载到第一段视频，这个视频改由 B 站自己的播放器加载，不再自动接管。换个视频或刷新页面会重新尝试。`, "error", "", route, "takeover");
+      if (!wants || document.prerendering) {
+        requestedAt = 0;
+        startupWatchTimer = setTimeout(check, 1500);
+        return;
+      }
+      const now = performance.now();
+      if (!requestedAt) requestedAt = now;
+      const remaining = STARTUP_WATCH_MS - (now - requestedAt);
+      if (remaining > 0) { startupWatchTimer = setTimeout(check, Math.min(1500, remaining)); return; }
+      remember("slow start", `no playable frame after ${Math.round(STARTUP_WATCH_MS / 1000)} s`);
+      notices?.log("已切回 B 站播放器", `等待 ${Math.round(STARTUP_WATCH_MS / 1000)} 秒后仍无法起播，当前视频交给 B 站加载。`, "error", "", route, "takeover");
       slowRoutes.add(route);
       failedRoute = route;
       clearTimeout(autoRetakeTimer);
@@ -353,7 +362,7 @@
       stats.playerState = "native-fallback";
       publish();
     };
-    startupWatchTimer = setTimeout(check, STARTUP_WATCH_MS);
+    startupWatchTimer = setTimeout(check, Math.min(1500, STARTUP_WATCH_MS));
   }
 
   function transferSpeed(item, now) {
@@ -1462,6 +1471,11 @@
   }
 
   function stopPlayer(resumeNative = true) {
+    // Shared headers may belong to the warm start, outside the player's
+    // controller. Stop retries before the native player needs the connection.
+    if (resumeNative) cancelWarm("已交还给 B 站播放");
+    clearTimeout(startupWatchTimer);
+    startupWatchTimer = null;
     nativeCoreWait = null;
     stopFrameWatch();
     const current = player;
@@ -1589,6 +1603,7 @@
         notices?.log("B 站播放器反复重新加载，已交还给它", `一分钟内 B 站播放器 ${SOURCE_LOOP_LIMIT} 次换掉了这个视频的源，再接管只会继续打架，这个视频先由它自己播放。换个视频、刷新页面或点「重新接管」会再试一次。`, "error", "", route, "takeover");
         clearTimeout(autoRetakeTimer);
         // Its source is already in place: nothing is put back, its downloads may run again.
+        cancelWarm("B 站已恢复播放");
         stopPlayer(false);
         resumeNativeSchedulers();
         uncoverNativeErrors();
@@ -2451,6 +2466,7 @@
       const full = factory === playerFactory;
       // K6: stop duplicate downloads now and again at attachment when streams exist.
       if (full) lockNativeBuffers();
+      startupSegments = 0;
       const nextPlayer = factory.createNativePlayer({
         container,
         identity,
@@ -2536,7 +2552,7 @@
               publish();
               scheduleAutoRetake(route);
             }
-          }, 3500);
+          }, startupSegments ? 3500 : 0);
         },
         playinfo
       });
@@ -2768,7 +2784,7 @@
           bans: bans.map((ban) => ({ ...ban }))
         }, null, 1);
       },
-      version: "4.1.2"
+      version: "4.2.0"
     })
   });
   publish();

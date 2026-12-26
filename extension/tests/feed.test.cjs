@@ -40,10 +40,12 @@ test('manifest loads feed core and infinite module before the home enhancer, the
  assert(css.length===1&&(css[0].exclude_matches||[]).some(x=>x.includes('/video/')),'slate-home.css is homepage-side only');
 });
 test('quick panel runs in the top frame of every B 站 page after its cores; welcome page assets exist',()=>{const root=path.join(__dirname,'..');const m=JSON.parse(fs.readFileSync(path.join(root,'manifest.json'),'utf8'));
- const cores=['src/ui-kit.js','src/home-core.js','src/focus-core.js','src/filter-core.js','src/clean-core.js','src/sb-core.js','src/scene-core.js'];
+ const cores=['src/ui-kit.js','src/focus-core.js','src/clean-core.js','src/need.js','src/scene-core.js'];
  for(const url of ['https://www.bilibili.com/','https://www.bilibili.com/video/BV1xx411c7mD','https://search.bilibili.com/all?keyword=a','https://space.bilibili.com/1']){
   const list=isolatedScripts(m,url);
   assert(list.includes('src/quick-panel.js'),url);
+  for(const c of ['src/home-core.js','src/filter-core.js'])assert.equal(list.includes(c),url==='https://www.bilibili.com/',c+' only on the homepage');
+  assert.equal(list.includes('src/sb-core.js'),url.includes('/video/'),'skip helpers run only on playback pages');
   for(const c of cores)assert(list.includes(c)&&list.indexOf(c)<list.indexOf('src/quick-panel.js'),`${c} before quick-panel.js on ${url}`);
  }
  for(const c of m.content_scripts.filter(c=>(c.js||[]).includes('src/quick-panel.js'))){assert(!c.all_frames);assert.equal(c.world||'ISOLATED','ISOLATED');}
@@ -321,7 +323,7 @@ test('换一批 review fixes: own batches survive B 站 noise, presses never wai
  // B 站's own 换一换 (its button, its keyboard path) is measured like a cold press of ours.
  assert.match(en,/if\(begin\(\)\)transaction\.cold=event\.timeStamp\|\|performance\.now\(\);/);
  // DS-H-1: the time line sits right before the switch; the take control keeps its place on the outer side.
- assert.match(en,/right\.append\(resume,hist,note,modes,ask\);/);
+ assert.match(en,/right\.append\(resume,hist,note,density,modes,ask\);/);
  // DS-H-2: B 站's ⋮ popover is the T3 glass and sits 8px off the ⋮ button (B 站 places it 6px off), on either side.
  assert.match(src('slate-home.css'),/\.bili-video-card__info--popover\{min-width:180px;margin-block:2px;[^}]*background:var\(--sl-g-tint-3\)!important;[^}]*backdrop-filter:var\(--sl-g-filter-3\)/);
  // DS-T1-2: both homepage shadow sheets drop their transitions while <html data-btr-theme-flip> is up.
@@ -408,7 +410,10 @@ test('the way back to the homepage (journey J3): the batch, the scroll and the l
  // the lead again from these fields, so a short must not become the lead after Back).
  assert.match(save,/const pos=globalThis\.__BTR_SLATE__\?\.feedPosition;/);
  assert.match(save,/const y=pos\?\.y\?\?Math\.round\(scrollY\),h=pos\?\.h\?\?Math\.round\(document\.documentElement\.scrollHeight\);/);
- assert.equal((save.match(/holdScroll\(y\)/g)||[]).length,2); assert.match(save,/seconds:feed\?feed\.parseDuration\(c\.duration\):0/);
+ assert.equal((save.match(/holdScroll\(y\)/g)||[]).length,2);
+ const meta=en.slice(en.indexOf('function metaFrom(node,c)'),en.indexOf('const factStores'));
+ assert.match(meta,/seconds:feed\?feed\.parseDuration\(c\.duration\):0/);
+ assert.match(save,/meta=metaFrom\(n,c\)/); assert.match(save,/seconds:meta\.seconds,viewCount:meta\.viewCount/);
  // A back/forward load that has the batch: covers decoded from the cache at document_start, the reader's scroll taken
  // in the frame before the page is drawn (and again once the cards are in, unless the reader scrolled meanwhile).
  const start=en.slice(en.indexOf("const BATCH_BACK='btrFlowBatchBack'"),en.indexOf('function restoreBatch(g)'));

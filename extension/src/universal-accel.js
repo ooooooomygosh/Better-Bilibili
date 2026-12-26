@@ -43,10 +43,10 @@
   // `btr-universal-stats-request` on window asks for one at once.
   const doc = root.document;
   let statsTimer = 0, readahead = null, lastAhead = null;
-  function emitStats() {
+  function emitStats(forPopup = false) {
     const merged = { aheadSec: 0, cacheBytes: 0, connections: 0, ...stats.snapshot(), ...(lastAhead || {}) };
     const detail = JSON.stringify(merged);
-    try { doc.dispatchEvent(new CustomEvent("__btr_ua_stats", { detail })); } catch (_error) { /* page gone */ }
+    if (forPopup) try { doc.dispatchEvent(new CustomEvent("__btr_ua_stats", { detail })); } catch (_error) { /* page gone */ }
     try { root.dispatchEvent(new CustomEvent("btr-universal-stats", { detail })); } catch (_error) { /* page gone */ }
   }
   function publishStats() {
@@ -63,7 +63,7 @@
         if (readahead) readahead.setEnabled(state.enabled);
       } catch (_error) { /* keep the current settings */ }
     });
-    doc.addEventListener("__btr_ua_ping", () => { if (readahead) lastAhead = readahead.snapshot(); emitStats(); });
+    doc.addEventListener("__btr_ua_ping", () => { if (readahead) lastAhead = readahead.snapshot(); emitStats(true); });
   }
   root.addEventListener("btr-universal-stats-request", () => { if (readahead) lastAhead = readahead.snapshot(); emitStats(); });
 

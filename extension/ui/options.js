@@ -29,7 +29,8 @@ const FIELDS=[
  // 首页
  {key:'filterDedupe',at:'home.mode',type:'switch',label:'去掉重复推荐',hint:'前几批出现过的视频，换一批后不再显示。',show:s=>!s.homeInfinite},
  {key:'homeHistory',at:'home.mode',type:'switch',label:'可回看上一批',hint:'在本机保存每一批推荐，手滑了能翻回去。',show:s=>!s.homeInfinite},
- {key:'homeInfiniteSize',at:'home.mode',type:'select',label:'每批视频数',hint:'每次请求 12 个，和 B 站一样；一批由 1–3 次请求合并。',options:[[12,'12 个'],[24,'24 个'],[36,'36 个']],show:s=>s.homeInfinite},
+ {key:'homeDensity',at:'home.mode',type:'select',label:'封面大小',hint:'场记首页会按窗口宽度调整每行的视频数。',options:[['compact','小 · 多看几列'],['normal','标准'],['large','大 · 看清封面']]},
+ {key:'homeInfiniteSize',at:'home.mode',type:'select',label:'预加载目标',hint:'每次请求 12 个。凑齐一行就显示，剩余的接到下一行。',options:[[12,'12 个'],[24,'24 个'],[36,'36 个']],show:s=>s.homeInfinite},
  {key:'homePreview',at:'home.mode',type:'select',label:'悬停预览',hint:'鼠标停在封面上时。逐帧预览可以左右移动鼠标拖动画面。',options:[['video','播放视频'],['frames','逐帧预览'],['off','关闭']],show:s=>s.homeInfinite},
  {key:'homePreviewMuted',at:'home.mode',type:'switch',label:'悬停播放静音',hint:'也可以直接点视频右下角的喇叭，会记住。',show:s=>s.homeInfinite,enabled:s=>s.homePreview==='video'},
  {key:'homeEnabled',at:'home.look',type:'switch',label:'首页净化与操作栏',hint:'关掉即恢复 B 站原生首页。'},
@@ -62,7 +63,7 @@ const FIELDS=[
  {key:'sceneStudyComments',at:'play.scene',type:'switch',label:'学习模式保留评论',hint:'想看讨论或做笔记时打开。'},
  ...row(tweaks,{key:'sceneStudySpeed',at:'play.scene',type:'select',label:'学习模式默认倍速',hint:'进入学习模式后，新打开的视频用这个速度。',options:(tweaks?.STUDY_SPEEDS||[]).map(v=>[v,v?`${v}x`:'不改'])}),
  ...row(slateCore,{key:'slateEnabled',at:'quick.slate',type:'switch',label:'场记界面',hint:'把推荐、播放器和工具栏连成一个界面。关闭后恢复 B 站原有布局，视频页布局也一起换回；想单独留着，到「播放」里打开。',kw:'场记 界面 外观 主题 重设计 皮肤 原版'}),
- ...row(slateCore,{key:'slateHero',at:'quick.slate',type:'switch',label:'每批放大一个',hint:'这批里播放最多、或者弹幕讨论最热的那个，放大占第一格，下面写着它的播放和弹幕数。',enabled:s=>s.slateEnabled,kw:'主角 大卡 推荐'}),
+ ...row(slateCore,{key:'slateHero',at:'quick.slate',type:'switch',label:'放大热门封面',hint:'在推荐首屏放大一个热门视频。往下刷时，后续封面大小一致。',enabled:s=>s.slateEnabled,kw:'主角 大卡 推荐'}),
  ...row(slateCore,{key:'slateSameTab',at:'quick.slate',type:'switch',label:'在当前标签页打开视频',hint:'从首页和热门、排行、历史等列表点视频时不开新标签，封面会飞进播放器。按住 Ctrl / ⌘ 点照样开新标签。关掉后都开新标签。',enabled:s=>s.slateEnabled,kw:'新标签 转场 打开方式'}),
  ...row(slateCore,{key:'slateMotion',at:'quick.slate',type:'switch',label:'转场和入场动画',hint:'系统设了「减少动态效果」时一律不播。',enabled:s=>s.slateEnabled,kw:'动画 动效 转场'}),
  ...row(slateCore,{key:'slateGlassPlayer',at:'quick.slate',type:'switch',label:'玻璃控制条',hint:'播放器的控制条浮在画面上。全屏和网页全屏时用 B 站原来的样子。',enabled:s=>s.slateEnabled,kw:'控制条 播放器 玻璃'}),
@@ -194,7 +195,7 @@ function dialog({title,text,ok='确定',cancel='取消',alt='',danger=false,fiel
   box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');
   const id='dlg-'+Math.random().toString(36).slice(2);h.id=id+'-t';p.id=id+'-d';box.setAttribute('aria-labelledby',h.id);box.setAttribute('aria-describedby',p.id);
   err.hidden=true;err.setAttribute('role','alert');box.append(h,p);
-  const inputs=fields.map(f=>{const l=el('label','field'),i=el('input'),t=el('span',null,f.label);i.type=f.type||'text';i.autocomplete=f.autocomplete||'off';if(f.placeholder)i.placeholder=f.placeholder;if(f.value!=null)i.value=f.value;l.append(t,i);box.append(l);return i;});
+  const inputs=fields.map(f=>{const l=el('label','field'),i=el(f.multiline?'textarea':'input'),t=el('span',null,f.label);if(!f.multiline)i.type=f.type||'text';else i.rows=6;i.autocomplete=f.autocomplete||'off';if(f.placeholder)i.placeholder=f.placeholder;if(f.value!=null)i.value=f.value;l.append(t,i);box.append(l);return i;});
   box.append(err);
   const no=el('button',null,cancel),yes=el('button',danger?'primary danger-fill':'primary',ok);no.type=yes.type='button';
   no.hidden=!cancel;acts.append(no);
@@ -207,7 +208,7 @@ function dialog({title,text,ok='确定',cancel='取消',alt='',danger=false,fiel
   const key=e=>{
    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(null);}
    else if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();submit();}
-   else if(e.key==='Tab'){const f=[...box.querySelectorAll('input,button')].filter(n=>!n.hidden);const i=f.indexOf(document.activeElement);if(e.shiftKey&&i<=0){e.preventDefault();f.at(-1).focus();}else if(!e.shiftKey&&i===f.length-1){e.preventDefault();f[0].focus();}}
+   else if(e.key==='Tab'){const f=[...box.querySelectorAll('input,textarea,button')].filter(n=>!n.hidden);const i=f.indexOf(document.activeElement);if(e.shiftKey&&i<=0){e.preventDefault();f.at(-1).focus();}else if(!e.shiftKey&&i===f.length-1){e.preventDefault();f[0].focus();}}
   };
   document.addEventListener('keydown',key,true);
   back.addEventListener('pointerdown',e=>{if(e.target===back)close(null);});
@@ -259,8 +260,14 @@ function applyRules(s){
 }
 // Block lists can be split over several storage items; filter-core reads and writes them whole.
 const FILTER=new Set(filterCore.KEYS);
+let readVersion=0;
 async function load(){
- const [s,l,fl]=await Promise.all([chrome.storage.sync.get({...defaults,...filterCore.defaults,studioEnabled:null}),Object.keys(localDefaults).length?chrome.storage.local.get(localDefaults):{},filterCore.load(chrome.storage.sync)]);
+ const ticket=++readVersion;
+ const [s,l,raw]=await Promise.all([chrome.storage.sync.get({...defaults,studioEnabled:null}),Object.keys(localDefaults).length?chrome.storage.local.get(localDefaults):{},filterCore.read(chrome.storage.sync,chrome.storage.local)]);
+ if(ticket!==readVersion)return;
+ const fl=filterCore.settings(raw);
+ const localCount=filterCore.LOCAL_KEYS.reduce((n,k)=>n+(raw[k]?.length||0),0);
+ $('filterStorage').textContent=localCount?'其中 '+localCount.toLocaleString('zh-CN')+' 条只保存在本机。导出会包含全部列表。':'每组最多 5,000 条。超出同步容量的规则会保存在本机。';
  // No choice of its own: the video layout goes with 场记 (studio-core.js).
  s.studioEnabled=studioCore?.settings(s).studioEnabled;
  // 跟随 B 站 is gone: a stored 'bili' is 跟随系统, here and (through ui-kit) on every page.
@@ -279,19 +286,21 @@ async function saveFocus(changes,password){
  return true;
 }
 async function save(changes){
- savingCount++;status('正在保存…','saving');
+ readVersion++;savingCount++;status('正在保存…','saving');
  try{
   const f={},o={},l={},x={};for(const[k,v]of Object.entries(changes))(FOCUS.has(k)?f:LOCAL.has(k)?l:FILTER.has(k)?x:o)[k]=v;
   if(Object.keys(o).length)await chrome.storage.sync.set(o);
   if(Object.keys(l).length)await chrome.storage.local.set(l);
-  let dropped=0;
-  if(Object.keys(x).length){const r=await filterCore.save(chrome.storage.sync,x);if(!r.ok)throw new Error(r.error||'屏蔽规则没写进去');Object.assign(o,r.values);dropped=Object.values(r.dropped||{}).reduce((n,a)=>n+a.length,0);}
+  if(Object.keys(x).length){
+   const r=await filterCore.edit(chrome,{action:'set',changes:x});
+   if(!r?.ok)throw new Error(r?.error||'屏蔽规则没写进去');
+   Object.assign(o,r.values);
+  }
   let plain=true;if(Object.keys(f).length)plain=await saveFocus(f);
   Object.assign(cur,o,l,plain?f:{});applyRules(cur);
-  if(Object.keys(x).length&&!dropped)showLists(cur);
+  if(Object.keys(x).length)showLists(cur);
   if(Object.keys(f).length)focusUsage();
-  if(dropped){showLists(cur);status(`列表放满了，最早的 ${dropped} 条没保存。`,'error');}
-  else if(plain){
+  if(plain){
    const reload=Object.keys(changes).some(k=>BY_KEY[k]?.reload);
    status(reload?'已自动保存。播放内核与加速开关在刷新视频页后生效。':'已自动保存。','ok');
   }
@@ -317,7 +326,7 @@ for(const b of document.querySelectorAll('[data-preset]'))b.onclick=()=>{const[m
 // Changes made elsewhere (popup, quick panel, the lock's own revert) show up here at once.
 chrome.storage.onChanged.addListener((changes,area)=>{
  if(area==='sync'&&(Object.keys(changes).some(k=>k in defaults)||filterCore.touches(changes))&&!savingCount)load().catch(()=>{});
- if(area==='local'&&Object.keys(changes).some(k=>k in localDefaults)&&!savingCount)load().catch(()=>{});
+ if(area==='local'&&(filterCore.localChange(changes)||Object.keys(changes).some(k=>k in localDefaults))&&!savingCount)load().catch(()=>{});
  if(area==='local'&&changes.focusLock)refreshLock();
  if(area==='sync'&&(changes.bufferAheadAuto||changes.bufferAheadSeconds)&&!savingCount)showBuffer().catch(()=>{});
  if(area==='local'&&changes[sbCore.LOCAL_KEY])showMarks();
@@ -438,7 +447,7 @@ function showSection(id,{move=true,row=null}={}){
  if(was!==sec)scrollTo(0,0);
  if(row)document.querySelector(`.set[data-key="${row}"]`)?.scrollIntoView({block:'center'});
 }
-for(const a of links)a.addEventListener('click',e=>{
+for(const a of [...links,...document.querySelectorAll('.sec a[href^="#"]')])a.addEventListener('click',e=>{
  e.preventDefault();
  if(search.value){search.value='';applySearch();}
  if(location.hash!==a.hash)history.pushState(null,'',a.hash);
@@ -530,35 +539,71 @@ function showMode(st){
 for(const r of document.querySelectorAll('input[name="homeMode"]'))r.addEventListener('change',()=>{if(r.checked)save({homeInfinite:r.value==='infinite',homeModeChosen:true}).then(load);});
 
 /* ---------- 屏蔽：列表、条件、白名单（读写都走 filter-core） ---------- */
-let lists=Object.fromEntries(LISTS.map(k=>[k,[]]));
-function chipLabel(key,e){const up=KIND[key]==='ups'&&filterCore.parseUp(e);return up?(up.mid?(up.name?`${up.name}（UID ${up.mid}）`:`UID ${up.mid}`):e):key==='filterTags'?`#${e}`:e;}
+const editors=new Map(), RULES_PER_PAGE=36;
+function chipLabel(key,e){const up=KIND[key]==='ups'&&filterCore.parseUp(e);return up?(up.mid?(up.name?up.name+'（UID '+up.mid+'）':'UID '+up.mid):e):key==='filterTags'?'#'+e:e;}
 function showLists(st){
- lists=Object.fromEntries(LISTS.map(k=>[k,st[k]||[]]));
- for(const box of document.querySelectorAll('.list-editor')){
-  const key=box.dataset.list,ul=box.querySelector('.chiplist'),items=lists[key];
-  ul.replaceChildren(...items.slice().reverse().map(e=>{const li=el('li'),t=el('span',null,chipLabel(key,e)),x=el('button',null,'×');
-   x.type='button';x.setAttribute('aria-label',`移除 ${t.textContent}`);
-   x.onclick=()=>saveList(key,filterCore.remove(lists[key],e));li.title=e;li.append(t,x);return li;}));
-  if(!items.length)ul.append(el('li','none',BLOCK.includes(key)?'还没有规则':'还没有'));
- }
- const n=BLOCK.reduce((a,k)=>a+lists[k].length,0)+['filterDurationMin','filterDurationMax','filterViewsMin','filterMaxAgeDays','filterHideVertical'].filter(k=>st[k]).length;
- $('filterCount').textContent=`${n} 条规则`;
+ for(const [key,show] of editors)show(st[key]||[]);
+ const n=BLOCK.reduce((a,k)=>a+(st[k]?.length||0),0)+['filterDurationMin','filterDurationMax','filterViewsMin','filterMaxAgeDays','filterHideVertical'].filter(k=>st[k]).length;
+ const allow=(st.filterAllowUps?.length||0)+(st.filterAllowKeywords?.length||0);
+ $('filterCount').textContent=n.toLocaleString('zh-CN')+' 条规则'+(allow?' · 白名单 '+allow.toLocaleString('zh-CN')+' 条':'');
 }
-async function saveList(key,next){lists[key]=next;showLists({...cur,...lists});await save({[key]:next});showLists(cur);}
+async function editList(op){
+ readVersion++;savingCount++;
+ try{
+  const r=await filterCore.edit(chrome,op);
+  if(!r?.ok)throw Error(r?.error||'请稍后重试');
+  await load();
+  if(op.action==='add'&&!r.changed)throw Error('已经在列表里了');
+  const notice=op.action==='import'?'已新增 '+r.added+' 条'+(r.skipped?'，跳过 '+r.skipped+' 条无效规则':''):'已保存';
+  status(notice+(r.localCount&&op.action!=='remove'?'。超出同步容量的部分已保存在本机。':'。'),'ok');
+  return true;
+ }catch(e){status('没保存上，'+e.message,'error');await load().catch(()=>{});return false;}
+ finally{savingCount--;}
+}
 for(const box of document.querySelectorAll('.list-editor')){
- const key=box.dataset.list,input=box.querySelector('.add input'),addBtn=box.querySelector('.add button');
- // Not a <form>: the whole page is one form already, and nested forms are dropped by the parser.
- input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();add();}});
- addBtn.addEventListener('click',()=>add());
- function add(){
-  const v=input.value.trim();if(!v){input.focus();return;}
-  const entry=KIND[key]==='ups'&&/^\d{3,20}$/.test(v)?filterCore.upEntry(v):v;
-  // These inputs have no error slot of their own: say it in the save bar and shake the field.
-  const refuse=msg=>{status(msg,'error');shake(input);input.focus();};
-  const bad=KIND[key]==='keywords'&&filterCore.regexProblem(entry);if(bad){refuse(bad);return;}
-  const next=filterCore.add(lists[key],entry,KIND[key]);
-  if(!next){refuse('已经在列表里了');return;}
-  input.value='';saveList(key,next);input.focus();}
+ const key=box.dataset.list,input=box.querySelector('.add input'),addBtn=box.querySelector('.add button'),ul=box.querySelector('.chiplist');
+ const label=box.querySelector('.lbl').textContent,tools=el('div','rule-pages'),find=el('input'),count=el('span','hint'),prev=el('button','small','上一页'),next=el('button','small','下一页');
+ find.type='search';find.placeholder='查找'+label;find.setAttribute('aria-label',find.placeholder);
+ prev.type=next.type='button';count.setAttribute('role','status');
+ for(const b of [prev,next])b.setAttribute('aria-label',label+'，'+b.textContent);
+ tools.append(find,count,prev,next);ul.before(tools);
+ let items=[],page=0,index;
+ function draw(){
+  const q=filterCore.norm(find.value);
+  if(q&&!index)index=items.map(e=>filterCore.norm(chipLabel(key,e)+' '+e));
+  const matches=q?items.filter((_,i)=>index[i].includes(q)):items;
+  page=Math.max(0,Math.min(page,Math.ceil(matches.length/RULES_PER_PAGE)-1));
+  const end=matches.length-page*RULES_PER_PAGE,start=Math.max(0,end-RULES_PER_PAGE);
+  tools.hidden=items.length<=RULES_PER_PAGE&&!find.value;
+  prev.disabled=!page;next.disabled=!start;
+  count.textContent=matches.length?(matches.length-end+1)+'–'+(matches.length-start)+' / '+matches.length:'0 条';
+  ul.replaceChildren(...matches.slice(start,end).reverse().map(e=>{
+   const li=el('li'),t=el('span',null,chipLabel(key,e)),x=el('button',null,'×');
+   x.type='button';x.setAttribute('aria-label','移除 '+t.textContent);
+   x.onclick=()=>editList({action:'remove',key,entry:e});li.title=e;li.append(t,x);return li;
+  }));
+  if(!matches.length)ul.append(el('li','none',q?'没找到匹配项':BLOCK.includes(key)?'还没有规则':'还没有'));
+  ul.scrollTop=0;
+ }
+ editors.set(key,entries=>{
+  if(index!==undefined&&entries.length===items.length&&items.every((v,i)=>entries[i]===v))return;
+  items=entries;index=null;draw();
+ });
+ prev.onclick=()=>{page--;draw();};next.onclick=()=>{page++;draw();};
+ find.oninput=e=>{if(!e.isComposing){page=0;draw();}};
+ input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();add();}});
+ addBtn.addEventListener('click',add);
+ async function add(){
+  const entry=input.value.trim();if(!entry||addBtn.disabled){input.focus();return;}
+  const bad=KIND[key]==='keywords'&&filterCore.regexProblem(entry);
+  if(bad){status(bad,'error');shake(input);input.focus();return;}
+  addBtn.disabled=true;
+  if(await editList({action:'add',key,entry})){
+   if(input.value.trim()===entry)input.value='';
+   find.value='';page=0;draw();
+  }else shake(input);
+  addBtn.disabled=false;input.focus();
+ }
 }
 // 最短 / 最长时长 are one range: both ends go into the same save, and an upper end below the lower one is off.
 const durNote=el('p','field-error');durNote.hidden=true;durNote.id='filterDurationNote';durNote.setAttribute('role','status');
@@ -569,14 +614,12 @@ async function saveDuration(){
  if(empty)$('filterDurationMax').value='0';
  durNote.textContent=empty?`最长时长（${max/60} 分钟）比最短时长还短，按不限处理。`:'';durNote.hidden=!empty;
 }
-$('filterExport').onclick=async()=>{const text=JSON.stringify(filterCore.exportData(await chrome.storage.sync.get([...filterCore.SYNC_KEYS])),null,1);
+$('filterExport').onclick=async()=>{const text=JSON.stringify(filterCore.exportData(await filterCore.read(chrome.storage.sync,chrome.storage.local)),null,1);
  try{await navigator.clipboard.writeText(text);status('已把全部屏蔽规则复制到剪贴板，可以粘贴保存或分享。','ok');}
- catch(_){await dialog({title:'导出屏蔽规则',text:'复制下面的内容保存：',fields:[{label:'规则',value:text}],ok:'好',cancel:''});}};
-$('filterImport').onclick=async()=>{const r=await dialog({title:'导入屏蔽规则',text:'粘贴之前导出的内容（会合并到现有规则里，不会删掉已有的）。',fields:[{label:'规则',value:''}],ok:'导入'});
+ catch(_){await dialog({title:'导出屏蔽规则',text:'复制下面的内容保存：',fields:[{label:'规则',multiline:true,value:text}],ok:'好',cancel:''});}};
+$('filterImport').onclick=async()=>{const r=await dialog({title:'导入屏蔽规则',text:'粘贴之前导出的内容（会合并到现有规则里，不会删掉已有的）。',fields:[{label:'规则',multiline:true,value:''}],ok:'导入'});
  if(!r)return;const raw=Array.isArray(r)?r[0]:r?.values?.[0]??r;let data;try{data=JSON.parse(String(raw));}catch(_){status('没认出这段内容，请粘贴导出的完整文字。','error');return;}
- const m=filterCore.importData(await chrome.storage.sync.get([...filterCore.SYNC_KEYS]),data);if(!m){status('没认出这段内容，请粘贴导出的完整文字。','error');return;}
- if(Object.keys(m.changes).length){await save(m.changes);await load();if($('savebar').classList.contains('error'))return;}
- status(`已导入：新增 ${m.added} 条${m.skipped.length?`，${m.skipped.length} 条写法有误没有导入`:''}。`,'ok');};
+ await editList({action:'import',data});};
 $('filterClear').onclick=async()=>{if(!await dialog({title:'清空全部屏蔽规则？',text:'关键词、UP 主、标签和白名单都会删除，此操作无法撤销。时长、播放量这些条件不动。',ok:'清空',danger:true}))return;await save(Object.fromEntries(LISTS.map(k=>[k,[]])));await load();};
 
 /* ---------- 空降助手: custom servers (one per line; lines that cannot be used are named, the rest is saved) ---------- */

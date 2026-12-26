@@ -1120,14 +1120,14 @@ ${FLIP}
         if (title !== undefined) entry.title = title;
         if (expanded !== undefined) entry.setAttribute('aria-expanded', String(!!expanded));
         if (n !== undefined) {
-          const want = n > 1;
+          const want = n === -1 || n > 1;
           batch.hidden = !want;
           if (want) {
-            const label = batch.firstChild, text = `第 ${n} 批`, previous = label.textContent;
+            const label = batch.firstChild, text = n === -1 ? '顶部' : `第 ${n} 批`, previous = label.textContent;
             if (previous !== text) {
               label.textContent = text;
               api.effects.roll?.(label, previous, text);
-              batch.setAttribute('aria-label', `回到第 ${n} 批开头`);
+              batch.setAttribute('aria-label', n === -1 ? '回到顶部' : `回到第 ${n} 批开头`);
             }
           }
           const tokens = new Set((html.getAttribute('data-btr-quick-slot') || '').split(/\s+/).filter(Boolean));

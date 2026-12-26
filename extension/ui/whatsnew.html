@@ -10,53 +10,64 @@
 <body class="news">
 <header class="n-wrap n-top">
   <p class="n-kicker"><img src="../icons/icon-48.png" alt="" width="24" height="24">哔哩节流阀 <span data-version></span></p>
-  <h1>翻开就读</h1>
-  <p class="n-sub">网页上的小说、知乎和文章，现在有了一张干净的纸。读完想留下来，连图片一起存成 Markdown。</p>
+  <h1>往下刷，接着读</h1>
+  <p class="n-sub">首页推荐一行行接上，小说读到章末也能接着看。封面大小、正文宽度和每个网站要用的工具，都由你来定。</p>
   <div class="n-cta">
-    <a class="button-link primary" href="https://www.zhihu.com/" target="_blank" rel="noopener">打开知乎<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
-    <a class="button-link" href="https://www.qidian.com/" target="_blank" rel="noopener">打开起点</a>
+    <a class="button-link primary" href="https://www.bilibili.com/" target="_blank" rel="noopener">打开 B 站<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+    <a class="button-link" href="options.html#universal">管理网站</a>
   </div>
 </header>
 
 <main class="n-wrap">
   <div class="n-list">
+  <article class="n-item wide" id="feed">
+    <div class="n-art" aria-hidden="true">
+      <div class="win sc-home" data-mode="infinite">
+        <div class="top"><b>推荐</b><s></s><s></s><s></s><span class="swap">换一批</span></div>
+        <div class="view"><div class="grid"><div class="it"><svg class="cv " aria-hidden="true"><use href="img/covers.svg#camp"/></svg><s></s><s></s></div><div class="it"><svg class="cv " aria-hidden="true"><use href="img/covers.svg#ramen"/></svg><s></s><s></s></div><div class="it"><svg class="cv " aria-hidden="true"><use href="img/covers.svg#city"/></svg><s></s><s></s></div><div class="it"><svg class="cv " aria-hidden="true"><use href="img/covers.svg#sea"/></svg><s></s><s></s></div><div class="it"><svg class="cv " aria-hidden="true"><use href="img/covers.svg#cat"/></svg><s></s><s></s></div><div class="it"><svg class="cv " aria-hidden="true"><use href="img/covers.svg#planet"/></svg><s></s><s></s></div></div></div>
+      </div>
+    </div>
+    <div class="n-copy"><h2>首页，往下刷就好</h2>
+      <p>新推荐够一行就排进来。碰上慢请求，先看已经到的视频。远处的卡片会收起，回滑时再还原。</p>
+      <p>封面可选小、标准、大三档。喜欢整齐的网格，可以关掉「放大热门封面」。</p>
+      <div class="n-x"><span class="keys"><kbd data-alt>Alt</kbd><kbd>T</kbd></span><span>首页 → 往下刷<br>首页 → 封面大小</span></div></div>
+  </article>
   <article class="n-item wide" id="read">
     <div class="n-art" aria-hidden="true"><div class="win sc-read">
         <div class="pg"><div class="bar"><b></b><s></s><s></s><s></s><u></u></div><div class="cols"><div><s></s><s></s><s></s><s></s><s></s><s></s><s></s><s></s><s></s><s></s></div><div><svg class="cv" aria-hidden="true"><use href="img/covers.svg#planet"/></svg><svg class="cv" aria-hidden="true"><use href="img/covers.svg#record"/></svg></div></div></div>
         <div class="paper"><div class="tx"><small>灯塔以西</small><b>第一章 退潮</b><p>退潮以后，灯塔脚下露出一条石头路，路面上全是青黑色的海藻，踩上去像踩着一头睡熟的牲口。</p><p>林渡提着马灯走在前面，每走十步就停下来听一听。</p><p>“你听什么？”身后的孩子问。</p></div><em>下一章</em></div>
       </div></div>
-    <div class="n-copy"><h2>阅读模式</h2><p>起点小说翻章不离开这张纸，上次读到哪一行也替你记着。字号、字体、行距和纸色随手调，天黑了跟着系统变暗。</p><p>其他小说站、新闻和博客也能用。</p>
+    <div class="n-copy"><h2>下一章，接在这一章后面</h2><p>起点等小说网站，接近章末就续上可读的下一章。点右下角的书本进入，按 Esc 退出。</p><p>宽屏在 AA 里把版宽调到合适的比例。读外文点「译」，可以中外文对照，也能用 Google 打开网页。</p>
       <div class="n-x"><span class="keys"><kbd data-alt>Alt</kbd><kbd>R</kbd></span><span>在正文页按一下<br>或点扩展图标 · 阅读模式</span></div></div>
   </article>
-  <article class="n-item" id="answers">
-    <div class="n-art" aria-hidden="true"><div class="win sc-answers"><div class="roll">
-        <b class="q">为什么一天会涨两次潮？</b>
-        <section><i><strong>沙洲</strong>1.2 万赞同</i><p>先说结论：地球两边都会鼓起来，一天转一圈，就会遇上两次。</p><p>离月亮近的海水被拉得多一点，背面的最少，于是背面像是被「落下」了。</p></section>
-        <section><i><strong>老船长</strong>8431 赞同</i><p>在海边长大的人不用算。早上赶一次海，傍晚还能赶一次，中间隔十二个多小时。</p></section>
-        <section><i><strong>林间</strong>2960 赞同</i><p>太阳也有份。初一和十五，日月排成一线，潮水就特别大。</p></section>
-        <section><i><strong>阿潮</strong>1204 赞同</i><p>想亲眼看，挑农历初三前后的傍晚去滩涂，水退得最远。</p></section>
-      </div><em>第 1 / 32 个回答</em></div></div>
-    <div class="n-copy"><h2>知乎的回答，一路读下去</h2><p>一个问题下的回答排成一列，快到底时自己接上后面的。按 ← → 在回答之间跳，也能从目录里挑着看。</p><p class="n-where">知乎问题页 · 阅读模式</p></div>
+  <article class="n-item" id="translate">
+    <div class="n-art" aria-hidden="true"><div class="win n-sample">
+      <small>October sky</small><p>The lights along the shore come on in the early evening.</p>
+      <p lang="zh-CN">夜幕初降，岸边的灯一盏盏亮了起来。</p>
+      <p>The last boats are returning to the harbour.</p>
+      <p lang="zh-CN">最后几艘小船正驶回港口。</p>
+    </div></div>
+    <div class="n-copy"><h2>看原文，也看中文</h2><p>本地翻译需要浏览器支持。也可以在设置里填入自己的微软翻译密钥，阅读时按需翻译。点「停」恢复原文。</p><p class="n-where"><a href="options.html#reading">设置 → 阅读与翻译</a></p></div>
   </article>
-  <article class="n-item" id="keep">
-    <div class="n-art" aria-hidden="true"><div class="win sc-md"><p>---</p><p><u>title:</u> 潮水为什么一天来两次</p><p><u>author:</u> 沙洲</p><p><u>date:</u> 2026-11-02</p><p>---</p><p class="gap">先说结论：地球两边都会<strong>**鼓起来**</strong>。</p><p><u>![](图片/1.jpg)</u></p><div class="done"><i><svg class="tick" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m2.500 6.300 2.400 2.400 4.600-5.200"/></svg></i><span>潮水为什么一天来两次<small>已保存 · 3 张图</small></span></div></div></div>
-    <div class="n-copy"><h2>文章和长帖，存成自己的</h2><p>正文、图片、作者和日期一起存成 Markdown，放进 Obsidian、Notion 都行。推特长帖和 B 站专栏也行。</p><p>想交给 AI 的时候，一键复制干净的正文。</p><p class="n-where">扩展图标 · 存文章，或阅读模式右上角 ···</p></div>
-  </article>
-  <article class="n-item" id="note">
-    <div class="n-art" aria-hidden="true"><div class="win sc-note"><div class="v"><svg class="cv" aria-hidden="true"><use href="img/covers.svg#camp"/></svg><i></i></div><b>周末去山里露营的三天</b><p><u>[0:00]</u>出发前的一晚</p><p><u>[2:14]</u>第一晚的雨</p><p><u>[4:40]</u>溪边的早饭</p><p><u>[6:52]</u>下山</p></div></div>
-    <div class="n-copy"><h2>一个视频，一份笔记</h2><p>章节和字幕存成同样的 Markdown，每个时间点都是链接，点一下回到视频的那一秒。</p><p class="n-where">B 站视频页 · 保存 → 其他</p></div>
-  </article>
-  <article class="n-item" id="web">
-    <div class="n-art" aria-hidden="true"><div class="win sc-web"><p class="q">他说的票价现在还对吗？</p><div class="a"><p>视频里说是 60 元<u>[3:20]</u>。</p><p><b>联网核查</b>：今年四月起改成 80 元，学生半价<sup>1</sup><sup>2</sup>。</p></div><ol><li>景区票价调整公告<small>gov.example</small></li><li>春季开放时间与票价<small>travel.example</small></li></ol></div></div>
-    <div class="n-copy"><h2>追问可以查网页了</h2><p>用哪家的模型都行。回答标出引用的网页，点开就能对照原文。默认关闭，打开后只把搜索词发出去。</p><p class="n-where">AI 助手设置 · 联网核查</p></div>
+  <article class="n-item" id="save">
+    <div class="n-art" aria-hidden="true">
+      <div class="win sc-save">
+        <div class="who"><span class="av"><svg class="cv " aria-hidden="true"><use href="img/covers.svg#cat"/></svg></span><p><b>纸船</b> <span>@paper_boat</span><br>河面上的灯，一直在晃</p></div>
+        <div class="pic"><svg class="cv " aria-hidden="true"><use href="img/covers.svg#sea"/></svg><em>GIF</em></div>
+        <div class="acts"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 1 3.500 6.600L4 20l1.200-3.300A8 8 0 0 1 4 12Z"/></svg><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m4 9 3-3 3 3M7 6v9a2 2 0 0 0 2 2h4m7-2-3 3-3-3m3 3V9a2 2 0 0 0-2-2h-4"/></svg><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7.500-4.600-7.500-10A4.200 4.200 0 0 1 12 7.500 4.200 4.200 0 0 1 19.500 10C19.500 15.400 12 20 12 20Z"/></svg><span class="btn"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10m0 0 4-4m-4 4-4-4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg></span></div>
+        <div class="menu"><p><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM9.500 10H7.800v4h1.700v-2M12 10v4m4-4h-1.800v4m0-2H16"/></svg>存为 GIF</p><p><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm4.500 4.500v5l4-2.500z"/></svg>存为 MP4<small>原文件</small></p></div>
+        <div class="done"><i><svg class="tick" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m2.500 6.300 2.400 2.400 4.600-5.200"/></svg></i><p><b>@paper_boat</b><small>已保存 · 931 KB</small></p></div>
+      </div>
+    </div>
+    <div class="n-copy"><h2>取帧和保存更省内存</h2><p>关掉取帧面板时释放画面，取消保存时停下剩余任务。处理长视频和 GIF 时分块读取数据，减少多余的复制。</p><p class="n-where"><a href="options.html#save">设置 → 保存与动图</a></p></div>
   </article>
   </div>
 
   <h2 class="n-sep">还改了这些</h2>
   <dl class="n-more">
-    <dt>自动打开</dt><dd>常去的小说站或博客，可以设成一进正文页就是阅读模式。在阅读模式的字体菜单里开。</dd>
-    <dt>付费章节</dt><dd>需要登录或订阅的内容照网站原样停在那里。网站加了保护的正文能读，不能复制和保存。</dd>
-    <dt>上一版</dt><dd>推特的 GIF 和视频、B 站的视频和音频都能存，观看记录能翻一整年。<a href="https://github.com/ooooooomygosh/Better-Bilibili/blob/main/extension/CHANGELOG.md" target="_blank" rel="noopener">看看 4.0</a></dd>
+    <dt>网站管理</dt><dd>设置里搜「其他网站」，按站调整通用播放器、加速、阅读模式和网页工具。</dd>
+    <dt>屏蔽规则</dt><dd>列表支持搜索和分页。超出同步空间的规则会保留在本机，换电脑前记得导出。</dd>
+    <dt>续章范围</dt><dd>需要登录、订阅或等待原站生成正文时，点章节链接回到原站。AA 里可以关闭自动续章。</dd>
   </dl>
 </main>
 

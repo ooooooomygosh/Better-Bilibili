@@ -1,7 +1,7 @@
 # Speed harness (WP-0)
 
 Measures BiliThrottle on real Bilibili pages through a Chrome DevTools endpoint, compares runs, and builds variant
-extensions for A/B runs and causal checks. Python standard library only (no Playwright, no websockets package).
+extensions for A/B runs and causal checks. The live CDP harness uses the Python standard library. The offline checks below use Playwright.
 
 | File | What it does |
 |---|---|
@@ -18,6 +18,23 @@ extensions for A/B runs and causal checks. Python standard library only (no Play
 | `perf-guard.py` | Playwright perf guard (owner, 2026-12-11): long tasks, TBT, CLS, extension script time, bar hover/press and AI-mode open latency, per build |
 | `selftest.py` | Offline test of all of the above in headless Chrome for Testing with fixtures |
 | `../../extension/tests/perf-budget.test.cjs` | Static budgets (`npm test`): injected code per page kind, repeated injections, root-invalidating selectors and writes |
+
+## Offline feed acceptance
+
+Install the development dependencies in the repository root. Set `CHROMIUM_PATH` to a local Edge or
+Chromium executable to use that browser. The checks use synthetic Bilibili replies and a temporary profile.
+
+```sh
+python3 scripts/speed/feed-bench.py --runs 16 --delay 1200
+BTR_SCROLL_FRAMES=1200 BTR_SCROLL_PASSES=6 python3 extension/tests/browser-feed-pressure.py
+```
+
+The first alternates the current sources and 4.1.2 (requires that Git history). It holds one of two responses
+and times the first visible row after releasing the other. It runs with reduced motion and mocked storage.
+The second loads the unpacked extension with animations enabled. It verifies edits, allow lists, full filtering,
+recovery, resizing, near-full sync storage and 30,000 rules. Frame gaps, long tasks and retained cards are sampled
+while scrolling. JS heap is sampled after forced collection between passes and excludes native and GPU memory.
+Use `BTR_PRESSURE_INSTALL=/path/to/unpacked` to run the same checks against a release directory.
 
 ## Running
 

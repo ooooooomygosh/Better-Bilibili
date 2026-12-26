@@ -8,7 +8,7 @@
 
 <p>A new home page and player, faster start-up, one-click saving of videos and GIFs, and a year of what you watched.<br>Novels, Zhihu and articles open as a clean page to read.</p>
 
-<p><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.1.2/BiliThrottle-4.1.2.zip"><b>Download 4.1.2</b></a>　·　<a href="#install">Install</a>　·　<a href="docs/guide.en.md">Feature guide</a>　·　<a href="extension/CHANGELOG.md">Changelog</a>　·　<a href="README.md">简体中文</a></p>
+<p><a href="https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.2.0/BiliThrottle-4.2.0.zip"><b>Download 4.2.0</b></a>　·　<a href="#install">Install</a>　·　<a href="docs/guide.en.md">Feature guide</a>　·　<a href="extension/CHANGELOG.md">Changelog</a>　·　<a href="README.md">简体中文</a></p>
 
 <sub>Chrome / Edge 114+　·　Free and open source　·　No account, no analytics, no server</sub>
 
@@ -27,7 +27,15 @@ The interface is in Chinese, as Bilibili is. Chinese names below are the labels 
 
 <a id="new"></a>
 
-## 4.1 · Open the book
+## 4.2 · Continuous browsing
+
+**Home**　Press <kbd>Alt</kbd> + <kbd>T</kbd> and select 首页 → 往下刷. Recommendations fill the next row as they arrive. No batch numbers or dividers. Going back from a video restores the cards you were viewing and the rows already loaded below them. Small, standard and large covers fit six, five and four columns on a 1680 px window.
+
+**Reader**　Click the book button to open an article. Same-site chapters load as you approach the end, with the latest five available for scrolling back. Use AA for a width between 20% and 100%. Click 译 for local translation, inline Microsoft translation or a Google Translate tab.
+
+**Site controls**　Search enabled sites in 其他网站. Apply a video or reading preset, or adjust the player, buffering, reader and page tools individually.
+
+**Filtering and saving**　Search, page through and export up to 5,000 rules per list. Downloads and GIF encoding use smaller chunks. Closing a contact sheet releases its frame buffers.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/read-dark.webp">
@@ -75,7 +83,7 @@ Press <kbd>Alt</kbd> + <kbd>R</kbd> on a novel, a Zhihu question or any article,
 </tr>
 </table>
 
-[Everything in 4.1.2 →](extension/CHANGELOG.md)
+[Everything in 4.2.0 →](extension/CHANGELOG.md)
 
 <br>
 
@@ -85,8 +93,8 @@ Press <kbd>Alt</kbd> + <kbd>R</kbd> on a novel, a Zhihu question or any article,
 
 Open a video and its cover expands into the player. Go back and you are where you were.
 
-- **One big card per batch**　The video with the most plays or the busiest danmaku takes a 2×2 cell.
-- **No repeats**　A video you have already been shown does not come back. Page through batches, or scroll on; the thirtieth batch is as light as the first.
+- **Cover sizes**　On the 场记 home page, change the cover size next to 往下刷 when the window is at least 1180 px wide. In any window use Alt+T → 首页 → 封面大小. Small covers fit up to eight columns.
+- **Continuous scrolling**　New rows appear as they arrive. Distant cards are recycled. You can still switch to manual refresh.
 - **Pick up where you left off**　A thin line under each cover marks where you stopped. The latest unfinished video waits beside the heading.
 - **Out of sight**　Filter by keyword, uploader, tag, category, length or plays, and the grid closes the gaps. Ads, trending searches, red dots and pop-ups are hidden before the page is drawn.
 
@@ -222,11 +230,16 @@ On any site, open the extension icon, turn on 在这个网站启用, and pick wh
 - **Read-ahead**　About 90 seconds are fetched to your machine in advance and served from memory.
 - **Super-resolution, AI subtitles, multi-view, frame strip**　Upscale on your own GPU, transcribe videos that have no subtitles, watch several videos of a page on one screen, or turn a clip into a contact sheet.
 - **Saving**　Direct, HLS and DASH videos. Right-click a picture to save it as PNG or JPG.
-- **Reader and saved articles**　Work without switching the site on. Sites you read often can open in the reader by themselves.
+- **Reader and saved articles**　Use Alt+R or the floating button. Adjust the width in 1% steps, translate into Chinese or scroll into the next chapter.
 - **Dark mode**　Off, on or following the system, per site.
 - **Page tools**　Bring back text selection and copying, skip "you are leaving" pages, and strip tracking parameters from links.
 
-Nothing at all is injected into sites you have not turned on.
+In **Settings → 其他网站**, search by domain or choose a preset for video or reading. Each site has its own controls. Disabling a site stops future page injections.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/site-manager-dark.png">
+  <img src="docs/media/site-manager-light.png" width="100%" alt="Managing saved sites in Edge, with individual controls for a reading site">
+</picture>
 
 <br>
 
@@ -271,15 +284,17 @@ Press <kbd>/</kbd>, <kbd>⌘ K</kbd> or <kbd>Ctrl K</kbd> to search videos and u
 <tr>
 <td align="center" width="25%"><h3>1.1 s</h3><sub>From opening to moving picture<br>1.8 s on plain Bilibili</sub></td>
 <td align="center" width="25%"><h3>4.3 s</h3><sub>To save a 48-second clip<br>no re-encoding</sub></td>
-<td align="center" width="25%"><h3>20 → 0</h3><sub>Stalls in three minutes at 4×<br>on a weak link</sub></td>
+<td align="center" width="25%"><h3>1,232 → 26 ms</h3><sub>Rendering new rows while<br>one feed request lags</sub></td>
 <td align="center" width="25%"><h3>0</h3><sub>Analytics calls<br>no server of its own</sub></td>
 </tr>
 </table>
 </div>
 
-The loading kernel comes from [Bilibili-thread-ripper](https://github.com/MrTangLuyao/Bilibili-thread-ripper): segments arrive from several CDN nodes at once, quality changes keep sound and position, and if no data comes within 20 seconds the video is handed back to Bilibili's own player. The home page prefetches the few cards in view and prepares a page when the pointer rests on its card.
+The loading kernel comes from [Bilibili-thread-ripper](https://github.com/MrTangLuyao/Bilibili-thread-ripper): segments arrive from several CDN nodes at once, quality changes keep sound and position, and Bilibili's own player takes over if the video still cannot start about 10 seconds after playback is requested. The homepage prefetches a few video pages after loading. Clicks open immediately.
 
-<sub>Start-up: same machine, signed out, 360P, median of 10 runs each. Saving: one measured run on the same network.</sub>
+<sub>Previous measurements cover startup on one machine, signed out at 360P, with 10 runs per median, and one save on the same network.</sub>
+
+**The 4.2 comparison** used a local fixture in Edge 159 with two parallel requests, delaying one by 1.2 seconds. From the faster reply to rendering the first new row, the median fell from 1,232 ms in 4.1.2 to 26 ms in 4.2.0 over 16 alternating runs per version. This isolates the wait for a slow sibling request. Full page load times depend on the site and network. [Run the comparison](scripts/speed/README.md#offline-feed-acceptance).
 
 <br>
 
@@ -287,7 +302,7 @@ The loading kernel comes from [Bilibili-thread-ripper](https://github.com/MrTang
 
 ## Install
 
-1. [Download BiliThrottle-4.1.2.zip](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.1.2/BiliThrottle-4.1.2.zip) and unzip it.
+1. [Download BiliThrottle-4.2.0.zip](https://github.com/ooooooomygosh/Better-Bilibili/releases/download/v4.2.0/BiliThrottle-4.2.0.zip) and unzip it.
 2. Open `chrome://extensions/` or `edge://extensions/` and turn on developer mode.
 3. Choose "Load unpacked" and select the folder that directly contains `manifest.json`.
 
@@ -298,8 +313,8 @@ Chrome and Edge 114 or later are supported. Brave, Vivaldi, Arc and other Chromi
 ## Privacy
 
 - By default the extension runs only on bilibili.com. X and other sites are turned on by you, one at a time, and can be revoked in settings.
-- Watch records, progress, marked segments and AI results stay on your device. Switches and filters live in the browser's own sync storage.
-- Only these reach hosts other than Bilibili, and each can be turned off: the community segment servers, the AI and speech-recognition endpoints you configure, and the release check on GitHub.
+- Watch records, progress, marked segments and AI results stay on your device. Settings and filters use browser sync storage where space permits. Additional rules stay on this device. A JSON export includes them all.
+- Optional services include community segment servers, your AI and speech-recognition services and GitHub release checks. The reader loads chapters from the same site. Local translation uses the browser. Opting into inline Microsoft translation sends text to your Azure service. Opening Google Translate sends Google the article URL.
 - Saving fetches data straight from the site the video is on, and the file is put together in your browser.
 
 What each permission is for is listed in [privacy and permissions](extension/docs/PRIVACY.zh-CN.md) (Chinese).
@@ -369,11 +384,14 @@ The extension lives in `extension/`, needs no build step and can be loaded unpac
 ```bash
 npm ci --ignore-scripts && npm run lint      # catch undefined names
 node --test extension/tests/*.test.cjs       # unit tests
-npm run verify                               # unit tests, packaging, then Playwright on the packaged extension
+python3 -m pip install -r requirements-dev.txt
+python3 -m playwright install chromium
+npm run verify                               # also needs ffmpeg and ffprobe on PATH
+python3 scripts/speed/feed-bench.py --runs 16 # needs the Git history for 4.1.2
 ./scripts/build.sh                           # package into dist/
 ```
 
-When the version in `extension/manifest.json` changes on main, GitHub Actions packages and publishes a Release. The pictures and animations on this page are made by [`scripts/readme`](scripts/readme).
+When the version in `extension/manifest.json` changes on main, GitHub Actions packages and publishes a Release. The site manager screenshots use sample sites in Edge. The other images and animations are made by [`scripts/readme`](scripts/readme).
 
 ## Credits and license
 

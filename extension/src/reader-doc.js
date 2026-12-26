@@ -8,7 +8,7 @@
  *          locked?: string, prev?, next?: {href, title, label}, contents?: href, words?, after?: string}
  *
  * 起点, 知乎, B 站 and X are read by their own structure; every other page goes through webxtract
- * (vendor-webxtract.js, loaded on demand). Only what the page shows this viewer is read, nothing is requested. */
+ * (vendor-webxtract.js, loaded on demand). Continuation uses the same allowlist on a same-origin chapter document. */
 (function (root) {
   'use strict';
   if (root.__BTR_READER_DOC__ || !root.__BTR_READER_CORE__) return;
@@ -253,27 +253,40 @@
   }
 
   /* ---------- 起点 ---------- */
-  function qidian(r) {
-    const main = document.getElementById(`c-${r.chapter}`) || $('main.content');
+  function qidian(r, page = document, url = location.href) {
+    const live = page === document;
+    const main = page.getElementById(`c-${r.chapter}`) || $('main.content', page);
     if (!main || !words(main)) return null;
     let data = {};
-    try { data = JSON.parse($('#vite-plugin-ssr_pageContext').textContent).pageContext.pageProps.pageData || {}; } catch (_) { /* the page itself has the rest */ }
+    try { data = JSON.parse($('#vite-plugin-ssr_pageContext', page).textContent).pageContext.pageProps.pageData || {}; } catch (_) { /* the page itself has the rest */ }
     let c = data.chapterInfo || {};
     // The data is of the chapter the page was opened with.
+    if (!live && (c.chapterId && String(c.chapterId) !== r.chapter || data.bookInfo?.bookId && String(data.bookInfo.bookId) !== r.book)) return null;
     if (String(c.chapterId || '') !== r.chapter) c = {};
     const book = data.bookInfo || {}, more = c.extra || {}, SKIP = '.review,.review-count,.review-icon', box = main.parentElement;
     const head = $('h1.title', box), h1 = head?.cloneNode(true);
     h1?.querySelectorAll(SKIP).forEach(n => n.remove());
-    const links = $$('.nav-btn, a[href*="/chapter/"]').map(a => ({a, s: core.step(words(a))})).filter(l => l.s && l.a.href);
-    const go = (dir, title) => { const l = links.find(k => k.s.dir === dir); return l && /\/chapter\/\d+\/\d+/.test(l.a.href) ? {href: l.a.href, title: title || '', label: dir === 'next' ? '下一章' : '上一章'} : null; };
-    const locked = main.classList.contains('lock-mask') || (c.vipStatus === 1 && !c.isBuy && !c.limitFree && words(main).length < 400);
-    const odd = !!(c.fEnS || c.cES || c.eFW) || scrambled(main, SKIP), blocks = odd ? [] : build(main, {skip: SKIP});
+    const links = $$('a[href*="/chapter/"]', page);
+    function go(dir, title) {
+      // The displayed text can contain an icon, or navigation may only be present in page data.
+      const a = links.find(a => [words(a), a.title, a.getAttribute('aria-label')].some(t => core.step(t)?.dir === dir) || a.rel === dir);
+      const id = more[dir + 'Id'] || c[dir + 'ChapterId'] || more[dir + 'ChapterId'];
+      const path = a?.getAttribute('href') || (/^[1-9]\d*$/.test(id) ? '/chapter/' + r.book + '/' + id + '/' : '');
+      const href = path && web(path, url), to = core.route(href);
+      if (to.site !== 'qidian' || to.book !== r.book || to.chapter === r.chapter || new URL(href).origin !== new URL(url).origin) return null;
+      return {href, title: title || '', label: dir === 'next' ? '下一章' : '上一章'};
+    }
+    const preview = Number(c.vipStatus) === 1 && !Number(c.isBuy) && !Number(c.limitFree);
+    const locked = main.classList.contains('lock-mask') || (preview && (!live || words(main).length < 400));
+    const odd = !!(c.fEnS || c.cES || c.eFW) || (live ? scrambled(main, SKIP) : (main.textContent.match(PRIVATE) || []).length > 4);
+    if (!live && (locked || odd || main.querySelector('style, [style*="order:"]'))) return null;
+    const blocks = odd ? [] : build(main, {skip: SKIP, live, base: url});
     const name = c.chapterName || words(h1).replace(/\s*\d{1,5}\+?$/, '');
     return {
-      kind: 'novel', site: '起点中文网', book: book.bookName || (/《(.+?)》/.exec(document.title) || [])[1] || '', title: name || document.title, author: book.authorName || '', date: core.day(c.updateTime || words(head?.nextElementSibling)),
-      url: location.href.split(/[?#]/)[0], lang: 'zh', blocks, original: odd ? main : null, watch: box, words: Number(c.actualWords || c.wordsCount) || 0,
+      kind: 'novel', site: '起点中文网', book: book.bookName || (/《(.+?)》/.exec(page.title) || [])[1] || '', title: name || page.title, author: book.authorName || '', date: core.day(c.updateTime || words(head?.nextElementSibling)),
+      url: url.split(/[?#]/)[0], lang: 'zh', blocks, original: odd ? main : null, watch: live ? box : null, words: Number(c.actualWords || c.wordsCount) || 0,
       locked: locked ? '这一章要订阅，网页上只给了开头。' : '', prev: go('prev', more.prevName), next: go('next', more.nextName),
-      contents: $('a[href*="/catalog"]')?.href || (book.bookId ? `https://www.qidian.com/book/${book.bookId}/` : ''), after: String(c.authorSay || '').replace(/[\s\u3000]+/g, ' ').trim()
+      contents: web($('a[href*="/catalog"]', page)?.getAttribute('href') || 'about:blank', url) || (book.bookId ? `https://www.qidian.com/book/${book.bookId}/` : ''), after: String(c.authorSay || '').replace(/[\s\u3000]+/g, ' ').trim()
     };
   }
 
@@ -364,14 +377,16 @@
     for (const m of $$('math')) { const t = texOf(m); if (t && !all.has(t)) all.set(t, m); }
     return all;
   }
-  function steps() {
+  function steps(page, url) {
     const out = {};
-    for (const a of $$('a[href]')) {
+    for (const a of $$('a[href]', page)) {
       const label = words(a);
       if (!label || label.length > 70) continue;
       const s = core.step(label);
-      if (!s || out[s.dir] || !/^https?:$/.test(a.protocol) || a.host !== location.host || a.href.split('#')[0] === location.href.split('#')[0]) continue;
-      out[s.dir] = {href: a.href, title: s.title, label: core.stepLabel(s), unit: s.unit};
+      if (!s || out[s.dir]) continue;
+      const href = web(a.getAttribute('href'), url);
+      if (!href || new URL(href).origin !== location.origin || core.route(href).key === core.route(url).key) continue;
+      out[s.dir] = {href, title: s.title, label: core.stepLabel(s), unit: s.unit};
     }
     return out;
   }
@@ -381,19 +396,21 @@
     for (const p of ps) for (let n = p.parentElement, k = 1; n && k < 6; n = n.parentElement, k++) weight.set(n, (weight.get(n) || 0) + p.textContent.length / k);
     return [...weight].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
   }
-  async function any(r) {
-    const go = steps(), unit = `${go.next?.unit || ''} ${go.prev?.unit || ''}`, turns = /[章节節回页頁话話卷]|chapter|page|part|episode/.test(unit);
-    const novel = /[章节節回话話卷]|chapter|episode/.test(unit) || (turns && /第[\d〇零一二两三四五六七八九十百千]+[章节節回话話卷]/.test(document.title));
-    const got = await (await webxtract()).extract(document.documentElement.outerHTML, {url: location.href, formats: ['html']});
-    const inert = new DOMParser().parseFromString(got.html || '', 'text/html'), blocks = build(inert.body, {live: false, maths: mathsOf()});
+  async function any(r, page = document, url = location.href) {
+    const live = page === document;
+    const go = steps(page, url), unit = `${go.next?.unit || ''} ${go.prev?.unit || ''}`, turns = /[章节節回页頁话話卷]|chapter|page|part|episode/.test(unit);
+    const novel = /[章节節回话話卷]|chapter|episode/.test(unit) || (turns && /第[\d〇零一二两三四五六七八九十百千]+[章节節回话話卷]/.test(page.title));
+    const got = await (await webxtract()).extract(page.documentElement.outerHTML, {url, formats: ['html']});
+    const inert = new DOMParser().parseFromString(got.html || '', 'text/html'), blocks = build(inert.body, {live: false, base: url, maths: live ? mathsOf() : undefined});
     const text = textOf(blocks), size = core.count(text), len = core.lengthOf(size);
-    const own = denseNode(), odd = own && (text.match(PRIVATE) || []).length > Math.max(4, text.length * .004);
+    const own = live && denseNode(), odd = (text.match(PRIVATE) || []).length > Math.max(4, text.length * .004);
     // A front page, a search, a sign-in form: nothing here to read.
+    if (odd && !own) return null;
     if (!odd && (len < 60 || (len < 400 && !got.isArticle))) return null;
-    const named = novel ? core.chapterTitle(document.title || got.title, $$('h1,h2').map(words)) : {title: got.title || words($('h1')) || document.title}, title = named.title;
+    const named = novel ? core.chapterTitle(page.title || got.title, $$('h1,h2', page).map(words)) : {title: got.title || words($('h1', page)) || page.title}, title = named.title;
     if (/^H[12]$/.test(blocks[0]?.tagName) && words(blocks[0]) === title.trim()) blocks.shift();
     return {
-      kind: novel ? 'novel' : 'article', turns, site: named.site || got.site || location.hostname.replace(/^www\./, ''), title, book: named.book || '', author: (got.authors || []).join('、'), date: core.day(got.published || got.publishedAt || ''), url: location.href.split('#')[0],
+      kind: novel ? 'novel' : 'article', turns, site: named.site || got.site || location.hostname.replace(/^www\./, ''), title, book: named.book || '', author: (got.authors || []).join('、'), date: core.day(got.published || got.publishedAt || ''), url: url.split('#')[0],
       lang: core.isCJK(size) ? 'zh' : got.language || '', blocks: odd ? [] : blocks, original: odd ? own : null, prev: go.prev, next: go.next, sure: got.isArticle && got.isArticleConfidence > .9 && len > 500
     };
   }
@@ -401,6 +418,17 @@
   const OWN = {qidian, zhihu, bili, x};
   async function read(r = core.route(location.href)) {
     const doc = OWN[r.site] ? OWN[r.site](r) : r.kind === 'front' ? null : await any(r);
+    return finish(doc, r);
+  }
+  // No page script is run. If the site needs its own renderer, leave the normal chapter link in place.
+  async function chapter(html, url) {
+    const r = core.route(url);
+    if (new URL(url).origin !== location.origin || r.kind === 'front' || (r.site && r.site !== 'qidian')) return null;
+    const page = new DOMParser().parseFromString(html, 'text/html');
+    const doc = finish(r.site ? qidian(r, page, url) : await any(r, page, url), r);
+    return doc && !doc.locked && !doc.original && core.lengthOf(doc.size) >= 60 ? doc : null;
+  }
+  function finish(doc, r) {
     if (!doc) return null;
     const c = core.count(textOf(doc.blocks) + (doc.sections || []).map(s => textOf(s.blocks)).join('\n'));
     return {...doc, turns: doc.turns ?? doc.kind === 'novel', key: r.key, route: r, size: doc.original && doc.words ? {cjk: doc.words, words: 0} : c, zh: doc.lang === 'zh' || core.isCJK(c)};
@@ -491,5 +519,5 @@
   }
   const pictures = doc => [...doc.blocks, ...(doc.sections || []).flatMap(s => s.blocks)].flatMap(b => b.nodeName === 'IMG' ? [b] : $$('img:not(.in)', b)).filter(i => /^https?:/.test(i.src));
 
-  root.__BTR_READER_DOC__ = Object.freeze({read, markdown, pictures, build, scrambled, words, el});
+  root.__BTR_READER_DOC__ = Object.freeze({read, chapter, markdown, pictures, build, scrambled, words, el});
 })(globalThis);

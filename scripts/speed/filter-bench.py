@@ -34,6 +34,9 @@ SETUP = r"""
     pubdate:1700000000+i,tags:['记录','旅途'],bvid:'BV'+String(i).padStart(10,'0')}));
   const configs = {
     empty: {},
+    commonPrefix: {filterKeywords:seq(500,i=>'在海边拍下日出'+String(i).padStart(3,'0'))},
+    mixedRegex: {filterKeywords:seq(300,i=>i%10?'在海边拍下日出'+i:'/第'+i+'集/')},
+
     duration: {filterDurationMin:60, filterDurationMax:2400},
     small: {filterKeywords:['开箱','教学','日记','/第\\d+集/','抽奖','开服'],filterUps:['uid:10172']},
     large: {filterKeywords:words,filterAllowKeywords:['番外','/第\\d+期/']},

@@ -615,7 +615,7 @@
     put({'data-btr-leaving': null});
   }
   function abandon() {
-    leavingTo = ''; clearTimeout(waitTimer); waitTimer = 0; backStop(); release();
+    leavingTo = ''; backStop(); release();
     if (!held || travel?.playbackRate < 0) return;
     unname();
     try { sessionStorage.removeItem(HANDOFF); } catch (_) {}
@@ -645,13 +645,13 @@
    * clicks are left to the browser (a new tab, no flight). */
   let leavingTo = '';
   addEventListener('click', e => {
-    if (proceeding) return;
     if (!s.slateEnabled || !flies() || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return release();
     const a = e.target.closest?.('a[href]');
     if (!a || e.target.closest(NOT_PRESS) || a.hasAttribute('download')) return release();
     const m = VIDEO_LINK.exec(a.href);
     if (!m || !sameTab()) return release();
-    if (leavingTo && held) { e.preventDefault(); return; }
+    if (leavingTo === a.href && held && e.detail > 1) { e.preventDefault(); return; }
+    if (held) unhold();
     leavingTo = a.href;
     selected = new WeakRef(a);
     const target = a.getAttribute('target');
@@ -681,27 +681,8 @@
     unname();
     if (cover && at.w && (!moving() || document.startViewTransition !== undefined)) {
       hold(img, cover, at, !moving(), cardTitle, sharp);
-      // The page the browser would activate is still loading: the navigation waits for it (clickWait), the sheet and the
-      // flight play meanwhile on a page that is alive, not on a still taken 30ms after the press.
-      if (preState(m[1]) === 'wait') { e.preventDefault(); clickWait(m[1], a.href); }
     } else release();
   });
-  let waitTimer = 0, proceeding = false;
-  function clickWait(id, url) {
-    const t0 = performance.now();
-    const step = () => {
-      waitTimer = 0;
-      if (!held) return;
-      if (preState(id) === 'wait' && performance.now() - t0 < PRE_WAIT) { waitTimer = setTimeout(step, 40); return; }
-      // The navigation the click would have been: a link of our own, in this tab, so a prerendered page can be activated.
-      const l = document.createElement('a');
-      l.href = url; l.target = '_self'; l.style.display = 'none';
-      html.append(l);
-      proceeding = true;
-      try { l.click(); } finally { proceeding = false; l.remove(); }
-    };
-    waitTimer = setTimeout(step, 40);
-  }
   // Back from bfcache: the old names would make the next flight start from the wrong card. Only then: on a fresh
   // load pageshow comes after pagereveal, while the arriving flight still needs its names. One root write for all of
   // it (C10). The card left :hover behind is home-enhancer.js's (letGoHover / holdHover).
@@ -1070,6 +1051,7 @@
     const now = Date.now();
     preTimes = preTimes.filter(t => now - t < 60000);
     if (preTimes.length >= PRE_PER_MIN) return;
+    if (preAsked.size >= 128) preAsked.delete(preAsked.values().next().value);
     preAsked.add(tag); preTimes.push(now);
     try {
       if (!cid) {
@@ -1297,35 +1279,6 @@
   if (document.prerendering) {
     if (LC?.onShown) { const off = LC.onShown(({reason}) => { if (reason !== 'activated') return; off(); activated(); }); }
     else document.addEventListener('prerenderingchange', activated, {once: true});
-  }
-
-  /* ---------- readiness of a prerendered video ----------
-   * Keep the homepage flight live if the matching prerender still cannot paint.
-   * A loading document heartbeats until DOMContentLoaded and one idle callback.
-   * A discarded page stops beating, and the hard cap also releases the click. */
-  const PRE = 'btr-slate-pre:', PRE_BEAT = 150, PRE_DEAD = 700, PRE_WAIT = 2200;
-  if (document.prerendering && kind === 'watch' && videoId() && s.slateEnabled) {
-    const key = PRE + videoId();
-    let ready = false, beat = 0;
-    const note = () => { try { localStorage.setItem(key, JSON.stringify({t: Date.now(), ready})); } catch (_) {} };
-    note(); beat = setInterval(note, PRE_BEAT);
-    const settle = () => {
-      const done = () => { ready = true; clearInterval(beat); note(); };
-      if (globalThis.requestIdleCallback) requestIdleCallback(done, {timeout: 400}); else setTimeout(done, 100);
-    };
-    if (document.readyState !== 'loading') settle(); else document.addEventListener('DOMContentLoaded', settle, {once: true});
-    // Shown: the note has done its work (a ready one would also be ignored after a minute).
-    document.addEventListener('prerenderingchange', () => { clearInterval(beat); try { localStorage.removeItem(key); } catch (_) {} }, {once: true});
-  }
-  /** What the homepage knows of a prerender of this video: 'wait' (loading, beating), 'ready', or '' (none, or dead). */
-  function preState(id) {
-    // localStorage is shared by tabs. Never wait for a copy owned by another tab.
-    try {
-      const raw = document.getElementById('btr-speculation-prerender')?.textContent;
-      if (!raw || VIDEO_LINK.exec(JSON.parse(raw).prerender?.[0]?.urls?.[0])?.[1] !== id) return '';
-      const n = JSON.parse(localStorage.getItem(PRE + id) || 'null'), age = n ? Date.now() - n.t : Infinity;
-      return !n ? '' : n.ready ? (age < 60000 ? 'ready' : '') : age < PRE_DEAD ? 'wait' : '';
-    } catch (_) { return ''; }
   }
 
   /* ---------- video page: B 站's server text, written the way it will stay ----------

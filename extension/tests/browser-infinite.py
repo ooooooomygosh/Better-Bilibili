@@ -59,13 +59,13 @@ with sync_playwright() as p:
  assert state['ps']=={12},state['ps']
  ok('two lanes request concurrently with distinct page indices, WBI-signed, always ps=12 like the site')
  labels=page.evaluate(f"[...{feed}.querySelectorAll('.btr-chip')].map(n=>n.firstChild.textContent)")
- assert labels[:2]==['第 2 批','第 3 批'],labels
+ assert not labels,labels
  bvids=page.evaluate(f"[...{feed}.querySelectorAll('.btr-batch a.bili-video-card__image--link')].map(a=>a.href)")
- assert len(bvids)==len(set(bvids)) and not any('BV1native000' in b for b in bvids) and len(bvids)==50,len(bvids)
- sizes=page.evaluate(f"[...{feed}.querySelectorAll('.btr-batch')].map(b=>b.querySelectorAll('.feed-card').length)");assert sizes[:2]==[25,25],sizes
+ assert len(bvids)==len(set(bvids)) and not any('BV1native000' in b for b in bvids) and len(bvids)>=20,len(bvids)
+ sizes=page.evaluate(f"[...{feed}.querySelectorAll('.btr-batch')].map(b=>b.querySelectorAll('.feed-card').length)");assert all(size and size%5==0 for size in sizes),sizes
  assert '广告' not in page.evaluate(f"{feed}.textContent")
  assert page.evaluate(f"{feed}.querySelector('.btr-batch .feed-card > .bili-feed-card > .bili-video-card.is-rcmd .bili-video-card__info--tit a')!==null")
- ok('a 24-card setting becomes 25 in a 5-column grid (whole rows, leftovers carried); 12-card requests merged; duplicates, ads, live dropped')
+ ok('each response contributes full rows and carries the remaining cards; duplicates, ads, live dropped')
  vis=page.evaluate(f"[...{feed}.querySelectorAll('.btr-batch .feed-card')].filter(n=>{{const r=n.getBoundingClientRect();return r.top<innerHeight&&r.bottom>0}}).length")
  page.evaluate(f"{feed}.querySelector('.btr-batch').scrollIntoView({{block:'start'}})");page.wait_for_timeout(30)
  # No card ever sits at opacity 0 waiting for an observer: at most the 320ms fade is mid-flight.
@@ -94,7 +94,7 @@ with sync_playwright() as p:
  ok('不感兴趣 shows a B 站-style placeholder (blurred cover, 已减少此类推荐, 撤销, ×, 知道了): no link inside, no card / link ancestor, links in the card lose href / target')
  page.mouse.move(5,5);page.wait_for_timeout(4500)
  assert page.evaluate(f"!!{ph}"),'placeholder must not fold early'
- assert page.evaluate(f"{feed}.querySelector('.btr-batch .btr-grid').children.length")==25
+ assert page.evaluate(f"{feed}.querySelector('.btr-batch .btr-grid').children.length")==sizes[0]
  ok('the placeholder stays put (no early refill): still there 4.5 s later with the pointer away')
  bb=page.locator('#btr-flow-feed .btr-gone-card .undo').bounding_box();x,y=bb['x']+bb['width']/2,bb['y']+bb['height']/2
  # Middle click and a pointer press that is not completed must not open anything either.
@@ -122,7 +122,7 @@ with sync_playwright() as p:
  k=page.locator('#btr-flow-feed .btr-gone-card button',has_text='知道了').bounding_box();page.mouse.click(k['x']+k['width']/2,k['y']+k['height']/2)
  page.wait_for_function(f"!{ph}",timeout=1500);page.wait_for_timeout(500)
  assert page.evaluate("fixtureStorage.all.local.flowDislikes.includes(firstBv)")
- assert page.evaluate(f"{feed}.querySelector('.btr-batch .btr-grid').querySelectorAll(':scope>.feed-card').length")==25 and page.evaluate("opens.length")==0
+ assert page.evaluate(f"{feed}.querySelector('.btr-batch .btr-grid').querySelectorAll(':scope>.feed-card').length")==sizes[0] and page.evaluate("opens.length")==0
  assert page.evaluate("flipSeen")>=3,page.evaluate("flipSeen")
  ok('知道了 dismisses at once; following cards glide into place (FLIP) and a spare card refills the row')
  SY="scrollY"
@@ -154,7 +154,7 @@ with sync_playwright() as p:
  # Now the user scrolls it away: gone after it has been off screen for more than 1 s, not before.
  wheel_out();page.wait_for_timeout(500);assert page.evaluate(f"!!{ph}"),'not before 1 s off screen'
  page.wait_for_function(f"!{ph}",timeout=2500)
- assert page.evaluate(f"{feed}.querySelector('.btr-batch .btr-grid').querySelectorAll(':scope>.feed-card').length")==25
+ assert page.evaluate(f"{feed}.querySelector('.btr-batch .btr-grid').querySelectorAll(':scope>.feed-card').length")==sizes[0]
  ok('after ≥8 s on screen, a user scroll that keeps it out of the viewport for >1 s folds it (and refills the row)')
  # 撤销 after >8 s on screen and a user scroll, with a real mouse click: the same card is back in the same slot.
  page.evaluate(f"{feed}.querySelector('.btr-batch').scrollIntoView({{block:'start'}})");page.wait_for_timeout(300)
@@ -183,17 +183,14 @@ with sync_playwright() as p:
  page.evaluate("window.opens.length=0;0")
  ok('撤销 by real mouse after >8 s on screen and a user scroll (B 站-style delegated listeners present): the same card is back, visible, in the same grid slot, and its links work again')
  page.evaluate(f"{feed}.querySelector('.btr-batch').scrollIntoView({{block:'center'}})");page.wait_for_timeout(500)
- side=page.evaluate(f"(()=>{{const s={ui}.querySelector('.side');return {{n:s.querySelector('b').textContent,off:s.classList.contains('off'),total:s.querySelector('.total').textContent}}}})()")
- assert side['n']=='2' and not side['off'],side
- ok('side indicator shows the batch crossing the middle of the viewport')
+ assert page.evaluate(f"{ui}.querySelector('.side')===null")
+ ok('no floating batch indicator interrupts the stream')
  before=page.evaluate(f"{feed}.querySelectorAll('.btr-batch').length")
  for _ in range(4):page.mouse.wheel(0,4000);page.wait_for_timeout(600)
  page.wait_for_function(f"{feed}.querySelectorAll('.btr-batch').length>={before+2}",timeout=15000)
  after=page.evaluate(f"{feed}.querySelectorAll('.btr-batch').length")
  page.wait_for_timeout(300)
- n=int(page.evaluate(f"{ui}.querySelector('.side b').textContent"));assert n>2,n
- ok(f'scrolling keeps appending batches ({before} -> {after}) and the indicator follows')
- page.screenshot(path=str(ROOT/'docs/infinite-feed-fixture.png'))
+ ok(f'scrolling keeps appending rows ({before} -> {after})')
  state['mode']='risk'
  for _ in range(6):page.mouse.wheel(0,6000);page.wait_for_timeout(500)
  page.wait_for_function(f"{ui}.querySelector('.foot button')",timeout=15000)
@@ -203,16 +200,14 @@ with sync_playwright() as p:
  state['mode']='ok';page.evaluate(f"[...{ui}.querySelectorAll('.foot button')].find(b=>b.textContent==='重试').click()")
  page.wait_for_function(f"{feed}.querySelectorAll('.btr-batch').length>{after}",timeout=15000)
  ok('retry resumes loading')
- for size,threads,want in ((36,3,35),(12,1,10)):
+ for size,threads in ((36,3),(12,1)):
   page.evaluate(f"chromeMock.storage.sync.set({{homeInfiniteSize:{size},homeInfiniteThreads:{threads}}})");page.wait_for_timeout(300)
-  have=page.evaluate(f"{feed}.querySelectorAll('.btr-batch').length")
+  have=state['calls']
   for _ in range(3):page.mouse.wheel(0,5000);page.wait_for_timeout(500)
-  for _ in range(8):
-   if page.evaluate(f"[...{feed}.querySelectorAll('.btr-batch')].at(-1).querySelectorAll('.feed-card').length")=={want}:break
-   page.mouse.wheel(0,5000);page.wait_for_timeout(700)
-  page.wait_for_function(f"[...{feed}.querySelectorAll('.btr-batch')].at(-1).querySelectorAll('.feed-card').length==={want}",timeout=15000)
+  assert state['calls']>have
+  assert page.evaluate(f"[...{feed}.querySelectorAll('.btr-batch .btr-grid')].every(g=>g.children.length%5===0)")
  assert state['ps']=={12},state['ps']
- ok('36 → 35 cards × 3 lanes and 12 → 10 cards × 1 lane (whole 5-column rows) keep loading, still ps=12')
+ ok('36 × 3 lanes and 12 × 1 lane keep loading full rows, still ps=12')
  # A native ad hidden in the first screen leaves the native grid's last row one short: a spare card completes it.
  NG="document.querySelector('.recommended-container_floor-aside .container')"
  ROW=f"""(()=>{{const items=[...{NG}.children].filter(n=>getComputedStyle(n).display!=='none');const t=n=>Math.round(n.getBoundingClientRect().top-parseFloat(getComputedStyle(n).marginTop||0));const last=Math.max(...items.map(t));const row=items.filter(n=>Math.abs(t(n)-last)<6);return {{n:items.length,last:row.length,fills:{NG}.querySelectorAll('[data-btr-fill]').length,fillInRow:row.some(n=>n.hasAttribute('data-btr-fill'))}}}})()"""
@@ -235,13 +230,44 @@ with sync_playwright() as p:
  assert page.evaluate("!!document.querySelector('#btr-flow-feed > .btr-menu')")
  page.keyboard.press('Escape');page.wait_for_timeout(250)
  ok('a native ad hidden in the first screen: its whole grid item goes, and a spare card (not shown elsewhere) completes the native last row — no hole; it has the same ⋮ menu')
- page.evaluate("adCell.querySelector('.bili-video-card__stats').remove();0")
+ # Escape restores keyboard focus to the menu trigger. A focused spare deliberately stays put.
+ page.evaluate("document.activeElement.blur();adCell.querySelector('.bili-video-card__stats').remove();0")
  page.wait_for_function(f"({ROW}).fills===0",timeout=3000)
  r=page.evaluate(ROW);assert r['last']==5 and r['n']==10,r
  ok('when the native grid is whole again, the spare card is taken back (no lone card in an extra row)')
  page.evaluate("chromeMock.storage.sync.set({homeInfinite:false})");page.wait_for_timeout(400)
  assert page.evaluate(f"!{feed}") and page.evaluate("document.querySelectorAll('[data-btr-fill]').length")==0 and page.locator('.load-more-anchor').count()==1 and not page.evaluate("document.documentElement.hasAttribute('data-btr-infinite')")
  ok('turning the option off removes the feed and restores the native lazy loader')
+ # Hold just one recommendation response. Rows that are ready should already
+ # be clickable, and catching up should reuse the free slot before the timeout.
+ page=ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
+ page.goto('https://www.bilibili.com/')
+ page.evaluate("""() => {
+   const real=window.fetch;
+   window.requestTimes=[];window.inflight=0;window.maxInflight=0;
+   window.fetch=async(...args)=>{
+     if(!String(args[0]).includes('/feed/rcmd'))return real(...args);
+     const index=requestTimes.push(performance.now());
+     maxInflight=Math.max(maxInflight,++inflight);
+     try{
+       const result=await real(...args);
+       if(index===2)await new Promise(ok=>window.releaseSlow=ok);
+       return result;
+     }finally{inflight--;}
+   };
+ }""")
+ for f in ['tests/browser-shim.js','src/ui-kit.js','src/home-core.js','src/filter-core.js','src/feed-core.js','src/adaptive-core.js']:page.add_script_tag(content=(ROOT/f).read_text())
+ page.evaluate("chromeMock.storage.sync.set({homeInfinite:true,homeModeChosen:true,homeInfiniteSize:24,homeInfiniteThreads:2})")
+ for name in ['home-infinite','home-enhancer']:
+  page.evaluate("code=>new Function('chrome','crypto',code)(window.chromeMock,{randomUUID:()=> 'fixture-tab-infinite-4567'})",(ROOT/f'src/{name}.js').read_text())
+ page.wait_for_function(f"!!window.releaseSlow && !!{feed}?.querySelector('.feed-card a[href]')",timeout=4500)
+ page.evaluate('scrollTo(0,document.documentElement.scrollHeight)')
+ page.wait_for_function('requestTimes.length>=3',timeout=4000)
+ stats=page.evaluate('({wait:requestTimes[2]-requestTimes[0],max:maxInflight})')
+ assert stats['max']==2 and stats['wait']<4600,stats
+ page.evaluate("releaseSlow();0")
+ page.wait_for_function("inflight===0",timeout=3000)
+ ok(f"one response still held: other videos clickable, next request after {stats['wait']:.0f} ms, no more than two concurrent")
  assert not errors,errors;ok('no uncaught errors')
  browser.close()
 (ROOT/'tests/browser-infinite-results.json').write_text(json.dumps({'scope':'Local feed/nav API answers on a B 站-shaped page; not logged-in Bilibili','results':results},ensure_ascii=False,indent=1))

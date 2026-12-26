@@ -182,7 +182,7 @@ test('claimToast: one slot across scripts, and the claimer\'s close runs synchro
 });
 
 test('one name for one mode: 往下刷 in the panel, as in the masthead (D1-8)', () => {
-  assert.ok(bodySrc.includes("opt(true, '往下刷', '一路往下刷，自动按批加载，不用点')"));
+  assert.ok(bodySrc.includes("opt(true, '往下刷', '快到底时自动补充新视频')"));
   assert.ok(!bodySrc.includes('无限下滑'));
 });
 

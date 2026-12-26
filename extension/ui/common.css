@@ -265,6 +265,10 @@ html:has(.wrap>.savebar){scroll-padding-bottom:72px}
 .options .set:has(#accentPicker){gap:24px;align-items:flex-start;padding:16px}
 
 /* 屏蔽列表 */
+.rule-pages{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:12px}
+.rule-pages input{flex:1 1 120px;min-width:0}
+.rule-pages .hint{margin:0 4px;font-variant-numeric:tabular-nums}
+.modal textarea{width:100%;min-width:0;resize:vertical;max-height:40vh;border-radius:8px;border:1px solid var(--sl-rule-2);background:var(--sl-card);color:inherit;padding:10px;font:13px/1.5 monospace}
 .list-editor .add{display:flex;gap:8px;margin:10px 0 0}
 .list-editor .add input{flex:1;min-width:0}
 .chiplist,.ts-list{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px;max-height:180px;overflow:auto;align-content:flex-start}
@@ -388,7 +392,24 @@ label.p-row{cursor:pointer}
 .p-sub .hint{margin:0;font-size:12px}
 .uni-note{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 4px 0;font-size:13px}
 .uni-note:empty{display:none}
-.uni-origin{font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis}
+.uni-origin{display:block;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ms-fields,.ms-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:14px}
+.ms-fields input{flex:1 1 180px;min-width:0}.ms-fields input[type=password]{flex-grow:2}
+.ms-actions label{display:flex;align-items:center;gap:7px;font-size:13px;margin-right:auto}
+.uni-find,.uni-head,.uni-tool,.uni-tools,.uni-preset{display:flex;align-items:center;gap:10px}
+.uni-find input{min-width:0;max-width:75%}.uni-find .hint{margin:0;font-variant-numeric:tabular-nums}
+#uniStatus:empty{display:none}
+#uniSites .uni-item{display:block;min-width:0}
+.uni-head{flex-wrap:wrap}.uni-head .set-text{flex:1 1 145px;min-width:0}
+.uni-tools,.uni-preset{flex-wrap:wrap;gap:6px}
+.uni-tools button,.uni-preset button{white-space:nowrap}
+.uni-controls{margin:12px 0 2px;border-top:1px solid var(--btr-line);padding-top:12px}
+.uni-preset{margin-bottom:10px}.uni-preset .hint{margin:0 auto 0 0}
+.uni-flags{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(218px,100%),1fr));column-gap:24px;row-gap:4px}
+.uni-tool{justify-content:space-between;min-height:36px;font-size:13px;cursor:pointer}
+.uni-tool select{max-width:60%;width:auto}
+.uni-tool:has(:disabled){cursor:default;color:var(--btr-text3)}
+.uni-noresult{padding:12px 16px;color:var(--btr-text2)}
 body[data-site=other] :is(#profile,.p-main){display:none}
 
 /* The heatmap's five steps: an empty day is the well, then the accent at four strengths (report.js, popup.js). */

@@ -86,16 +86,23 @@ with sync_playwright() as p:
  # ---------- 1. far batches give up their cards; nothing moves ----------
  ctx,page,st,errors=open_page()
  page.wait_for_function(f"{FEED}.querySelectorAll('.btr-batch').length>=2",timeout=15000)
- first=hrefs(page,2);assert len(first)==25 and sum(DUP in h for h in first)==1,len(first)
- load_to(page,13);page.evaluate(SETTLE)
+ first=hrefs(page,2);assert len(first)==10 and len(set(first))==10,len(first)
+ assert sum(DUP in h for i in range(2,newest(page)+1) for h in hrefs(page,i))==1
+ load_to(page,28);page.evaluate(SETTLE)
  a=shape(page)
- assert a['parked']>=5 and a['empty'] and a['cards']<=25*(a['n']-a['parked']) and a['cards']<=250,a
+ assert a['parked']>=5 and a['empty'] and a['cards']<=15*(a['n']-a['parked']) and a['cards']<=250,a
  assert parked(page,2) and page.evaluate(f"{FEED}.querySelector('.btr-batch[data-batch=\"2\"]').getAttribute('data-batch')")=='2'
- assert page.evaluate(f"{SIDE}.querySelector('.total').textContent")==f"共 {newest(page)} 批"
- ok(f"13 batches loaded: {a['parked']} far ones are empty boxes with a fixed height, {a['cards']} cards in the page instead of {25*a['n']}; the counter still says how many there are")
+ assert page.evaluate(f"{SIDE}===null")
+ ok(f"stream sections: {a['parked']} offscreen placeholders, {a['cards']} live cards, no batch counter")
+ # Several replies can now finish between two scroll events. Sample at
+ # least 24 reverse movements even when the last request ran far ahead.
  worst=0;steps=0
+ distance = page.evaluate('scrollY') - 600
+ assert distance > 5000, distance
+ step = min(500, distance // 24)
  while page.evaluate('scrollY')>600:
-  d=page.evaluate(STEP,-500);steps+=1
+  assert steps < 100, 'upward scroll stopped making progress'
+  d=page.evaluate(STEP,-step);steps+=1
   if d is not None:worst=max(worst,d)
  page.evaluate("scrollTo(0,0)");page.evaluate(SETTLE);page.wait_for_function(f"!{FEED}.querySelector('.btr-batch[data-batch=\"2\"]').classList.contains('btr-parked')",timeout=3000)
  b=shape(page)
@@ -117,11 +124,13 @@ with sync_playwright() as p:
  load_to(page,newest(page)+1);page.wait_for_function(f"{FEED}.querySelector('.btr-batch[data-batch=\"2\"]').classList.contains('btr-parked')",timeout=8000)
  dis=page.evaluate("fixtureStorage.all.local.flowDislikes");assert gone in dis and waiting in dis and kept not in dis,dis
  page.evaluate("scrollTo(0,0)");page.wait_for_function(f"!{FEED}.querySelector('.btr-batch[data-batch=\"2\"]').classList.contains('btr-parked')",timeout=3000);page.evaluate(SETTLE)
+ # A discarded undo leaves room for one more card. A spare may itself still be on the wire.
+ page.wait_for_function(f"{FEED}.querySelectorAll('.btr-batch[data-batch=\"2\"] .feed-card').length===10",timeout=3500)
  now=hrefs(page,2)
- assert len(now)==25 and len(set(now))==25 and not any(gone in h or waiting in h for h in now) and any(kept in h for h in now),now
+ assert len(now)==len(set(now))==len(first) and not any(gone in h or waiting in h for h in now) and any(kept in h for h in now),now
  assert page.evaluate(f"!{FEED}.querySelector('.btr-gone-card')")
  everywhere=page.evaluate(f"[...{FEED}.querySelectorAll('a.bili-video-card__image--link')].map(a=>a.getAttribute('href'))");assert len(everywhere)==len(set(everywhere))
- ok('a card hidden with 不感兴趣 stays gone after its batch was emptied and rendered again (also one whose 撤销 offer was still open); a card brought back with 撤销 stays; the batch is whole (25) and nothing repeats')
+ ok('a card hidden with 不感兴趣 stays gone after its batch was emptied and rendered again (also one whose 撤销 offer was still open); a card brought back with 撤销 stays; the original rows are whole and nothing repeats')
 
  # ---------- 3. rules changed meanwhile apply when a batch comes back ----------
  page.evaluate("chromeMock.storage.sync.set({filterKeywords:['视频 7']})");page.wait_for_timeout(600)
@@ -133,12 +142,13 @@ with sync_playwright() as p:
  page.evaluate("chromeMock.storage.sync.set({filterKeywords:[]})");page.wait_for_timeout(300)
  ok('a keyword added while batches were emptied: they come back without the blocked videos, and the batch scrolled to stays at the top of the screen')
 
- # ---------- 4. the side counter and 回到这一批开头 ----------
- page.evaluate(f"{FEED}.querySelector('.btr-batch[data-batch=\"5\"]').scrollIntoView({{block:'start'}})");page.evaluate(SETTLE);page.wait_for_function(f"{SIDE}.querySelector('b').textContent==='5'",timeout=3000)
- page.evaluate("scrollBy(0,600)");page.evaluate(SETTLE);assert page.evaluate(f"{SIDE}.querySelector('b').textContent")=='5'
- page.evaluate(f"{SIDE}.click()");page.wait_for_function(f"Math.abs({FEED}.querySelector('.btr-batch[data-batch=\"5\"]').getBoundingClientRect().top)<3",timeout=4000)
- assert not parked(page,5) and 20<=len(hrefs(page,5))<=25,len(hrefs(page,5))  # (the keyword of step 3 took a few)
- ok('the side counter names the batch on screen and a click returns to its start')
+ # ---------- 4. exact row continuity across recycling boundaries ----------
+ page.evaluate(f"{FEED}.querySelector('.btr-batch[data-batch=\"5\"]').scrollIntoView({{block:'start'}})");page.evaluate(SETTLE)
+ assert page.evaluate(f"{SIDE}===null && !{FEED}.querySelector('.btr-divider')")
+ gaps=page.evaluate(f"""(()=>{{const s=[...{FEED}.querySelectorAll('.btr-batch:not(.btr-parked) .btr-grid')].filter(g=>g.children.length);
+  return s.slice(1).map((g,i)=>Math.round(g.firstElementChild.getBoundingClientRect().top-s[i].lastElementChild.getBoundingClientRect().bottom-parseFloat(getComputedStyle(g).rowGap)));}})()""")
+ assert len(gaps)>1 and max(map(abs,gaps))<=1,gaps
+ ok('the gap between recycled sections equals the row gap, without pagination UI')
 
  # ---------- 5. cards carry no listeners ----------
  cdp=ctx.new_cdp_session(page)
@@ -198,26 +208,25 @@ with sync_playwright() as p:
  ctx,page,st,errors=open_page(size=12,threads=1)
  load_to(page,36)
  worst=0;steps=0;t=time.time()
- while newest(page)<47:
+ while newest(page)<67:
   assert time.time()-t<240
   d=page.evaluate(STEP,400)
   if d is None:page.wait_for_timeout(150)
   else:worst=max(worst,d);steps+=1
  page.evaluate(SETTLE)
  o=page.evaluate(f"""(()=>{{const l={FEED}.querySelector('.btr-feed-list'),o=l.querySelector('.btr-older'),s=[...l.querySelectorAll('.btr-batch')];
-  return {{first:l.firstElementChild===o,text:o?.textContent||'',n:s.length,min:Math.min(...s.map(x=>+x.dataset.batch)),total:{SIDE}.querySelector('.total').textContent,dup:[...l.querySelectorAll('a')].filter(a=>(a.getAttribute('href')||'').includes('{DUP}')).length,
+  return {{first:l.firstElementChild===o,text:o?.textContent||'',n:s.length,min:Math.min(...s.map(x=>+x.dataset.batch)),counter:!!{SIDE},dup:[...l.querySelectorAll('a')].filter(a=>(a.getAttribute('href')||'').includes('{DUP}')).length,
    color:o&&getComputedStyle(o).color,cards:l.querySelectorAll('.feed-card').length}}}})()""")
- import re
- m=re.search(r'更早的 (\d+) 批已收起',o['text']);assert m and o['first'],o
- gone=int(m.group(1));assert gone>=3 and o['min']==gone+2 and o['n']<=42 and o['total']==f"共 {newest(page)} 批" and o['dup']==0,o
+ assert o['first'] and o['text']=='更早的推荐已收起' and not o['counter'],o
+ gone=o['min']-2;assert gone>=3 and o['n']<=42 and o['n']==newest(page)-o['min']+1 and o['dup']==0,o
  assert worst<=1.5 and steps>=10,(worst,steps)
- ok(f"past 40 batches the oldest {gone} are dropped for good and a note says so; {o['n']} batches (of {newest(page)}) and {o['cards']} cards remain; the counter keeps counting; the page did not jump while they went (worst {worst:.1f}px over {steps} steps); a video seen in a dropped batch is still not shown again")
+ ok(f"past 40 batches the oldest {gone} are dropped for good and a note says so; {o['n']} batches (of {newest(page)}) and {o['cards']} cards remain; the page did not jump while they went (worst {worst:.1f}px over {steps} steps); a video seen in a dropped batch is still not shown again")
  page.evaluate("scrollTo(0,0)");page.evaluate(SETTLE);page.wait_for_function(f"!{FEED}.querySelector('.btr-batch').classList.contains('btr-parked')",timeout=3000)
- top=page.evaluate(f"(()=>{{const o={FEED}.querySelector('.btr-older'),r=o.getBoundingClientRect(),s={FEED}.querySelector('.btr-batch');return [r.top>0&&r.bottom<innerHeight,o.nextElementSibling===s,s.querySelectorAll('.feed-card').length,{SIDE}.querySelector('b').textContent,document.querySelectorAll('.recommended-container_floor-aside .feed-card:not([data-btr-empty])').length>=10]}})()")
- assert top[0] and top[1] and top[2]==10 and top[4],top
- light=page.evaluate(f"getComputedStyle({FEED}.querySelector('.btr-older b')).color")
+ top=page.evaluate(f"(()=>{{const o={FEED}.querySelector('.btr-older'),r=o.getBoundingClientRect(),s={FEED}.querySelector('.btr-batch');return [r.top>0&&r.bottom<innerHeight,o.nextElementSibling===s,s.querySelectorAll('.feed-card').length,!!{SIDE},document.querySelectorAll('.recommended-container_floor-aside .feed-card:not([data-btr-empty])').length>=10]}})()")
+ assert top[0] and top[1] and top[2]>0 and top[2]%5==0 and top[2]==page.evaluate(f"{FEED}.querySelector('.btr-batch').__btrRec.size") and not top[3] and top[4],top
+ light=page.evaluate(f"getComputedStyle({FEED}.querySelector('.btr-older')).color")
  page.evaluate("document.documentElement.classList.add('bili_dark');document.documentElement.style.background='#17181a';chromeMock.storage.sync.set({homeTheme:'dark'})");page.wait_for_timeout(500)
- dark=page.evaluate(f"getComputedStyle({FEED}.querySelector('.btr-older b')).color")
+ dark=page.evaluate(f"getComputedStyle({FEED}.querySelector('.btr-older')).color")
  numbers['older_note_colors']={'light':light,'dark':dark}
  ok('back at the top: the first batch, then the note, then the oldest batch still kept (rendered again)')
  assert errors==[],errors;ctx.close()
@@ -256,7 +265,7 @@ with sync_playwright() as p:
  if BASE:
   before=measure(BASE);numbers['baseline']=before;print('BASELINE',json.dumps(before,ensure_ascii=False),flush=True)
  assert now['feed_cards']<=275 and now['listeners_per_card']==0 and now['js_listeners']<=400 and now['elements']<=16000,now
- ok(f"30 batches (750 videos): {now['feed_cards']} cards and {now['elements']} elements in the page, {now['js_listeners']} listeners in all, {now['scroll_task_ms_per_frame']} ms of main-thread work per scrolled frame")
+ ok(f"30 recyclable sections: {now['feed_cards']} cards and {now['elements']} elements in the page, {now['js_listeners']} listeners in all, {now['scroll_task_ms_per_frame']} ms of main-thread work per scrolled frame")
  browser.close()
 json.dump({'results':results,'numbers':numbers},open(ROOT/'tests/browser-recycle-results.json','w'),ensure_ascii=False,indent=1)
 print('TOTAL',len(results))

@@ -15,14 +15,17 @@ SETUP=r'''(deliver)=>{
  window.__playinfo__={data:{dash:{duration:600,video:[],audio:[]}}};
  window.player={getManifest:()=>({bvid:'BV1slowLink01',aid:9,cid:301,p:1}),getQuality:()=>({newQ:80,newA:2})};
  window.__BILI_NATIVE_MSE_PLAYER_FACTORY__={createNativePlayer(options){const r={options,destroyed:null};calls.push(r);
-  if(deliver)setTimeout(()=>options.onSegment({kind:'video',bytes:65536,pieces:2}),300);
+  if(deliver)setTimeout(()=>{
+    if(deliver==='playable') Object.defineProperty(document.querySelector('video'),'readyState',{value:3});
+    options.onSegment({kind:deliver==='audio'?'audio':'video',bytes:65536,pieces:2});
+  },300);
   return{video:document.querySelector('video'),wantsToPlay:()=>true,applySettings(){},updatePlayinfo(){},destroy(o){r.destroyed=o||{};}};}};
  window.fetch=async()=>{throw Error('no network in this fixture')};
 }'''
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/lib/chromium/chromium'),headless=True,args=['--no-sandbox'])
  errors=[]
- for deliver in (False,True):
+ for deliver in (False,'audio','video','playable'):
   page=b.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
   page.set_content('<div id="bilibili-player" style="width:640px;height:360px"><video width="640" height="360"></video></div>')
   script(page,'range-core.js');page.evaluate(SETUP,deliver)
@@ -30,8 +33,12 @@ with sync_playwright() as p:
   page.evaluate("postMessage({channel:'__BILI_RANGE_ACCELERATOR_V1__',type:'settings',payload:{enabled:true,mode:'auto',concurrency:8}},'*')")
   page.wait_for_function("calls.length===1",timeout=6000)
   page.wait_for_timeout(3000)
-  if not deliver:
+  if deliver!='playable':
    assert page.evaluate("calls[0].destroyed&&calls[0].destroyed.resumeNative===true"),page.evaluate("JSON.stringify(calls.map(c=>c.destroyed))")
+   if deliver:
+    ok(f'{deliver} alone without a playable frame still hands back to the native player')
+    page.close()
+    continue
    page.wait_for_timeout(9000)  # auto-retake would have fired after 4 s
    assert page.evaluate("calls.length")==1,page.evaluate("calls.length")
    ok('no media segment within the startup window: handed back to Bilibili (resumeNative) and not retaken automatically')
@@ -39,7 +46,7 @@ with sync_playwright() as p:
    ok('a manual retry still takes the video over again')
   else:
    assert page.evaluate("calls.length===1&&calls[0].destroyed===null")
-   ok('a takeover that delivers its first segment keeps playing (no false hand-back)')
+   ok('a takeover with a playable frame keeps playing (no false hand-back)')
   page.close()
  page=b.new_page();page.set_content('<video></video>')
  for n in ['range-core.js','flow-policy.js','cdn-resolver.js','sidx.js','idm-downloader.js','native-mse-player.js']:script(page,n)

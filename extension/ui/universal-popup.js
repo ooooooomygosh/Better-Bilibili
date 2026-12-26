@@ -5,20 +5,9 @@
   const core = globalThis.__BTR_UNIVERSAL_CORE__, site = globalThis.__BTR_SITE__;
   const $ = id => document.getElementById(id);
   if (!core || !$('uni')) return;
-  let tab = null, origin = '';
-  /* What an enabled site can have. `def`: on as soon as the site is enabled. `live`: takes effect without a reload. */
-  const FEATURES = [
-    {flag: 'accel', id: 'uniAccel', label: '视频加速', def: true},
-    {flag: 'player', id: 'uniPlayer', label: '播放器增强', def: true},
-    {flag: 'save', id: 'uniSave', label: '推文下面的保存按钮', def: true, only: core.isX},
-    {flag: 'reader', id: 'uniReader', label: '自动进入阅读模式', def: false, live: true},
-    {flag: 'dark', id: 'uniDark', label: '深色模式', def: false, live: true, on: 'on', off: 'off'},
-    {flag: 'copy', id: 'uniCopy', label: '允许选中和复制', def: false, live: true},
-    {flag: 'links', id: 'uniLinks', label: '跳过中转、去掉跟踪参数', def: false, live: true}
-  ];
+  let tab = null, origin = '', editor;
+  const {FEATURES, flagOn} = site;
   const note = (text, bad) => { $('uniNote').textContent = text || ''; $('uniNote').classList.toggle('field-error', !!bad); };
-  const read = () => chrome.storage.sync.get({universalSites: [], universalSiteFlags: {}});
-  const flagOn = (f, flags) => f.def ? flags[f.flag] !== false : flags[f.flag] === true || (!!f.on && !!flags[f.flag] && flags[f.flag] !== f.off);
   let acts = null;
   for (const f of FEATURES) {
     const row = document.createElement('label'), t = document.createElement('span'), sw = document.createElement('span'), box = document.createElement('input');
@@ -30,11 +19,10 @@
     box.addEventListener('change', async () => {
       try {
         // X: 3.6.0 asked only for the page itself. The browser asks for the rest here, and only if it is missing.
-        if (f.only && box.checked && !(await chrome.permissions.request({origins: core.sitePatterns(origin)}))) { box.checked = false; note('没有获得推特图片和视频的访问权限。', true); return; }
-        const s = await read(), flags = {...s.universalSiteFlags, [origin]: {...(s.universalSiteFlags[origin] || {}), [f.flag]: box.checked ? f.on ?? true : f.off ?? false}};
-        await chrome.storage.sync.set({universalSiteFlags: flags});
+        await editor.save({[f.flag]: box.checked ? f.on ?? true : f.off ?? false}, f.only && box.checked);
+        await paint();
         if (!f.live) needsReload();
-      } catch (e) { note(e.message, true); }
+      } catch (e) { await paint(); note(e.message, true); }
     });
   }
   /** 改动要刷新网页才生效: say so once, with the button that does it. */
@@ -47,23 +35,37 @@
     $('uniNote').replaceChildren('刷新这个网页后生效。', acts);
   }
 
+  let render = 0;
   async function paint() {
-    const s = await read(), on = core.normalizeSites(s.universalSites).includes(origin), flags = s.universalSiteFlags[origin] || {};
-    $('uniOn').checked = on; $('uniSubs').hidden = !on;
+    const version = ++render;
+    const s = await site.read(), on = s.sites.includes(origin);
     const all = !on || await site.allowed(origin);
+    if (version !== render) return;
+    const flags = editor.view(s.flags[origin]);
+    $('uniOn').checked = on; $('uniSubs').hidden = !on;
     for (const f of FEATURES) { $(f.id).checked = flagOn(f, flags) && (all || !f.only); $(f.id).closest('.p-sub').hidden = !!f.only && !f.only(origin); }
-    if (on) stats();
+    stats();
   }
 
-  async function stats() {
-    if (!tab?.id || $('uniSubs').hidden) return;
-    chrome.tabs.sendMessage(tab.id, {type: 'universal-stats-ping'}).catch(() => {});
-    const key = `uaStats:${tab.id}`;
-    const frames = Object.values((await chrome.storage.session.get(key))[key] || {});
-    const total = frames.reduce((n, f) => ({bytes: n.bytes + (f.bytes || 0), requests: n.requests + (f.requests || 0), parallel: Math.max(n.parallel, f.parallel || 0),
-      ahead: Math.max(n.ahead, f.aheadSeconds || 0), served: n.served + (f.hits || 0) + (f.joins || 0)}), {bytes: 0, requests: 0, parallel: 0, ahead: 0, served: 0});
-    $('uniStats').textContent = !$('uniAccel').checked ? '' : total.ahead >= 1 || total.served ? `提前缓冲了 ${Math.round(total.ahead)} 秒`
-      : total.requests ? `已下载 ${(total.bytes / 1048576).toFixed(1)} MB` : '';
+  // Each matching frame sends one snapshot. A fresh port also picks up frames created meanwhile.
+  let current = null, timer = 0;
+  function stats() {
+    clearTimeout(timer);
+    current?.disconnect(); current = null;
+    if (!tab?.id || document.hidden || $('uniSubs').hidden || !$('uniAccel').checked) {
+      $('uniStats').textContent = '';
+      return;
+    }
+    timer = setTimeout(stats, 1500);
+    const port = current = chrome.tabs.connect(tab.id, {name: 'btr-ua-popup'});
+    let bytes = 0, requests = 0, ahead = 0, served = 0;
+    port.onDisconnect.addListener(() => { void chrome.runtime.lastError; });
+    port.onMessage.addListener(f => {
+      if (current !== port) return;
+      bytes += f.bytes; requests += f.requests; ahead = Math.max(ahead, f.ahead); served += f.served;
+      $('uniStats').textContent = ahead >= 1 ? `提前缓冲了 ${Math.round(ahead)} 秒`
+        : requests || served ? `已下载 ${(bytes / 1048576).toFixed(1)} MB` : '';
+    });
   }
 
   $('uniOn').addEventListener('change', async () => {
@@ -79,12 +81,14 @@
     [tab] = await chrome.tabs.query({active: true, currentWindow: true});
     origin = core.siteOrigin(tab?.url || '');
     if (!origin) return;                       // not a web page, or Bilibili: the rest of the popup is for it
+    editor = site.editor(origin);
     $('uni').hidden = false;
     // On another site this card is what the popup is for: it goes first, and B 站's status line steps aside.
     document.body.dataset.site = 'other';
     $('profile')?.before($('uni'));
     $('uniHost').textContent = new URL(origin).host;
     await paint();
-    setInterval(() => { if (!document.hidden) stats(); }, 1500);
+    document.addEventListener('visibilitychange', stats);
+    chrome.storage.onChanged.addListener((c, area) => { if (area === 'sync' && (c.universalSites || c.universalSiteFlags)) paint().catch(() => {}); });
   })().catch(() => {});
 })();

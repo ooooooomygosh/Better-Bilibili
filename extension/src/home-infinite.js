@@ -1,22 +1,5 @@
-/* BiliThrottle infinite feed — isolated world. Opt-in (home settings → 无限下滑).
- * Fetches more recommendations from B 站's own feed API as the reader nears the bottom and appends them below the
- * native grid as numbered batches. Native cards gain the same menu.
- *
- * Only the batches around the viewport are rendered. One further away is an empty box of the same height that keeps its
- * card data; past KEEP_BATCHES the oldest are forgotten. Cards carry no listeners of their own: a few on the document
- * handle presses, keys, image loads and the hover preview.
- *
- * In 换一批 mode the feed runs "lite": no batches, footer or indicator. A press asks stock() for fresh cards and topUp()
- * puts them at the end of B 站's grid (data-btr-fill), so the grid keeps its size; under 场记 a warm screen can be built
- * off-page ahead of a likely press (warm(), swapIn()).
- *
- * 无限下滑 keeps one batch ready below the reader (AHEAD), fetched at idle and skipped by the browser until it comes near
- * (data-btr-cv). A reader who never scrolls costs B 站 no more requests than before.
- *
- * Events: 'btr-flow-batch' {grid} when a batch grid is built (slate-home.js picks its lead), and 'btr-feed-batch'
- * {mode:'infinite', n, total} when the batch under the middle of the viewport changes (the capsule's 「第 N 批 ↑」
- * slot reads it; home-enhancer.js sends the 换一批 form). __BTR_HOME_FEED__.jump(n) scrolls to a batch.
- */
+/* Infinite feed. Recycle complete rows out of view, and keep numbered sections only for AI topics.
+ * In 换一批 mode the same request controller supplies spares and an optional warm screen. */
 (function () {
   'use strict';
   /** A card's date the way B 站's own cards print it, so the first screen and our batches read as one list: 刚刚,
@@ -43,7 +26,7 @@
   const TIMEOUT_MS = 10000, KEY_TTL = 12 * 3600000, PAGE = 12, STAGGER_MS = 250, ADAPT_KEY = 'flowAdaptive';
   // Recycling, in viewport heights: a batch is rendered within NEAR of the viewport and emptied beyond FAR
   // (the gap between the two keeps a batch from flapping). At most KEEP_BATCHES batches keep their data.
-  const KEEP_BATCHES = 40, NEAR = 2.5, FAR = 4;
+  const KEEP_BATCHES = 40, NEAR = 1.25, FAR = 2;
   // Hover preview: nothing is requested before the pointer has rested this long; playback starts like the native card.
   const DWELL_MS = 130, PLAY_AFTER_MS = 500, PREVIEW_TIMEOUT_MS = 6000, CLIP_TTL = 20 * 60000, SHOT_TTL = 3600000, CACHE_MAX = 150;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -57,7 +40,7 @@
   const TOVIEW = 'https://api.bilibili.com/x/v2/history/toview/add';
   const DISLIKE_KEY = 'flowDislikes', MAX_DISLIKES = 500;
 
-  /* Shadow UI: footer status and the floating "第 N 批" indicator. */
+  /* Shadow UI for the loading and retry controls. */
   // The feed's shadow sheet changes theme in the same frame as the page: under <html data-btr-theme-flip> (slate-boot.js,
   // a frame or two) its transitions are off, as slate.css does for the light DOM, which cannot reach in here.
   const FLIP_ON = ':host-context(html[data-btr-theme-flip])', FLIP_N = `${FLIP_ON} :not(#btr-n#btr-n#btr-n)`;
@@ -78,23 +61,9 @@
 .foot code{display:inline-block;margin-top:6px;font:11px ui-monospace,Menlo,monospace;padding:2px 6px;border-radius:4px;background:var(--btr-chip,rgba(251,114,153,.1));overflow-wrap:anywhere}
 .dots{display:inline-flex;gap:5px}.dots i{width:6px;height:6px;border-radius:50%;background:var(--btr-feed-accent,#fb7299);animation:btr-dot 1s ease-in-out infinite}
 .dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
-.side{position:fixed;right:18px;top:50%;z-index:1000;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:2px;min-width:64px;padding:10px 10px 9px;border-radius:16px;
-  background:var(--btr-side,rgba(255,255,255,.92));box-shadow:0 6px 24px rgba(0,0,0,.14);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);cursor:pointer;user-select:none;
-  transition:opacity .22s ease,transform .22s ${EASE}}
-.side:focus-visible{outline:2px solid var(--btr-feed-accent,#fb7299);outline-offset:2px}
-.side.tight{right:4px;min-width:44px;padding:7px 5px;opacity:.88}.side.tight b{font-size:17px}.side.tight .total{display:none}
-.side:not(.tight){right:auto}
-.side.off{opacity:0;transform:translate(12px,-50%);pointer-events:none}
-.side small{font-size:12px;color:var(--btr-muted,#61666d)}
-.side b{font-size:22px;line-height:1.15;color:var(--btr-feed-accent,#fb7299);font-variant-numeric:tabular-nums}
-.side .total{font-size:12px;color:var(--btr-muted,#61666d);font-variant-numeric:tabular-nums}
-.side .live{width:6px;height:6px;border-radius:50%;background:var(--btr-feed-accent,#fb7299);margin-top:3px;opacity:0;transition:opacity .2s ease}
-.side.loading .live{opacity:1;animation:btr-dot 1s ease-in-out infinite}
 @keyframes btr-dot{0%,100%{opacity:.3;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-@media(max-width:900px){.side{right:8px;min-width:54px;padding:8px 7px}.side b{font-size:18px}}
-/* The capsule already carries the batch number. Inside the sheet only errors and the end of a theme need a footer. */
-${HOME} .side,${HOME} .foot:is([data-kind=idle],[data-kind=loading]){display:none!important}
+${HOME} .foot:is([data-kind=idle],[data-kind=loading]){display:none!important}
 ${HOME} .foot{margin:36px auto 16px;min-height:0;max-width:840px;gap:10px;padding:24px 0;border-top:1px solid var(--sl-rule);
   color:var(--sl-ink-3);font:var(--sl-t-meta);text-wrap:pretty}
 ${HOME} .foot .msg{margin-bottom:4px}
@@ -120,7 +89,9 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
   /* Light DOM: the cards use B 站's own markup and classes, so the site's stylesheet styles them
    * exactly like the native feed. Only layout glue and our extras are defined here. */
   const LIGHT_CSS = `
-#btr-flow-feed{display:block;margin-top:8px;color:var(--text1,#18191c)}
+#btr-flow-feed{display:block;margin-top:0;color:var(--text1,#18191c)}
+/* The first row of each recyclable section has the same spacing as any other row. */
+#btr-flow-feed .btr-grid[data-btr-stream]{padding-top:var(--btr-row-gap,20px);margin-top:0!important}
 html[data-btr-ai-feed] #btr-flow-feed{grid-column:1/-1;min-width:0}
 :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) [hidden]{display:none!important}
 :is(#btr-flow-feed,#btr-flow-fill,[data-btr-fill]) .btr-batch{display:flow-root} /* its box includes the divider's margins, so an emptied batch can hold the exact height */
@@ -285,8 +256,8 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
   const csrf = () => (document.cookie.match(/(?:^|;\s*)bili_jct=([^;]+)/) || [])[1] || '';
 
   function create(host) {
-    let box = null, shadow = null, list = null, foot = null, side = null, sentinel = null;
-    let current = null, nearIO = null, farIO = null, older = null;
+    let box = null, shadow = null, list = null, foot = null, sentinel = null;
+    let current = null, nearIO = null, farIO = null, undoIO = null, older = null;
     // One record per batch below the native grid, oldest first: {n, sec, grid, size, note, tip, parked, cards}.
     // Rendered: `grid` holds the cards. Parked: `sec` is an empty box of the same height and `cards` holds the data.
     let records = [], dropped = 0, feedInflight = 0;
@@ -297,26 +268,34 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
     let source = null;
     const base = () => (source ? 0 : 1); // The native grid is batch 1, except under a theme feed, which hides it.
     const isLite = () => !source && !!host.lite?.(); // 换一批 mode: no batches of our own, only top-ups of B 站's grid.
-    // Batches are a whole number of grid rows: 24 in a 5-column grid becomes 25, leftovers wait for the next batch.
+    // Fit the feed to the columns used by the active layout.
     const cols = () => {
       const n = Number(host.columns()?.count), count = n >= 1 && n <= 10 ? Math.floor(n) : 5;
       // The active topic hides the native toolbar. Its cached column count
       // can belong to the previous window width. Slate's actual grid is CSS.
-      if (source && slateHome() && globalThis.__BTR_SLATE_HOME__?.columns) return globalThis.__BTR_SLATE_HOME__.columns();
+      if (slateHome() && globalThis.__BTR_SLATE_HOME__?.columns) return globalThis.__BTR_SLATE_HOME__.columns();
       return source && box?.clientWidth ? Math.max(1, Math.min(count, Math.floor((box.clientWidth + 20) / 194))) : count;
     };
-    // Under the 场记 redesign each batch leads with a 2×2 card (slate-home.js), which takes three more cells: ask for
+    // A 场记 topic can lead with a 2×2 card (slate-home.js), which takes three more cells: ask for
     // three fewer cards so the batch still ends on a full row. A batch too small to hold a lead stays whole rows.
     const slateLead = () => { const h = document.documentElement, v = ` ${h.getAttribute('data-btr-slate') || ''} `;
-      return v.includes(' home ') && v.includes(' hero ') && h.hasAttribute('data-btr-home-clean') && !h.hasAttribute('data-btr-home-fallback'); };
+      return !!source && v.includes(' home ') && v.includes(' hero ') && h.hasAttribute('data-btr-home-clean') && !h.hasAttribute('data-btr-home-fallback'); };
     const target = size => { const c = cols(), rows = Math.max(c, Math.round(size / c) * c); return slateLead() && rows - 3 >= 2 * c ? rows - 3 : rows; };
-    const seen = new Set();
+    // Keep a recent ID window much larger than all retained sections, even on long-lived tabs.
+    class RecentIds extends Set {
+      add(id) {
+        super.add(id);
+        if (this.size > 8192) this.delete(this.values().next().value);
+        return this;
+      }
+    }
+    const seen = new RecentIds();
     // What the recommendations have shown on this page (B 站's first screen and our batches). seen belongs to one feed
     // and is emptied by stop(); this outlives it, so neither a found feed nor the recommendations after it repeat them.
-    const pageSeen = new Set();
+    const pageSeen = new RecentIds();
     // 换一批 mode: every video this page has put in B 站's grid, B 站's cards and ours, in any batch. A spare card in it
     // never goes up: B 站 showing it now, or having shown it a batch ago, both make it a repeat.
-    const onPage = new Set();
+    const onPage = new RecentIds();
     const bvOf = u => (String(u || '').match(/BV[0-9A-Za-z]{10}/) || [])[0] || '';
     /** B 站's own cards in grid g (ours left out). They are noted as shown, and spare cards they make repeats are dropped. */
     function natives(g) {
@@ -357,10 +336,13 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       return k;
     }
 
-    async function getJSON(url, ms = TIMEOUT_MS) {
+    const pendingFeed = new Set();
+    async function getJSON(url, ms = TIMEOUT_MS, current) {
       // A prerendered homepage (the address bar's guess) asks B 站 for nothing until it is shown (C3).
       if (document.prerendering) await new Promise(r => life ? life.whenActive(r) : document.addEventListener('prerenderingchange', r, {once: true}));
+      if (current && !current()) throw Object.assign(new Error('feed closed'), {kind: 'fatal'});
       const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), ms);
+      if (current) pendingFeed.add(ctrl);
       try {
         const r = await fetch(url, {credentials: 'include', signal: ctrl.signal});
         if (!r.ok) {
@@ -372,18 +354,26 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
         if (e.name === 'AbortError') { const x = new Error('请求超时'); x.kind = 'transient'; x.code = 'timeout'; throw x; }
         if (!e.kind) { e.kind = 'transient'; e.code = e.code || 'network'; }
         throw e;
-      } finally { clearTimeout(t); }
+      } finally { clearTimeout(t); pendingFeed.delete(ctrl); }
     }
 
     // One request asks for exactly what B 站's own homepage asks for (12 cards); bigger batches are
     // several such requests merged, never a larger page size the server would reject.
-    async function request(n) { return adaptive.withRetry(ctl, () => requestOnce(n)); }
-    async function requestOnce(n) {
+    function request(n, current, parallel, enough) {
+      return adaptive.withRetry(ctl, attempt => {
+        if (!current()) throw Object.assign(new Error('feed closed'), {kind: 'fatal'});
+        // Keep the full retry policy on a slow connection. Once another lane has filled rows,
+        // a stalled request should not delay the next scroll by three timeouts.
+        if (attempt && enough?.()) return [];
+        return requestOnce(n, url => getJSON(url, parallel ? 5000 : TIMEOUT_MS, current));
+      });
+    }
+    async function requestOnce(n, get) {
       const params = feed.rcmdParams(n, PAGE, innerWidth, innerHeight);
-      let json = await getJSON(`${feed.RCMD}?${feed.signWbi(params, await wbiKeys(false))}`);
+      let json = await get(`${feed.RCMD}?${feed.signWbi(params, await wbiKeys(false))}`);
       if (feed.classify(json) === 'error') {
-        json = await getJSON(`${feed.RCMD}?${feed.signWbi(params, await wbiKeys(true))}`);
-        if (feed.classify(json) === 'error') json = await getJSON(`${feed.RCMD_LEGACY}?fresh_type=3&version=1&ps=${PAGE}&fresh_idx=${n}&fresh_idx_1h=${n}`);
+        json = await get(`${feed.RCMD}?${feed.signWbi(params, await wbiKeys(true))}`);
+        if (feed.classify(json) === 'error') json = await get(`${feed.RCMD_LEGACY}?fresh_type=3&version=1&ps=${PAGE}&fresh_idx=${n}&fresh_idx_1h=${n}`);
       }
       const kind = feed.classify(json);
       if (kind !== 'ok') { const e = new Error(String(json?.message || kind)); e.code = json?.code; e.kind = kind === 'risk' ? 'risk' : 'transient'; throw e; }
@@ -398,15 +388,28 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
     }
 
     // Stop scheduling new requests as soon as any lane encounters a rate-limit response.
-    async function pool(count, lanes, current) {
+    async function pool(count, lanes, current, receive, enough, gap) {
       const ids = Array.from({length: count}, () => idx++), out = new Array(count);
       let next = 0;
+      // Stagger outgoing requests, not the end of a round. A fast first lane
+      // can exhaust the queue before its siblings have started.
+      const pendingStarts = new Set();
+      const wake = () => { for (const resume of pendingStarts) resume(); };
       const worker = async (w) => {
-        await new Promise(r => setTimeout(r, w * STAGGER_MS));
+        if (w && next < count) await new Promise(resolve => {
+          const resume = () => { clearTimeout(id); pendingStarts.delete(resume); resolve(); };
+          const id = setTimeout(resume, w * STAGGER_MS);
+          pendingStarts.add(resume);
+        });
         while (next < count && current() && ctl.state() !== 'open') {
           const i = next++;
+          if (next === count) wake();
           feedInflight++;
-          try { out[i] = {ok: true, items: await request(ids[i])}; }
+          try {
+            const items = await request(ids[i], current, receive && lanes > 1, enough);
+            if (!items.length) continue;
+            out[i] = {ok: true, items};
+          }
           catch (e) {
             out[i] = {ok: false, error: e};
             if (e.kind === 'risk' && (ctl.state() !== 'open' || e.wait > ctl.remaining())) {
@@ -414,14 +417,39 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
             }
           }
           finally { feedInflight--; previewGate.kick(); }
+          // A slower lane (or its retries) cannot hold back usable rows.
+          if (receive && out[i].ok && current()) await receive(out[i].items);
         }
       };
-      await Promise.all(Array.from({length: Math.min(lanes, count)}, (_, w) => worker(w)));
+      // If a sibling is still on the wire after a full gap and the viewer
+      // has caught up, let a free lane fetch ONE successor. No extra request
+      // when the page is already full, paused, hidden, filtering or cooling.
+      let followup, check;
+      if (gap && lanes > 1 && count >= lanes) {
+        const catchUp = () => {
+          if (!current() || paused || ctl.state() !== 'closed' || needsFacts()) return;
+          if (next === count && feedInflight > 0 && feedInflight < lanes && enough() &&
+              !document.hidden && !host.hidden() && isNear()) {
+            ids.push(idx++); count++;
+            followup = worker(0);
+          } else check = setTimeout(catchUp, gap);
+        };
+        check = setTimeout(catchUp, gap + STAGGER_MS);
+      }
+      try {
+        await Promise.all(Array.from({length: Math.min(lanes, count)}, (_, w) => worker(w)));
+        if (followup) await followup;
+      } finally { clearTimeout(check); wake(); }
       return out.filter(Boolean);
     }
 
     // A placeholder waiting for enough cards to complete its rows must not push the trigger out of reach.
-    const isNear = () => !!sentinel?.isConnected && (skel || sentinel).getBoundingClientRect().top < innerHeight * 2.5;
+    // IntersectionObserver rounds its margin to whole CSS pixels and includes
+    // the boundary itself. If our predicate rejects that very entry, there is
+    // no second notification on the way to the bottom (e.g. 2327.97 at 931px).
+    const bottomMargin = height => Math.ceil(height * 1.5);
+    const loadBoundary = () => innerHeight + bottomMargin(innerHeight) + 1;
+    const isNear = () => !!sentinel?.isConnected && (skel || sentinel).getBoundingClientRect().top <= loadBoundary();
     /* One batch ready below the reader: a round also runs when no batch starts below the viewport, so the next one is
        in place (built, content-visibility-skipped) before the reader reaches the end, without fetching further ahead
        than that: a visit that never scrolls asks for the one batch it always did (plan: one infinite batch ahead). */
@@ -463,6 +491,11 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
     const isSpare = n => n.matches('.feed-card[data-btr-fill]:not([data-btr-own-card])');
     /** Spares to add to a grid's last row; below zero (the native grid only), to take back. */
     function rowGap(g) {
+      // Every child in a stream grid occupies one cell, including undo.
+      if (g.hasAttribute('data-btr-stream')) {
+        const c = cols();
+        return (c - g.childElementCount % c) % c;
+      }
       const counted = slateHome() ? globalThis.__BTR_SLATE_HOME__?.tail?.(g) : null;
       if (counted) return counted.want - counted.have;
       if (!g.hasAttribute('data-btr-grid')) { const c = cols(); return (c - g.childElementCount % c) % c; }
@@ -519,12 +552,18 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
 
     /** `forRow`: asked for by a short row, not by the reader coming to the end. */
     async function round(force = false, forRow = false) {
-      clearTimeout(timer);
       if (loading || paused || isLite() || document.hidden || !box?.isConnected || !host.enabled() || host.hidden()) return;
+      clearTimeout(timer);
       if (!force && !(source ? isNear() : wantMore())) {
         // The reader went elsewhere between two short answers: nothing is under way any more, and nothing says so.
-        if (foot.dataset.kind === 'loading') { status('idle'); side?.classList.remove('loading'); skeleton(false); }
+        if (foot.dataset.kind === 'loading') { status('idle'); skeleton(false); }
         return;
+      }
+      if (!source && !forRow && buffer.length >= cols()) {
+        // Paint the reserved row before waiting on the next request.
+        fillRows();
+        const n = buffer.length - buffer.length % cols();
+        if (n) deliver(buffer.splice(0, n));
       }
       const mounted = box;
       const current = () => box === mounted && box.isConnected && host.enabled();
@@ -536,7 +575,7 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       finally {
         if (box === mounted) {
           loading = false;
-          if (foot.dataset.kind !== 'loading') { side?.classList.remove('loading'); skeleton(false); }
+          if (foot.dataset.kind !== 'loading') { skeleton(false); }
         }
       }
     }
@@ -545,14 +584,37 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       await loadState();
       if (!current()) return;
       if (source) return sourceRound(current);
-      const s = host.settings(), size = target(s.homeInfiniteSize);
+      const s = host.settings(), size = s.homeInfiniteSize;
       const need = Math.max(1, Math.ceil(Math.max(0, size + holes() - buffer.length) / PAGE));
-      const plan = ctl.plan(s.homeInfiniteThreads, Math.max(need, s.homeInfiniteThreads));
+      const plan = ctl.plan(s.homeInfiniteThreads, need);
       if (!plan.allowed) { cooling(plan.wait); return; }
-      status('loading'); side?.classList.add('loading'); skeleton(true);
+      status('loading'); skeleton(true);
       const lanes = plan.lanes, count = plan.probe ? 1 : Math.max(1, Math.min(plan.requests, Math.max(need, lanes)));
       nativeSeen();
-      const results = await pool(count, lanes, current);
+      let usable = 0, added = 0;
+      function accept(got) {
+        if (!current()) return;
+        for (const c of got) { if (hidden(c)) blockedSince++; else { buffer.push(c); usable++; } }
+        buffer = buffer.filter(c => !hidden(c));
+        fillRows();
+        // Keep at most one full row off-DOM for instant repairs. Never
+        // hold back the first row or a row the viewer can already see.
+        const c = cols(), available = buffer.length - buffer.length % c;
+        const reserve = available >= 2 * c && records.length && (skel || sentinel).getBoundingClientRect().top > innerHeight * 1.15 ? c : 0;
+        if (available) { deliver(buffer.splice(0, available - reserve)); added++; }
+      }
+      const results = await pool(count, lanes, current, async items => {
+        const got = fresh(items);
+        if (!got.length || !needsFacts()) return accept(got);
+        // Check independent rows through the same rate-limited lookup queue. A single slow tag
+        // must not block all the other rows, or expose any card before its filters have run.
+        const rows = [], width = cols();
+        for (let i = 0; i < got.length; i += width) {
+          const group = got.slice(i, i + width);
+          rows.push(enrich(group).then(() => accept(group)));
+        }
+        await Promise.all(rows);
+      }, () => added > 0, forRow || plan.probe ? 0 : plan.gap);
       if (!current()) return;
       for (const r of results) {
         if (ctl.state() === 'open') break;
@@ -561,31 +623,18 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       saveAdapt();
       if (!current()) return;
       let risk = null, error = null;
-      const got = [];
       for (const r of results) {
-        if (r.ok) got.push(...fresh(r.items));
-        else if (r.error?.kind === 'risk') risk = r.error;
+        if (r.ok) continue;
+        if (r.error?.kind === 'risk') risk = r.error;
         else error = r.error;
       }
-      // The user's rules run before a card is ever shown; tag and portrait rules wait for those facts.
-      if (got.length && needsFacts()) {
-        await enrich(got);
-        if (!current()) return;
-      }
-      let usable = 0;
-      for (const c of got) { if (hidden(c)) blockedSince++; else { buffer.push(c); usable++; } }
-      buffer = buffer.filter(c => !hidden(c)); // Rules may have changed while this round was out.
-      fillRows();
-      let added = 0;
-      const want = target(host.settings().homeInfiniteSize); // The window may have been resized meanwhile.
-      while (buffer.length >= want) { deliver(buffer.splice(0, want)); added++; }
       if (ctl.state() === 'open') { lastError = risk || error; cooling(ctl.remaining(), risk ? 'risk' : 'error'); return; }
       fails = usable ? 0 : forRow ? fails : fails + 1;
       if (fails >= 3) {
         if (buffer.length) deliver(buffer.splice(0));
         paused = true; status('stalled', error); fillRows(); return;
       }
-      // A full batch can take several short responses: its placeholder stays throughout, while one is wanted.
+      // Keep the placeholder if a short response has not filled a single row yet.
       if (added || !wantMore()) status('idle');
       timer = setTimeout(() => { fillRows(); round(); }, added || !usable ? ctl.plan().gap || 700 : 120);
     }
@@ -617,7 +666,7 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
 
     async function sourceRound(current) {
       const src = source, want = target(host.settings().homeInfiniteSize);
-      status('loading'); side?.classList.add('loading'); skeleton(true);
+      status('loading'); skeleton(true);
       let r;
       try {
         const result = await src.next(want);
@@ -726,7 +775,7 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       const exitBtn = () => { const b = el('button', null, '回到推荐'); b.type = 'button'; b.onclick = () => source?.exit?.(); return b; };
       if (kind === 'loading') {
         const dots = el('span', 'dots'); dots.append(el('i'), el('i'), el('i'));
-        foot.append(dots, el('span', null, source ? source.stage?.() || `正在找「${source.label}」…` : `正在加载第 ${batches + 2} 批推荐…`));
+        foot.append(dots, el('span', null, source ? source.stage?.() || `正在找「${source.label}」…` : '正在加载推荐…'));
       } else if (kind === 'end' || kind === 'source-error') {
         const msg = el('div', 'msg');
         if (kind === 'end') msg.append(el('b', null, batches ? `「${source?.label || ''}」先找到这么多` : `没找到合适的「${source?.label || ''}」视频`), el('span', null, '可以让 AI 换一批搜索词接着找，或者换个说法。'));
@@ -737,14 +786,14 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
         foot.append(more, exitBtn());
       } else if (kind === 'stalled') {
         const msg = el('div', 'msg');
-        msg.append(el('b', null, '暂时没有新的推荐'), el('span', null, err ? 'B 站的推荐请求失败，已保留看过的批次。' : '最近几次返回的是重复视频，或被你的屏蔽规则过滤了。'));
-        const again = el('button', 'primary', '再加载一批'); again.type = 'button'; again.onclick = retry;
+        msg.append(el('b', null, '暂时没有新的推荐'), el('span', null, err ? 'B 站的推荐请求失败，已保留当前内容。' : '最近几次返回的是重复视频，或被你的屏蔽规则过滤了。'));
+        const again = el('button', 'primary', '重新加载'); again.type = 'button'; again.onclick = retry;
         foot.append(msg, again);
       } else if (kind === 'risk' || kind === 'error') {
         // Plain words first; B 站's raw answer is one click away for bug reports.
         const msg = el('div', 'msg'), b = el('b', null, kind === 'risk' ? '刷得有点快，B 站让我们先歇一会儿' : '暂时没取到新的推荐');
         const wait = el('span', 'wait', waiting(secs)); wait.setAttribute('aria-live', 'off');
-        msg.append(b, document.createTextNode(kind === 'risk' ? '已放慢加载速度，' : '已保留当前批次，'), wait, document.createTextNode('。'));
+        msg.append(b, document.createTextNode(kind === 'risk' ? '已放慢加载速度，' : '已保留当前内容，'), wait, document.createTextNode('。'));
         foot.append(msg);
         const again = el('button', null, '重试'); again.type = 'button'; again.onclick = retry;
         const threads = host.settings().homeInfiniteThreads;
@@ -762,7 +811,7 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       } else {
         const next = el('button', null, '加载更多'); next.type = 'button'; next.onclick = () => round(true);
         if (source) foot.append(el('span', null, `「${source.label}」已加载 ${batches} 批`), next, exitBtn());
-        else foot.append(el('span', null, `已加载 ${batches + 1} 批 · 下滑时自动加载`), next);
+        else foot.append(el('span', null, '下滑时自动加载'), next);
       }
     }
 
@@ -859,7 +908,10 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       link.querySelector('.bili-video-card__stats__duration').textContent = clock(c.duration);
       const right = v.firstChild.lastChild.firstChild, tit = right.children[1], ta = tit.firstChild, bottom = right.children[2], owner = bottom.firstChild;
       tit.title = c.title; ta.textContent = c.title; ta.href = c.url;
-      if (c.followed) bottom.prepend(el('span', 'bili-video-card__info--icon-text', '已关注'));
+      if (c.followed) {
+        bottom.prepend(el('span', 'bili-video-card__info--icon-text', '已关注'));
+        if (slateHome()) outer.dataset.btrFollowed = '';
+      }
       if (c.mid) owner.href = `https://space.bilibili.com/${c.mid}`;
       const au = owner.lastChild; au.textContent = c.author; au.title = c.author;
       const date = stamp(c.pubdate) || c.date;
@@ -954,16 +1006,10 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
           return true;
         }
         const [key, entry] = spec, value = entry(c);
-        const rules = await filt.load(chrome.storage.sync);
-        const next = remove ? filt.remove(rules[key], value) : filt.add(rules[key], value, filt.LIST_KIND[key]);
-        if (!next) {
-          if (!remove && rules.filterEnabled === false) return (await filt.save(chrome.storage.sync, {filterEnabled: true})).ok;
-          return true;
-        }
-        const saved = await filt.save(chrome.storage.sync, {[key]: next, ...(!remove && !rules.filterEnabled ? {filterEnabled: true} : {})});
-        if (!saved.ok || (!remove && !saved.values[key]?.includes(value))) return false;
-        added = !remove;
-        if (saved.dropped[key]?.length) ui?.toast?.({kind: 'warn', title: '屏蔽列表已满', text: '已移除最早的 ' + saved.dropped[key].length + ' 条规则', timeout: 8000});
+        const saved = await filt.edit(chrome, {action: remove ? 'remove' : 'add', key, entry: value, enable: true});
+        if (!saved?.ok || (!remove && !saved.values[key]?.includes(value) && saved.changed)) return false;
+        added = !remove && saved.changed;
+        if (added && saved.localCount) ui?.toast?.({title: '新规则已保存到本机', text: '同步列表已满，导出时会包含本机规则'});
         return true;
       }).catch(() => false);
       const local = change(false);
@@ -985,16 +1031,22 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
     /* Facts the feed API does not carry (tags, portrait or landscape) are looked up only while a rule needs
        them, and only for cards that lack them; see tag-source.js. */
     const needsFacts = () => { const f = host.filters?.(); return !!globalThis.__BTR_TAGS__ && !!(f?.needsTags || f?.needsZones || f?.needsShape); };
-    async function enrich(cards) {
+    async function enrich(cards, visible = false) {
       const f = host.filters?.(), src = globalThis.__BTR_TAGS__, jobs = [];
       if (!f || !src) return;
+      const owner = box, needed = () => host.filters?.() === f && owner === box;
+      const options = {needed, visible};
       const open = cards.filter(c => c && !f.allows(c) && !f.match(c)); // Hidden by another rule or kept by the allow list: nothing to look up.
       const noTags = f.needsTags ? open.filter(c => !Array.isArray(c.tags)) : [], noShape = f.needsShape && src.verticals ? open.filter(c => typeof c.vertical !== 'boolean') : [];
-      if (noTags.length) jobs.push(src.many(noTags.map(c => c.bvid)).then(t => { for (const c of noTags) if (Array.isArray(t[c.bvid])) c.tags = t[c.bvid]; }));
+      if (noTags.length) jobs.push(src.many(noTags.map(c => c.bvid), options).then(t => { for (const c of noTags) if (Array.isArray(t[c.bvid])) c.tags = t[c.bvid]; }));
       const noZones = f.needsZones && src.zonesMany ? open.filter(c => !c.zones) : [];
-      if (noZones.length) jobs.push(src.zonesMany(noZones.map(c => c.bvid)).then(v => { for (const c of noZones) if (v[c.bvid]?.length) c.zones = v[c.bvid]; }));
-      if (noShape.length) jobs.push(src.verticals(noShape.map(c => c.bvid)).then(v => { for (const c of noShape) if (typeof v[c.bvid] === 'boolean') c.vertical = v[c.bvid]; }));
+      if (noZones.length) jobs.push(src.zonesMany(noZones.map(c => c.bvid), options).then(v => { for (const c of noZones) if (v[c.bvid]?.length) c.zones = v[c.bvid]; }));
+      if (noShape.length) jobs.push(src.verticals(noShape.map(c => c.bvid), options).then(v => { for (const c of noShape) if (typeof v[c.bvid] === 'boolean') c.vertical = v[c.bvid]; }));
       await Promise.all(jobs);
+      if (!needed()) {
+        if (owner === box && needsFacts()) return enrich(cards, visible);
+        return;
+      }
       for (const c of open) if ((f.needsTags && !Array.isArray(c.tags)) || (f.needsZones && !c.zones)) host.retryFacts?.(c.bvid);
     }
     let openMenu = null, held = false;
@@ -1035,7 +1087,7 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
     function positionMenu(node, more) {
       const r = more.getBoundingClientRect(), w = node.offsetWidth, h = node.offsetHeight;
       const below = r.bottom + 6 + h <= innerHeight - 8;
-      node.style.top = Math.round(below ? r.bottom + 6 : Math.max(8, Math.min(innerHeight - h - 8, r.top - 6 - h))) + 'px';
+      node.style.top = (below ? r.bottom + 6 : Math.max(8, Math.min(innerHeight - h - 8, r.top - 6 - h))) + 'px';
       node.style.left = Math.round(Math.min(innerWidth - w - 8, Math.max(8, r.right - w))) + 'px';
       node.style.transformOrigin = below ? 'top right' : 'bottom right';
     }
@@ -1124,9 +1176,10 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
     const rendered = () => [...document.querySelectorAll('#btr-flow-feed .btr-grid > .feed-card, [data-btr-grid] > .feed-card[data-btr-fill]')].filter(n => n.__btrCard);
     const undone = new WeakSet(); // Card data the user brought back with 撤销: it stays, whatever the lists say.
     /** Cards a rule matches by now fade out; under an open ⋮ menu nothing moves until it closes. */
+    const hiding = new WeakSet();
     function sweep() {
-      const out = rendered().filter(n => !undone.has(n.__btrCard) && hidden(n.__btrCard));
-      if (out.length) { if (openMenu) held = true; else refill(out, true); }
+      const out = rendered().filter(n => !hiding.has(n) && !undone.has(n.__btrCard) && hidden(n.__btrCard));
+      if (out.length) { if (openMenu) held = true; else refill(out, true, true); }
     }
     async function refilter(changed) {
       // A new tag / portrait rule needs those facts for what is already rendered (looked up a few at a time,
@@ -1134,7 +1187,22 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       asked = 0;
       // Out of videos under the old rules: the new ones may let some through.
       if (changed && paused && !source && foot?.dataset.kind === 'stalled') { paused = false; fails = 0; status('idle'); }
-      if (needsFacts()) await enrich([...rendered().map(n => n.__btrCard), ...warmCards.map(n => n.__btrCard), ...buffer]);
+      const owner = box, rules = host.filters?.();
+      if (needsFacts()) {
+        // Existing cheap matches take effect at once. A slow metadata request
+        // below the fold must not delay filtering the visible recommendations.
+        sweep();
+        const near = [], far = [];
+        for (const n of rendered()) {
+          const r = n.getBoundingClientRect();
+          (r.top < innerHeight && r.bottom > 0 ? near : far).push(n.__btrCard);
+        }
+        const foreground = enrich(near, true).then(() => {
+          if (owner && box === owner && rules === host.filters?.()) sweep();
+        });
+        await Promise.all([foreground, enrich([...far, ...warmCards.map(n => n.__btrCard), ...buffer])]);
+        if (box !== owner || rules !== host.filters?.()) return;
+      }
       buffer = buffer.filter(c => !hidden(c));
       if (!box) return;
       for (const r of records) if (r.parked) r.cards = r.cards.filter(c => undone.has(c) || !hidden(c));
@@ -1282,11 +1350,18 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
 
     /** Remove `nodes` and top each grid back up with spare cards at its end. With `animate`, the
      * removed cells fade, then the following cards glide to their new cells (FLIP). */
-    function refill(nodes, animate) {
+    function refill(nodes, animate, checkRules = false) {
       nodes = nodes.filter(n => n.isConnected);
       if (!nodes.length) return;
-      const removals = new Set(nodes);
+      const removals = new Set(nodes), fading = new Map();
       const apply = () => {
+        if (checkRules) for (const n of nodes) {
+          hiding.delete(n);
+          if (!n.isConnected || !n.__btrCard || !hidden(n.__btrCard) || undone.has(n.__btrCard)) {
+            removals.delete(n);
+            fading.get(n)?.cancel();
+          }
+        }
         const groups = new Map();
         for (const node of removals) {
           const g = node.parentElement;
@@ -1333,6 +1408,7 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       let left = nodes.length;
       for (const n of nodes) {
         const a = n.animate([{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'scale(.94)'}], {duration: 200, easing: EASE, fill: 'forwards'});
+        if (checkRules) { hiding.add(n); fading.set(n, a); }
         let fired = false; const next = () => { if (fired) return; fired = true; if (--left === 0) apply(); };
         a.onfinish = next; setTimeout(next, 320); // Background tabs don't tick animations.
       }
@@ -1470,8 +1546,10 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       if (skel && skel.dataset.columns === String(c) && skel.hasAttribute('data-lead') === lead) return;
       skel?.remove();
       skel = el('div', 'btr-pending'); skel.dataset.columns = String(c); skel.toggleAttribute('data-lead', lead);
-      const head = batchTitle(batches + base() + 1, source?.label, source?.stage?.() || '正在加载');
-      head.setAttribute('role', 'status');
+      if (source) {
+        const head = batchTitle(batches + 1, source.label, source.stage?.() || '正在加载');
+        head.setAttribute('role', 'status'); skel.append(head);
+      }
       const grid = el('div', 'btr-grid btr-skeletons'); grid.setAttribute('aria-hidden', 'true');
       for (let i = 0; i < 2 * c - (lead ? 3 : 0); i++) {
         const v = el('div', 'bili-video-card btr-skel'), sk = el('div', 'bili-video-card__skeleton'), info = el('div', 'bili-video-card__skeleton--info'), r = el('div', 'bili-video-card__skeleton--right');
@@ -1480,7 +1558,8 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
         if (i) v.style.animationDelay = `${(i % c) * 90}ms`;
         grid.append(v);
       }
-      grid.style.marginTop = '24px'; skel.append(head, grid); list.after(skel);
+      if (!source) grid.dataset.btrStream = ''; else grid.style.marginTop = '24px';
+      skel.append(grid); list.after(skel);
     }
 
     /* A newly arrived card stays legible through its entire stagger. A fast swipe skips the entrance.
@@ -1535,7 +1614,7 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       return b;
     }
     /** One set of delegated controls for all batches, including a restored batch drawn before hydration. */
-    function batchParts(rec, cards, instant, priority) {
+    function batchDivider(rec) {
       const div = el('div', 'btr-divider'), chip = el('span', 'btr-chip', `第 ${rec.n} 批`);
       chip.append(el('small', null, rec.note));
       const take = batchTitle(rec.n, rec.theme, rec.note);
@@ -1549,7 +1628,14 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       if (rec.n > 1) nav.append(batchButton(true));
       nav.append(batchButton(false)); take.append(nav);
       div.append(chip, take);
-      const grid = el('div', 'btr-grid'); grid.setAttribute('role', 'list'); grid.setAttribute('aria-label', `第 ${rec.n} 批视频`);
+      return div;
+    }
+    function batchParts(rec, cards, instant, priority) {
+      const grid = el('div', 'btr-grid');
+      grid.setAttribute('role', 'list');
+      grid.setAttribute('aria-label', rec.theme || '推荐视频');
+      if (!rec.theme) grid.dataset.btrStream = '';
+      const div = rec.theme ? batchDivider(rec) : document.createDocumentFragment();
       const nodes = cards.map(c => { const node = card(c, instant, priority); node.setAttribute('role', 'listitem'); return node; });
       grid.append(...nodes);
       return {div, grid, nodes};
@@ -1595,7 +1681,7 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       // geometry just after that, still before paint, without forcing its pre-lead layout as well.
       // A restored batch is already on screen underneath the flying cover.
       // A second entrance would measure its destination 6px too low.
-      if (!restoring && !below && !drawn && !still()) queueMicrotask(() => revealAll(nodes));
+      if (source && !restoring && !below && !drawn && !still()) queueMicrotask(() => revealAll(nodes));
       current?.observe(sec); nearIO?.observe(sec); farIO?.observe(sec);
       trim();
       updateSide();
@@ -1617,9 +1703,23 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
        A batch far from the viewport (farIO) gives up its cards: the section stays as an empty box of exactly the
        same height, so nothing moves, and the card data waits in memory. Coming back within reach (nearIO)
        renders it again, minus whatever the rules hide by now. */
-    function park(rec, h) {
+    function park(rec, h, expired = false) {
       if (!h || !rec || rec.parked || !box || box.hasAttribute('hidden') || !rec.sec.isConnected) return;
-      for (const ph of rec.grid.querySelectorAll('.btr-gone-card')) ph.__btrFold?.(); // A hidden card's 撤销 offer ends here.
+      const pending = rec.grid.querySelectorAll('.btr-gone-card');
+      // A layout shift must not consume the reader's chance to undo. Only these rare sections
+      // keep the wider margin, until the reader returns or goes another two screens away.
+      if (pending.length && !expired) {
+        undoIO ??= new IntersectionObserver(entries => {
+          for (const e of entries) if (!e.isIntersecting) {
+            undoIO?.unobserve(e.target);
+            park(e.target.__btrRec, e.boundingClientRect.height, true);
+          }
+          trim();
+        }, {rootMargin: (4 * innerHeight) + 'px 0px'});
+        undoIO.observe(rec.sec);
+        return;
+      }
+      for (const ph of pending) ph.__btrFold?.();
       dropHover(rec.sec);
       if (openMenu && rec.sec.contains(openMenu.more)) closeMenu();
       rec.cards = [...rec.grid.children].map(n => { revealer?.unobserve(n); return n.__btrCard; }).filter(Boolean);
@@ -1637,7 +1737,7 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       const y = ref?.getBoundingClientRect().top;
       for (const r of pending) unpark(r);
       fillRows(); // the columns may be others than when they were put aside
-      if (ref) { const d = ref.getBoundingClientRect().top - y; if (Math.abs(d) >= 1) scrollBy({top: d, behavior: 'instant'}); }
+      if (ref && scrollY > 0) { const d = ref.getBoundingClientRect().top - y; if (Math.abs(d) >= 1) scrollBy({top: d, behavior: 'instant'}); }
     }
     function unpark(rec) {
       const cards = rec.cards.filter(c => undone.has(c) || !hidden(c));
@@ -1667,7 +1767,7 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
     }
     function olderNote() {
       if (!older) { older = el('div', 'btr-older'); older.setAttribute('role', 'note'); }
-      older.replaceChildren(el('b', null, `更早的 ${dropped} 批已收起`), document.createTextNode(source ? '已保留最近浏览的内容。' : '回到顶部仍可查看第 1 批。'));
+      older.textContent = '更早的推荐已收起';
       if (older.parentNode !== list || list.firstChild !== older) list.prepend(older);
     }
 
@@ -1676,10 +1776,15 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
        read once, within half an hour), the reader lands on the same card, and loading carries on after them. The first
        screen (batch 1) comes back by home-enhancer.js (btrFlowBatchBack, restoreCards), before this feed mounts. The page
        can write that storage too: only plain fields of a valid BV card are read back, every address is rebuilt. */
-    const BACK_KEY = 'btrFlowBack', BACK_TTL = 30 * 60000, BACK_BATCHES = 8;
+    const BACK_KEY = 'btrFlowBack', BACK_TTL = 30 * 60000, BACK_BATCHES = 16;
     function keptBatches() {
-      const at = Math.max(0, records.findIndex(r => r.n === shown)), end = Math.min(records.length, at + 2);
-      return records.slice(Math.max(0, end - BACK_BATCHES), end);
+      // A section can now be a single row. Saving just the next one used to
+      // throw away visible cards and trigger another fetch on every Back.
+      // Cover the loader's window plus one section for rounding. Use the
+      // remaining space for up to six sections above the first visible one.
+      const first = Math.max(0, sectionAt(0));
+      const end = Math.min(records.length, first + BACK_BATCHES, Math.max(first, sectionAt(loadBoundary())) + 2);
+      return records.slice(Math.max(0, first - 6, end - BACK_BATCHES), end);
     }
     // Measure before the outgoing cover is lifted out of the grid. Reading
     // the same rows after pagehide has unmounted it forces a second layout.
@@ -1699,12 +1804,11 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       departure = null;
       try {
         if (!box || isLite() || source || !records.length) { sessionStorage.removeItem(BACK_KEY); return; }
-        const keep = keptBatches();
-        const out = keep.map(r => ({n: r.n, note: r.note, tip: r.tip, theme: r.theme, cards: (r.parked ? r.cards || [] : [...(r.grid?.children || [])].map(n => n.__btrCard)).filter(Boolean).map(backCard).filter(Boolean)}));
-        const slate = globalThis.__BTR_SLATE__, pos = slate?.feedPosition;
+        const pos = globalThis.__BTR_SLATE__?.feedPosition;
         const same = saved && performance.now() - saved.at < 800 && saved.y === pos?.y &&
-          saved.keep.length === keep.length && keep.every((r, i) => saved.keep[i] === r);
-        const {top, geo, y} = same ? saved : measureBack(keep);
+          saved.keep.every(r => records.includes(r));
+        const {keep, top, geo, y} = same ? saved : measureBack(keptBatches());
+        const out = keep.map(r => ({n: r.n, note: r.note, tip: r.tip, theme: r.theme, cards: (r.parked ? r.cards || [] : [...(r.grid?.children || [])].map(n => n.__btrCard)).filter(Boolean).map(backCard).filter(Boolean)}));
         sessionStorage.setItem(BACK_KEY, JSON.stringify({at: Date.now(), path: location.pathname, y, off: Math.round(-top), ...geo, pin: pos?.pin, batches: out}));
       } catch (_) {}
     }
@@ -1714,10 +1818,12 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
     function backCard(c) {
       if (!c || !/^BV[0-9A-Za-z]{10}$/.test(String(c.bvid))) return null;
       const title = str(c.title, 180); if (!title) return null;
+      const views = str(c.views, 16);
+      const viewCount = Number.isFinite(c.viewCount) ? num(c.viewCount) : feed.parseCount(views);
       const cover = onHost(c.cover, ['hdslb.com']) || '', coverBase = onHost(c.coverBase, ['hdslb.com']) || '';
       return {bvid: c.bvid, cid: num(c.cid), aid: num(c.aid), mid: num(c.mid), url: feed.videoUrl(c.bvid), title, cover, coverBase,
-        duration: clock(str(c.duration, 12)), author: str(c.author, 60), views: str(c.views, 16), danmaku: str(c.danmaku, 16), date: str(c.date, 24),
-        followed: c.followed === true, seconds: Math.max(0, num(c.seconds)), viewCount: num(c.viewCount), pubdate: Math.max(0, num(c.pubdate))};
+        duration: clock(str(c.duration, 12)), author: str(c.author, 60), views, danmaku: str(c.danmaku, 16), date: str(c.date, 24),
+        followed: c.followed === true, seconds: Math.max(0, num(c.seconds)), viewCount, pubdate: Math.max(0, num(c.pubdate))};
     }
     /* slate-boot.js flies the picture back into its card on such a Back (returnTo) only when html[data-btr-feed-restore]
        is there at pagereveal, before the first frame, long before the feed can mount. So the snapshot is only looked at
@@ -1727,7 +1833,7 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       let snap = null;
       try { snap = JSON.parse(sessionStorage.getItem(BACK_KEY) || 'null'); if (remove) sessionStorage.removeItem(BACK_KEY); } catch (_) { return null; }
       const nav = performance.getEntriesByType?.('navigation')?.[0];
-      return snap && nav?.type === 'back_forward' && Date.now() - snap.at < BACK_TTL && snap.path === location.pathname && Array.isArray(snap.batches) ? snap : null;
+      return snap && nav?.type === 'back_forward' && Date.now() - snap.at < BACK_TTL && snap.path === location.pathname && Array.isArray(snap.batches) && snap.batches.length <= BACK_BATCHES ? snap : null;
     }
     // The mark goes once pagereveal has been dispatched: slate-boot.js reads it there (returnTo), and a Back can bring the
     // feed back before the first frame (home-enhancer.js afterReveal says why).
@@ -1823,14 +1929,17 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       // One row: an ordinary card, never the 2×2 lead (two rows and a gap).
       const one = [...live.grid.children].find(n => !n.matches('[data-btr-hero]')) || live.grid.firstElementChild;
       const cell = one.getBoundingClientRect().height, gap = parseFloat(getComputedStyle(live.grid).rowGap) || 0;
-      const head = live.grid.getBoundingClientRect().top - live.sec.getBoundingClientRect().top, c = cols();
+      const head = live.grid.getBoundingClientRect().top - live.sec.getBoundingClientRect().top + (source ? 0 : gap), c = cols();
       const y = live.sec.getBoundingClientRect().top;
       for (const r of records) if (r.parked) { const rows = Math.ceil((r.cards.length + (r.lead ? 3 : 0)) / c); r.sec.style.height = `${Math.round(head + rows * cell + Math.max(0, rows - 1) * gap)}px`; }
+      // A jump to the top may precede hydration of the new viewport.
+      // Never anchor to a distant row from the previous viewport.
+      if (scrollY <= 0 || y >= innerHeight) return;
       const d = live.sec.getBoundingClientRect().top - y; if (Math.abs(d) >= 1) scrollBy(0, d);
     }
 
     let shown = 1, total = 1, told = '';
-    // 场记 draws no floating indicator: the capsule's trailing slot shows 「第 N 批 ↑」 from this event instead.
+    // The capsule shows a return-to-top shortcut in the stream and a number for AI topics.
     const slateHome = () => / home /.test(` ${document.documentElement.getAttribute('data-btr-slate') || ''} `);
     function tell() {
       const sig = `${shown}/${total}/${source ? 1 : 0}`;
@@ -1861,19 +1970,8 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       if (n) jump(n, !e?.detail);
     };
     function updateSide(n) {
-      if (!side) return;
-      if (told && (n == null || n === shown) && total === batches + base()) return;
-      if (n != null && n !== shown) {
-        shown = n; const b = side.querySelector('b'); b.textContent = String(n);
-        if (!reduced.matches && !slateHome()) b.animate([{transform: 'translateY(5px)', opacity: .3}, {transform: 'none', opacity: 1}], {duration: 220, easing: EASE});
-      }
-      const count = batches + base();
-      if (!told || count !== total) {
-        total = count;
-        side.hidden = !!source && (total < 2 || innerWidth <= 640);
-        side.querySelector('.total').textContent = `共 ${total} 批`;
-      }
-      side.setAttribute('aria-label', `当前第 ${shown} 批，共 ${total} 批。按回车回到这一批开头`);
+      if (n != null) shown = n;
+      total = batches + base();
       tell();
     }
 
@@ -1905,27 +2003,17 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
     // The batch crossing the middle of the viewport is "current"; above the feed the native grid is batch 1.
     const visible = new Set();
     function track(entries) {
-      if (!box || !side) return;
+      if (!box) return;
       for (const e of entries) { if (e.isIntersecting && e.target.isConnected) visible.add(e.target); else visible.delete(e.target); }
       let n = 0;
       for (const s of visible) n = Math.max(n, s.__btrRec?.n || 0);
       // Middle of the screen on a divider or skeleton: stay on the last batch that started above it.
       if (!n) n = records[sectionAt(innerHeight / 2)]?.n || 1;
-      const classic = !slateHome();
-      const off = classic && !visible.size && box.getBoundingClientRect().top > innerHeight * .6;
       updateSide(n);
-      if (!classic) return;
-      place();
-      side.classList.toggle('off', off); side.tabIndex = off ? -1 : 0;
-    }
-
-    // Sit in the page gutter beside the feed when there is room; otherwise shrink against the edge.
-    function place() {
-      if (!side || !box || slateHome()) return;
-      const right = box.getBoundingClientRect().right, room = innerWidth - right;
-      side.classList.toggle('tight', room < 84);
-      side.hidden = !!source && (total < 2 || innerWidth <= 640);
-      side.style.left = room >= 84 ? `${Math.round(right + Math.min(24, (room - 64) / 2))}px` : '';
+      // A late layout shift (fonts, resized covers) can move the trigger
+      // between observation and delivery. The final visible section is an
+      // independent wake-up, without probing layout on every scroll event.
+      if (n && n === records.at(-1)?.n && !loading && !paused) soon();
     }
 
     let bottomIO = null, bottomHeight = 0;
@@ -1935,11 +2023,12 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       bottomIO?.disconnect();
       // CSS percentages in rootMargin resolve against width. Use pixels to match isNear() at any aspect ratio.
       bottomIO = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) round(); },
-        {rootMargin: `0px 0px ${Math.ceil(bottomHeight * 1.5)}px 0px`});
+        {rootMargin: `0px 0px ${bottomMargin(bottomHeight)}px 0px`});
       bottomIO.observe(sentinel);
       // All three thresholds are vertical distances. Percent margins depend on the root's width
       // and can leave portrait layouts underfilled, or retain too many cards on a wide display.
-      for (const io of [current, nearIO, farIO]) io?.disconnect();
+      for (const io of [current, nearIO, farIO, undoIO]) io?.disconnect();
+      undoIO = null;
       visible.clear();
       const margin = factor => `${Math.round(bottomHeight * factor)}px 0px`;
       current = new IntersectionObserver(track, {rootMargin: margin(-.45)});
@@ -1947,7 +2036,10 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
         {rootMargin: margin(NEAR)});
       farIO = new IntersectionObserver(es => {
         // Observer heights are from one layout pass. Never measure one batch after emptying another.
-        for (const e of es) if (!e.isIntersecting) park(e.target.__btrRec, e.boundingClientRect.height);
+        for (const e of es) {
+          if (e.isIntersecting) undoIO?.unobserve(e.target);
+          else park(e.target.__btrRec, e.boundingClientRect.height);
+        }
         trim();
       }, {rootMargin: margin(FAR)});
       for (const r of records) { current.observe(r.sec); nearIO.observe(r.sec); farIO.observe(r.sec); }
@@ -1964,13 +2056,7 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
         shadow.append(el('style', null, CSS));
         foot = el('div', 'foot'); foot.setAttribute('role', 'status'); foot.setAttribute('aria-live', 'polite');
         sentinel = el('div', 'btr-sentinel'); sentinel.style.height = '1px';
-        side = el('div', 'side off'); side.setAttribute('role', 'button'); side.tabIndex = 0;
-        side.title = '当前所在的推荐批次；点击回到这一批的开头';
-        side.append(el('small', null, '第'), el('b', null, '1'), el('small', null, '批'), el('span', 'total', '共 1 批'), el('span', 'live'));
-        // An emptied batch keeps its place and height, so jumping to it works; it is rendered as it comes near.
-        side.addEventListener('click', () => jump(shown));
-        side.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); jump(shown); } });
-        shadow.append(foot, side);
+        shadow.append(foot);
         box.append(style, list, uiHost, sentinel);
 
         observeBottom();
@@ -1980,7 +2066,7 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
         listen(document, 'pointerdown', menuAway, true);
         listen(window, 'scroll', scrolled, {passive: true});
         for (const t of ['wheel', 'touchmove', 'keydown', 'pointerdown']) listen(window, t, userInput, {capture: true, passive: true});
-        listen(window, 'resize', () => { closeMenu(); theme(); place(); observeBottom(); }, {passive: true});
+        listen(window, 'resize', () => { closeMenu(); theme(); observeBottom(); }, {passive: true});
         listen(document, 'pointerover', onOver, {passive: true});
         listen(document, 'pointerout', onOut, {passive: true});
         listen(document, 'pointermove', onMove, {passive: true});
@@ -1994,12 +2080,12 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
         listen(window, 'pagehide', saveBack);
         status('idle');
         if (box.previousElementSibling !== anchor || !box.isConnected) anchor.after(box);
-        theme(); place();
+        theme();
         if (!isLite() && !source) restoreBack();
         if (needsFacts() && rendered().length) refilter().catch(() => {});
       }
       if (box.previousElementSibling !== anchor || !box.isConnected) anchor.after(box);
-      theme(); place();
+      theme();
     }
 
     /* ---------- 换一批 mode: keep B 站's grid at its size ----------
@@ -2187,7 +2273,7 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       const t = host.theme(), grid = host.columns(), count = cols();
       const palette = t.dark ? ui?.DARK : ui?.LIGHT;
       const v = slateHome() ? {} : {'--btr-text': palette?.text1 || '#18191c', '--btr-muted': palette?.text2 || '#61666d', '--btr-line': palette?.line || '#e3e5e7',
-        '--btr-placeholder': t.oled ? '#000' : t.dark ? '#222' : '#f1f2f3', '--btr-side': t.oled ? 'rgba(0,0,0,.85)' : t.dark ? 'rgba(36,37,42,.92)' : 'rgba(255,255,255,.92)',
+        '--btr-placeholder': t.oled ? '#000' : t.dark ? '#222' : '#f1f2f3',
         '--btr-chip': palette?.['brand-soft'] || 'rgba(251,114,153,.1)', '--btr-menu-bg': t.oled ? '#111' : palette?.bg || '#fff', '--btr-menu-hover': palette?.soft || '#f1f2f3',
         '--btr-feed-accent': palette?.brand || '#fb7299', '--btr-feed-button': palette?.['brand-fill'] || '#d2376f', '--btr-feed-button-hover': palette?.['brand-fill-hover'] || '#bd2d61',
         '--btr-gone': t.oled ? 'rgba(0,0,0,.72)' : t.dark ? 'rgba(24,25,28,.72)' : 'rgba(255,255,255,.72)', '--btr-columns': String(count), '--btr-gap': grid.gap, '--btr-row-gap': grid.rowGap || '20px'};
@@ -2213,6 +2299,7 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
     function stop() {
       clearTimeout(timer);
       if (!box) return;
+      for (const request of pendingFeed) request.abort();
       leave(true); closeMenu(); guarding = false;
       for (const off of offs.splice(0)) off();
       for (const n of rendered()) revealer?.unobserve(n);
@@ -2220,10 +2307,10 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       for (const n of document.querySelectorAll('[data-btr-fill]')) { n.__btrFold?.(); n.remove(); }
       // A swapped-in batch went with them: B 站's own cards are the grid again (switching to 往下刷 must not leave it empty).
       for (const g of document.querySelectorAll('[data-btr-own]')) g.removeAttribute('data-btr-own');
-      box.remove(); box = shadow = list = foot = side = sentinel = skel = older = null;
-      for (const io of [current, nearIO, farIO, bottomIO]) io?.disconnect();
+      box.remove(); box = shadow = list = foot = sentinel = skel = older = null;
+      for (const io of [current, nearIO, farIO, undoIO, bottomIO]) io?.disconnect();
       bottomHeight = 0;
-      current = nearIO = farIO = bottomIO = null; cancelAnimationFrame(reflowFrame); reflowFrame = lastWidth = lastCols = 0;
+      current = nearIO = farIO = undoIO = bottomIO = null; cancelAnimationFrame(reflowFrame); reflowFrame = lastWidth = lastCols = 0;
       records = []; dropped = 0; shown = total = 1; fastUntil = 0; visible.clear(); seen.clear(); buffer = []; batches = 0; paused = false; fails = 0; loading = false; stockJob = null;
       warmCards = []; warmAt = 0; themed = themedGrid = null; told = '';
       if (idleT) { (typeof cancelIdleCallback === 'function' ? cancelIdleCallback : clearTimeout)(idleT); idleT = 0; }
@@ -2231,7 +2318,7 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
       restored();
     }
 
-    return {sync, stop, attachMore, closeMenu, disliked: bv => dislikes.has(bv), stageSections, dropDeep, theme, prepareSource, setSource, kick, stock, topUp, warm, warmReady, warming: () => !!warmJob, abortWarm, dropWarm, swapIn, ownOut, restoreCards, built, nativeReady, lightCss: () => LIGHT_CSS, jump, note: g => { if (box && isLite() && g?.isConnected) natives(g); }, get source() { return source; }, refilter: () => { refilter().catch(() => {}); }, fill: () => { try { fillRows(); } catch (_) {} }, get batches() { return batches; },
+    return {sync, stop, attachMore, closeMenu, disliked: bv => dislikes.has(bv), stageSections, dropDeep, theme, prepareSource, setSource, kick, stock, topUp, warm, warmReady, warming: () => !!warmJob, abortWarm, dropWarm, swapIn, ownOut, restoreCards, built, nativeReady, lightCss: () => LIGHT_CSS, jump, note: g => { if (box && isLite() && g?.isConnected) natives(g); }, get source() { return source; }, refilter: changed => { refilter(changed).catch(() => {}); }, fill: () => { try { fillRows(); } catch (_) {} }, get batches() { return batches; },
       get state() { return box ? {source: source?.label || '', loaded: batches + base(), current: shown, paused, loading, rendered: records.filter(r => !r.parked).length, parked: records.filter(r => r.parked).length, dropped, adaptive: {...ctl.snapshot(), state: ctl.state()}} : null; },
       get adaptive() { return ctl; }};
   }

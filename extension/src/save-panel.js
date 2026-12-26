@@ -264,21 +264,56 @@ input{font:inherit;color:var(--ink);background:none;border:0;box-shadow:inset 0 
       cv.width = box.width; cv.height = box.height;
       st.busy = 'rec'; stopLoop(); touched = true; foot();
       const rate = video.playbackRate;
-      let over = false, problem = '';
+      let over = false, problem = '', lastShown = -1;
+      const capture = () => new Promise((resolve, reject) => {
+        g.drawImage(video, 0, 0, box.width, box.height);
+        cv.toBlob(b => b ? resolve(b) : reject(new Error('capture')), 'image/webp', .92);
+      });
+      const nextFrame = () => new Promise(resolve => {
+        const done = () => {
+          clearTimeout(timer);
+          if (id) video.cancelVideoFrameCallback?.(id);
+          signal.removeEventListener('abort', done);
+          resolve();
+        };
+        const id = video.requestVideoFrameCallback?.(done);
+        const timer = setTimeout(done, id ? 250 : 16);
+        signal.addEventListener('abort', done, {once: true});
+      });
       st.stopRec = () => { over = true; };
       try {
-        if (!live) { video.pause(); await new Promise(ok => { video.addEventListener('seeked', ok, {once: true}); setTimeout(ok, 4000); video.currentTime = from; }); }
+        if (!live) {
+          video.pause();
+          await new Promise(ok => {
+            const done = () => {
+              clearTimeout(timer); signal.removeEventListener('abort', done); video.removeEventListener('seeked', done); ok();
+            };
+            const timer = setTimeout(done, 4000);
+            signal.addEventListener('abort', done, {once: true}); video.addEventListener('seeked', done, {once: true});
+            video.currentTime = from;
+          });
+        }
+        if (signal.aborted) return;
         video.playbackRate = 1;
         await video.play().catch(() => {});
         const zero = live ? video.currentTime : from, t0 = performance.now();
         while (!over && !signal.aborted) {
           const t = video.currentTime - zero;
           if (t >= seconds - .001 || video.ended || performance.now() - t0 > seconds * 4000 + 8000) break;
-          while (frames.length * step <= t + .001 && frames.length < 900) { g.drawImage(video, 0, 0, box.width, box.height); frames.push(cv.toDataURL('image/webp', .92)); }
-          go.replaceChildren(document.createTextNode(`正在录 ${Math.max(0, t).toFixed(1)} / ${seconds.toFixed(1)} 秒`), el('span', null, '点这里停下'));
-          await new Promise(ok => { if (video.requestVideoFrameCallback) { video.requestVideoFrameCallback(ok); setTimeout(ok, 250); } else requestAnimationFrame(ok); });
+          if (frames.length * step <= t + .001 && frames.length < 900) {
+            // toBlob avoids a base64 conversion on the video's rendering thread.
+            const frame = await capture();
+            while (frames.length * step <= t + .001 && frames.length < 900) frames.push(frame);
+          }
+          if (over || signal.aborted) break;
+          if (lastShown !== Math.floor(t * 10)) {
+            lastShown = Math.floor(t * 10);
+            go.replaceChildren(document.createTextNode(`正在录 ${Math.max(0, t).toFixed(1)} / ${seconds.toFixed(1)} 秒`), el('span', null, '点这里停下'));
+          }
+          await nextFrame();
         }
       } catch (e) { problem = e?.name === 'SecurityError' ? '这个网站不让读取画面。' : '没录到画面，再试一次。'; }
+      cv.width = cv.height = 0;
       video.playbackRate = rate; st.busy = false;
       if (signal.aborted) return;
       if (problem || frames.length < 2) { body.querySelector('.no')?.remove(); body.append(el('p', 'no', problem || '没录到画面，再试一次。')); foot(); return; }

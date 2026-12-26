@@ -31,7 +31,7 @@ test('home mode choice flag defaults to unchosen; manifest loads the new scripts
  const m=JSON.parse(fs.readFileSync(path.join(__dirname,'../manifest.json'),'utf8'));const all=m.content_scripts.map(e=>e.js);
  const cl=m.content_scripts.find(e=>e.js.includes('src/cleaner.js'));assert.deepEqual(cl.js,['src/bilibili-site.js','src/clean-core.js','src/cleaner.js']);assert.equal(cl.run_at,'document_start');
  const h=all.find(j=>j.includes('src/home-enhancer.js'));assert(h.indexOf('src/filter-core.js')<h.indexOf('src/home-infinite.js')&&h.indexOf('src/tag-source.js')<h.indexOf('src/home-infinite.js'));
- // clean-core runs once, in the cleaner entry above; filter-core once per page before quick-panel (manifest.test.cjs checks per-URL order).
+ // clean-core runs once, in the cleaner entry above; filter-core eagerly on the homepage and lazily elsewhere (manifest.test.cjs checks per-URL order).
  const q=all.find(j=>j.includes('src/quick-panel.js'));assert(q);});
 test('regex rules that can backtrack exponentially are refused, with a reason for the UI', () => {
   const f = require('../src/filter-core.js');
@@ -106,7 +106,7 @@ test('a short list is stored exactly as before: one plain array under its own ke
   const a = area({filterUps: ['uid:1:甲', '某某'], other: 1});
   assert.deepEqual((await f.load(a)).filterUps, ['uid:1:甲', '某某']);
   const r = await f.save(a, {filterUps: f.add(['uid:1:甲', '某某'], f.upEntry(2, '乙'), 'ups')});
-  assert.deepEqual(r, {ok: true, values: {filterUps: ['uid:1:甲', '某某', 'uid:2:乙']}, dropped: {}});
+  assert.deepEqual(r, {ok: true, values: {filterUps: ['uid:1:甲', '某某', 'uid:2:乙']}, localCount: 0});
   assert.deepEqual(a.data, {filterUps: ['uid:1:甲', '某某', 'uid:2:乙'], other: 1});
   assert.deepEqual([a.log.sets, a.log.removes], [1, 0]);
 });
@@ -117,7 +117,7 @@ test('a long list is split over several items instead of losing its oldest rules
   assert.ok(new TextEncoder().encode(JSON.stringify(ups)).length > 8192 * 2);
   const a = area();
   const r = await f.save(a, {filterUps: ups});
-  assert.equal(r.ok, true); assert.deepEqual(r.dropped, {}); assert.equal(r.values.filterUps.length, 450);
+  assert.equal(r.ok, true); assert.equal(r.localCount, 0); assert.equal(r.values.filterUps.length, 450);
   const stored = Object.keys(a.data).sort(); assert.ok(stored.length >= 3 && stored.length <= f.MAX_SHARDS, stored.join());
   assert.deepEqual(stored, ['filterUps', 'filterUps~1', 'filterUps~2', 'filterUps~3'].slice(0, stored.length));
   assert.ok(Array.isArray(a.data.filterUps) && a.data.filterUps[0] === ups[0]); // The first part is still a plain array under the old key.
@@ -128,21 +128,58 @@ test('a long list is split over several items instead of losing its oldest rules
   const few = ups.slice(0, 10), r2 = await f.save(a, {filterUps: few});
   assert.equal(r2.ok, true); assert.deepEqual(Object.keys(a.data), ['filterUps']); assert.deepEqual((await f.load(a)).filterUps, few);
 });
-test('over the limits the oldest entries go, and save() says which', async () => {
-  let kws = []; for (let i = 0; i < f.MAX_ITEMS + 3; i++) kws = f.add(kws, `词${i}`, 'keywords');
-  assert.equal(kws.length, f.MAX_ITEMS + 3); // add() itself never drops anything
-  const a = area(), r = await f.save(a, {filterKeywords: kws});
-  assert.deepEqual(r.dropped, {filterKeywords: ['词0', '词1', '词2']});
-  assert.equal(r.values.filterKeywords.length, f.MAX_ITEMS); assert.equal(r.values.filterKeywords.at(-1), `词${f.MAX_ITEMS + 2}`);
-  // Byte limit: entries at the 80-character cap in CJK do not all fit in MAX_SHARDS items.
-  const long = Array.from({length: 300}, (_, i) => `${String(i).padStart(4, '0')}${'屏'.repeat(76)}`);
+function localArea(data = {}) {
+  return {data, async get(keys) { return Object.fromEntries(keys.filter(k => k in data).map(k => [k, data[k].slice()])); },
+    async set(obj) { Object.assign(data, structuredClone(obj)); }};
+}
+test('over the sync limit preserves priority and stores the exact tail locally, without ever promoting local-only entries', async () => {
+  const kws = Array.from({length: f.MAX_LIST}, (_, i) => '电影幕后花絮' + i + '集');
+  const a = area(), local = localArea();
+  const r = await f.save(a, {filterKeywords: kws}, local);
+  assert.equal(r.ok, true); assert.equal(r.localCount, f.MAX_LIST - 500);
+  assert.deepEqual((await f.load(a)).filterKeywords, kws.slice(0, 500));
+  assert.deepEqual((await f.load(a, local)).filterKeywords, kws);
+  const last = kws.at(-1);
+  assert.equal(f.compile(await f.read(a, local)).match({title: last}).value, last);
+  assert.equal(f.exportData(await f.read(a, local)).filterKeywords.length, f.MAX_LIST);
+  const fail = await f.save(a, {filterKeywords: [...kws, '新词']}, local);
+  assert.equal(fail.ok, false); assert.deepEqual((await f.load(a, local)).filterKeywords, kws);
+  const shrink = await f.save(a, {filterKeywords: kws.slice(499)}, local);
+  assert.equal(shrink.ok, true);
+  assert.deepEqual((await f.load(a)).filterKeywords, [kws[499]]);
+  assert.deepEqual((await f.load(a,local)).filterKeywords, kws.slice(499));
+  const cleared = await f.save(a, {filterKeywords: []}, local);
+  assert.equal(cleared.ok, true); assert.deepEqual((await f.load(a, local)).filterKeywords, []);
+});
+test('a slow storage failure rolls back the local tail and competing tabs rebase rule edits in order', async () => {
+  const sync = area(), local = localArea();
+  const filterKeywords = Array.from({length: 500}, (_, i) => '每周选集' + i);
+  assert.equal((await f.save(sync, {filterKeywords}, local)).ok, true);
+  const storage = {sync,local};
+  const edits = ['甲', '乙', '甲', '丙'].map(entry => f.change(storage, {action: 'add', key: 'filterKeywords', entry}));
+  const done = await Promise.all(edits);
+  assert.deepEqual(done.map(x => x.changed), [true, true, false, true]);
+  assert.equal(sync.log.sets, 1, 'local-only changes do not spend sync writes');
+  const merged = [...filterKeywords, '甲', '乙', '丙'];
+  assert.deepEqual((await f.load(sync,local)).filterKeywords, merged);
+  const broken = {...sync, set: async () => { throw Error('write failed'); }};
+  assert.equal((await f.save(broken, {filterKeywords: ['另一个']}, local)).ok, false);
+  assert.deepEqual((await f.load(sync,local)).filterKeywords, merged);
+  assert.equal((await f.save(sync, {filterKeywords: merged.concat('新词')}, {...local, set: async () => {throw Error('full');}})).ok, false);
+  assert.deepEqual((await f.load(sync,local)).filterKeywords, merged);
+  assert.equal((await f.save(sync, {filterKeywords: merged})).ok, false);
+});
+test('byte limits include CJK entries, less-than signs and all six lists; errors are reported', async () => {
+  const long = Array.from({length: 300}, (_, i) => String(i).padStart(4, '0')+'屏'.repeat(76));
   const p = f.pack('filterKeywords', long);
-  assert.ok(p.dropped.length > 0 && p.dropped[0] === long[0]);
-  assert.deepEqual([...p.dropped, ...p.list], long);
+  assert.ok(p.extra.length > 0); assert.deepEqual([...p.list, ...p.extra], long);
   for (const [k, part] of Object.entries(p.items)) assert.ok(k.length + new TextEncoder().encode(JSON.stringify(part)).length <= 8192, k);
-  const r2 = await f.save(area(), {filterKeywords: long}); assert.equal(r2.ok, true); assert.deepEqual(r2.dropped.filterKeywords, p.dropped);
-  // "<" costs six bytes in Chrome's accounting; a list full of them still fits each item.
-  const angle = Array.from({length: 400}, (_, i) => `${i}${'<'.repeat(70)}`), r3 = await f.save(area(), {filterKeywords: angle});
+  const sync = area(), local = localArea();
+  const every = Object.fromEntries(f.LIST_KEYS.map(key => [key,long]));
+  const r = await f.save(sync,every,local); assert.equal(r.ok,true);
+  const rules = await f.load(sync,local);
+  for (const key of f.LIST_KEYS) assert.deepEqual(rules[key], long);
+  const angle = Array.from({length: 400}, (_, i) => i + '<'.repeat(70)), r3 = await f.save(area(), {filterKeywords: angle}, localArea());
   assert.equal(r3.ok, true);
   // A storage failure is reported, never thrown.
   const broken = {get: async () => ({}), set: async () => { throw new Error('MAX_WRITE_OPERATIONS_PER_MINUTE'); }, remove: async () => {}};
@@ -246,4 +283,89 @@ test('native recommendations use a validated local video ID without an extra loo
   assert.equal(bvToAv('BV1BBCEz3E5z'), 117762198345109);
   for (const n of [1, 170001, 455017605, 117762198345109, 2**51-1]) assert.equal(bvToAv(avToBv(n)), n);
   assert.equal(bvToAv('BV1AAAAAAAA0'), 0);
+});
+
+test('large shared prefixes, emoji and mixed regex keep the first matching rule and all allow-list entries', () => {
+  const base = '🎥专题连载家庭版';
+  const seq = Array.from({length: 4996}, (_, i) => base + String(i).padStart(4, '0') + '集');
+  const words = [seq.at(-1), '/第\\d+期/', base + '4', base, ...seq];
+  const m = f.compile({filterKeywords:words, filterAllowKeywords:seq.slice(0, 4500)});
+  assert.equal(m.match({title: base + ' 第3期 ' + seq.at(-1)}).value, seq.at(-1));
+  assert.equal(m.match({title: base + ' 第3期'}).value, '/第\\d+期/');
+  assert.equal(m.match({title: seq[4500]}).value, base + '4');
+  assert.equal(m.match({title: seq[4300]}), null);
+  assert.equal(m.match({title: base + '外传'}).value, base);
+  assert.equal(m.match({title: '其他'}), null);
+  for (const src of ['(((x+)))+', '(a(b|d)e)*', '(a?)+', '(?:ab.*)+', '.*a.*b.*c.*d.*']) assert.equal(f.safePattern(src), false, src);
+  for (const src of ['[()+]+', '(?:你好)+', '开箱.*测评', '第\\d+季\\s*第\\d+集']) assert.equal(f.safePattern(src),true,src);
+});
+
+test('untrusted bulk input: canonical prefixes, length boundaries and disabled filters', () => {
+  const tags = Array.from({length: 5000}, (_, i) => '## # # 旅行' + i);
+  const {changes} = f.importData({}, {filterTags: tags.concat(['#旅行99'])});
+  assert.equal(changes.filterTags.length, 5000);
+  assert.equal(changes.filterTags[4999], '旅行4999');
+  assert.throws(() => f.importData({}, {filterTags: tags.concat('多余')}), /5000/);
+  assert.equal(f.settings({filterKeywords: ['字'.repeat(79) + '💡']}).filterKeywords[0].length, 79);
+  for (const p of ['(a|aa){32}', '(a?){20}', 'a?a?a?a?a?aaaaa', 'a{40000}']) assert.equal(f.safePattern(p), false, p);
+  assert.ok(f.regexProblem('/' + 'x'.repeat(79) + '/'));
+  const rules = f.compile({filterEnabled: false, filterDedupe: false, get filterKeywords() { throw new Error('unused'); }});
+  assert.equal(rules.match({title: 'a'}), null);
+  assert.equal(rules.dedupe, false);
+});
+
+
+test('nearly full sync storage leaves the new rules local and never evicts other settings', async () => {
+  const local = localArea(), sync = area({filterKeywords: ['已有'], uiTheme: 'dark'});
+  sync.QUOTA_BYTES = 102400;
+  sync.getBytesInUse = async () => 102395;
+  sync.set = async () => { throw new Error('sync quota already full'); };
+  const changes = {filterKeywords: ['已有', '新词'], filterUps: ['uid:2211']};
+  const saved = await f.save(sync, changes, local);
+  assert.equal(saved.ok, true);
+  assert.equal(saved.localCount, 2);
+  assert.deepEqual(sync.data, {filterKeywords: ['已有'], uiTheme: 'dark'});
+  const loaded = await f.load(sync, local);
+  assert.deepEqual(loaded.filterKeywords, changes.filterKeywords);
+  assert.deepEqual(loaded.filterUps, changes.filterUps);
+});
+
+test('partial sync capacity respects the other tools on this device and the global list budget', async () => {
+  const local = localArea(), sync = area();
+  sync.getBytesInUse = async key => { assert.equal(key, null); return 96000; };
+  const filterKeywords = Array.from({length: 500}, (_, i) => '资源有限应当保留'+i);
+  const saved = await f.save(sync, {filterKeywords}, local);
+  assert.equal(saved.ok, true);
+  assert.ok(saved.localCount > 0 && saved.localCount < filterKeywords.length);
+  assert.ok(Buffer.byteLength(JSON.stringify(sync.data)) < 4500);
+  assert.deepEqual((await f.load(sync, local)).filterKeywords, filterKeywords);
+});
+
+test('quick panel previews only request block lists, wait for concurrent changes and keep the last 24 entries', async () => {
+  const sync = area(), local = localArea();
+  const storage = {sync, local}, key = 'filterKeywords';
+  const entries = Array.from({length: 4900}, (_, i) => '关键词 ' + i);
+  await f.save(sync, {[key]:entries, filterAllowKeywords:['不该出现'], filterUps:['uid:201']}, local);
+  const pending = f.change(storage, {action: 'add', key, entry: '最后一条', quick: true});
+  const preview = await f.quick({storage});
+  const result = await pending;
+  assert.equal(result.ok, true);
+  assert.equal(result.values[key], undefined);
+  assert.equal(preview[key].count, 4901);
+  assert.deepEqual(preview[key], result.preview[key]);
+  assert.deepEqual(preview[key].tail, [...entries.slice(-23), '最后一条']);
+  assert.deepEqual(preview.filterUps, {count:1, tail:['uid:201']});
+  assert.equal(preview.filterAllowKeywords, undefined);
+  assert.ok(JSON.stringify(preview).length < 1000);
+  assert.deepEqual(f.SCALAR_KEYS, f.KEYS.filter(k=>!f.LIST_KEYS.includes(k)));
+});
+
+test('adjacent repeated expressions do not cause unbounded title matching', () => {
+  for(const r of ['a+a+a+!', '.*.*否', '[A-Z]+[A-Z]+$', '(?:ab)*(?:ab)*!', '\\d{1,}\\d+!', 'a*?a*$', '.*\\w+.*!']) {
+    assert.equal(f.safePattern(r),false,r);
+    assert.ok(f.regexProblem('/' + r + '/'),r);
+  }
+  for(const r of ['^测试\\s+\\d+$', '第\\d+季\\s*第\\d+集', 'a*b+尾', 'A.{0,3}B.{1,4}C', '【.*?】.+']) {
+    assert.equal(f.regexProblem('/' + r + '/'),null,r);
+  }
 });
