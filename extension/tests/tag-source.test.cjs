@@ -238,3 +238,29 @@ test('a missing tag response cannot discard a valid category from the same card'
   assert.equal(log.urls.length, 2);
   assert.ok(log.peak <= 3);
 });
+
+test('simultaneous shape and category rules use one View request and fall back only for missing dimensions', async () => {
+  const {api, log} = boot({}, url => ({code: 0, data: url.includes('pagelist') ? [{dimension:{width:320,height:640}}] :
+    {tname:'随拍', dimension:url.includes(bv(1)) ? {width:640,height:320} : null}}));
+  assert.deepEqual(plain(await Promise.all([api.vertical(bv(1)), api.zones(bv(1))])), [false,['随拍']]);
+  assert.equal(log.urls.length, 1);
+  assert.deepEqual(plain(await Promise.all([api.zones(bv(2)), api.vertical(bv(2))])), [['随拍'],true]);
+  assert.equal(log.urls.length, 3);
+});
+
+test('changing filters discards queued lookups, but a menu sharing the same lookup still gets its answer', async () => {
+  let keep = true, unlock;
+  const blocker = new Promise(r => { unlock = r; });
+  const {api, log} = boot({}, async () => { await blocker; return {code: 0, data: [{tag_name: '旅行'}]}; });
+  const ids = Array.from({length: 30}, (_, i) => bv(i + 100));
+  const batch = api.many(ids, {needed: () => keep});
+  await settle();
+  const menu = api.get(ids[20], {interactive: true});
+  await settle();
+  keep = false; unlock();
+  assert.deepEqual(plain(await menu), ['旅行']);
+  const data = await batch;
+  assert.deepEqual(plain(data[ids[20]]), ['旅行']);
+  assert.equal(data[ids[29]], null);
+  assert.ok(log.urls.length <= 4 && log.peak <= 3);
+});

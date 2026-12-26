@@ -3,7 +3,7 @@
  * comments, the clean link) · 加速. Settings go to chrome.storage.sync; watch limits through the service worker, so
  * the self-discipline lock can hold back changes that loosen them.
  * Entry: on the 场记 homepage and video page, the capsule's trailing slot (ui-kit capsuleSlot, kept current here)
- * with the quota ring and 「第 N 批 ↑」, the panel hanging under the capsule as a T3 sheet; everywhere else a 44px ink
+ * with the quota ring and feed shortcut, the panel hanging under the capsule as a T3 sheet; everywhere else a 44px ink
  * disc of T1 glass at the right edge (K8). Alt+T and the toolbar popup open it anywhere.
  * This file is the shell (entry, placement, shortcut, settings, usage); the tabs are quick-panel-body.js, loaded
  * through need() when the entry is hovered or focused, or the panel opens.
@@ -31,16 +31,51 @@
     }
   };
   if (!globalThis.__BTR_QUICK_PLACE__) globalThis.__BTR_QUICK_PLACE__ = PLACE;
-  const home = globalThis.__BTR_HOME_CORE__, focus = globalThis.__BTR_FOCUS_CORE__, ui = globalThis.__BTR_UI__;
-  const filt = globalThis.__BTR_FILTER_CORE__, clean = globalThis.__BTR_CLEAN_CORE__, sbc = globalThis.__BTR_SB_CORE__;
-  if (!home || !focus || !ui || !filt || !clean || !sbc || window.top !== window || globalThis.__BTR_QUICK__) return;
+  const focus = globalThis.__BTR_FOCUS_CORE__, ui = globalThis.__BTR_UI__, clean = globalThis.__BTR_CLEAN_CORE__;
+  if (!focus || !ui || !clean || window.top !== window || globalThis.__BTR_QUICK__) return;
 
   const VERSION = chrome.runtime.getManifest().version;
   const scene = globalThis.__BTR_SCENE_CORE__;
   const PLAY = {commentLocation: true, sceneStudyComments: false, enabled: true, mode: 'auto', strategy: 'auto', liveEnabled: false, episodeEnabled: true, quickFab: true,
     aiEnabled: false, autoplayMode: 'native', speedRemember: false, slateLight: true, slateLiveLight: false, slateMotion: true, slateImmersive: true, slateCinemaSize: 'auto'};
-  const DEFAULTS = {...home.defaults, ...focus.defaults, ...filt.defaults, ...clean.defaults, ...sbc.defaults, ...PLAY};
-  const norm = raw => ({...raw, ...home.settings(raw), ...focus.settings(raw), ...filt.settings(raw), ...clean.settings(raw), ...sbc.settings(raw)});
+  // A closed entry needs two booleans. Even a full filter dictionary is
+  // read only by the homepage itself or by a reader opening the controls.
+  const ENTRY = {quickFab: true, focusEnabled: focus.defaults.focusEnabled};
+  let defaults = ENTRY, filt, pending, readVersion = 0;
+  async function loadSettings(need) {
+    const jobs = [];
+    if (!globalThis.__BTR_HOME_CORE__) jobs.push(need('src/home-core.js'));
+    if (!globalThis.__BTR_FILTER_CORE__) jobs.push(need('src/filter-core.js'));
+    if (!globalThis.__BTR_SB_CORE__) jobs.push(need('src/sb-core.js'));
+    await Promise.all(jobs);
+    const home = globalThis.__BTR_HOME_CORE__, sbc = globalThis.__BTR_SB_CORE__;
+    const rules = globalThis.__BTR_FILTER_CORE__;
+    const base = {...home.defaults, ...focus.defaults, ...clean.defaults, ...sbc.defaults, ...PLAY,
+      ...Object.fromEntries(rules.SCALAR_KEYS.map(k => [k, rules.defaults[k]]))};
+    let raw;
+    pending = {};
+    try {
+      raw = await chrome.storage.sync.get(base);
+      for (const [k, v] of Object.entries(pending)) if (k in base) raw[k] = v.newValue ?? base[k];
+    } finally { pending = null; }
+    filt = rules; defaults = base;
+    Object.assign(Q, {home, filt, sbc});
+    s = {...focus.settings(raw), ...home.settings(raw), ...clean.settings(raw), ...sbc.settings(raw),
+      ...Object.fromEntries(Object.keys(PLAY).map(k => [k, raw[k]])), ...filt.settings(raw)};
+  }
+  // No list IPC for a hover, a playback panel or a closed tab.
+  let previewDirty = true;
+  function requestPreview() {
+    if (!previewDirty || !filt || !panel || tab !== 'home') return;
+    const token = ++readVersion;
+    previewDirty = false;
+    filt.quick(chrome).then(data => {
+      if (token !== readVersion) return;
+      if (!data) { previewDirty = true; return; }
+      Q.preview = data;
+      if (panel && tab === 'home') rebuildOrPatch();
+    }, () => { if (token === readVersion) previewDirty = true; });
+  }
   const FOCUS_KEYS = new Set(Object.keys(focus.defaults));
   const {EASE, MOTION} = ui;
   const reduced = ui.reduced;
@@ -49,7 +84,7 @@
   const isOverseasHome = () => isHome() && !!document.querySelector('.recommended-container_overseas');
   const isPlayer = () => /\/(?:video|bangumi\/play|list|medialist|festival|cheese\/play)\//.test(location.pathname) || location.hostname === 'live.bilibili.com';
 
-  let s = {...DEFAULTS}, usage = null, lock = {locked: false}, host = null, shadow = null, fab = null, panel = null, tab = '', open = false, posY = null;
+  let s = {...ENTRY}, usage = null, lock = {locked: false}, host = null, shadow = null, fab = null, panel = null, tab = '', open = false, posY = null;
   let started = false;
   // The panel's five tabs, in the order the body draws them; the body itself loads on demand (see loadBody).
   const TAB_IDS = ['brake', 'home', 'clean', 'play', 'speed'];
@@ -166,7 +201,7 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
     if (first) {
       slot.entry.addEventListener('click', () => toggle());
       for (const t of ['pointerenter', 'focus']) slot.entry.addEventListener(t, warm, {once: true});
-      slot.batch.addEventListener('click', () => globalThis.__BTR_HOME_FEED__?.jump?.(batchN));
+      slot.batch.addEventListener('click', () => globalThis.__BTR_HOME_FEED__?.jump?.(batchN === -1 ? 1 : batchN));
       slot.track();
     }
     const r = PLACE.ring(usage, s.focusEnabled);
@@ -178,7 +213,7 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
     (slot || ui.capsuleSlot()).remove();
     slot = null;
   }
-  // 无限下滑 on the 场记 homepage: 「第 N 批 ↑」 in the slot while the batch under the middle of the screen is not the first.
+  // The capsule returns to the top of the stream or to the start of the current AI selection.
   // home-infinite's index lags the scroll by a frame (an IntersectionObserver); at the very top it is known in the
   // scroll event (batch 1), so a jump there drops the chip and its room in the frame it lands (R2-6).
   const atTop = () => { if (scrollY <= 0 && batchN) setBatch(0); };
@@ -190,7 +225,7 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
   }
   document.addEventListener('btr-feed-batch', e => {
     const d = e.detail || {};
-    setBatch(d.mode === 'infinite' && d.n > 1 ? d.n : 0);
+    setBatch(d.mode === 'infinite' && d.n > 1 ? (d.theme ? d.n : -1) : 0);
   });
 
   /** The entry for this page: the capsule's slot, the floating button, or nothing (turned off; the video page's
@@ -310,7 +345,8 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
     if (!bodyLoad) {
       const make = () => globalThis.__BTR_QUICK_BODY__;
       const need = globalThis.__BTR_NEED__;
-      bodyLoad = (make() ? Promise.resolve() : need ? need('src/quick-panel-body.js') : Promise.reject(new Error('need() missing')))
+      bodyLoad = Promise.all([loadSettings(need),
+        make() ? Promise.resolve() : need ? need('src/quick-panel-body.js') : Promise.reject(new Error('need() missing'))])
         .then(() => {
           if (!make()) throw new Error('quick-panel-body did not run');
           body = make()(Q);
@@ -521,14 +557,16 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes.focusLock) { refreshLock().then(() => rebuildOrPatch()); return; }
-    if (area !== 'sync') return;
-    // A block list changed, possibly one part of a split one: read the lists whole again.
-    if (filt.load && filt.touches?.(changes) && Object.keys(changes).some(k => !(k in DEFAULTS) || filt.LIST_KEYS?.includes(k))) {
-      filt.load(chrome.storage.sync).then(v => { Object.assign(s, v); rebuildOrPatch(); }, () => {});
+    if (pending && area === 'sync') Object.assign(pending, changes);
+    if ((area === 'sync' && filt?.touches(changes) && Object.keys(changes).some(k => !filt.SCALAR_KEYS.includes(k))) ||
+        (area === 'local' && filt?.localChange(changes))) {
+      previewDirty = true;
+      readVersion++;
+      requestPreview();
     }
-    if (!Object.keys(changes).some(k => k in DEFAULTS)) return;
-    for (const k of Object.keys(DEFAULTS)) if (changes[k]) s[k] = changes[k].newValue;
-    s = norm(s);
+    if (area !== 'sync' || !Object.keys(changes).some(k => k in defaults)) return;
+    for (const k of Object.keys(defaults)) if (changes[k]) s[k] = changes[k].newValue ?? defaults[k];
+    if (body) Object.assign(s, Q.home.settings(s), focus.settings(s), clean.settings(s), Q.sbc.settings(s));
     if (panel) {
       body?.refreshFoot();
       rebuildOrPatch(); // Patch immediately, so switches never snap back and forth.
@@ -540,9 +578,8 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
 
   async function start() {
     try {
-      const [sync, local, rules] = await Promise.all([chrome.storage.sync.get(DEFAULTS), chrome.storage.local.get(['flowQuickY', 'flowQuickTab', 'flowQuickTipSeen']),
-        filt.load ? filt.load(chrome.storage.sync).catch(() => null) : null]);
-      s = {...norm(sync), ...rules};
+      const [sync, local] = await Promise.all([chrome.storage.sync.get(ENTRY), chrome.storage.local.get(['flowQuickY', 'flowQuickTab', 'flowQuickTipSeen'])]);
+      if (!filt) Object.assign(s, sync);
       if (Number.isFinite(local.flowQuickY)) posY = local.flowQuickY;
       tab = isHome() ? 'home' : isPlayer() ? 'play' : TAB_IDS.includes(local.flowQuickTab) ? local.flowQuickTab : 'brake';
       await refreshUsage();
@@ -563,8 +600,8 @@ button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
 
   // What the body sees of the shell. State goes through accessors so the body always reads the current value.
   const Q = {
-    chrome, ui, home, focus, filt, clean, sbc, scene, VERSION, FOCUS_KEYS, el, btn, toast, close, refreshLock,
-    isHome, isOverseasHome, isPlayer, capsuleKind, keyName, root,
+    chrome, ui, focus, clean, scene, VERSION, FOCUS_KEYS, el, btn, toast, close, refreshLock,
+    isHome, isOverseasHome, isPlayer, capsuleKind, keyName, root, requestPreview, preview: {},
     get s() { return s; }, get usage() { return usage; }, get shadow() { return shadow; },
     get lock() { return lock; }, set lock(v) { lock = v; },
     get tab() { return tab; }, set tab(v) { tab = v; },

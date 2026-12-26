@@ -46,3 +46,10 @@
   .n-more{grid-template-columns:96px minmax(0,1fr)}
 }
 @media (max-width:480px){.n-wrap{padding-inline:20px}.n-art>*{zoom:.8}.n-x{flex-wrap:wrap}}
+
+.n-art .sc-save{width:min(340px,calc(100% - 56px))}
+.n-sample{padding:24px 28px;font-size:16px;line-height:1.48}
+.n-sample small{color:var(--btr-text3)}
+.n-sample p{margin-top:12px}
+.n-sample [lang]{color:var(--btr-text2);font-size:14px;margin-top:4px}
+.n-where a{color:inherit;text-underline-offset:3px}

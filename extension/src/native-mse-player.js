@@ -2602,7 +2602,7 @@
       playableQualities: () => selection.videos.map((item) => ({ id: Number(item.id) || 0, bandwidth: Number(item.bandwidth) || 0 })).filter((item) => item.id),
       video,
       getDebug: () => ({
-        version: "4.1.2",
+        version: "4.2.0",
         architecture: "bilibili-native-ui-progressive-mse-0.8-core",
         quality: qualityLabel(presentedVideo()),
         qualityId: Number(presentedVideo()?.id) || 0,

@@ -97,6 +97,8 @@ with sync_playwright() as p:
  ctx,page,st,errors=open_page(FIXTURE,['abort','empty'])
  page.wait_for_function("document.querySelectorAll('#btr-flow-feed .btr-batch').length>=1",timeout=20000)
  assert page.evaluate(toast)==[];assert not errors,errors
+ # The first complete row is painted before every parallel request (and the debounced save) finishes.
+ page.wait_for_function("fixtureStorage.all.local.flowAdaptive?.lanes>=1",timeout=12000)
  a=page.evaluate("fixtureStorage.all.local.flowAdaptive");assert a['lanes']>=1
  ok('connection reset and empty answers are retried transparently; feed loads, no toast');ctx.close()
  # 6. hover preview, default = inline video like B 站's native cards

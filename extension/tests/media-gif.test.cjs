@@ -203,3 +203,23 @@ test('loop count, odd buffers and wrong calls', () => {
   assert.equal(gif.finish(), gif.finish());
   assert.throws(() => gif.add(f, 50), /finished/);
 });
+
+test('Blob export seals completed frames and preserves the exact bytes, including a final hold', async () => {
+  const width = 384, height = 240, pixels = new Uint32Array(width * height), rgba = new Uint8Array(pixels.buffer);
+  const raw = create({width, height}), blob = create({width, height, blob: true});
+  let seed = 552;
+  for (let i = 0; i < 26; i++) {
+    for (let p = 0; p < pixels.length; p++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      pixels[p] = (seed >>> 25) * 0x020202 | 0xff000000;
+    }
+    raw.add(rgba, 80); blob.add(rgba, 80);
+  }
+  raw.add(rgba, 600); blob.add(rgba, 600);
+  const file = blob.finish();
+  assert.equal(file.type, 'image/gif');
+  assert.ok(file.size > (2 << 20));
+  assert.equal(file.size, blob.size);
+  assert.deepEqual(new Uint8Array(await file.arrayBuffer()), raw.finish());
+  assert.equal(blob.finish(), file);
+});

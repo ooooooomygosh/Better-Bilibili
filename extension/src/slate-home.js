@@ -1,6 +1,6 @@
 /* BiliThrottle 场记 (Slate) — the homepage's lead card. Isolated world, document_start, homepage only.
  *
- * Every batch (B 站's first screen, each 无限下滑 / AI batch) gets one lead: the card with the most danmaku (plays break
+ * B 站's first screen and each AI selection can have a lead: the card with the most danmaku (plays break
  * a tie, or decide where no card shows danmaku), and only when a 2×2 card leaves the rows as full as they would be
  * without it. It is marked data-btr-hero (CSS spans it 2×2 and moves it first with `order`); its plays and danmaku go
  * after its UP line (data-btr-tally, printed by CSS). B 站's card nodes are only marked, never moved or edited.
@@ -108,7 +108,15 @@
   /** Columns the grid lays out: under 场记 the breakpoints of slate-home.css (repeat(5|4|3|2) at 1400 / 1100 / 680 px), read
    * from matchMedia, which needs no layout. Elsewhere (classic look) the computed style, as before. */
   const compact = matchMedia('(max-width:679px)'), narrow = matchMedia('(max-width:1099px)'), medium = matchMedia('(max-width:1399px)');
-  const breakpointColumns = () => compact.matches ? 2 : narrow.matches ? 3 : medium.matches ? 4 : 5;
+  // Keep these breakpoints in sync with --btr-density-cols in slate-home.css.
+  const wide = matchMedia('(min-width:1800px)'), roomy = matchMedia('(min-width:2200px)');
+  function breakpointColumns() {
+    const density = html.getAttribute('data-btr-density');
+    if (compact.matches) return 2;
+    if (density === 'large') return narrow.matches ? 2 : medium.matches ? 3 : 4;
+    if (density === 'compact') return narrow.matches ? 3 : medium.matches ? 5 : roomy.matches ? 8 : wide.matches ? 7 : 6;
+    return narrow.matches ? 3 : medium.matches ? 4 : 5;
+  }
   const columns = grid => homeOn() ? breakpointColumns() : getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
   /* A grid child that takes no cell: our marks (home-enhancer.js hides these), B 站's pieces the 场记 grid hides or
    * positions outside the cells (carousel, floors, the 换一换 button). */
@@ -142,6 +150,7 @@
    * card stays, and `want` is what is missing. null: not a grid whose cells can be counted here. */
   function tail(grid) {
     if (!homeOn() || !(completes(grid) || (html.hasAttribute('data-btr-infinite') && grid?.closest('#btr-flow-feed')))) return null;
+    if (grid.hasAttribute('data-btr-stream')) return {want: rest(grid.childElementCount, false, columns(grid)), have: 0};
     const slots = [...grid.children].filter(isSlot), base = slots.filter(n => !n.matches(SPARE));
     return {want: rest(base.length, base.some(n => n.hasAttribute('data-btr-hero')), columns(grid)), have: slots.length - base.length};
   }
@@ -190,6 +199,11 @@
    * read from the layout in between, so the browser restyles once for the whole pass. */
   function lead(grid, changed) {
     if (!grid?.isConnected) return;
+    if (grid.hasAttribute('data-btr-stream')) {
+      const active = homeOn();
+      for (const n of grid.children) if (n.__btrCard?.followed) n.toggleAttribute('data-btr-followed', active);
+      return;
+    }
     if (grid !== watched && grid.hasAttribute('data-btr-grid')) watchNative(); // B 站 put another grid in its place
     if (changed && pinned(grid, changed)) { squareUp(grid); return; }
     // A synchronous full pass (including a warm swap) already covers all
@@ -333,7 +347,8 @@
     }
   }
   // Our own batches announce themselves (home-infinite.js fillBatch). After that their cards still change in place:
-  // 不感兴趣 swaps a card for a placeholder, a refill takes cards out and appends spares. Each grid is watched.
+  // Only topic grids need lead selection. Stream grids are filled by the
+  // feed and never get a per-section observer.
   const ownGrids = new WeakSet();
   function watchOwn(grid) {
     if (ownGrids.has(grid)) return;
@@ -342,11 +357,11 @@
   }
   // A new batch is announced before its section is in the page (home-infinite.js append): pick once it is, which is
   // before the browser draws it (a microtask runs once append() is done), so no card moves after it lands.
-  document.addEventListener('btr-flow-batch', e => { const g = e.detail?.grid; if (!g) return; watchOwn(g); if (g.isConnected) lead(g); else queueMicrotask(() => lead(g)); });
+  document.addEventListener('btr-flow-batch', e => { const g = e.detail?.grid; if (!g || g.hasAttribute('data-btr-stream')) return; watchOwn(g); if (g.isConnected) lead(g); else queueMicrotask(() => lead(g)); });
   const all = () => document.querySelectorAll('[data-btr-grid],#btr-flow-feed .btr-grid');
   // Ready / filtered / ad marks arrive as attributes after the cards: one cheap observer on the root's flags.
   const flags = new MutationObserver(() => { if (!isHome()) return; watchNative(); if (watched) later(watched); });
-  flags.observe(html, {attributes: true, attributeFilter: ['data-btr-slate', 'data-btr-home-clean', 'data-btr-home-fallback', 'data-btr-home-ui', 'data-btr-infinite', 'data-btr-ai-feed', 'data-btr-hide-ads', ...SWEPT.map(x => x[0])]});
+  flags.observe(html, {attributes: true, attributeFilter: ['data-btr-density', 'data-btr-slate', 'data-btr-home-clean', 'data-btr-home-fallback', 'data-btr-home-ui', 'data-btr-infinite', 'data-btr-ai-feed', 'data-btr-hide-ads', ...SWEPT.map(x => x[0])]});
   document.addEventListener('btr-slate-change', () => { if (!isHome()) return; watchNative(); all().forEach(g => later(g, 0)); });
   // A different column count changes whether a 2×2 lead fills its rows, and where the last full row ends.
   let resizeT = 0;

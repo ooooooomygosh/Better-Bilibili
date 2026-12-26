@@ -57,7 +57,7 @@ test('manifest: no new permissions, scripts wired', () => {
   for (const dep of ['src/ui-kit.js', 'src/sb-core.js', 'src/sb-sources.js']) {
     assert.ok(video.includes(dep) && video.indexOf(dep) < video.indexOf('src/sponsorblock.js'), `${dep} before sponsorblock.js`);
   }
-  const q = m.content_scripts.find(x => x.js.includes('src/quick-panel.js')); assert(q.js.indexOf('src/sb-core.js') < q.js.indexOf('src/quick-panel.js'));
+  const q = m.content_scripts.find(x => x.js.includes('src/quick-panel.js')); assert(!q.js.includes('src/sb-core.js'));
 });
 test('popup one-click switch, welcome asks, options lists every category', () => {
   const ph = read('ui/popup.html'), pj = read('ui/popup.js');

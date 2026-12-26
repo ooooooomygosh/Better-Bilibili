@@ -286,13 +286,13 @@ function fakeClock(start = 1700000000000) {
 
 function bridgeContext(stored = {}) {
   const clock = fakeClock();
-  const sent = [], writes = [], posted = [];
+  const sent = [], writes = [], posted = [], reads = [];
   let onMessage = null;
   const window = {top: null, postMessage(data) { posted.push(data); }, addEventListener(type, handler) { if (type === 'message') onMessage = handler; }};
   window.top = window;
   const chrome = {
     storage: {
-      sync: {get(_keys, callback) { callback({...stored}); }, set(values) { writes.push(values); return Promise.resolve(); }, remove() { return Promise.resolve(); }},
+      sync: {get(keys, callback) { reads.push(keys); callback(Object.fromEntries(Object.entries(stored).filter(([k]) => !keys || keys.includes(k)))); }, set(values) { writes.push(values); return Promise.resolve(); }, remove() { return Promise.resolve(); }},
       onChanged: {addListener() {}}
     },
     runtime: {sendMessage(message) { sent.push(message); return Promise.resolve(); }}
@@ -301,8 +301,16 @@ function bridgeContext(stored = {}) {
     Date: clock.Date, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout});
   vm.runInContext(read('bridge.js'), context);
   const send = (type, payload) => onMessage({source: window, data: {channel: CHANNEL, type, payload}});
-  return {clock, sent, writes, posted, send};
+  return {clock, sent, writes, posted, send, reads};
 }
+
+test('bridge: initial player settings do not fetch block lists, AI or site preferences', () => {
+  const b = bridgeContext({filterKeywords: Array(500).fill('旅行'), bufferAheadSeconds: 90, compatibilityMode: true});
+  assert.equal(b.reads.length, 1);
+  assert.ok(b.reads[0].includes('bufferAheadSeconds') && b.reads[0].includes('compatibilityMode'));
+  assert.ok(!b.reads[0].some(k => /^(?:filter|ai|universal)/.test(k)));
+  assert.equal(b.posted.at(-1).payload.bufferAheadSeconds, 90);
+});
 
 test('bridge: new installations and old settings get 预缓冲时长「自动」; a hand-picked length is kept', () => {
   const fresh = bridgeContext({});
@@ -478,7 +486,8 @@ function pageHook(options = {}) {
     async start() {
       send('settings', {enabled: true, mode: 'mainland'});
       await clock.advance(1200);
-      // A first segment: the slow-start guard has nothing to say about these takeovers.
+      // Playback is ready in these fixtures. A range alone no longer disarms the startup guard.
+      element.readyState = 3;
       players.at(-1)?.options.onSegment({kind: 'video', bytes: 1024, pieces: 1});
     }};
 }

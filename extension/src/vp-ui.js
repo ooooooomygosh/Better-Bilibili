@@ -78,14 +78,37 @@
   }
 
   /* ---------- discovery ---------- */
-  // Videos in shadow roots too (vp-boot.js walks them); the boot script runs first in this world.
-  const allVideos = () => (typeof globalThis.__BTR_VP_DEEP__ === 'function' ? globalThis.__BTR_VP_DEEP__() : [...document.querySelectorAll('video')]);
+  const discovery = globalThis.__BTR_VP_DISCOVERY__;
+  let timer = 0, frame = 0, running = false;
+  const near = new IntersectionObserver(entries => {
+    for (const e of entries) if (e.isIntersecting) consider(e.target);
+  });
+  function drop(v) {
+    const c = ctls.get(v);
+    if (!c) return;
+    ctls.delete(v);
+    c.destroy();
+  }
   function consider(v) {
-    if (!(v instanceof HTMLVideoElement) || ctls.has(v) || !v.isConnected || ctls.size >= 8) return;
+    if (!running || !(v instanceof HTMLVideoElement) || ctls.has(v) || !v.isConnected || v.closest('btr-vp')) return;
     const r = v.getBoundingClientRect();
-    if (r.width < 200 || r.height < 112) return;
-    if (v.closest('btr-vp')) return;
+    if (r.width < 200 || r.height < 112) { near.observe(v); return; }
+    if (ctls.size >= 8) {
+      // A long feed must still give the ninth visible player a turn.
+      near.observe(v);
+      if (v.paused && (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth)) return;
+      const victim = [...ctls.keys()].find(old => {
+        if (!old.paused || old === document.pictureInPictureElement) return false;
+        const b = old.getBoundingClientRect();
+        return !old.isConnected || !b.width || b.bottom <= 0 || b.top >= innerHeight || b.right <= 0 || b.left >= innerWidth;
+      });
+      if (!victim) return;
+      drop(victim);
+      if (victim.isConnected) near.observe(victim);
+    }
+    near.unobserve(v);
     ctls.set(v, controller(v));
+    schedule();
   }
   // Two videos in one frame (TED runs its ad in a second <video> over the talk): one overlay, on the one that plays;
   // on a tie the later one, which is the film rather than the ad or poster preview.
@@ -104,31 +127,41 @@
     }
     return false;
   }
-  const onMedia = e => {
-    consider(e.target);
-    if (ctls.size > 1) for (const c of ctls.values()) c.place();
-  };
-  let timer = 0, deepTimer = 0;
-  function sweep() {
-    for (const [v, c] of ctls) if (!v.isConnected) { c.destroy(); ctls.delete(v); }
-    if (document.visibilityState === 'visible') for (const c of ctls.values()) c.place();
+  function prune() {
+    for (const v of ctls.keys()) if (!v.isConnected) drop(v);
+    if (!ctls.size) { clearTimeout(timer); timer = 0; }
   }
-  function start() {
-    if (start.done) return;
-    start.done = true;
-    readSite().then(() => {
-      for (const e of ['loadedmetadata', 'play', 'playing', 'pause', 'resize']) document.addEventListener(e, onMedia, true);
-      window.addEventListener('keydown', onKey, true);
-      for (const v of allVideos()) consider(v);
-      timer = setInterval(sweep, 1000);
-      // Players built later inside shadow roots send no media events to the document: look again after a click and
-      // now and then while the tab is in front.
-      let soon = 0, beat = 0;
-      const rescan = () => { for (const v of allVideos()) consider(v); };
-      document.addEventListener('pointerdown', () => { clearTimeout(soon); soon = setTimeout(rescan, 1200); }, true);
-      deepTimer = setInterval(() => { if (document.visibilityState === 'visible' && ++beat <= 30) rescan(); }, 10000);
-      chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.vpSites) site = core.siteSettings(ch.vpSites.newValue, ORIGIN); });
-    });
+  function sweep() {
+    frame = 0;
+    prune();
+    if (!document.hidden) for (const c of ctls.values()) c.place();
+    schedule();
+  }
+  function schedule() {
+    if (!timer && !document.hidden && ctls.size) timer = setTimeout(() => { timer = 0; sweep(); }, 1500);
+  }
+  function onMedia(video, type) {
+    consider(video);
+    if (type && ctls.size > 1 && !frame && !document.hidden) frame = requestAnimationFrame(sweep);
+  }
+  const fallback = e => onMedia(e.target, e.type);
+  const mediaEvents = ['loadedmetadata', 'play', 'playing', 'pause', 'resize'];
+  function visibility() {
+    clearTimeout(timer); timer = 0;
+    if (!document.hidden) sweep();
+  }
+  function siteChanged(ch, area) { if (area === 'local' && ch.vpSites) site = core.siteSettings(ch.vpSites.newValue, ORIGIN); }
+  async function start(first) {
+    if (running) return;
+    await readSite();
+    running = true;
+    if (discovery) discovery.listen(onMedia, prune);
+    else for (const e of mediaEvents) document.addEventListener(e, fallback, true);
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('keydown', onKey, true);
+    chrome.storage.onChanged.addListener(siteChanged);
+    consider(first);
+    for (const v of document.querySelectorAll('video')) consider(v);
   }
 
   /* ---------- one controller per video ---------- */
@@ -175,6 +208,7 @@
       cur = $('.cur'), dur = $('.dur'), hud = $('.hud'), hold = $('.hold'), toastEl = $('.toast'), volInput = $('.vol input'), srLayer = $('.sr'), cuesEl = $('.cues');
     const attr = (el, k, on) => { if (on) el.setAttribute(k, typeof on === 'string' ? on : ''); else el.removeAttribute(k); };
     const cleanups = [];
+    let destroyed = false, srVersion = 0;
     const on = (t, ev, fn, opt) => { t.addEventListener(ev, fn, opt); cleanups.push(() => t.removeEventListener(ev, fn, opt)); };
 
     let mode = 'full';              // full | lite
@@ -201,7 +235,7 @@
         // Two videos in one player box (an ad over the talk): our hosts stand together at its end, in any order.
         const b = liteBox(); let after = host.nextElementSibling;
         while (after?.localName === 'btr-vp') after = after.nextElementSibling;
-        return host.parentNode === b && !after && b.contains(video);
+        return b ? host.parentNode === b && !after && b.contains(video) : host.previousSibling === video;
       }
       return host.parentNode === video.parentNode && host.previousSibling === video;
     }
@@ -213,7 +247,7 @@
     }
     let last = '';
     function place() {
-      if (fsOurs) return;
+      if (destroyed || fsOurs || !video.isConnected) return;
       if (!placed()) {
         // The video was moved (多画面's move mode, or the site re-rendered): stay out of the way until it is back.
         if (video.parentNode && !globalThis.__BTR_VP_MULTI__?.isOpen?.()) insert(); else { host.style.setProperty('display', 'none', 'important'); return; }
@@ -534,11 +568,12 @@
     }
     function checkLoop() { if (abA != null && abB != null && video.currentTime >= abB) video.currentTime = abA; }
     async function multiView() {
-      const vids = allVideos().filter(v => v.isConnected && v.readyState > 0 && v.getBoundingClientRect().width >= 120);
+      const vids = (globalThis.__BTR_VP_DEEP__?.() || [...document.querySelectorAll('video')]).filter(v => v.isConnected && v.readyState > 0 && v.getBoundingClientRect().width >= 120);
       if (vids.length < 2) { openMenu('multi1'); return; }
       if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
       try {
         await load('multi');
+        if (destroyed) return;
         globalThis.__BTR_VP_MULTI__.open({videos: vids, focus: video, layout: 'auto', onClose: () => { for (const c of ctls.values()) c.place(); }});
       } catch (e) { toast(`多画面没能打开：${e.message}`); }
     }
@@ -553,18 +588,20 @@
       closeMenu();
     }
     async function strip() {
-      try { await load('strip'); closeMenu(); globalThis.__BTR_VP_STRIP__.open(ctx); }
+      try { await load('strip'); if (destroyed) return; closeMenu(); globalThis.__BTR_VP_STRIP__.open(ctx); }
       catch (e) { toast(`取帧没能打开：${e.message}`); }
     }
 
     /* ----- 超分 ----- */
     async function setSr(m, level = site.srLevel) {
+      const version = ++srVersion;
       if (!m) {
         sr?.destroy(); sr = null; srState = null;
         saveSite({sr: ''}); syncButtons(); renderMenu();
         return;
       }
       try { await load('sr'); } catch (e) { toast(`超分没能加载：${e.message}`); return; }
+      if (destroyed || version !== srVersion) return;
       const SR = globalThis.__BTR_VP_SR__;
       if (!SR?.supported()) { toast('这台电脑的浏览器没有 WebGL2，超分不可用。'); return; }
       if (sr) { sr.setMode(m); sr.setLevel(level); }
@@ -631,7 +668,7 @@ ${st && !st.fallback ? `<p class="stat">${st.fps} fps · GPU ${Number(st.gpuMs).
 <p class="note">通用适合实拍，动画会把线条收得更利落。画面在本机显卡上处理，不上传。</p>`;
       } else if (n === 'sub') {
         html = '<p class="note">正在加载字幕工具…</p>';
-        load('asr').then(() => { if (menuName === 'sub') globalThis.__BTR_VP_ASR__.menu(ctx, menuEl); }, e => { if (menuName === 'sub') menuEl.innerHTML = `<p class="note bad">${esc(e.message)}</p>`; });
+        load('asr').then(() => { if (!destroyed && menuName === 'sub') globalThis.__BTR_VP_ASR__.menu(ctx, menuEl); }, e => { if (menuName === 'sub') menuEl.innerHTML = `<p class="note bad">${esc(e.message)}</p>`; });
       } else if (n === 'more' || n === 'lite') {
         // Lite mode, and a narrow player whose bar has no room for them, reach 倍速 / 字幕 / 超分 from here.
         const tools = `<button class="item" data-do="speedmenu">倍速<small>${core.speedLabel(desired)}</small></button><button class="item" data-do="submenu">字幕<small>${sub.active ? '开' : ''}</small></button><button class="item" data-do="srmenu">超分<small>${sr ? '开' : '关'}</small></button><div class="sep"></div>`;
@@ -970,6 +1007,9 @@ ${n === 'more' ? '<div class="sep"></div><button class="item" data-do="lite">用
     const api = {
       place, wantsKeys, key, ctx,
       destroy() {
+        if (destroyed) return;
+        destroyed = true;
+        cancel();
         clearTimeout(hideTimer); clearTimeout(toastTimer); clearTimeout(hudTimer); cancelAnimationFrame(rafId);
         if (fsOurs) document.exitFullscreen().catch(() => {});
         sr?.destroy(); sr = null;
@@ -1022,6 +1062,15 @@ ${n === 'more' ? '<div class="sep"></div><button class="item" data-do="lite">用
     // Test and debugging hook: the controllers' contexts by video.
     _ctx: v => ctls.get(v)?.ctx || null,
     _count: () => ctls.size,
-    stop() { clearInterval(timer); clearInterval(deepTimer); for (const c of ctls.values()) c.destroy(); ctls.clear(); window.removeEventListener('keydown', onKey, true); }
+    stop() {
+      running = false;
+      discovery?.stop(); near.disconnect();
+      clearTimeout(timer); timer = 0; cancelAnimationFrame(frame); frame = 0;
+      for (const v of ctls.keys()) drop(v);
+      for (const e of mediaEvents) document.removeEventListener(e, fallback, true);
+      chrome.storage.onChanged.removeListener(siteChanged);
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('keydown', onKey, true);
+    }
   };
 })();

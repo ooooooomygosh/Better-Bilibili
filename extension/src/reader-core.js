@@ -16,12 +16,14 @@
   const DAYS = Object.keys(PAPERS).filter(k => !PAPERS[k].dark), NIGHTS = Object.keys(PAPERS).filter(k => PAPERS[k].dark);
   const SIZE = Object.freeze({min: 15, max: 30, normal: 19}), FACES = ['sans', 'serif', 'kai'], STEPS = ['s', 'm', 'l'];
   const LEADING = Object.freeze({s: 1.62, m: 1.86, l: 2.14}), WIDTH = Object.freeze({s: 30, m: 36, l: 44});
-  const defaults = Object.freeze({size: SIZE.normal, face: 'sans', leading: 'm', width: 'm', day: 'white', night: 'dusk', mode: 'auto'});
+  const defaults = Object.freeze({size: SIZE.normal, face: 'sans', leading: 'm', width: 'm', widthPct: 0, continuous: true, day: 'white', night: 'dusk', mode: 'auto'});
   function settings(raw) {
     const s = raw && typeof raw === 'object' ? raw : {}, one = (v, list, or) => list.includes(v) ? v : or, n = Math.round(Number(s.size));
     return {
       size: Number.isFinite(n) && n ? Math.max(SIZE.min, Math.min(SIZE.max, n)) : SIZE.normal, face: one(s.face, FACES, 'sans'),
-      leading: one(s.leading, STEPS, 'm'), width: one(s.width, STEPS, 'm'), day: one(s.day, DAYS, 'white'), night: one(s.night, NIGHTS, 'dusk'), mode: one(s.mode, ['auto', 'day', 'night'], 'auto')
+      leading: one(s.leading, STEPS, 'm'), width: one(s.width, STEPS, 'm'),
+      widthPct: Number.isFinite(s.widthPct) && s.widthPct > 0 ? Math.min(100, Math.max(20, Math.round(s.widthPct))) : 0,
+      continuous: s.continuous !== false, day: one(s.day, DAYS, 'white'), night: one(s.night, NIGHTS, 'dusk'), mode: one(s.mode, ['auto', 'day', 'night'], 'auto')
     };
   }
   /** The paper on the table now. */
@@ -104,7 +106,8 @@
     return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
   }
 
-  const api = Object.freeze({PAPERS, DAYS, NIGHTS, SIZE, FACES, STEPS, LEADING, WIDTH, defaults, settings, paperOf, pickPaper, route, step, stepLabel, chapterTitle, count, lengthOf, lengthText, isCJK, minutes, remember, day});
+  const showButton = (origin, flags) => flags?.readerButton ?? !/^https:\/\/(?:mobile\.)?(?:x|twitter)\.com$/.test(origin);
+  const api = Object.freeze({showButton, PAPERS, DAYS, NIGHTS, SIZE, FACES, STEPS, LEADING, WIDTH, defaults, settings, paperOf, pickPaper, route, step, stepLabel, chapterTitle, count, lengthOf, lengthText, isCJK, minutes, remember, day});
   root.__BTR_READER_CORE__ = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(globalThis);

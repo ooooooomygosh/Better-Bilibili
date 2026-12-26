@@ -152,7 +152,7 @@
   /** Play every picture under `node` while it can be seen. */
   function watch(node = document) {
     const io = new IntersectionObserver(list => { for (const e of list) e.isIntersecting ? e.target.scene.start() : e.target.scene.stop(); }, {threshold: .35});
-    for (const box of node.querySelectorAll('[class*="sc-"]')) { box.scene = play(box); io.observe(box); }
+    for (const box of node.querySelectorAll('[class*="sc-"]')) { box.scene = play(box, {mode: box.dataset.mode}); io.observe(box); }
   }
   root.__BTR_SCENES__ = Object.freeze({play, watch});
 })(globalThis);

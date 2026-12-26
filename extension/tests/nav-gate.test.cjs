@@ -443,7 +443,7 @@ test("speculate: the URL a homepage card click opens (B站's spm_id_from) and th
   assert.equal(spec.predictUrl(href,{...data,idx:""}),spec.served(href));
   assert.equal(spec.predictUrl(href,{...data,mod:"a b"}),spec.served(href),"only B站's dotted words are trusted");
   assert.deepEqual(spec.prefetchListRules(["a","b","a","c"]),{prefetch:[{source:"list",urls:["a","b","c"],eagerness:"immediate"}]},"each URL once");
-  assert.equal(spec.prefetchListRules(Array.from({length:9},(_,i)=>"u"+i)).prefetch[0].urls.length,6,"four in view and two hovered at most");
+  assert.equal(spec.prefetchListRules(Array.from({length:9},(_,i)=>"u"+i)).prefetch[0].urls.length,4,"two in view and two hovered at most");
   // R2-7: B站 serves /video/BV… at its slash form and answers the bare one with a 301 (292 ms measured): predicted
   // URLs and the click itself use the served form.
   assert.equal(spec.served("https://www.bilibili.com/video/BV14Bnz6GEzv?trackid=1"),"https://www.bilibili.com/video/BV14Bnz6GEzv/?trackid=1");

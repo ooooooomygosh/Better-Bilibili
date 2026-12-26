@@ -115,9 +115,9 @@ with sync_playwright() as p:
  page.wait_for_function(f"{feed}?.querySelectorAll('.btr-batch').length>=1",timeout=12000)
  titles=page.evaluate(f"[...{feed}.querySelectorAll('.btr-batch .bili-video-card__info--tit')].map(n=>n.textContent)")
  assert titles and not any('原神' in t for t in titles),titles
- # Batches far above the reader are emptied (recycled), chip and all: any batch still drawn that filtered something says so.
- chips=page.evaluate(f"[...{feed}.querySelectorAll('.btr-batch .btr-chip small')].map(n=>n.textContent)");assert any('已屏蔽' in c for c in chips),chips
- ok('infinite batches never show blocked titles; the batch divider counts what was filtered')
+ assert not page.evaluate(f"{feed}.querySelector('.btr-divider,.btr-chip')"),'ordinary recommendations have no dividers'
+ assert page.evaluate(f"[...{feed}.querySelectorAll('.btr-grid')].every(g=>g.children.length%getComputedStyle(g).gridTemplateColumns.split(' ').length===0)")
+ ok('the continuous feed keeps blocked titles out, with full rows and no counters')
  # tag rule: needs tags, fetched from the tag API before cards are shown
  n0=page.evaluate(f"{feed}.querySelectorAll('.btr-batch').length")
  page.evaluate("chromeMock.storage.sync.set({filterTags:['美食']})")
@@ -177,7 +177,7 @@ with sync_playwright() as p:
  page.wait_for_function(f"{feed}?.querySelectorAll('.btr-batch').length>=2",timeout=15000)
  ks=lambda:[int(b[-2:].replace('Q','0')) for b in page.evaluate(f"[...{feed}.querySelectorAll('.btr-grid > .feed-card')].map(n=>n.querySelector('.bili-video-card').dataset.bvid)")]
  k=ks();assert k and not set(k)&{2,3,5,6} and 7 in k and 8 in k and 0 in k,k
- chip=page.evaluate(f"{feed}.querySelector('.btr-chip small').textContent");assert '已屏蔽' in chip,chip
+ assert page.evaluate(f"!{feed}.querySelector('.btr-chip,.btr-divider')")
  assert SHAPES and not any(b[-1] in '256' for b in SHAPES),SHAPES  # nothing asked about videos another rule already hides
  ok('infinite batches leave out short, rarely played, old and portrait videos (portrait looked up per video, only for the ones still in question); the allowed UP\'s 30-second video stays')
  page.evaluate("chromeMock.storage.sync.set({filterDurationMax:1800})");page.wait_for_function(f"![...{feed}.querySelectorAll('.btr-grid > .feed-card .bili-video-card')].some(n=>n.dataset.bvid.endsWith('8'))",timeout=5000)

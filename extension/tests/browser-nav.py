@@ -198,6 +198,13 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
     record = lambda page: page.evaluate("JSON.parse(sessionStorage.getItem('btr-spec')||'{}')")
     replies = lambda: [u for u, _ in seen if '/x/v2/reply/' in u]
 
+    # Chrome can inject separate manifest groups in a different order. A localized path must
+    # be recognized before the homepage script chooses whether to start.
+    page = open_('https://www.bilibili.com/zh-Hans')
+    page.wait_for_function("document.documentElement.hasAttribute('data-btr-home-clean')", timeout=3000)
+    page.close()
+    ok('installed extension recognizes a localized homepage at document start')
+
     # ---------- prefetch ----------
     pre = {}
     cfg(speculatePrerender=False)
@@ -355,12 +362,12 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
     page.close()
     ok('首页卡片：预渲染的是 B 站点击时会打开的地址；点击时 B 站改出的地址若只差 spm_id_from，就让这次点击打开预渲染的那个地址')
 
-    # JY2-3: the cards in view are prefetched once the page is still (the lead first, four at most, none below the
+    # JY2-3: the cards in view are prefetched once the page is still (the lead first, two at most, none below the
     # fold); a hover makes the ones that may still be loading give way. R2-7: the click opens the served (slash) form.
     pre = {}
     page = open_('https://www.bilibili.com/?cards=1', pre); page.wait_for_timeout(1300)
     lst = page.evaluate("JSON.parse(document.getElementById('btr-speculation-prefetch')?.textContent||'null')?.prefetch[0].urls")
-    assert lst == [card_url(3), card_url(1), card_url(2), card_url(4)], lst
+    assert lst == [card_url(3), card_url(1)], lst
     assert not pre.get('errors'), pre
     page.hover('#c5'); page.wait_for_timeout(120)
     lst = page.evaluate("JSON.parse(document.getElementById('btr-speculation-prefetch')?.textContent||'null')?.prefetch[0].urls")
@@ -388,7 +395,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
     assert docs == [card_url(2)] and page.url == card_url(2), (docs, page.url)
     page.close()
     sw.evaluate("chrome.storage.sync.remove('speculatePrerender')")
-    ok('首页：页面静下来后预取眼前的卡片（主卡优先，最多四张，折叠线以下不取，仅在「在后台先打开视频页」开着时）；悬停时还可能在加载的让路；点击打开 B 站实际提供的带斜杠地址，不走 301；B 站换深浅色（theme_style）时撤下预取和预渲染、下一个任务重取，同值重写不动')
+    ok('首页：页面静下来后预取眼前的卡片（主卡优先，最多两张，折叠线以下不取，仅在「在后台先打开视频页」开着时）；悬停时还可能在加载的让路；点击打开 B 站实际提供的带斜杠地址，不走 301；B 站换深浅色（theme_style）时撤下预取和预渲染、下一个任务重取，同值重写不动')
 
     if major >= 138:
         page = open_('https://www.bilibili.com/'); page.wait_for_timeout(600)

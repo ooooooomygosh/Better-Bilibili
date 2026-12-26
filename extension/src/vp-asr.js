@@ -98,7 +98,7 @@
     const box = ctx.layer('cues');
     box.innerHTML = '<div class="cue" aria-live="off"></div><div class="cue sub"></div>';
     s.el = box.firstElementChild; s.sub = box.lastElementChild;
-    ctx.onDestroy(() => stop(s, true));
+    ctx.onDestroy(() => { states.delete(ctx.video); stop(s, true); });
     return s;
   }
   function sizeCues(s) {

@@ -199,8 +199,8 @@ def open_home(browser, *, infinite, viewport=(1920, 1080), slate=True, before=No
         page.add_script_tag(content=(ROOT / name).read_text())
     if not hydrated:  # B 站's Vue has not hydrated the server-rendered first screen yet (the shim marks fixtures hydrated)
         page.evaluate("document.documentElement.removeAttribute('data-btr-hydrated')")
-    page.evaluate("""async ({infinite, slate}) => {
-      await chromeMock.storage.sync.set({homeModeChosen: true, homeInfinite: infinite, homeInfiniteSize: 24, homeInfiniteThreads: 1, homePreview: 'off',
+    page.evaluate("""async ({infinite, slate, parallel}) => {
+      await chromeMock.storage.sync.set({homeModeChosen: true, homeInfinite: infinite, homeInfiniteSize: 24, homeInfiniteThreads: parallel ? 2 : 1, homePreview: 'off',
         aiEnabled: true, aiFeed: true, slateEnabled: slate, slateMotion: true});
       window.aiRespond = async m => {
         if (m.type === 'ai-status') return {ok: true, enabled: true, configured: true, granted: true};
@@ -208,14 +208,14 @@ def open_home(browser, *, infinite, viewport=(1920, 1080), slate=True, before=No
         if (m.type === 'ai-feed-rank') return {ok: true, picks: m.cards.map((_, i) => [i, {score: 9, why: '实地点菜，有价格'}])};
         throw new Error(m.type);
       };
-      chromeMock.runtime.sendMessage = m => aiRespond(m);
+      chromeMock.runtime.sendMessage = m => m.type === 'filter-edit' ? __BTR_FILTER_CORE__.change(chromeMock.storage, m.op) : aiRespond(m);
       chromeMock.runtime.connect = () => {
         let done, closed = false;
         return {onMessage: {addListener(fn) { done = fn; }}, onDisconnect: {addListener() {}},
           async postMessage(m) { const result = await aiRespond(m.request); if (!closed) done({id: m.id, type: 'done', result}); },
           disconnect() { closed = true; }};
       };
-    }""", {'infinite': infinite, 'slate': slate})
+    }""", {'infinite': infinite, 'parallel': hold_feed is not None, 'slate': slate})
     for name in ['slate-boot', 'home-infinite', 'home-enhancer', 'ai-client', 'ai-feed', 'slate-home']:
         page.evaluate("code => new Function('chrome', code)(chromeMock)", (ROOT / f'src/{name}.js').read_text())
     return ctx, page, errors, calls
@@ -357,7 +357,7 @@ def check_card_actions(browser):
 
 
 def check_stream(browser):
-    """Keep the two-row placeholder stable across short responses, including a full 2×2 poster."""
+    """A fast response paints complete rows while a parallel response is still pending."""
     pending = []
     ctx, page, errors, calls = open_home(browser, infinite=True, viewport=(1680, 931), hold_feed=pending)
     # The fixture injects the scripts one by one, after the DOM is live. Wait for
@@ -369,11 +369,9 @@ def check_stream(browser):
         loadingBatch.scrollIntoView({behavior: 'instant', block: 'center'});
     }""")
     places = """() => {
-      const batch = document.querySelector('#btr-flow-feed .btr-batch') || loadingBatch;
-      return ['.btr-take', '.btr-skel:first-child, [data-btr-hero]'].map(s => {
-        const r = batch.querySelector(s).getBoundingClientRect();
-        return [r.left, r.top, r.width, r.height].map(Math.round);
-      });
+      const n = document.querySelector('#btr-flow-feed .btr-batch .feed-card') || loadingBatch.querySelector('.btr-skel');
+      const r = n.getBoundingClientRect();
+      return [r.left, r.top, r.width, r.height].map(Math.round);
     }"""
 
     def wait_request():
@@ -383,19 +381,23 @@ def check_stream(browser):
             page.wait_for_timeout(40)
         raise AssertionError(('feed request not received', calls, errors))
 
-    release = wait_request()
+    slow, fast = wait_request(), wait_request()
     before = page.evaluate(places)
-    assert before[1][2] > 550 and before[1][3] > 450, before
-    release()
-    release = wait_request()
-    assert page.evaluate('loadingBatch.isConnected') and page.evaluate(places) == before
-    release()
-    page.wait_for_function("!!document.querySelector('.btr-batch [data-btr-hero]')")
-    assert page.evaluate(places) == before, (before, page.evaluate(places))
-    assert not page.evaluate('loadingBatch.isConnected')
+    fast()
+    page.wait_for_function("!!document.querySelector('.btr-batch .feed-card')", timeout=2000)
+    after = page.evaluate(places)
+    assert max(abs(a-b) for a,b in zip(before,after)) <= 2, (before,after)
+    assert page.locator('.btr-divider,.btr-take').count() == 0
+    slow()
+    page.wait_for_function("document.querySelectorAll('.btr-batch').length >= 2")
+    for density, n in [('compact', 6), ('large', 4), ('normal', 5)]:
+        page.evaluate("homeDensity => chromeMock.storage.sync.set({homeDensity})", density)
+        page.wait_for_function("""n => [...document.querySelectorAll('[data-btr-grid],.btr-batch .btr-grid')].every(g =>
+            getComputedStyle(g).gridTemplateColumns.split(' ').length === n)""", arg=n)
+        page.wait_for_function("""n => [...document.querySelectorAll('.btr-batch .btr-grid')].every(g => g.children.length % n === 0)""", arg=n)
     assert not errors, errors
     ctx.close()
-    ok('无限下滑 keeps the same skeleton between short answers and lands the batch heading and poster without a shift')
+    ok('无限下滑 renders rows before the slow lane finishes, with aligned placeholders and responsive cover sizes')
 
 
 def check_command_entry(page):
@@ -675,6 +677,40 @@ def check_slow_filter(browser):
     ok('Infinite feed applies available results despite a stalled request and filters late UP cards')
 
 
+def check_slow_stream_tag(browser):
+    pending = []
+    ctx, page, errors, _ = open_home(browser, infinite=True, hold_feed=pending)
+    for _ in range(100):
+        if len(pending) == 2:
+            break
+        page.wait_for_timeout(40)
+    assert len(pending) == 2
+    page.evaluate("""async () => {
+      window.__BTR_TAGS__ = {
+        get: async () => [],
+        many: ids => {
+          if (!window.delayed) return new Promise(resolve => {
+            window.delayed = ids;
+            window.releaseTags = () => resolve(Object.fromEntries(ids.map(id => [id, ['隐藏']])));
+          });
+          return Promise.resolve(Object.fromEntries(ids.map(id => [id, []])));
+        }
+      };
+      await chromeMock.storage.sync.set({filterTags: ['隐藏']});
+    }""")
+    page.wait_for_timeout(200)
+    pending[0]()
+    page.wait_for_function("window.delayed && document.querySelector('.btr-batch .feed-card')", timeout=2200)
+    assert page.evaluate("() => delayed.every(bv => !document.querySelector('a[href*=' + bv + ']'))")
+    page.evaluate("releaseTags()")
+    pending[1]()
+    page.wait_for_function("document.querySelectorAll('.btr-batch').length >= 2")
+    assert page.evaluate("() => delayed.every(bv => !document.querySelector('a[href*=' + bv + ']'))")
+    assert not errors, errors
+    ctx.close()
+    ok('slow tag checks leave other rows free to appear without showing the blocked videos')
+
+
 def check_spare_covers(browser, *, remount=None):
     ctx, page, errors, calls = open_home(browser, infinite=False)
     lead_spans(page, 5)
@@ -738,6 +774,7 @@ with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=exe, headless=True)
     check_filter_stability(browser)
     check_slow_filter(browser)
+    check_slow_stream_tag(browser)
     check_card_actions(browser)
     check_spare_covers(browser)
     check_spare_covers(browser, remount='press')
@@ -837,33 +874,17 @@ with sync_playwright() as p:
             break
         page.mouse.wheel(0, 4000); page.wait_for_timeout(500)
     page.wait_for_function("document.querySelectorAll('#btr-flow-feed .btr-batch').length >= 2", timeout=15000)
+    page.wait_for_function("document.querySelectorAll('#btr-flow-feed .btr-batch .feed-card').length >= 40")
     shown = page.evaluate(SHOWN)
     assert len(shown) == len(set(shown)) and len(shown) >= 12 + 40, (len(shown), len(set(shown)))
     assert not set(FIRST) & set(page.evaluate("[...document.querySelectorAll('#btr-flow-feed .btr-batch a.bili-video-card__image--link')].map(a => a.href.match(/BV\\w{10}/)[0])"))
-    take = page.locator('#btr-flow-feed .btr-batch').first.locator('.btr-take')
-    expect(take).to_be_visible()
-    assert take.locator('.btr-flip').count() == 2 and take.locator('.btr-take-no b').inner_text().replace('\n', '') == '02'
-    expect(take.locator('.btr-take-info')).to_have_text(re.compile(r'^\d+ 个视频( · 已屏蔽 \d+ 个)? · \d\d:\d\d$'))
-    assert page.locator('#btr-flow-feed .btr-batch').first.locator('.btr-divider').get_attribute('data-theme') is None
-    # Both ends of the header align with the grid. Reduced motion jumps directly below the fixed dock
-    # and keyboard navigation moves focus to the destination's heading.
-    bounds = take.evaluate("""t => { const g = t.closest('.btr-batch').querySelector('.btr-grid').getBoundingClientRect();
-      const n = t.querySelector('.btr-take-no').getBoundingClientRect(), b = t.querySelector('.btr-next').getBoundingClientRect();
-      return [n.left - g.left, b.right - g.right, b.width, b.height]; }""")
-    assert max(abs(v) for v in bounds[:2]) < 1 and min(bounds[2:]) >= 36, bounds
-    take.get_by_role('button', name='下一批').press('Enter')
-    batch3 = page.locator('#btr-flow-feed .btr-batch[data-batch="3"]')
-    expect(batch3.get_by_role('heading', name='第 3 批')).to_be_focused()
-    y = batch3.locator('.btr-take').bounding_box()['y']
-    assert 70 <= y <= 120, y
-    batch3.get_by_role('button', name='上一批').press('Space')
-    expect(take.get_by_role('heading', name='第 2 批')).to_be_focused()
-    assert abs(take.bounding_box()['y'] - y) < 1
-    page.wait_for_function("[...document.querySelectorAll('#btr-flow-feed .btr-batch .btr-grid')].every(g => g.querySelector(':scope > [data-btr-hero]'))")
-    page.locator('#btr-flow-feed .btr-batch [data-btr-hero]').first.scroll_into_view_if_needed()
-    page.wait_for_timeout(600)
-    t = page.evaluate(TALLY, '#btr-flow-feed .btr-batch [data-btr-hero] .bili-video-card__info--owner')
-    assert t and re.fullmatch(r'· \S+播放( · \S+弹幕)?', t['text'] or '') and t['inside'], t
+    assert page.locator('#btr-flow-feed :is(.btr-divider,.btr-take,[data-btr-hero])').count() == 0
+    spacing = page.evaluate("""() => {
+      const [a,b] = document.querySelectorAll('#btr-flow-feed .btr-batch .btr-grid');
+      const last = a.lastElementChild.getBoundingClientRect(), first = b.firstElementChild.getBoundingClientRect();
+      return [first.top - last.bottom, parseFloat(getComputedStyle(b).rowGap)];
+    }""")
+    assert abs(spacing[0] - spacing[1]) <= 1, spacing
     # The skeleton row home-infinite.js shows while a batch is on its way: a two-line card's footprint (cover + 11 + 44 + 4 + 20).
     skel = page.evaluate("""() => { const g = document.createElement('div'); g.className = 'btr-grid btr-skeletons';
       for (let i = 0; i < 5; i++) { const v = document.createElement('div'); v.className = 'bili-video-card btr-skel';
@@ -872,22 +893,11 @@ with sync_playwright() as p:
       document.querySelector('#btr-flow-feed .btr-feed-list').after(g); const r = g.firstChild.getBoundingClientRect(), c = g.firstChild.querySelector('.bili-video-card__skeleton--cover').getBoundingClientRect();
       const card = document.querySelector('#btr-flow-feed .btr-batch .feed-card:not([data-btr-hero])').getBoundingClientRect(); g.remove(); return [r.width, r.height, c.height, card.width]; }""")
     assert abs(skel[0] - skel[3]) < 1 and abs(skel[1] - (skel[2] + 79)) < 1 and abs(skel[2] - skel[0] * 9 / 16) < 1, skel
-    # With its 2×2 lead every batch still ends on a full row: three cards fewer than whole rows.
-    fill = page.evaluate("[...document.querySelectorAll('#btr-flow-feed .btr-batch .btr-grid')].map(g => [g.querySelectorAll(':scope > .feed-card').length, !!g.querySelector(':scope > [data-btr-hero]')])")
-    assert fill and all(h and (n + 3) % 5 == 0 for n, h in fill), fill
-    # 不感兴趣 on a batch's lead swaps it for a placeholder: another card leads and carries the numbers.
-    page.evaluate("""(() => { const g = document.querySelector('#btr-flow-feed .btr-batch .btr-grid'), h = g.querySelector(':scope > [data-btr-hero]');
-      const ph = document.createElement('div'); ph.className = 'btr-gone-card'; ph.style.height = '200px'; h.replaceWith(ph); window.__oldLead = h; })()""")
-    page.wait_for_function("""(() => { const g = document.querySelector('#btr-flow-feed .btr-batch .btr-grid'), h = g.querySelector(':scope > [data-btr-hero]');
-      return h && h !== window.__oldLead && h.querySelector('.bili-video-card__info--owner[data-btr-tally]') && g.querySelectorAll('[data-btr-tally]').length === 1; })()""", timeout=5000)
-    t = page.evaluate(TALLY, '#btr-flow-feed .btr-batch [data-btr-hero] .bili-video-card__info--owner')
-    assert t['inside'], t
-    ok('无限下滑: B 站\'s first screen and every batch after it share no video, though each feed page repeats some; keyboard batch navigation lands below the dock, each batch has its own lead and full rows, a new lead when the old one is dismissed; the skeleton row has a card\'s exact size')
-    # Under 场记 the takes are the feed's only chrome: no side counter, no footer unless there is something to say, and
-    # the ⋮ menu is a glass popover in ink. Batches below the screen skip rendering until they come near.
+    assert page.evaluate("[...document.querySelectorAll('.btr-batch .btr-grid')].every(g => g.children.length % 5 === 0)")
+    ok('无限下滑: full rows, no repeats or dividers, uniform spacing and matching placeholders')
     chrome = page.evaluate("""() => { const ui = document.querySelector('#btr-flow-feed .btr-feed-ui').shadowRoot, foot = ui.querySelector('.foot');
       const m = document.createElement('div'); m.className = 'btr-menu'; m.innerHTML = '<button>稍后再看</button>'; document.querySelector('#btr-flow-feed').append(m);
-      const cs = getComputedStyle(m), b = getComputedStyle(m.querySelector('button')); const out = {side: getComputedStyle(ui.querySelector('.side')).display,
+      const cs = getComputedStyle(m), b = getComputedStyle(m.querySelector('button')); const out = {side: ui.querySelector('.side') ? getComputedStyle(ui.querySelector('.side')).display : 'none',
         foot: [foot.dataset.kind || '', getComputedStyle(foot).display], blur: cs.backdropFilter, radius: cs.borderRadius, ink: b.color};
       m.remove(); return out; }""")
     assert chrome['side'] == 'none' and (chrome['foot'][0] not in ('idle', 'loading', '') or chrome['foot'][1] == 'none'), chrome

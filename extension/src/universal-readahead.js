@@ -44,6 +44,31 @@
     const active = new Map();     // group -> the track or file the player plays now
     const jobs = new Set();
     const hostRates = new Map();  // host -> bytes/s of one connection (EWMA)
+    // A SPA can show hundreds of videos without a navigation. The byte budget
+    // covers payloads, but manifests, request templates and URL indexes need limits too.
+    const remember = (map, key, value, max) => {
+      map.delete(key);
+      if (map.size >= max) map.delete(map.keys().next().value);
+      if (map instanceof Set) map.add(key);
+      else map.set(key, value);
+    };
+    function retire(entity) {
+      if (active.get(entity.group) === entity) active.delete(entity.group);
+      for (const job of [...jobs]) if (job.track === entity || job.file === entity) abortJob(job);
+      if (entity.kind === "segments") dropTrackPieces(entity, () => false);
+      else store.drop(entity.key);
+      entity.template = null;
+    }
+    function unindex(track) {
+      for (const key of track.keys) if (segIndex.get(key)?.track === track) segIndex.delete(key);
+    }
+    function trimTracks(keep) {
+      while (tracks.size > 32 || (segIndex.size > 40000 && tracks.size > 1)) {
+        const candidates = [...tracks.values()].filter(t => t !== keep);
+        const stale = candidates.find(t => active.get(t.group) !== t) || candidates[0];
+        retire(stale); unindex(stale); tracks.delete(stale.id);
+      }
+    }
     const s = { hits: 0, joins: 0, misses: 0, prefetched: 0, prefetchBytes: 0, servedBytes: 0, wasted: 0, switches: 0, seeks: 0 };
     // Aggregate speed of everything this page downloads through the engine, and the same split
     // by how many connections were open: one, or three and more. When three connections do not
@@ -73,14 +98,25 @@
     // next arrives later. So, once playback runs and its buffer is short: two at a time, nearest
     // first, and one when three at once have proved no faster than one.
     const isShared = () => meter.single > 0 && meter.multi > 0 && meter.multi < 1.4 * meter.single;
-    function inflightCap() {
-      if (playerAhead() >= 8 || !videos().some(v => v.readyState >= 2)) return MAX_INFLIGHT_PER_TRACK;
-      return isShared() ? 1 : 2;
+    function inflightCap(track) {
+      const ahead = playerAhead();
+      if (ahead >= 32) return MAX_INFLIGHT_PER_TRACK;
+      const players = videos().filter(v => v.readyState >= 2);
+      if (!players.length) return MAX_INFLIGHT_PER_TRACK;
+      // Judge the cushion in wall-clock seconds, including at 2x or 4x. When
+      // parallel transfers barely keep up, let the closest piece finish alone
+      // once, to measure whether the connections actually share one bottleneck.
+      const speed = Math.max(1, ...players.map(v => v.playbackRate || 1));
+      if (ahead >= 8 * speed) return MAX_INFLIGHT_PER_TRACK;
+      const duration = track?.segments[track.lastIndex]?.duration;
+      if (!meter.single && meter.multi && duration && track.count >= 3 && meter.multi < 1.5 * speed * track.avgBytes / duration) return 1;
+      if (isShared()) return 1;
+      return ahead >= 8 ? MAX_INFLIGHT_PER_TRACK : 2;
     }
     function noteConnection(host, bytes, ms) {
       if (bytes < 256 * 1024 || !(ms > 0)) return;
       const sample = bytes * 1000 / ms, old = hostRates.get(host);
-      hostRates.set(host, old ? 0.6 * old + 0.4 * sample : sample);
+      remember(hostRates, host, old ? 0.6 * old + 0.4 * sample : sample, 128);
     }
 
     // ---- what the player is doing ----------------------------------------------------------
@@ -146,16 +182,18 @@
       return sample.length && sample.every(p => /\.(?:aac|m4a|mp3|ac3|ec3|cmfa)$/i.test(p)) ? "audio" : "main";
     }
     function setSegments(id, info, segments, live) {
+      if (segments.length > 40000) return;
       let track = tracks.get(id);
       if (!track) {
         track = { id, kind: "segments", group: info.group, type: info.type, bandwidth: info.bandwidth || 0, segments: [], keys: [], lastIndex: null, lastKey: "", lastSn: null, template: null, lastAt: 0, avgBytes: 0, count: 0 };
         tracks.set(id, track);
       }
-      for (const key of track.keys) { const at = segIndex.get(key); if (at && at.track === track) segIndex.delete(key); }
+      unindex(track);
       track.group = info.group; track.type = info.type; track.bandwidth = info.bandwidth || track.bandwidth;
       track.segments = segments; track.live = live;
       track.keys = segments.map(x => segKey(x.url, x.range));
       track.keys.forEach((key, i) => segIndex.set(key, { track, i }));
+      trimTracks(track);
       if (track.lastKey) {
         const at = segIndex.get(track.lastKey);
         // A live window that slid past the last segment asked for: all it lists comes after it.
@@ -173,10 +211,10 @@
           const list = stream.parseM3u8(body, url);
           if (!list) return;
           if (list.kind === "master") {
-            for (const v of list.variants) renditions.set(stream.resourceKey(v.url), { group: "hls:main", type: "main", bandwidth: v.bandwidth });
+            for (const v of list.variants) remember(renditions, stream.resourceKey(v.url), { group: "hls:main", type: "main", bandwidth: v.bandwidth }, 256);
             for (const r of list.renditions) {
               if (r.type === "SUBTITLES" || r.type === "CLOSED-CAPTIONS") continue;
-              renditions.set(stream.resourceKey(r.url), { group: r.type === "AUDIO" ? `hls:audio:${r.groupId}` : "hls:main", type: r.type === "AUDIO" ? "audio" : "main", bandwidth: 0 });
+              remember(renditions, stream.resourceKey(r.url), { group: r.type === "AUDIO" ? `hls:audio:${r.groupId}` : "hls:main", type: r.type === "AUDIO" ? "audio" : "main", bandwidth: 0 }, 256);
             }
             return;
           }
@@ -190,7 +228,7 @@
             if (t.type === "text" || t.type === "image") continue;
             const info = { group: `dash:${t.group}`, type: t.type, bandwidth: t.bandwidth };
             if (t.segments) setSegments(`${stream.resourceKey(url)}#${t.group}#${t.id}`, info, t.segments, mpd.live);
-            else if (t.file) fileInfo.set(stream.resourceKey(t.file), { ...info, duration: t.duration });
+            else if (t.file) remember(fileInfo, stream.resourceKey(t.file), { ...info, duration: t.duration }, 256);
           }
         }
       } catch (_error) { /* a manifest we cannot read: no read-ahead for it */ }
@@ -200,7 +238,7 @@
       try {
         const key = stream.resourceKey(url);
         const ctype = headers.get("content-type") || "";
-        if (MEDIA_CTYPE_RE.test(ctype) && !MANIFEST_CTYPE_RE.test(ctype)) mediaKeys.add(key);
+        if (MEDIA_CTYPE_RE.test(ctype) && !MANIFEST_CTYPE_RE.test(ctype)) remember(mediaKeys, key, null, 1024);
         const cr = core.parseContentRange(headers.get("content-range"));
         if (status === 206 && cr && cr.total !== null) { const f = files.get(key); if (f) f.total = cr.total; }
       } catch (_error) { /* headers we cannot read */ }
@@ -231,7 +269,7 @@
           if (spec.end === null) {
             if (res.status !== 200) throw new Error(`status-${res.status}`);
           } else {
-            if (res.status === 200) { noRangeHosts.add(spec.host); throw new Error("no-range"); }
+            if (res.status === 200) { remember(noRangeHosts, spec.host, null, 128); throw new Error("no-range"); }
             if (res.status !== 206) throw new Error(`status-${res.status}`);
             if (cr) {
               if (cr.start !== spec.start || cr.end > spec.end) throw new Error("content-range");
@@ -241,11 +279,16 @@
           const cl = res.headers.get("content-length");
           if (expect === null && cl !== null && /^\d+$/.test(cl) && !res.headers.get("content-encoding")) expect = Number(cl);
           if (spec.end !== null && expect !== null && expect > spec.end - spec.start + 1) throw new Error("content-length");
+          // A server can ignore Range, misstate its size, or stream forever.
+          // Bound all in-progress bodies too, before copying a completed one.
+          if (expect !== null && expect > store.limit) throw new Error("oversize");
           const reader = res.body.getReader(), parts = [];
           for (;;) {
             const { done, value } = await reader.read();
             if (done) break;
-            parts.push(value); job.received += value.byteLength; job.progressAt = now(); meterBytes(value.byteLength);
+            job.received += value.byteLength;
+            if (controller.signal.aborted || (expect !== null && job.received > expect) || outstanding() > store.limit) throw new Error("overrun");
+            parts.push(value); job.progressAt = now(); meterBytes(value.byteLength);
             if (spec.end !== null && job.received > spec.end - spec.start + 1) throw new Error("overrun");
           }
           if (expect !== null && job.received !== expect) throw new Error("short");
@@ -271,8 +314,9 @@
         } catch (_error) {
           job.state = "fail";
           if (!controller.signal.aborted) {
+            controller.abort();
             governor.failure(spec.host);
-            failed.set(jobKey(spec.key, spec.start, spec.end), now() + 30000);
+            remember(failed, jobKey(spec.key, spec.start, spec.end), now() + 30000, 512);
           }
           return false;
         } finally {
@@ -305,7 +349,12 @@
     }
 
     // ---- planning --------------------------------------------------------------------------
-    const budgetLeft = () => store.limit - store.size - [...jobs].reduce((n, j) => n + (j.estimate || 0), 0);
+    function outstanding(reserve = false) {
+      let n = 0;
+      for (const job of jobs) n += reserve ? Math.max(job.estimate || 0, job.received) : job.received;
+      return n;
+    }
+    const budgetLeft = () => store.limit - store.size - outstanding(true);
     function estimateSegment(track, i) {
       const seg = track.segments[i];
       if (seg.range) return seg.range.end - seg.range.start + 1;
@@ -323,7 +372,7 @@
     function pump(track) {
       fitBudget();
       if (!enabled || parked || track.lastIndex === null || active.get(track.group) !== track || !track.template) return;
-      const running = [...jobs].filter(j => j.track === track).length, cap = inflightCap();
+      const running = [...jobs].filter(j => j.track === track).length, cap = inflightCap(track);
       if (running >= cap) return;
       const plan = stream.planSegments(track.segments, track.lastIndex, leadSeconds(track), Math.max(0, budgetLeft()),
         i => estimateSegment(track, i), i => segmentHeld(track, i));
@@ -391,6 +440,7 @@
       }
       if (prev !== track) track.steady = 0;
       track.steady = (track.steady || 0) + 1;
+      tracks.delete(track.id); tracks.set(track.id, track);
       active.set(track.group, track);
       if (track.lastIndex !== null && (i < track.lastIndex || i > track.lastIndex + windowCount(track) + 1)) {
         // A seek: what was fetched for the old position is of no use.
@@ -415,6 +465,10 @@
       if (!file) {
         file = { key, url, host: hostOf(url), kind: "file", group: info ? info.group : `file:${key}`, type: info ? info.type : "main",
           bandwidth: info ? info.bandwidth : 0, duration: info ? info.duration : 0, total: null, lastStart: null, lastEnd: null, chunk: 0, template: null, lastAt: 0 };
+        if (files.size >= 32) {
+          const first = files.values().next().value;
+          retire(first); files.delete(first.key);
+        }
         files.set(key, file);
       }
       const end = range.end !== null ? range.end : file.total !== null ? file.total - 1 : null;
@@ -427,6 +481,7 @@
       }
       if (prev !== file) file.steady = 0;
       file.steady = (file.steady || 0) + 1;
+      files.delete(key); files.set(key, file);
       active.set(file.group, file);
       if (file.lastEnd !== null) {
         const ahead = fileAheadBytes(file) + 2 * file.chunk;
@@ -470,6 +525,12 @@
         const timer = setInterval(() => {
           const stalled = list.find(job => (job.state === "running" || job.state === "queued") && now() - job.progressAt > STALL_MS);
           if (stalled) {
+            // Avoid paying for the same bytes twice during a short outage if
+            // playback still has a cushion. Give a stalled job at most 2s extra.
+            if (!stalled.grace && stalled.received > 0 && playerAhead() > 2) {
+              stalled.grace = true; stalled.progressAt += 2000;
+              return;
+            }
             settled = true; clearInterval(timer);
             for (const job of list) abortJob(job);
             resolve(null);
@@ -546,7 +607,10 @@
         after = () => pumpFile(file);
       }
       if (!answer) s.misses += 1;
-      after();
+      // Let a cold player's own request enter the network queue before its followers.
+      if (at && !answer && at.track.steady === 1 && doc) setTimeout(after, 0);
+      else after();
+      armTicker();
       return answer;
     }
     function safePath(url) { try { return new URL(url).pathname; } catch (_error) { return ""; } }
@@ -572,12 +636,13 @@
       return tag.track ? -tag.sn : -tag.start / 1048576;
     };
     function clearAll() {
+      clearTimeout(ticker); ticker = 0;
       for (const job of [...jobs]) abortJob(job);
       store.clear();
       changed = true;
     }
     function park() { parked = true; clearAll(); }
-    function wake() { clearTimeout(idleTimer); if (!parked) return; parked = false; for (const t of active.values()) (t.kind === "file" ? pumpFile(t) : pump(t)); }
+    function wake() { clearTimeout(idleTimer); if (!parked) { armTicker(); return; } parked = false; armTicker(); for (const t of active.values()) (t.kind === "file" ? pumpFile(t) : pump(t)); }
     function armIdle() {
       clearTimeout(idleTimer);
       if (!doc || doc.visibilityState !== "hidden" || playing()) return;
@@ -624,19 +689,35 @@
     }
     // Every second while a video plays (and once after anything changed): keep read-ahead
     // going as the player's own buffer drains, and tell whoever listens.
-    const ticker = setInterval(() => {
-      if (!enabled) return;
+    // Pages with no stream and paused, settled players have no periodic timer.
+    let ticker = 0;
+    function armTicker() {
+      if (ticker || !enabled || parked || !active.size) return;
+      ticker = setTimeout(tick, 1000);
+      ticker.unref?.();
+    }
+    function tick() {
+      ticker = 0;
+      if (!enabled || parked) return;
       const isPlaying = playing();
-      if (isPlaying && !parked) for (const t of active.values()) (t.kind === "file" ? pumpFile(t) : pump(t));
+      if (isPlaying) for (const t of active.values()) {
+        if (now() - t.lastAt < 60000) (t.kind === "file" ? pumpFile(t) : pump(t));
+      }
       if (isPlaying || changed || jobs.size) { changed = false; if (deps.publish) deps.publish(snapshot()); }
-    }, 1000);
-    if (ticker && ticker.unref) ticker.unref();
+      if (isPlaying || jobs.size) armTicker();
+    }
 
     return {
       request, observeManifest, observeResponse, isManifest, hostRate, needBps, snapshot,
       get rate() { return meter.rate; },
       get shared() { return isShared(); },
-      setEnabled(on) { enabled = on !== false; if (!enabled) clearAll(); },
+      setEnabled(on) {
+        enabled = on !== false;
+        if (enabled) { armTicker(); return; }
+        clearTimeout(idleTimer);
+        clearAll();
+        for (const map of [tracks, segIndex, files, active, fileInfo, renditions, failed, mediaKeys, noRangeHosts, hostRates]) map.clear();
+      },
       setAhead(seconds) { if (seconds > 0) opt.aheadSeconds = seconds; },
       noteTransfer: noteConnection,
       _debug: { store, jobs, tracks, files, active, segIndex, park, wake }

@@ -2,7 +2,7 @@
 
 # Feature guide
 
-The README shows what each part looks like. This page has every setting and mode in detail. Version 4.1.2.
+The README shows what each part looks like. This page has every setting and mode in detail. Version 4.2.0.
 
 [Cinema](#design)　·　[Home](#journey)　·　[Filters](#clean)　·　[Segment skipping](#sponsor)　·　[AI](#ai)　·　[Player](#play)　·　[Saving and GIFs](#save)　·　[Watch records](#records)　·　[Watch limits](#brake)　·　[Other sites](#other)　·　[Tab memory saver](#tabs)
 
@@ -31,7 +31,7 @@ Cinema fits the entire frame to the window and fills the remaining space with am
   <img src="media/home-light.webp" width="100%" alt="The BiliThrottle home page: a floating capsule toolbar, and the most-watched video of the batch enlarged in the first cell">
 </picture>
 
-Browse one batch at a time or scroll continuously. Distant batches collapse and return as you approach. Hovering over a cover prepares its video page. Open it in the same tab and the cover expands into the player. Go back and the feed returns to your place.
+Choose manual refresh or continuous scrolling. Hovering over a cover prepares the video page. In the same tab, opening a video expands its cover and returning restores the previous position.
 
 The extension skips this transition when Reduce Motion is enabled.
 
@@ -43,9 +43,11 @@ Search, categories, series, live streams, favourites and settings share the same
 
 ### Home page
 
-**One enlarged per batch.** In every batch, the most-watched or most-discussed video takes a 2×2 slot as the first card, with its play and danmaku counts underneath. Ads, live streams, videos under a minute and blocked videos are never picked. A clapper bar between batches names the batch number; batches found by AI use a dotted line and carry the topic name.
+**Cover size.** With a window at least 1180 pixels wide, use the menu next to 往下刷. At any width, press <kbd>Alt</kbd> + <kbd>T</kbd> and open 首页 → 封面大小. With 场记 enabled, small, standard and large covers fit six, five and four columns at a window width of 1680 pixels. The small size supports up to eight columns on wider screens. Turn off 放大热门封面 for a uniform first screen.
 
-**No repeats.** Bilibili's first screen, the endless feed, AI topics and the batches after returning to recommendations are checked against each other. A video appears once per page.
+**Continuous scrolling.** Choose 往下刷. A complete row can appear before other requests finish. No batch labels or separators. AI results keep their topic headings. Adjust 预加载目标 to change how much to fetch ahead.
+
+**Recent duplicates.** The first screen, the continuous feed and AI topics share a list of recent recommendations to avoid showing the same videos again.
 
 **A different taste.** With AI on, the field next to the heading on the home page starts an AI video search, and the results arrive as a new batch below. See [AI assistant](#ai).
 
@@ -55,9 +57,9 @@ On your first visit to the home page you pick a way of browsing. You can change 
 |---|---|---|
 | For | Picking screen by screen | Scrolling on and on |
 | How | "上一批 · 下一批 · 换一批" above the recommendations | Just scroll |
-| Going back | Every batch is kept; press "上一批" | Scroll up, everything is still there |
+| Going back | Press 上一批 to revisit recent pages | Scroll up to revisit recent cards |
 
-The endless feed uses Bilibili's own cards, with hover preview, Watch Later and "not interested". Batches far from the viewport fold away and come back when you scroll to them, so the page stays light at batch 30; only past 40 batches are the oldest dropped. If Bilibili rate-limits the feed, the extension stops at once and tells you why instead of retrying.
+The feed supports hover previews, Watch Later and “Not interested”. Distant cards collapse into measured spaces and return as you scroll back. Up to 40 recent groups are retained. The feed pauses and shows a message if the site throttles requests.
 
 With "在当前标签页打开视频" off, videos from the home page open in a new tab again. <kbd>Ctrl</kbd>/<kbd>⌘</kbd>-click always opens a new tab.
 
@@ -102,7 +104,9 @@ Uploader rules apply as cards appear. Tag and category results are grouped so sl
 | Portrait videos | One switch |
 | Allow list | These uploaders and keywords are exempt from every rule |
 
-The **⋮** menu stays visible on home cards. Choose 重新读取 to retry a failed lookup. Edit rules under 首页 → 屏蔽列表 in the quick panel. Lists sync with your browser profile and support JSON import and export.
+Open the **⋮** menu on a card and choose 重新读取 to retry a lookup. Add or remove recent rules in the quick panel under 首页 → 屏蔽列表. In settings under 屏蔽, you can search, page through and export the complete lists.
+
+Each list can hold 5,000 rules, including up to 500 regular expressions. Up to 500 entries per list sync, subject to byte limits. Additional rules stay on this computer. Export JSON before moving to another device. If every recommendation is filtered, the extension pauses requests and resumes when you relax the rules.
 
 **When signed in**, choosing “Not interested” or manually blocking an uploader, tag or category from a card submits one “Not interested” request for that video. The notice shows whether Bilibili confirmed it. Undo removes the newly added rule and attempts to cancel confirmed feedback. Automatic filtering, list edits and imports send no feedback.
 
@@ -232,7 +236,7 @@ All in the "场记界面" group under "外观与快捷键" in settings:
 | Switch | What it controls |
 |---|---|
 | 场记界面 | The master switch; off is Bilibili's own look |
-| 每批放大一个 | The 2×2 first card of each batch |
+| 放大热门封面 | Enlarge a popular cover on the first screen |
 | 在当前标签页打开视频 | Videos open in the same tab and the cover flies into the player |
 | 转场和入场动画 | Never plays when the system asks for reduced motion |
 | 玻璃控制条 | The player control bar floats over the picture |
@@ -297,7 +301,13 @@ Press <kbd>Alt</kbd> + <kbd>R</kbd> on the page, or choose 阅读模式 (Reader)
 | <kbd>+</kbd> <kbd>-</kbd> | Type size |
 | <kbd>Esc</kbd> | Back to the page |
 
-**Setting.** AA at the top right has size, three typefaces, spacing, width and five papers. With "follow the system" on, day and night each keep their own paper.
+**Floating shortcut.** A book button appears on Bilibili articles and supported articles on enabled sites. On another site, press Alt+R once, select 在此站显示阅读按钮 under AA and grant access. You can leave automatic opening off.
+
+**Continuous chapters.** At the end of a novel chapter, the reader loads the next one from a same-origin link. The last five chapters remain available for scrolling back. For login, protected content, dynamic rendering or a failed request, use the original link. Turn 自动续章 off under AA to use manual navigation.
+
+**Translation.** Click 译 to keep the source and translate into Simplified Chinese. Local translation depends on browser support and may require a language pack. For inline Microsoft translation, enter your Azure Translator key and region under 阅读与翻译, then grant access. Only the paragraphs sent for translation go to Microsoft. Usage is billed to your Azure account. The key lasts for the browser session unless you choose to save it on this device. The Google option opens a new tab and shares the article URL, including any query parameters. Use it for public links. Click 停 to remove inline translations.
+
+**Layout.** AA includes size, three typefaces, spacing and five paper colours. Set width between 20% and 100% in 1% steps or click a preset to restore a fixed width. When following the system theme, day and night each keep a paper colour.
 
 **Your place.** Kept on this computer for the last 400 texts. Nothing is kept in incognito windows.
 
@@ -341,9 +351,11 @@ On any site, open the extension icon and turn on 在这个网站启用 (enable o
 - **深色模式** (dark mode): off, on, or following the system.
 - **允许选中和复制** (selection and copying) and **跳过中转、去掉跟踪参数** (direct links).
 
-Nothing is injected into a site you have not turned on. Sites you have turned on are listed under 其他网站 in settings, where each can be switched off or removed and the connection count set (auto, 4, 8, 16).
+In settings under 其他网站, search enabled sites by domain, change feature switches and remove access. 看视频 enables video tools and disables automatic reading. 读文章 enables the reader and its shortcut and turns off video tools. Both presets preserve dark mode, copy and link preferences. Refresh open tabs after changing the player or acceleration.
 
-**Read-ahead.** A web player usually buffers about 30 seconds ahead. BiliThrottle reads the m3u8 or mpd it loads and fetches the next ~90 seconds of segments over several connections. For a player that reads one file by byte range, it reads ahead along the file. The player is served from memory when it asks, and a request that is still in flight is joined, not repeated. When it recognises hls.js, dash.js, shaka or video.js, it raises their buffer goal to about 90 seconds as well, unless the site set a higher one. A single connection that is already fast enough is not split. Memory is capped by device memory at 256 MB at most, evicting what has gone unused longest, and everything is released once the tab has been hidden with the video paused for two minutes. Live streams are read ahead too, following the live window.
+Pages with many videos keep at most eight sets of player controls, prioritizing visible players. Closing a contact sheet releases frame buffers and restores playback.
+
+**Read-ahead.** A web player usually buffers about 30 seconds ahead. BiliThrottle reads the m3u8 or mpd it loads and fetches the next ~90 seconds of segments over several connections. For a player that reads one file by byte range, it reads ahead along the file. The player is served from memory when it asks, and a request that is still in flight is joined, not repeated. When it recognises hls.js, dash.js, shaka or video.js, it raises their buffer goal to about 90 seconds as well, unless the site set a higher one. A single connection that is already fast enough is not split. The segment cache is capped according to device memory at 256 MB at most, evicting what has gone unused longest, and everything is released once the tab has been hidden with the video paused for two minutes. Live streams are read ahead too, following the live window.
 
 **The player.** It takes over the main video on the page with BiliThrottle's control bar:
 

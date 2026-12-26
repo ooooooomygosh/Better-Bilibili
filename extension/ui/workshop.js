@@ -24,6 +24,7 @@
     };
     try {
       const blob = await work.run(j.job, {signal: j.stop.signal, report, frames: j.frames});
+      if (j.stop.signal.aborted || jobs.get(j.id) !== j) return;
       j.frames = null;
       j.url = URL.createObjectURL(blob);
       tell({type: 'workshop-done', id: j.id, url: j.url, size: blob.size});
@@ -37,6 +38,9 @@
     const j = jobs.get(id);
     if (!j) return;
     j.stop.abort(); jobs.delete(id); clearTimeout(j.timer);
+    if (j.frames) j.frames.length = 0;
+    const waiting = queue.indexOf(id);
+    if (waiting !== -1) queue.splice(waiting, 1);
     if (j.url) URL.revokeObjectURL(j.url);
   }
 
@@ -48,9 +52,15 @@
     if (m.type === 'workshop-frames') {
       // From the page itself: the pictures of a recording, a few at a time.
       const j = jobs.get(m.id);
-      if (!j?.frames || !Array.isArray(m.frames)) { reply({ok: false}); return false; }
+      if (!j?.frames || j.ready || !Array.isArray(m.frames)) { reply({ok: false}); return false; }
       for (const f of m.frames) if (typeof f === 'string' && /^data:image\/(webp|jpeg|png);base64,/.test(f) && j.frames.length < 900) j.frames.push(f);
-      if (m.last) { clearTimeout(j.timer); queue.push(m.id); next(); } else expect(j);
+      if (m.last) {
+        if (j.frames.length !== j.job.src.count) {
+          drop(j.id); tell({type: 'workshop-failed', id: j.id, error: '录制的画面不完整，请再试一次。'});
+          reply({ok: false}); return false;
+        }
+        j.ready = true; clearTimeout(j.timer); queue.push(m.id); next();
+      } else expect(j);
       reply({ok: true});
       return false;
     }

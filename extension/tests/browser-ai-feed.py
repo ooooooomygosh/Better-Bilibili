@@ -364,15 +364,16 @@ def run():
         page.locator(CARD).first.wait_for()
         page.locator('#btr-flow-feed .btr-feed-ui').scroll_into_view_if_needed()
         page.clock.run_for(14_000)
-        more = page.locator('#btr-flow-feed').get_by_role('button', name='再加载一批')
+        more = page.locator('#btr-flow-feed').get_by_role('button', name='重新加载')
         more.wait_for()
         assert not page.locator('.btr-skeletons').count()
         count = calls['native']
         page.clock.run_for(5_000)
         assert calls['native'] == count
+        shown = page.locator(CARD).count()
         calls['fresh'] = True
         more.click()
-        page.wait_for_function("document.querySelectorAll('#btr-flow-feed .btr-batch').length >= 2")
+        page.wait_for_function("([sel, n]) => document.querySelectorAll(sel).length > n", arg=[CARD, shown])
         assert not errors, errors
         print('PASS wide viewport triggers loading, duplicate pages pause without skeletons, manual retry recovers', flush=True)
         ctx.close()

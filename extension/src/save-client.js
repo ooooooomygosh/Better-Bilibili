@@ -180,6 +180,7 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;strok
     try {
       if (!root.__BTR_SAVE_WORK__ && !(await send({type: 'save-tools'}))?.ok) throw new Error('tools');
       const blob = await root.__BTR_SAVE_WORK__.run(job, {signal: stop.signal, report: c.progress});
+      stop.signal.throwIfAborted();
       put(blob, `${root.__BTR_SAVE_CORE__.fileName(job.name)}.${root.__BTR_SAVE_CORE__.extOf(job)}`);
       c.done({size: blob.size});
       return {ok: true};
@@ -197,15 +198,41 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;strok
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
+  // chrome.runtime uses JSON. Only the current packet needs a string copy of its images.
+  function frameURL(frame) {
+    if (typeof frame === 'string') return frame;
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(frame);
+    });
+  }
   async function start(job, {frames} = {}) {
     const c = card(job), again = () => start(job, {frames});
     if (job.here && job.kind !== 'file') return here(job, c, again);
+    let cancelled = false;
+    c.onCancel(() => { cancelled = true; c.leave(); });
     const r = await send({type: 'save-start', job: {...job, page: location.origin}});
+    if (cancelled) { if (r?.ok) await send({type: 'save-cancel', id: r.id}); return {ok: false, error: ''}; }
     if (!r?.ok) { if (r?.error === '') c.leave(); else c.fail(r ? r.error : '扩展更新过了，刷新页面再试。', r ? again : null); return r || {ok: false, error: '刷新页面再试。'}; }
     // A server that only answers its own pages turns the browser's download away: fetch the file from here.
     cards.set(r.id, {card: c, failed: text => { if (job.here) { c.leave(); here(job, card(job), again); } else c.fail(text, again); }});
-    c.onCancel(() => send({type: 'save-cancel', id: r.id}));
-    if (frames) for (let i = 0; i < frames.length; i += 6) await send({type: 'workshop-frames', id: r.id, frames: frames.slice(i, i + 6), last: i + 6 >= frames.length});
+    c.onCancel(() => { cancelled = true; send({type: 'save-cancel', id: r.id}); });
+    if (frames) try {
+      for (let i = 0; i < frames.length && cards.has(r.id) && !cancelled; i += 6) {
+        const packet = await Promise.all(frames.slice(i, i + 6).map(frameURL));
+        if (cancelled) break;
+        const ack = await send({type: 'workshop-frames', id: r.id, frames: packet, last: i + 6 >= frames.length});
+        if (!ack?.ok) throw new Error('frames');
+      }
+    } catch (_) {
+      if (!cancelled && cards.delete(r.id)) {
+        send({type: 'save-cancel', id: r.id});
+        c.fail('录制的画面没能传完，请重试。', again);
+      }
+      return {ok: false};
+    }
     return r;
   }
 
@@ -216,10 +243,11 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;strok
     const c = card({kind: 'file', name});
     try {
       const blob = await (await fetch(url)).blob(), img = new Image();
-      img.src = URL.createObjectURL(blob); await img.decode();
+      img.src = URL.createObjectURL(blob);
+      try { await img.decode(); } finally { URL.revokeObjectURL(img.src); }
       const cv = document.createElement('canvas'), g = (cv.width = img.naturalWidth || 1024, cv.height = img.naturalHeight || 1024, cv.getContext('2d'));
       if (type !== 'png') { g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); }
-      g.drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(img.src);
+      g.drawImage(img, 0, 0, cv.width, cv.height);
       const out = await new Promise(ok => cv.toBlob(ok, mime, .94));
       if (!out) throw new Error('canvas');
       put(out, `${root.__BTR_SAVE_CORE__.fileName(name, '图片')}.${type}`); c.done({size: out.size});

@@ -114,15 +114,10 @@ test('Back uses the exact clicked card even if two visible batches contain the s
   assert.equal(cardFor('"]'), null);
 });
 
-test('a fresh pre-render heartbeat in another tab cannot hold a local navigation', () => {
-  const doc = {getElementById: () => null}, storage = {getItem: () => JSON.stringify({ready: false, t: Date.now()})};
-  const preState = new Function('document', 'localStorage', `const PRE = 'btr-slate-pre:', PRE_DEAD = 700; ${between('const VIDEO_LINK =', 'const CARD =')} ${between('function preState(', '/* ---------- video page: B 站')};return preState;`)(doc, storage);
-  assert.equal(preState('BV1SVkHzwEPF'), '');
-  doc.getElementById = () => ({textContent: '{"prerender":[{"urls":["https://www.bilibili.com/video/BV1SVkHzwEPF/"]}]}'});
-  assert.equal(preState('BV1SVkHzwEPF'), 'wait');
-  assert.equal(preState('BV1XX1111111'), '');
-  doc.getElementById = () => ({textContent: '{"prerender":[{"urls":["https://www.bilibili.com/video/av1234/"]}]}'});
-  assert.equal(preState('av123'), '');
+test('only a repeated click on the same departing link may be suppressed', () => {
+  const click = between("let leavingTo = '';", '// Back from bfcache:');
+  assert.equal(click.split('e.preventDefault()').length, 2);
+  assert.ok(click.includes('if (leavingTo === a.href && held && e.detail > 1) { e.preventDefault(); return; }'));
 });
 
 test('the end of a Back flight coincides with the first spring frame, including the 616px hero', () => {

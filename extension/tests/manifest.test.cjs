@@ -57,7 +57,7 @@ const LAZY = new Set(['__BTR_AI__', '__BTR_AI_FEED__', '__BTR_QUICK__', '__BTR_S
 // stats-panel.js (__BILI_STATS_PANEL__ / __BTR_STATS_READER__).
 for (const g of ['__BTR_NOTIFICATION_VIEW__', '__BTR_NOTICES_READY__', '__BILI_STATS_PANEL__', '__BTR_STATS_READER__']) LAZY.add(g);
 // ui-kit.js (document_start) asks need.js for AI 模式 only when the capsule's AI button is hovered, focused or pressed.
-const LAZY_IN = {'src/ui-kit.js': ['__BTR_NEED__', '__BTR_AI_MODE__'], 'src/page-hook.js': ['__BTR_BILIBILI_SITE__'], 'src/slate-watch.js': ['__BTR_AI_CORE__'], 'src/watch-layout.js': ['__BTR_AI_CORE__']};
+const LAZY_IN = {'src/quick-panel.js': ['__BTR_HOME_CORE__', '__BTR_FILTER_CORE__', '__BTR_SB_CORE__'], 'src/reader-entry.js': ['__BTR_READER__'], 'src/ui-kit.js': ['__BTR_NEED__', '__BTR_AI_MODE__'], 'src/page-hook.js': ['__BTR_BILIBILI_SITE__'], 'src/slate-watch.js': ['__BTR_AI_CORE__'], 'src/watch-layout.js': ['__BTR_AI_CORE__']};
 
 test('every page kind runs each file at most once per world, and every listing runs', () => {
   for (const [kind, url] of Object.entries(URLS)) {
@@ -163,7 +163,10 @@ test('lazily loaded bundles: web-accessible with dynamic URLs only, where they a
   // The AI bundles serve www only (video pages and the homepage); the quick panel's body every page with the panel.
   for (const f of [...need.bundles['ai-video'], ...need.bundles['ai-feed']]) assert.deepEqual(where(f), ['https://www.bilibili.com/*'], f);
   for (const f of need.bundles.save) assert.deepEqual(where(f), ['https://www.bilibili.com/*'], f);
-  assert.deepEqual(where('src/quick-panel-body.js'), ['https://*.bilibili.com/*']);
+  for (const f of [...need.bundles['quick-body'], ...need.bundles['quick-settings']]) {
+    assert.deepEqual(where(f), ['https://*.bilibili.com/*']);
+    assert.ok(read('src/quick-panel.js').includes("need('" + f + "')"), f + ' imported on demand');
+  }
   for (const url of Object.values(URLS)) if (isolated(url).includes('src/quick-panel.js')) assert.ok(isolated(url).indexOf('src/need.js') < isolated(url).indexOf('src/quick-panel.js'), url);
   const files = new Set(Object.values(need.bundles).flat());
   const surfaces = require('../src/slate-surface.js');

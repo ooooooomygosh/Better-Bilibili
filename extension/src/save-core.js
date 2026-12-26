@@ -66,7 +66,7 @@
     const px = width * height * Math.max(1, fps * seconds);
     return {low: px * .1, high: px * .5};
   }
-  const evenBox = (w, h, width) => { const k = Math.min(1, width / w); return {width: Math.max(2, Math.round(w * k)), height: Math.max(2, Math.round(h * k))}; };
+  const evenBox = (w, h, width) => { const k = Math.min(1, width / w, 1920 / h); return {width: Math.max(2, Math.round(w * k)), height: Math.max(2, Math.round(h * k))}; };
 
   /* ---------- B 站 ---------- */
   const QUALITY = {127: '8K', 126: '杜比视界', 125: 'HDR', 120: '4K', 116: '1080P 60 帧', 112: '1080P 高码率', 80: '1080P', 74: '720P 60 帧', 64: '720P', 32: '480P', 16: '360P', 6: '240P'};

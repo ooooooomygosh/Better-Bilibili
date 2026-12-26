@@ -500,8 +500,8 @@ test('slate-boot: the handoff is written only when the video opens in this tab; 
   assert.doesNotMatch(handler, /location\.assign|location\.href\s*=/);
   assert.match(handler, /a\.setAttribute\('target', '_self'\);\n\s*setTimeout\(\(\) => \{ if \(a\.getAttribute\('target'\) === '_self'\) a\.setAttribute\('target', target\); \}\);/);
   // A second click while the page is being left is swallowed (no second navigation, no second flight).
-  assert.match(handler, /if \(leavingTo && held\) \{ e\.preventDefault\(\); return; \}/);
-  assert.ok(handler.indexOf('if (leavingTo && held)') < handler.indexOf('sessionStorage.setItem(HANDOFF'));
+  assert.match(handler, /if \(leavingTo === a.href && held && e.detail > 1\) \{ e\.preventDefault\(\); return; \}/);
+  assert.ok(handler.indexOf('if (leavingTo === a.href && held && e.detail > 1)') < handler.indexOf('sessionStorage.setItem(HANDOFF'));
   // Middle, ⌘, Ctrl, Shift and Alt clicks are the browser's: a new tab, no flight.
   assert.match(handler, /e\.button !== 0 \|\| e\.metaKey \|\| e\.ctrlKey \|\| e\.shiftKey \|\| e\.altKey\) return release\(\);/);
   assert.ok(!/localStorage\.setItem\([^)]*(NO_BFCACHE|no-bfcache)/.test(src), 'a missed cache never switches every tab to new tabs');
@@ -2043,14 +2043,12 @@ test('slate.css (Round 13): one quiet fill tinted by the video (sunk in light, l
   assert.match(css, /--sl-m-frame-blur:clamp\(9px,1\.43vw,24px\)/);
 });
 
-test('slate-boot: a click on a card whose prerender is still loading waits for it; the prerender says when it is ready (J-01)', () => {
+test('slate-boot: the original anchor navigates immediately, including during a prerender', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'slate-boot.js'), 'utf8');
-  assert.match(src, /if \(preState\(m\[1\]\) === 'wait'\) \{ e\.preventDefault\(\); clickWait\(m\[1\], a\.href\); \}/);
-  assert.match(src, /document\.prerendering && kind === 'watch'/);
-  assert.match(src, /DOMContentLoaded', settle/);
-  assert.match(src, /if \(proceeding\) return;/);
-  assert.match(src, /clearTimeout\(waitTimer\)/);
+  assert.doesNotMatch(src, /clickWait|btr-slate-pre:|PRE_WAIT/);
+  assert.ok(src.includes("a.setAttribute('target', '_self')"));
 });
+
 test('slate-boot: the cover is handed over on a painted frame, a direct open gets a paper well (LD-1), the back press stays on the button (BK-2)', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'slate-boot.js'), 'utf8');
   assert.match(src, /requestVideoFrameCallback\(painted\)/);

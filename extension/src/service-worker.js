@@ -11,6 +11,16 @@ importScripts('web-core.js', 'web-background.js');
 importScripts('save-core.js', 'save-background.js');
 importScripts('reader-core.js', 'reader-background.js');
 
+// One writer for rule edits made from feed cards, the panel and settings.
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (sender.id !== chrome.runtime.id) return false;
+  const filters = globalThis.__BTR_FILTER_CORE__;
+  if (message?.type === 'filter-preview') filters.quickLists(chrome.storage).then(reply, () => reply(null));
+  else if (message?.type === 'filter-edit') filters.change(chrome.storage, message.op).then(reply);
+  else return false;
+  return true;
+});
+
 const BADGE_COLOR = "#fb7299";
 
 function setThreadBadge(tabId, enabled, activeThreads) {
@@ -24,8 +34,9 @@ function setThreadBadge(tabId, enabled, activeThreads) {
 }
 
 async function prepareExtension(reason) {
-  const s = await chrome.storage.sync.get(null);
   const defaults = {liveEnabled: false, episodeEnabled: true, mode:"auto", smartPolicy:true, strategy:"auto", memoryBudgetMB:64, maxAutoThreads:32};
+  const s = await chrome.storage.sync.get([...Object.keys(defaults), 'flowHomeSchema', 'homeTheme',
+    'homeHideCarousel', 'homeHideBanner', 'homeHideAds', 'homeInfinite', 'homeModeChosen']);
   // The old "海外访问" proxy section was removed in 2.3.0 (Chrome never allowed `proxy` as an
   // optional permission, so it could not be granted); drop its saved address, if any.
   chrome.storage.local.remove("flowProxy").catch(() => {});
@@ -42,9 +53,8 @@ async function prepareExtension(reason) {
     if (Array.isArray(flowHiddenUps) && flowHiddenUps.length) {
       // The block lists may be split over several sync keys; filter-core reads and writes them whole.
       const filt = globalThis.__BTR_FILTER_CORE__;
-      const ups = [...(await filt.load(chrome.storage.sync)).filterUps];
-      for (const mid of flowHiddenUps) { const e = `uid:${String(mid).replace(/\D/g, "")}`; if (e !== "uid:" && !ups.some(u => u === e || u.startsWith(e + ":"))) ups.push(e); }
-      const saved = await filt.save(chrome.storage.sync, {filterUps: ups});
+      const filterUps = flowHiddenUps.map(mid => String(mid).replace(/\D/g, '')).filter(Boolean).map(mid => 'uid:' + mid);
+      const saved = await filt.change(chrome.storage, {action: 'import', data: {filterUps}});
       if (saved?.ok !== false) await chrome.storage.local.remove("flowHiddenUps");
     }
   } catch (_) {}

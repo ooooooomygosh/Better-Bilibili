@@ -476,3 +476,43 @@ test('engine: a live playlist refresh keeps the position and only fetches what i
   assert.ok(hit && hit.status === 200);
   ra.setEnabled(false);
 });
+
+test('engine: navigating a video SPA bounds old manifests and URLs, switching off drops every active source', () => {
+  const ra = engine({fetch: async () => { throw new Error('unexpected fetch'); }});
+  for (let i = 0; i < 128; i++) {
+    ra.observeManifest('https://a.example/v' + i + '.m3u8', playlist('p' + i + '-', 12));
+    ra.request({url: 'https://a.example/movie' + i + '.mp4', headers: hdrs({Range: 'bytes=0-10'}), template: {}});
+  }
+  const {tracks, segIndex, files, active, jobs} = ra._debug;
+  assert.equal(tracks.size, 32);
+  assert.equal(segIndex.size, 32 * 12);
+  assert.equal(files.size, 32);
+  assert.ok([...tracks.keys()].some(k => k.endsWith('v127.m3u8')));
+  assert.ok(![...segIndex.keys()].some(k => k.includes('/p0-')));
+  ra.request({url: 'https://a.example/p127-11.ts', headers: hdrs(), template: {}});
+  assert.equal(active.size, 1);
+  ra.setEnabled(false);
+  for (const map of [tracks, segIndex, files, active, jobs]) assert.equal(map.size, 0);
+});
+
+test('oversized bodies with or without a declared length stop before they enter the cache', async () => {
+  for (const declared of [true, false]) {
+    let passes = 0, stopped = 0;
+    const ra = engine({fetch: async (_url, opt) => {
+      opt.signal.addEventListener('abort', () => { stopped++; });
+      return {
+        status: 200,
+        headers: hdrs(declared ? {'content-length': String(4 * MIB)} : {}),
+        body: {getReader: () => ({read: async () => ++passes > 5 ? {done: true} : {value: new Uint8Array(MIB)}})}
+      };
+    }}, {budgetBytes: 3 * MIB});
+    ra.observeManifest('https://c.example.com/v.m3u8', playlist('oversize', 2));
+    ra.request({url: 'https://c.example.com/oversize0.ts', headers: hdrs(), template: {}});
+    await until(() => ra._debug.jobs.size === 0);
+    assert.equal(stopped, 1);
+    assert.equal(passes, declared ? 0 : 4);
+    assert.equal(ra.snapshot().cacheBytes, 0);
+    assert.equal(ra.request({url: 'https://c.example.com/oversize1.ts', headers: hdrs(), template: {}}), null);
+    ra.setEnabled(false);
+  }
+});

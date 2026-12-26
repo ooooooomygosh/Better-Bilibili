@@ -8,20 +8,19 @@
   if (globalThis.__BTR_VP_STRIP__) return;
   const sheets = new WeakMap();
 
-  const wait = (el, ev, ms) => new Promise(res => {
-    const done = ok => { clearTimeout(t); el.removeEventListener(ev, on); el.removeEventListener('error', off); res(ok); };
+  const wait = (el, ev, ms, signal) => new Promise(res => {
+    if (signal.aborted) { res(false); return; }
+    const done = ok => { clearTimeout(t); signal.removeEventListener('abort', off); el.removeEventListener(ev, on); el.removeEventListener('error', off); res(ok); };
     const on = () => done(true), off = () => done(false), t = setTimeout(() => done(false), ms);
+    signal.addEventListener('abort', off, {once: true});
     el.addEventListener(ev, on, {once: true});
     el.addEventListener('error', off, {once: true});
   });
-  async function seek(el, t) {
+  async function seek(el, t, signal) {
     if (Math.abs(el.currentTime - t) < 0.01 && el.readyState >= 2) return true;
-    const p = wait(el, 'seeked', 5000);
+    const p = wait(el, 'seeked', 5000, signal);
     el.currentTime = t;
-    const ok = await p;
-    // A decoded frame may land a moment after 'seeked' on some decoders.
-    if (ok && el.requestVideoFrameCallback && !el.paused) await new Promise(r => el.requestVideoFrameCallback(r));
-    return ok;
+    return p;
   }
 
   function build(ctx) {
@@ -54,7 +53,7 @@
         ctx.poke();
       }
     });
-    ctx.onDestroy(() => { s.run++; putBack(s); el.remove(); });
+    ctx.onDestroy(() => { sheets.delete(ctx.video); close(s); el.remove(); });
     return s;
   }
   const mark = (el, g, b) => { for (const x of el.querySelectorAll(`[data-g=${g}] .chip`)) x.setAttribute('aria-pressed', String(x === b)); };
@@ -64,30 +63,49 @@
   function open(ctx) {
     let s = sheets.get(ctx.video);
     if (!s) { s = build(ctx); sheets.set(ctx.video, s); }
-    requestAnimationFrame(() => s.el.setAttribute('data-open', ''));
     run(s);
+    const runId = s.run;
+    requestAnimationFrame(() => { if (runId === s.run) s.el.setAttribute('data-open', ''); });
     return s;
   }
   function close(s) {
     s.run++;
+    reset(s);
     putBack(s);
     s.el.removeAttribute('data-open');
+  }
+  function reset(s) {
+    s.abort?.abort();
+    for (const f of s.frames) f.canvas.width = f.canvas.height = 0;
+    s.el.querySelector('.frames').replaceChildren();
+    s.frames = [];
+    delete s.el.dataset.frames;
+  }
+  function unload(el) {
+    el.removeAttribute('src');
+    el.load();
   }
   // Where the viewer was before sampling moved the video itself. It belongs to the sheet, not to one run: a run can be
   // cut short (关闭, another mode or count), and the next one must not take a sampling position for the viewer's.
   function putBack(s) {
     const o = s.origin, v = s.ctx.video;
     s.origin = null;
-    if (!o || o.src !== (v.currentSrc || v.src)) return;
+    if (!o || !v.isConnected || o.src !== (v.currentSrc || v.src)) return;
     v.currentTime = o.t;
     if (!o.paused) v.play().catch(() => {});
   }
 
   async function run(s) {
-    const id = ++s.run, v = s.ctx.video, core = s.ctx.core, d = v.duration;
+    reset(s);
+    s.abort = new AbortController();
+    const id = ++s.run;
+    try { await sample(s, id, s.abort.signal); }
+    catch (_) { if (id === s.run) note(s, '没能读到画面，等视频加载好再试。'); }
+    finally { if (id === s.run) putBack(s); }
+  }
+  async function sample(s, id, signal) {
+    const v = s.ctx.video, core = s.ctx.core, d = v.duration;
     const grid = s.el.querySelector('.frames');
-    grid.textContent = '';
-    s.frames = [];
     progress(s, 0);
     if (!(d > 0) || !Number.isFinite(d)) { note(s, '直播或时长未知的视频取不了帧。'); return; }
     s.ratio = v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 16 / 9;
@@ -98,8 +116,8 @@
       el.muted = true; el.preload = 'auto'; el.playsInline = true;
       if (v.crossOrigin != null) el.crossOrigin = v.crossOrigin;
       el.src = v.currentSrc || v.src;
-      if (!(await wait(el, 'loadeddata', 8000))) { el = v; }
-      if (id !== s.run) { if (el !== v) { el.removeAttribute('src'); el.load(); } return; }
+      if (!(await wait(el, 'loadeddata', 8000, signal))) { unload(el); el = v; }
+      if (id !== s.run) { if (el !== v) unload(el); return; }
     }
     if (el === v) {
       s.origin ||= {t: v.currentTime, paused: v.paused, src: v.currentSrc || v.src};
@@ -115,8 +133,7 @@
         let prev = null, diffs = [], blocked = false;
         for (const [i, t] of core.frameTimes(d, dense).entries()) {
           if (id !== s.run) return;
-          await seek(el, t);
-          if (id !== s.run) return;
+          if (!await seek(el, t, signal) || id !== s.run) break;
           pc.drawImage(el, 0, 0, 48, 27);
           let px;
           try { px = pc.getImageData(0, 0, 48, 27).data; } catch (_) { blocked = true; break; }
@@ -131,10 +148,10 @@
           times = picks.length >= Math.ceil(s.n / 2) ? picks : [...picks, ...core.frameTimes(d, s.n - picks.length)].sort((a, b) => a - b);
         }
       }
-      const tw = 320, th = Math.round(tw / s.ratio), base = s.mode === 'scene' ? 0.5 : 0;
+      const tw = Math.max(1, Math.min(320, Math.round(480 * s.ratio))), th = Math.max(1, Math.min(480, Math.round(tw / s.ratio))), base = s.mode === 'scene' ? 0.5 : 0;
       for (const [i, t] of times.entries()) {
         if (id !== s.run) return;
-        await seek(el, t);
+        if (!await seek(el, t, signal)) throw new Error('seek');
         if (id !== s.run) return;
         const c = document.createElement('canvas');
         c.width = tw; c.height = th;
@@ -152,16 +169,16 @@
       }
       s.el.dataset.frames = String(s.frames.length);
     } finally {
-      if (el !== v) { el.removeAttribute('src'); el.load(); }
-      if (id === s.run) putBack(s);
+      if (el !== v) unload(el);
     }
   }
 
   async function save(s, copy) {
-    const core = s.ctx.core;
+    const core = s.ctx.core, id = s.run;
     if (!s.frames.length) return;
     const g = core.sheetGrid(s.frames.length, s.ratio, 1600), top = 56;
     const c = document.createElement('canvas');
+    if (g.height + top > 8192 || (g.height + top) * g.width > 12e6) { note(s, '拼图太高，请选择更少的帧。'); return; }
     c.width = g.width; c.height = g.height + top;
     const x = c.getContext('2d');
     x.fillStyle = '#f4f3f0'; x.fillRect(0, 0, c.width, c.height);
@@ -181,6 +198,7 @@
     let blob;
     try { blob = await new Promise((res, rej) => { try { c.toBlob(b => (b ? res(b) : rej(new Error('empty'))), 'image/png'); } catch (e) { rej(e); } }); }
     catch (_) { note(s, '这个视频来自其他网站，浏览器不允许导出画面。可以直接看，点一格跳过去。'); s.tainted = true; return; }
+    if (id !== s.run) return;
     s.el.dataset.sheet = `${c.width}x${c.height}`;
     if (copy) {
       try { await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]); note(s, '已复制到剪贴板。'); }

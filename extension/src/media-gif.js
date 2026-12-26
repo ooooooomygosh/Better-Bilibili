@@ -74,7 +74,7 @@
   }
 
   /** loop: 0 for ever, n > 0 repeats, anything below 0 plays once. colors counts the transparent entry too. */
-  function create({width: W, height: H, loop = 0, colors = 256, dither = true}) {
+  function create({width: W, height: H, loop = 0, colors = 256, dither = true, blob = false}) {
     if (!(W > 0 && H > 0 && W < 65536 && H < 65536 && Number.isInteger(W) && Number.isInteger(H))) throw new RangeError('bad GIF size');
     const P = W * H, limit = Math.max(2, Math.min(256, colors | 0 || 256) - 1), [smoothMask, busyMask] = noiseMasks();
 
@@ -103,7 +103,10 @@
     let p = 0, slot = 0;
 
     // --- the file
-    const parts = [];
+    // Only the most recent delay may still change. Once a block is immutable,
+    // hand it to the browser without building a second full-size JS array.
+    const parts = [], chunks = [];
+    let sealed = 0;
     let size = 1, clock = 0, sent = 0, last = null, lastAt = 0, lastDelay = 0, file = null;
 
     /* ---------- what changed ---------- */
@@ -482,6 +485,9 @@
       if (last && tableId !== globalId) { write(0x80 | bits - 1); writeColours(colours, bits); } else write(0);
       write(bits);
       lzw(n, bits, swap);
+      if (blob && size - sealed >= 2 << 20) {
+        chunks.push(new Blob(parts)); parts.length = 0; sealed = size;
+      }
       last = out.slice(0, p); lastAt = at; lastDelay = 0;
       parts.push(last); size += p;
       return {colours, clear};
@@ -545,6 +551,12 @@
       if (file) return file;
       if (!last) throw new Error('GIF without frames');
       hold(Math.round(clock / 10) - sent);
+      if (blob) {
+        file = new Blob([...chunks, ...parts, Uint8Array.of(0x3B)], {type: 'image/gif'});
+        chunks.length = parts.length = 0;
+        last = null;
+        return file;
+      }
       file = new Uint8Array(size);
       let at = 0;
       for (const part of parts) { file.set(part, at); at += part.length; }

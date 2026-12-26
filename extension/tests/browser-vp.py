@@ -737,6 +737,17 @@ def run(ctx, origin, other_origin, ai_base):
     page.wait_for_function("Math.abs(document.getElementById('v').currentTime - 11) < .2", timeout=8000)
     ok('MSE player: overlay and keys work, the strip samples in place and puts the playhead back')
 
+    released = page.evaluate("""() => {
+      const s = document.querySelector('btr-vp').shadowRoot.querySelector('.sheet');
+      const held = [...s.querySelectorAll('.frame canvas')];
+      s.querySelector('[data-n="36"]').click();
+      s.querySelector('[data-x=close]').click();
+      return held.length === 16 && held.every(c => !c.width && !c.height) && !s.querySelector('.frame');
+    }""")
+    page.wait_for_timeout(250)
+    assert released and page.evaluate("Math.abs(document.getElementById('v').currentTime - 11) < .2")
+    ok('restart and immediately close an in-place strip: canvases released and original playhead restored')
+
     # An ad in a second <video> over the film (TED): one overlay, and it follows whichever plays.
     page.goto(f'{origin}/stack.html')
     page.evaluate("document.getElementById('film').load(); document.getElementById('ad').play()")
@@ -752,6 +763,44 @@ def run(ctx, origin, other_origin, ai_base):
     page.goto(f'{origin}/shadow.html')
     page.wait_for_function("!!document.getElementById('h').shadowRoot.querySelector('btr-vp')", timeout=10000)
     ok('overlay attaches to a video inside a shadow root')
+
+    # A SPA replaces the entire player repeatedly without navigation or a click.
+    for i in range(12):
+        page.evaluate("""i => {
+          const host = document.createElement('section');
+          host.id = 'h'; host.dataset.n = i;
+          const root = host.attachShadow({mode:'open'});
+          document.getElementById('h').replaceWith(host);
+          const v = document.createElement('video'); v.width = 640; v.height = 360; v.controls = true;
+          root.append(v);
+        }""", i)
+        page.wait_for_function("document.getElementById('h').shadowRoot.querySelectorAll('btr-vp').length === 1", timeout=4000)
+    page.evaluate("""() => {
+      const h = document.getElementById('h');
+      const v = h.shadowRoot.querySelector('video');
+      window.oldPlayer = h;
+      h.remove();
+      window.returningVideo = v;
+    }""")
+    page.wait_for_function("!oldPlayer.shadowRoot.querySelector('btr-vp') && returningVideo.controls")
+    page.evaluate("document.body.append(oldPlayer)")
+    page.wait_for_function("!!oldPlayer.shadowRoot.querySelector('btr-vp')")
+    ok('a dozen SPA shadow-player swaps release old controls, and a removed player can come back')
+    page.evaluate("""() => {
+      document.body.replaceChildren();
+      for (let i=0; i<12; i++) {
+        const box = document.createElement('div');
+        box.style.cssText = 'height:420px;position:relative';
+        box.innerHTML = '<video width="640" height="360" controls></video>';
+        document.body.append(box);
+      }
+    }""")
+    page.wait_for_function("document.querySelectorAll('btr-vp').length === 8")
+    for block in ('last', 'first'):
+        page.evaluate("k => document.body[k+'ElementChild'].scrollIntoView()", block)
+        page.wait_for_function(f"!!document.body.{block}ElementChild.querySelector('btr-vp')", timeout=5000)
+        assert page.locator('btr-vp').count() <= 8
+    ok('the last and first videos both receive controls in a long page, at most eight live players')
 
     # Inside an iframe on the opted-in site.
     page.goto(f'{origin}/iframe.html')

@@ -9,6 +9,22 @@
  * (home-infinite.js reveal, the 换一批 swap). */
 
 /* ---------- page ---------- */
+/* The live grid, saved screens and offscreen placeholders all inherit the same setting. */
+@media (min-width:680px) {
+  html[data-btr-slate~=home][data-btr-density=large]{--btr-density-cols:2}
+  html[data-btr-slate~=home][data-btr-density=compact]{--btr-density-cols:3}
+}
+@media (min-width:1100px) {
+  html[data-btr-slate~=home][data-btr-density=large]{--btr-density-cols:3}
+  html[data-btr-slate~=home][data-btr-density=compact]{--btr-density-cols:5}
+}
+@media (min-width:1400px) {
+  html[data-btr-slate~=home][data-btr-density=large]{--btr-density-cols:4}
+  html[data-btr-slate~=home][data-btr-density=compact]{--btr-density-cols:6}
+}
+@media (min-width:1800px) {html[data-btr-slate~=home][data-btr-density=compact]{--btr-density-cols:7}}
+@media (min-width:2200px) {html[data-btr-slate~=home][data-btr-density=compact]{--btr-density-cols:8}}
+
 /* Page margins and grid follow home-v4: 48 / 40 / 32 page padding (--sl-page-pad), 5 / 4 / 3 columns, gaps 24 × 40
  * from 1600px up and 20 × 32 below. */
 html[data-btr-slate~=home] .bili-header{min-height:72px!important;height:72px!important}
@@ -19,12 +35,12 @@ html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) :i
 /* Floors (番剧 / 课堂 / 直播 rows) and the carousel: the masthead and the lead card take their place. */
 html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-swipe,.floor-single-card,.bili-grid .floor-single-card){display:none!important}
 html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed .btr-grid,[data-btr-fill] .btr-grid){
-  grid-template-columns:repeat(5,minmax(0,1fr))!important;grid-template-areas:none!important;grid-template-rows:none!important;grid-auto-rows:auto!important;grid-auto-flow:row!important;
+  grid-template-columns:repeat(var(--btr-density-cols,5),minmax(0,1fr))!important;grid-template-areas:none!important;grid-template-rows:none!important;grid-auto-rows:auto!important;grid-auto-flow:row!important;
   column-gap:24px!important;row-gap:40px!important;--btr-columns:5;--btr-gap:24px;--btr-row-gap:40px}
 @media (max-width:1599px){html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed .btr-grid,[data-btr-fill] .btr-grid){column-gap:20px!important;row-gap:32px!important;--btr-gap:20px;--btr-row-gap:32px}}
-@media (max-width:1399px){html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed .btr-grid){grid-template-columns:repeat(4,minmax(0,1fr))!important;--btr-columns:4}}
-@media (max-width:1099px){html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed .btr-grid){grid-template-columns:repeat(3,minmax(0,1fr))!important;--btr-columns:3}}
-@media (max-width:679px){html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed .btr-grid){grid-template-columns:repeat(2,minmax(0,1fr))!important;--btr-columns:2}}
+@media (max-width:1399px){html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed .btr-grid){grid-template-columns:repeat(var(--btr-density-cols,4),minmax(0,1fr))!important;--btr-columns:4}}
+@media (max-width:1099px){html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed .btr-grid){grid-template-columns:repeat(var(--btr-density-cols,3),minmax(0,1fr))!important;--btr-columns:3}}
+@media (max-width:679px){html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed .btr-grid){grid-template-columns:repeat(var(--btr-density-cols,2),minmax(0,1fr))!important;--btr-columns:2}}
 html[data-btr-slate~=home][data-btr-home-clean]:not([data-btr-home-fallback]) :is([data-btr-grid],html[data-btr-home-clean]:not([data-btr-home-fallback]) :is(.recommended-container_floor-aside,.recommended-container,.recommended-container_overseas)>.container,#btr-flow-feed .btr-grid)>*{margin-top:0!important;grid-area:auto;align-self:start;min-width:0}
 
 /* ---------- the masthead's place, from the first paint ---------- */

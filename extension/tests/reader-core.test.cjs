@@ -24,6 +24,12 @@ test('the pages it knows, and the ones that are only a list', () => {
 test('settings: anything unknown falls back, one swatch per half of the day', () => {
   assert.deepEqual(c.settings(null), c.defaults);
   assert.deepEqual(c.settings({size: 99, face: 'comic', leading: 'l', day: 'dusk', night: 'white', mode: 1}), {...c.defaults, size: c.SIZE.max, leading: 'l'});
+  assert.equal(c.settings({widthPct: 12}).widthPct, 20);
+  assert.equal(c.settings({widthPct: 146}).widthPct, 100);
+  assert.equal(c.settings({widthPct: 87.8}).widthPct, 88);
+  assert.equal(c.settings({widthPct: '80%'}).widthPct, 0);
+  assert.equal(c.settings({}).continuous, true);
+  assert.equal(c.settings({continuous: false}).continuous, false);
   let s = c.settings({});
   s = c.pickPaper(s, 'cream', false); assert.deepEqual([s.day, s.mode, c.paperOf(s, false), c.paperOf(s, true)], ['cream', 'auto', 'cream', 'dusk']);
   s = c.pickPaper(s, 'black', false); assert.deepEqual([s.night, s.mode, c.paperOf(s, false)], ['black', 'night', 'black'], 'a dark paper picked by day is shown at once');
@@ -73,4 +79,11 @@ test('places: the latest are kept, and the top of a page is no place', () => {
 test('dates as the sites write them', () => {
   assert.equal(c.day('2022.10.07 10:24'), '2022-10-07'); assert.equal(c.day('编辑于 2017-04-25 21:29'), '2017-04-25'); assert.equal(c.day('编辑于 2026年12月8日 20:31'), '2026-12-08');
   assert.equal(c.day('昨天 12:00'), ''); assert.equal(c.day('版本 2022.40.99'), ''); assert.equal(c.day('2026-12-24T12:00:00.000Z'), '2026-12-24');
+});
+
+test('reader shortcut follows site choices, including a save-only X grant', () => {
+  assert.equal(c.showButton('https://www.qidian.com'), true);
+  assert.equal(c.showButton('https://x.com', {save: true}), false);
+  assert.equal(c.showButton('https://mobile.twitter.com', {readerButton: true}), true);
+  assert.equal(c.showButton('https://blog.example.org', {readerButton: false}), false);
 });

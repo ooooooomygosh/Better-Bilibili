@@ -15,7 +15,6 @@
   let saves = null, writing = Promise.resolve();
   async function all() { return saves ||= (async () => (await chrome.storage.session.get(KEY))[KEY] || {})(); }
   function keep() { writing = writing.then(async () => chrome.storage.session.set({[KEY]: await all()})).catch(() => {}); return writing; }
-  async function forget(id) { const s = await all(); delete s[id]; await keep(); }
   function tell(save, message) {
     if (!Number.isInteger(save?.tab)) return;
     chrome.tabs.sendMessage(save.tab, {type: 'save-progress', id: save.id, ...message}, {frameId: save.frame || 0}).catch(() => {});
@@ -38,7 +37,7 @@
     const left = Object.values(await all()).some(s => s.shop);
     if (left || opening || !chrome.offscreen) return;
     const r = await toShop({type: 'workshop-ping'});
-    if (r && !r.left) await chrome.offscreen.closeDocument().catch(() => {});
+    if (r && !r.left && !opening && !Object.values(await all()).some(s => s.shop)) await chrome.offscreen.closeDocument().catch(() => {});
   }
   /** B 站's video servers want to be asked from bilibili.com. Only this extension's own requests carry the header. */
   async function introduce() {
@@ -52,48 +51,60 @@
   /* ---------- a save ---------- */
   const options = async () => core.settings(await chrome.storage.sync.get(core.defaults));
   async function toDisk(save, url) {
+    if (save.writing || save.download != null || save.ended) return;
+    save.writing = true;
     const s = await options();
-    save.download = await chrome.downloads.download({url, filename: core.pathOf(save.job, s), conflictAction: 'uniquify', saveAs: s.saveAsk});
+    if (save.ended) return;
+    const id = await chrome.downloads.download({url, filename: core.pathOf(save.job, s), conflictAction: 'uniquify', saveAs: s.saveAsk});
+    if (save.ended) { await chrome.downloads.cancel(id).catch(() => {}); return; }
+    save.download = id;
+    delete save.writing;
     await keep();
     watch(save);
   }
   async function start(raw, sender) {
     const job = core.cleanJob(raw);
     if (!job) return {ok: false, error: '这个存不了。'};
-    const id = crypto.randomUUID(), save = {id, tab: sender.tab?.id, frame: sender.frameId, job, shop: false};
+    // Only the output name and destination survive a service worker restart.
+    // Keep article text, subtitle payloads and media URLs out of session storage.
+    const id = crypto.randomUUID(), shop = job.kind !== 'file' || job.src.type !== 'url';
+    const save = {id, tab: sender.tab?.id, frame: sender.frameId, job: {name: job.name, kind: job.kind, ext: job.ext}, shop};
     (await all())[id] = save;
     await keep();
     try {
-      if (job.kind === 'file' && job.src.type === 'url') await toDisk(save, job.src.url);
+      if (!shop) await toDisk(save, job.src.url);
       else {
-        save.shop = true;
         await Promise.all([openShop(), introduce()]);
         const r = await toShop({type: 'workshop-run', id, job});
         if (!r?.ok) throw new Error('workshop');
       }
-      // The text of subtitles and danmaku has done its duty; session storage is small.
-      if (job.src.type === 'text') { save.job = {...job, src: {type: 'text', text: '', mime: job.src.mime}}; await keep(); }
       return {ok: true, id};
     } catch (e) {
-      await forget(id);
+      await finish(save);
       return {ok: false, error: /user cancel/i.test(String(e?.message)) ? '' : '没能开始，再试一次。'};
     }
   }
   async function finish(save, message) {
-    tell(save, message);
-    await forget(save.id);
+    if (save.ended) return;
+    save.ended = true;
+    const list = await all();
+    delete list[save.id];
+    if (message) tell(save, message);
+    await keep();
     if (save.shop) { await toShop({type: 'workshop-drop', id: save.id}); setTimeout(closeShop, 1500); }
   }
   async function cancel(id) {
     const save = (await all())[id];
     if (!save) return;
+    const done = finish(save, {state: 'cancelled'});
     if (save.download != null) await chrome.downloads.cancel(save.download).catch(() => {});
-    await finish(save, {state: 'cancelled'});
+    await done;
   }
 
   const REASON = {USER_CANCELED: '', FILE_NO_SPACE: '磁盘满了。', FILE_ACCESS_DENIED: '没有写入这个文件夹的权限。', FILE_NAME_TOO_LONG: '文件名太长。', SERVER_FORBIDDEN: '服务器不让取这个文件，刷新页面再试。', SERVER_UNAUTHORIZED: '服务器不让取这个文件，刷新页面再试。', SERVER_BAD_CONTENT: '这个文件已经不在了，刷新页面再试。'};
   async function onDisk(save) {
     const [d] = await chrome.downloads.search({id: save.download}).catch(() => []);
+    if (save.ended) return true;
     if (!d) { await finish(save, {state: 'error', error: '没存成，再试一次。'}); return true; }
     if (d.state === 'complete') { await finish(save, {state: 'done', file: d.filename, size: d.fileSize, download: d.id}); return true; }
     if (d.state === 'interrupted') { const text = REASON[d.error] ?? '下载中断了，再试一次。'; await finish(save, text ? {state: 'error', error: text} : {state: 'cancelled'}); return true; }
@@ -135,7 +146,7 @@
     if (sender.tab || !m.type.startsWith('workshop-') || !String(sender.url || '').startsWith(chrome.runtime.getURL(PAGE))) return false;
     all().then(async list => {
       const save = list[m.id];
-      if (!save) { toShop({type: 'workshop-drop', id: m.id}); return; }
+      if (!save || save.ended) { toShop({type: 'workshop-drop', id: m.id}); return; }
       if (m.type === 'workshop-progress') tell(save, {state: 'running', phase: m.phase, done: m.done, bytes: m.bytes, total: m.total});
       else if (m.type === 'workshop-failed') finish(save, m.error ? {state: 'error', error: m.error} : {state: 'cancelled'});
       else if (m.type === 'workshop-done') toDisk(save, m.url).catch(() => finish(save, {state: 'error', error: '没能写入下载文件夹。'}));

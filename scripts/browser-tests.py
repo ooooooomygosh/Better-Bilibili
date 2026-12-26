@@ -34,6 +34,8 @@ SUITES = [
     'browser-studio.py',
     'browser-slate-home.py',
     'browser-home-steady.py',
+    'browser-infinite.py',
+    'browser-feed-pressure.py',
     'browser-slate-watch.py',
     'browser-slate-experience.py',
     'browser-nav.py',

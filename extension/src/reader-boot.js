@@ -7,7 +7,7 @@
   root.__BTR_READER_BOOT__ = true;
   let at = '', busy = false;
   function start() {
-    if (busy) return; // still on the page before: looked at again when that is settled
+    if (busy || at === 'off') return; // still on the page before: looked at again when that is settled
     const r = core.route(location.href);
     if (r.key === at) return;
     at = r.key;

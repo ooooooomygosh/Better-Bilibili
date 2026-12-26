@@ -80,6 +80,7 @@ with sync_playwright() as p:
         """The next finished download: (path, the name it was given)."""
         end = time.time() + timeout
         while time.time() < end:
+            if page.errs: raise AssertionError(page.errs)
             for d in tool.evaluate("chrome.downloads.search({})"):
                 if d['id'] in seen: continue
                 if d['state'] == 'complete': seen.add(d['id']); return pathlib.Path(d['filename']), d

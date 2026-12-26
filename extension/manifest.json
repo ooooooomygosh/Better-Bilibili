@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "哔哩节流阀 · BiliThrottle",
   "short_name": "BiliThrottle",
-  "version": "4.1.2",
+  "version": "4.2.0",
   "description": "B 站刷得清爽、看得顺畅，喜欢的视频、音频和 GIF 存得下来，推特也行。小说、知乎和文章有阅读模式。还有空降助手、AI 总结、观看额度，以及给任何网站的播放器和暗色模式。",
   "minimum_chrome_version": "114",
   "permissions": [
@@ -539,111 +539,12 @@
         "https://*.bilibili.com/*"
       ],
       "exclude_matches": [
-        "https://www.bilibili.com/*",
-        "https://passport.bilibili.com/*",
-        "https://pay.bilibili.com/*",
-        "https://account.bilibili.com/*"
-      ],
-      "js": [
-        "src/home-core.js",
-        "src/filter-core.js"
-      ],
-      "run_at": "document_idle",
-      "world": "ISOLATED"
-    },
-    {
-      "matches": [
-        "https://www.bilibili.com/*"
-      ],
-      "js": [
-        "src/home-core.js",
-        "src/filter-core.js"
-      ],
-      "run_at": "document_idle",
-      "world": "ISOLATED",
-      "exclude_matches": [
-        "https://www.bilibili.com/",
-        "https://www.bilibili.com/?*",
-        "https://www.bilibili.com/index.html*",
-        "https://www.bilibili.com/zh-Hans",
-        "https://www.bilibili.com/zh-Hans?*",
-        "https://www.bilibili.com/zh-Hans/",
-        "https://www.bilibili.com/zh-Hans/?*",
-        "https://www.bilibili.com/zh-Hans/index.html*",
-        "https://www.bilibili.com/zh-Hant",
-        "https://www.bilibili.com/zh-Hant?*",
-        "https://www.bilibili.com/zh-Hant/",
-        "https://www.bilibili.com/zh-Hant/?*",
-        "https://www.bilibili.com/zh-Hant/index.html*",
-        "https://www.bilibili.com/en",
-        "https://www.bilibili.com/en?*",
-        "https://www.bilibili.com/en/",
-        "https://www.bilibili.com/en/?*",
-        "https://www.bilibili.com/en/index.html*",
-        "https://www.bilibili.com/ja",
-        "https://www.bilibili.com/ja?*",
-        "https://www.bilibili.com/ja/",
-        "https://www.bilibili.com/ja/?*",
-        "https://www.bilibili.com/ja/index.html*",
-        "https://www.bilibili.com/th",
-        "https://www.bilibili.com/th?*",
-        "https://www.bilibili.com/th/",
-        "https://www.bilibili.com/th/?*",
-        "https://www.bilibili.com/th/index.html*",
-        "https://www.bilibili.com/vi",
-        "https://www.bilibili.com/vi?*",
-        "https://www.bilibili.com/vi/",
-        "https://www.bilibili.com/vi/?*",
-        "https://www.bilibili.com/vi/index.html*",
-        "https://www.bilibili.com/id",
-        "https://www.bilibili.com/id?*",
-        "https://www.bilibili.com/id/",
-        "https://www.bilibili.com/id/?*",
-        "https://www.bilibili.com/id/index.html*",
-        "https://www.bilibili.com/ar",
-        "https://www.bilibili.com/ar?*",
-        "https://www.bilibili.com/ar/",
-        "https://www.bilibili.com/ar/?*",
-        "https://www.bilibili.com/ar/index.html*",
-        "https://www.bilibili.com/pt",
-        "https://www.bilibili.com/pt?*",
-        "https://www.bilibili.com/pt/",
-        "https://www.bilibili.com/pt/?*",
-        "https://www.bilibili.com/pt/index.html*",
-        "https://www.bilibili.com/es",
-        "https://www.bilibili.com/es?*",
-        "https://www.bilibili.com/es/",
-        "https://www.bilibili.com/es/?*",
-        "https://www.bilibili.com/es/index.html*",
-        "https://www.bilibili.com/tr",
-        "https://www.bilibili.com/tr?*",
-        "https://www.bilibili.com/tr/",
-        "https://www.bilibili.com/tr/?*",
-        "https://www.bilibili.com/tr/index.html*",
-        "https://www.bilibili.com/ru",
-        "https://www.bilibili.com/ru?*",
-        "https://www.bilibili.com/ru/",
-        "https://www.bilibili.com/ru/?*",
-        "https://www.bilibili.com/ru/index.html*",
-        "https://www.bilibili.com/ms",
-        "https://www.bilibili.com/ms?*",
-        "https://www.bilibili.com/ms/",
-        "https://www.bilibili.com/ms/?*",
-        "https://www.bilibili.com/ms/index.html*"
-      ]
-    },
-    {
-      "matches": [
-        "https://*.bilibili.com/*"
-      ],
-      "exclude_matches": [
         "https://passport.bilibili.com/*",
         "https://pay.bilibili.com/*",
         "https://account.bilibili.com/*"
       ],
       "js": [
         "src/need.js",
-        "src/sb-core.js",
         "src/scene-core.js",
         "src/quick-panel.js"
       ],
@@ -662,6 +563,7 @@
         "https://www.bilibili.com/*/medialist/*"
       ],
       "js": [
+        "src/sb-core.js",
         "src/sb-sources.js",
         "src/sponsorblock.js",
         "src/studio.js",
@@ -883,6 +785,12 @@
       ],
       "run_at": "document_idle",
       "world": "MAIN"
+    },
+    {
+      "matches": ["https://www.bilibili.com/read/*", "https://www.bilibili.com/opus/*"],
+      "js": ["src/reader-core.js", "src/reader-entry.js"],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
     }
   ],
   "web_accessible_resources": [
@@ -913,6 +821,9 @@
     },
     {
       "resources": [
+        "src/home-core.js",
+        "src/filter-core.js",
+        "src/sb-core.js",
         "src/quick-panel-body.js",
         "src/slate-palette-core.js",
         "src/slate-palette.js",
@@ -950,6 +861,6 @@
       "use_dynamic_url": true
     }
   ],
-  "version_name": "4.1.2 · 开卷",
+  "version_name": "4.2.0 · 连映",
   "options_page": "ui/options.html"
 }
