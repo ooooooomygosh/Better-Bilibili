@@ -991,12 +991,21 @@ test('native buffers: locked as the takeover starts, let go on every way back to
   await loop.clock.advance(5000);
   assert.equal(loop.report().state, 'native-fallback');
   assert.deepEqual(loop.locked(), [false, false], 'handed back after a source loop');
-  // The slow-start guard hands the video back.
-  const slow = pageHook({embedded: true, core: true});
+  // The player can share headers still being fetched by the page's warm start.
+  // Stop those retries before the native player starts downloading again.
+  let pending, cancelledOnReturn;
+  const slow = pageHook({embedded: true, core: true, warm(options) {
+    pending = options.signal;
+    return {video: {id: 80}, done: new Promise(resolve => pending.addEventListener('abort', () => resolve(0), {once: true}))};
+  }});
   slow.send('settings', {enabled: true});
   await slow.clock.advance(1200);
   assert.deepEqual(slow.locked(), [true, true]);
+  assert.equal(pending.aborted, false);
+  const active = slow.players[0], destroy = active.destroy;
+  active.destroy = how => { cancelledOnReturn = pending.aborted; destroy(how); };
   await slow.clock.advance(30000);
+  assert.equal(cancelledOnReturn, true, 'hand-back must not leave the warm start retrying');
   assert.equal(slow.report().actualTakeover, 'native');
   assert.deepEqual(slow.locked(), [false, false], 'no first segment in time');
 });

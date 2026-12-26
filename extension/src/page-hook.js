@@ -1471,6 +1471,9 @@
   }
 
   function stopPlayer(resumeNative = true) {
+    // Shared headers may belong to the warm start, outside the player's
+    // controller. Stop retries before the native player needs the connection.
+    if (resumeNative) cancelWarm("已交还给 B 站播放");
     clearTimeout(startupWatchTimer);
     startupWatchTimer = null;
     nativeCoreWait = null;
@@ -1600,6 +1603,7 @@
         notices?.log("B 站播放器反复重新加载，已交还给它", `一分钟内 B 站播放器 ${SOURCE_LOOP_LIMIT} 次换掉了这个视频的源，再接管只会继续打架，这个视频先由它自己播放。换个视频、刷新页面或点「重新接管」会再试一次。`, "error", "", route, "takeover");
         clearTimeout(autoRetakeTimer);
         // Its source is already in place: nothing is put back, its downloads may run again.
+        cancelWarm("B 站已恢复播放");
         stopPlayer(false);
         resumeNativeSchedulers();
         uncoverNativeErrors();
