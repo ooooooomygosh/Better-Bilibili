@@ -1787,11 +1787,12 @@ ${FLIP_ON},${FLIP_N},${FLIP_N}::before,${FLIP_N}::after{transition:none!importan
         if(d){cards.push(d);continue;}
         const c=n.matches(CARD)||n.querySelector(CARD)?cardFrom(n):null, bv=c&&(c.url.match(/BV[0-9A-Za-z]{10}/)||[])[0];
         if(!bv)continue;
-        const nums=snapshotNums(c);
-        // seconds: the lead is chosen again from these fields (slate-home.js skips shorts), so it must be the same card.
-        cards.push({bvid:bv,title:c.title,coverBase:(c.image||'').split('@')[0],author:c.author,duration:c.duration,seconds:feed?feed.parseDuration(c.duration):0,
-          views:nums.views,danmaku:nums.danmaku,pubdate:nums.pubdate,
-          mid:Number((n.querySelector('a[href*="space.bilibili.com"]')?.getAttribute('href')||'').match(/(\d+)\/?$/)?.[1])||0});
+        // Keep the same filter inputs as the live card. A displayed count
+        // such as 12.3万 must not become zero when the first screen returns.
+        const nums=snapshotNums(c), meta=metaFrom(n,c);
+        cards.push({bvid:bv,title:c.title,coverBase:(c.image||'').split('@')[0],author:c.author,duration:c.duration,
+          seconds:meta.seconds,viewCount:meta.viewCount,views:nums.views,danmaku:nums.danmaku,pubdate:meta.pubdate||nums.pubdate,
+          mid:Number(meta.mid)||0,aid:meta.aid,followed:n.querySelector('.bili-video-card__info--icon-text')?.textContent?.trim()==='已关注'});
       }
       if(cards.length<2){sessionStorage.removeItem(BATCH_BACK);return;}
       // The 2×2 lead by its video: the restored screen is laid out as the reader left it, not picked again.

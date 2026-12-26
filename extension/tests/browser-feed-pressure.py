@@ -247,6 +247,12 @@ def back_to_rows(pg, calls):
     })"""
     before = pg.evaluate(rows)
     assert len(before) >= 20, before
+    # Distinguish the stored first screen from the fixture's fresh (identical)
+    # native cards. With a minimum view count the old restore discarded them.
+    native = pg.evaluate('''() => [...document.querySelectorAll('[data-btr-grid] > .feed-card')]
+        .filter(n=>n.getClientRects().length)
+        .map(n=>n.querySelector('a[href*="/video/BV"]').pathname.split('/')[2])''')
+    assert len(native) >= 5
     start = calls['feed']
     first = link.evaluate("a => [a.pathname, a.getBoundingClientRect().top]")
     link.click(timeout=5000)
@@ -257,9 +263,13 @@ def back_to_rows(pg, calls):
     restored = pg.evaluate(rows)
     assert restored == before, (len(before), len(restored), calls['feed']-start)
     assert calls['feed'] == start, (start, calls)
+    first_screen = pg.evaluate('''() => [...document.querySelectorAll('[data-btr-grid] > [data-btr-own-card]')]
+        .filter(n=>n.getClientRects().length)
+        .map(n=>n.querySelector('a[href*="/video/BV"]').pathname.split('/')[2])''')
+    assert first_screen == native, (native, first_screen)
     last = link.evaluate("a => [a.pathname, a.getBoundingClientRect().top]")
     assert first[0] == last[0] and abs(first[1]-last[1]) <= 2, (first, last)
-    passed('Back restores short rows, scroll position and lookahead without refetching', cards=len(before))
+    passed('Back restores short rows, scroll position and lookahead without refetching', cards=len(before), first_screen=len(native))
     pg.evaluate('scrollTo({top:0, behavior:"instant"})')
     pg.wait_for_timeout(350)
 

@@ -1818,10 +1818,12 @@ html:not([data-btr-slate~=home]) :is([data-btr-grid],#btr-flow-feed) .bili-video
     function backCard(c) {
       if (!c || !/^BV[0-9A-Za-z]{10}$/.test(String(c.bvid))) return null;
       const title = str(c.title, 180); if (!title) return null;
+      const views = str(c.views, 16);
+      const viewCount = Number.isFinite(c.viewCount) ? num(c.viewCount) : feed.parseCount(views);
       const cover = onHost(c.cover, ['hdslb.com']) || '', coverBase = onHost(c.coverBase, ['hdslb.com']) || '';
       return {bvid: c.bvid, cid: num(c.cid), aid: num(c.aid), mid: num(c.mid), url: feed.videoUrl(c.bvid), title, cover, coverBase,
-        duration: clock(str(c.duration, 12)), author: str(c.author, 60), views: str(c.views, 16), danmaku: str(c.danmaku, 16), date: str(c.date, 24),
-        followed: c.followed === true, seconds: Math.max(0, num(c.seconds)), viewCount: num(c.viewCount), pubdate: Math.max(0, num(c.pubdate))};
+        duration: clock(str(c.duration, 12)), author: str(c.author, 60), views, danmaku: str(c.danmaku, 16), date: str(c.date, 24),
+        followed: c.followed === true, seconds: Math.max(0, num(c.seconds)), viewCount, pubdate: Math.max(0, num(c.pubdate))};
     }
     /* slate-boot.js flies the picture back into its card on such a Back (returnTo) only when html[data-btr-feed-restore]
        is there at pagereveal, before the first frame, long before the feed can mount. So the snapshot is only looked at

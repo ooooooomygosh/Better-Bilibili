@@ -410,7 +410,10 @@ test('the way back to the homepage (journey J3): the batch, the scroll and the l
  // the lead again from these fields, so a short must not become the lead after Back).
  assert.match(save,/const pos=globalThis\.__BTR_SLATE__\?\.feedPosition;/);
  assert.match(save,/const y=pos\?\.y\?\?Math\.round\(scrollY\),h=pos\?\.h\?\?Math\.round\(document\.documentElement\.scrollHeight\);/);
- assert.equal((save.match(/holdScroll\(y\)/g)||[]).length,2); assert.match(save,/seconds:feed\?feed\.parseDuration\(c\.duration\):0/);
+ assert.equal((save.match(/holdScroll\(y\)/g)||[]).length,2);
+ const meta=en.slice(en.indexOf('function metaFrom(node,c)'),en.indexOf('const factStores'));
+ assert.match(meta,/seconds:feed\?feed\.parseDuration\(c\.duration\):0/);
+ assert.match(save,/meta=metaFrom\(n,c\)/); assert.match(save,/seconds:meta\.seconds,viewCount:meta\.viewCount/);
  // A back/forward load that has the batch: covers decoded from the cache at document_start, the reader's scroll taken
  // in the frame before the page is drawn (and again once the cards are in, unless the reader scrolled meanwhile).
  const start=en.slice(en.indexOf("const BATCH_BACK='btrFlowBatchBack'"),en.indexOf('function restoreBatch(g)'));
